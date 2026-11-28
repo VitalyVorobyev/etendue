@@ -1441,6 +1441,66 @@
         "parent_se3_self"
       ]
     },
+    "RinggridCenterSpec": {
+      "description": "The ring-grid centre estimator: the manifest's own copy of the detector's\ncentre method, which has the same JSON spelling.",
+      "oneOf": [
+        {
+          "description": "The projective centre recovered from the fitted inner and outer\nellipses. Fast and accurate on sharp images; the default.",
+          "type": "string",
+          "const": "ellipse"
+        },
+        {
+          "description": "A per-marker photometric fit of the blurred marker pattern. Use it\non blurred or low-contrast images; it costs about 2.5x the detection\ntime, and markers it cannot refine are dropped.",
+          "type": "string",
+          "const": "photometric"
+        }
+      ]
+    },
+    "RinggridCodingSpec": {
+      "description": "How ring-grid markers are told apart: the manifest's own copy of the\ndetector's coding, which has the same JSON spelling.\n\nIn JSON: `\"coded\"`, or `{\"plain\": {\"origin_dots\": true}}`; in TOML,\n`coding = { plain = { origin_dots = true } }`.",
+      "oneOf": [
+        {
+          "description": "Every marker carries a 16-sector code between its two rings and\nidentifies its own board position, so any partial view is labelled.\nThe default.",
+          "type": "string",
+          "const": "coded"
+        },
+        {
+          "description": "Plain rings without a code; the board frame comes from the origin\ndots.",
+          "type": "object",
+          "properties": {
+            "plain": {
+              "type": "object",
+              "properties": {
+                "origin_dots": {
+                  "description": "The board carries the triad of filled origin dots that the\ntarget generator places near its centre. Defaults to `true`.\n\nA view is labelled in the board frame whenever all three dots are\nin it among detected markers, however small a part of the board\nit shows; a view without them, or with only one or two, yields no\nfeatures. `false`, a plain board without dots, is not supported:\nits views have no board coordinates, and a manifest that sets it\nis rejected before detection.",
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "plain"
+          ]
+        }
+      ]
+    },
+    "RinggridLatticeSpec": {
+      "description": "The ring-grid marker lattice: the manifest's own copy of the detector's\nlattice, which has the same JSON spelling.",
+      "oneOf": [
+        {
+          "description": "A hexagonal lattice: rows alternate between `long_row_cols` markers\nand one fewer, offset by half a step. The default.",
+          "type": "string",
+          "const": "hex"
+        },
+        {
+          "description": "A rectangular lattice of `rows × long_row_cols` markers, `pitch_m`\napart along both axes.",
+          "type": "string",
+          "const": "rect"
+        }
+      ]
+    },
     "RobotSpec": {
       "description": "A robot placed in a scene.\n\nThe robot contributes one frame per URDF link, named\n`\"<id>/<link_name>\"`. `parent_se3_self` places the manifest's\n[`base_link`](RobotManifest::base_link) in the parent frame.",
       "type": "object",
@@ -1778,15 +1838,27 @@
           ]
         },
         {
-          "description": "Coded ring-grid target (the `ringgrid` crate). The board is a\nhex-lattice of self-identifying ring markers; its geometry mirrors\n`ringgrid::BoardLayout` so the manifest fully determines detection.",
+          "description": "Ring-grid target (the `ringgrid` crate): ring markers on a hexagonal\nor rectangular lattice, either coded (self-identifying) or plain with\na triad of origin dots. Its geometry mirrors the `ringgrid` target\nlayout, so the manifest fully determines detection.",
           "type": "object",
           "properties": {
+            "center_method": {
+              "description": "How each marker's centre is estimated. Omitted keeps the\nellipse-based centre; `\"photometric\"` fits the blurred marker\npattern instead, for blurred or low-contrast images.",
+              "$ref": "#/$defs/RinggridCenterSpec"
+            },
+            "coding": {
+              "description": "How the markers are told apart. Omitted keeps `\"coded\"`.",
+              "$ref": "#/$defs/RinggridCodingSpec"
+            },
             "kind": {
               "type": "string",
               "const": "ringgrid"
             },
+            "lattice": {
+              "description": "The marker lattice. Omitted keeps `\"hex\"`.",
+              "$ref": "#/$defs/RinggridLatticeSpec"
+            },
             "long_row_cols": {
-              "description": "Number of columns in the longest (even-indexed) row. Shorter\nrows are derived by the hex-lattice layout.",
+              "description": "Number of columns: on a hexagonal lattice, of the longest\n(even-indexed) rows, the shorter rows being derived by the\nlayout; on a rectangular lattice, of every row.",
               "type": "integer",
               "format": "uint32",
               "minimum": 0
@@ -1802,12 +1874,13 @@
               "format": "double"
             },
             "marker_ring_width_m": {
-              "description": "Width of each ring band in metres.",
+              "description": "Width of each ring band in metres. Coded markers need it, greater\nthan zero; plain markers ignore it, so it may be left out for\nthem.",
               "type": "number",
-              "format": "double"
+              "format": "double",
+              "default": 0.0
             },
             "pitch_m": {
-              "description": "Center-to-center spacing between adjacent markers in metres.",
+              "description": "Center-to-center spacing between adjacent markers in metres. On a\nrectangular lattice it is both the row and the column step.",
               "type": "number",
               "format": "double"
             },
@@ -1824,8 +1897,7 @@
             "rows",
             "long_row_cols",
             "marker_outer_radius_m",
-            "marker_inner_radius_m",
-            "marker_ring_width_m"
+            "marker_inner_radius_m"
           ]
         }
       ]

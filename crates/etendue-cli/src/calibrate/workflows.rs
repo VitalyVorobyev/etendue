@@ -47,12 +47,7 @@ fn run_single(
     for (c, pose) in obs.captures.iter().zip(poses) {
         if let Some(v) = correspondences(&c.views[i]) {
             points += v.len();
-            views.push(View::new(
-                v,
-                RobotPoseMeta {
-                    base_se3_gripper: *pose,
-                },
-            ));
+            views.push(View::new(v, RobotPoseMeta::new(*pose)));
         }
     }
     let n = views.len();
@@ -72,11 +67,12 @@ fn run_single(
         single_cam_handeye::step_intrinsics_optimize(&mut session, None)?;
         if let Some(he) = &s.handeye {
             let key = if eye_in_hand {
-                "gripper_se3_camera"
+                "gripper_se3_cam"
             } else {
-                "camera_se3_base"
+                "cam_se3_base"
             };
-            let manual = strict(json!({ key: he }), "hand-eye seed")?;
+            let seed = json!({ "mode": handeye_mode(eye_in_hand), key: he });
+            let manual = strict(seed, "hand-eye seed")?;
             single_cam_handeye::step_handeye_init_with_seed(&mut session, manual, None)?;
         } else {
             single_cam_handeye::step_handeye_init(&mut session, None)?;
@@ -254,7 +250,7 @@ pub(crate) fn head(
     }
     let count = views.len();
     let input: laserline_device::LaserlineDeviceInput =
-        strict(Value::Array(views), "laserline device input")?;
+        strict(json!({ "views": views }), "laserline device input")?;
     let tilted = device_run.scheimpflug;
     let mut session = CalibrationSession::<laserline_device::LaserlineDeviceProblem>::new();
     session.set_input(input)?;
@@ -265,11 +261,11 @@ pub(crate) fn head(
     let device = session.export()?;
     let (device_json, quality) = exported(&device, &sizes(truth, &[0]))?;
     let camera = camera_of(
-        &device.params.camera,
+        &device.camera,
         &truth.gt.cameras[0].id,
         Isometry3::identity(),
     )?;
-    let plane = plane_of(&device.params.plane);
+    let plane = plane_of(&device.laser_plane);
     let mut rows = vec![reprojection_row(device.mean_reproj_error)];
     rows.extend(intrinsics_rows(&camera, &truth.gt.cameras[0]));
     if tilted {
@@ -363,7 +359,7 @@ pub(crate) fn intrinsics(
     let export = session.export()?;
     let (json, quality) = exported(&export, &sizes(truth, &[i]))?;
     let camera = camera_of(
-        &export.params.camera,
+        &export.camera,
         &truth.gt.cameras[i].id,
         Isometry3::identity(),
     )?;

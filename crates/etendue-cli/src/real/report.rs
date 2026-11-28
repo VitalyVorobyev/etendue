@@ -87,11 +87,9 @@ pub fn report(
             e.mean_reproj_error,
             Some(match e.handeye {
                 SingleCamHandeyeSolution::EyeInHand {
-                    gripper_se3_camera, ..
-                } => gripper_se3_camera,
-                SingleCamHandeyeSolution::EyeToHand {
-                    camera_se3_base, ..
-                } => camera_se3_base,
+                    gripper_se3_cam, ..
+                } => gripper_se3_cam,
+                SingleCamHandeyeSolution::EyeToHand { cam_se3_base, .. } => cam_se3_base,
             }),
         ),
         CalibrationExport::RigExtrinsics(e) => (Workflow::RigExtrinsics, e.mean_reproj_error, None),

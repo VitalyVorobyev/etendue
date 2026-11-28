@@ -101,28 +101,28 @@ fn camera_params() -> impl Strategy<Value = CameraParams> {
         }),
     ];
     (distortion, sensor, [num(), num(), num(), num(), num()]).prop_map(|(distortion, sensor, k)| {
-        CameraParams {
-            projection: ProjectionParams::Pinhole,
+        CameraParams::new(
+            ProjectionParams::Pinhole,
             distortion,
             sensor,
-            intrinsics: FxFyCxCy {
+            FxFyCxCy {
                 fx: k[0],
                 fy: k[1],
                 cx: k[2],
                 cy: k[3],
             },
-        }
+        )
     })
 }
 
 fn board() -> impl Strategy<Value = vision_calibration_dataset::TargetSpec> {
     use vision_calibration_dataset::TargetSpec as Board;
     prop_oneof![
-        (1u32..40, 1u32..40, num()).prop_map(|(rows, cols, square_size_m)| Board::Chessboard {
+        (1u32..40, 1u32..40, num()).prop_map(|(rows, cols, square_size_m)| Board::chessboard(
             rows,
             cols,
             square_size_m
-        }),
+        )),
         (
             1u32..40,
             1u32..40,
@@ -131,13 +131,7 @@ fn board() -> impl Strategy<Value = vision_calibration_dataset::TargetSpec> {
             "DICT_[0-9]X[0-9]_[0-9]{2,3}"
         )
             .prop_map(|(rows, cols, square_size_m, marker_size_m, dictionary)| {
-                Board::Charuco {
-                    rows,
-                    cols,
-                    square_size_m,
-                    marker_size_m,
-                    dictionary,
-                }
+                Board::charuco(rows, cols, square_size_m, marker_size_m, dictionary)
             }),
     ]
 }

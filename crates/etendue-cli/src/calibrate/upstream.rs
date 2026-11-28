@@ -18,9 +18,9 @@ use super::truth::{Truth, distortion_of, tilt_of};
 
 pub(crate) fn handeye_mode(eye_in_hand: bool) -> Value {
     json!(if eye_in_hand {
-        "EyeInHand"
+        "eye_in_hand"
     } else {
-        "EyeToHand"
+        "eye_to_hand"
     })
 }
 
@@ -103,8 +103,17 @@ fn dropped(given: &Value, back: &Value, at: &str, lost: &mut Vec<String>) {
     }
 }
 
+/// Merge `patch` into `into`, key by key. A tagged enum (calibration-rs tags them `kind` or
+/// `mode`) whose patch names another variant replaces the whole value: the default variant's
+/// fields would not belong to the patch's.
 pub(crate) fn merge(into: &mut Value, patch: &Value) {
+    let retagged = |a: &serde_json::Map<String, Value>, b: &serde_json::Map<String, Value>| {
+        ["kind", "mode"]
+            .iter()
+            .any(|t| b.get(*t).is_some_and(|tag| a.get(*t) != Some(tag)))
+    };
     match (into, patch) {
+        (Value::Object(a), Value::Object(b)) if retagged(a, b) => *a = b.clone(),
         (Value::Object(a), Value::Object(b)) => {
             for (k, v) in b {
                 merge(a.entry(k.clone()).or_insert(Value::Null), v);
@@ -143,9 +152,9 @@ pub(super) fn params_of(cam: &EstimatedCamera, like: &CameraParams) -> CameraPar
     };
     let [tilt_x, tilt_y] = cam.tilt;
     let tilted = matches!(like.sensor, SensorParams::Scheimpflug { .. });
-    CameraParams {
-        projection: like.projection.clone(),
-        distortion: DistortionParams::BrownConrady5 {
+    CameraParams::new(
+        like.projection.clone(),
+        DistortionParams::BrownConrady5 {
             params: BrownConrady5 {
                 k1,
                 k2,
@@ -155,15 +164,15 @@ pub(super) fn params_of(cam: &EstimatedCamera, like: &CameraParams) -> CameraPar
                 iters,
             },
         },
-        sensor: if tilted || tilt_x != 0.0 || tilt_y != 0.0 {
+        if tilted || tilt_x != 0.0 || tilt_y != 0.0 {
             SensorParams::Scheimpflug {
                 params: ScheimpflugParams { tilt_x, tilt_y },
             }
         } else {
             like.sensor.clone()
         },
-        intrinsics: FxFyCxCy { fx, fy, cx, cy },
-    }
+        FxFyCxCy { fx, fy, cx, cy },
+    )
 }
 
 pub(crate) fn plane_of(p: &LaserPlane) -> Plane {
@@ -202,7 +211,7 @@ pub(crate) fn residuals(
             point: 0,
             observed_px: o,
             projected_px: p,
-            raw: [r.pose, r.camera, r.feature],
+            raw: [r.view, r.camera, r.feature],
         });
     }
     let n = errors.len();
@@ -337,7 +346,7 @@ impl SeedValues {
             None => None,
         };
         Ok(Some(
-            json!({"rig_handeye": self.rig_handeye, "planes_cam": planes}),
+            json!({"rig_handeye": self.rig_handeye, "laser_planes_cam": planes}),
         ))
     }
 
@@ -383,8 +392,8 @@ impl SeedValues {
             seed["sensor"] = tilt_json(t[i]);
         }
         if let Some(p) = self.planes.as_ref().and_then(|p| p[i].as_ref()) {
-            // The laserline device's plane (`DeviceManualInit::plane`).
-            seed["plane"] = plane_json(p);
+            // The laserline device's plane (`DeviceManualInit::laser_plane`).
+            seed["laser_plane"] = plane_json(p);
         }
         seed
     }
@@ -420,13 +429,13 @@ pub(super) fn single_handeye(
 ) -> Result<(Isometry3<f64>, Isometry3<f64>)> {
     let pair = match *solution {
         SingleCamHandeyeSolution::EyeInHand {
-            gripper_se3_camera,
+            gripper_se3_cam,
             base_se3_target,
-        } => (true, gripper_se3_camera, base_se3_target),
+        } => (true, gripper_se3_cam, base_se3_target),
         SingleCamHandeyeSolution::EyeToHand {
-            camera_se3_base,
+            cam_se3_base,
             gripper_se3_target,
-        } => (false, camera_se3_base, gripper_se3_target),
+        } => (false, cam_se3_base, gripper_se3_target),
     };
     ensure!(
         pair.0 == truth.eye_in_hand()?,

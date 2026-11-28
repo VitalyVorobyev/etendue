@@ -730,10 +730,42 @@ export interface TargetSpec {
               layout: string;
             }
           | {
+              /**
+               * How each marker's centre is estimated. Omitted keeps the
+               * ellipse-based centre; `"photometric"` fits the blurred marker
+               * pattern instead, for blurred or low-contrast images.
+               */
+              center_method?: "ellipse" | "photometric";
+              /**
+               * How the markers are told apart. Omitted keeps `"coded"`.
+               */
+              coding?:
+                | "coded"
+                | {
+                    plain: {
+                      /**
+                       * The board carries the triad of filled origin dots that the
+                       * target generator places near its centre. Defaults to `true`.
+                       *
+                       * A view is labelled in the board frame whenever all three dots are
+                       * in it among detected markers, however small a part of the board
+                       * it shows; a view without them, or with only one or two, yields no
+                       * features. `false`, a plain board without dots, is not supported:
+                       * its views have no board coordinates, and a manifest that sets it
+                       * is rejected before detection.
+                       */
+                      origin_dots?: boolean;
+                    };
+                  };
               kind: "ringgrid";
               /**
-               * Number of columns in the longest (even-indexed) row. Shorter
-               * rows are derived by the hex-lattice layout.
+               * The marker lattice. Omitted keeps `"hex"`.
+               */
+              lattice?: "hex" | "rect";
+              /**
+               * Number of columns: on a hexagonal lattice, of the longest
+               * (even-indexed) rows, the shorter rows being derived by the
+               * layout; on a rectangular lattice, of every row.
                */
               long_row_cols: number;
               /**
@@ -745,11 +777,14 @@ export interface TargetSpec {
                */
               marker_outer_radius_m: number;
               /**
-               * Width of each ring band in metres.
+               * Width of each ring band in metres. Coded markers need it, greater
+               * than zero; plain markers ignore it, so it may be left out for
+               * them.
                */
-              marker_ring_width_m: number;
+              marker_ring_width_m?: number;
               /**
-               * Center-to-center spacing between adjacent markers in metres.
+               * Center-to-center spacing between adjacent markers in metres. On a
+               * rectangular lattice it is both the row and the column step.
                */
               pitch_m: number;
               /**

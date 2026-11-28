@@ -32,7 +32,7 @@ use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use vision_calibration_core::CameraParams;
-use vision_calibration_dataset::{DatasetSpec, Topology};
+use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
 use crate::gt::{BoardPoint, GtPoint, VisibilitySpec, project_points};
 use crate::laser::{GtPlane, StripeSurface, beam_widths, plane_in, stripe};
@@ -64,7 +64,7 @@ pub struct GroundTruth {
     /// Format version, [`GT_VERSION`].
     pub version: u32,
     /// The calibration problem the dataset poses.
-    pub topology: Topology,
+    pub topology: ProblemKind,
     /// The pixel-centre convention pixels are given in.
     pub pixel_centre: PixelCentre,
     /// True camera models, in dataset camera order.
@@ -379,11 +379,11 @@ pub fn dataset_target(geometry: &TargetGeometry) -> Option<vision_calibration_da
                     square_size_mm,
                     inner_square_rel: None,
                 },
-        } => Some(Board::Chessboard {
-            rows: *inner_rows,
-            cols: *inner_cols,
-            square_size_m: square_size_mm / 1000.0,
-        }),
+        } => Some(Board::chessboard(
+            *inner_rows,
+            *inner_cols,
+            square_size_mm / 1000.0,
+        )),
         TargetGeometry::Printed {
             target:
                 PrintedTarget::Charuco {
@@ -396,13 +396,13 @@ pub fn dataset_target(geometry: &TargetGeometry) -> Option<vision_calibration_da
                     border_bits: 1,
                     inner_square_rel: None,
                 },
-        } => Some(Board::Charuco {
-            rows: *rows,
-            cols: *cols,
-            square_size_m: square_size_mm / 1000.0,
-            marker_size_m: marker_size_rel * square_size_mm / 1000.0,
-            dictionary: dictionary.clone(),
-        }),
+        } => Some(Board::charuco(
+            *rows,
+            *cols,
+            square_size_mm / 1000.0,
+            marker_size_rel * square_size_mm / 1000.0,
+            dictionary.clone(),
+        )),
         _ => None,
     }
 }
@@ -520,14 +520,14 @@ pub fn emit(
     let topology = match (&robot, n) {
         // One camera with its laser: the device (intrinsics and plane); the robot's poses ride
         // along for a hand-eye solve on the same views.
-        (_, 1) if extent.is_some() => Topology::LaserlineDevice,
-        _ if extent.is_some() => Topology::RigHandeyeLaserline,
+        (_, 1) if extent.is_some() => ProblemKind::LaserlineDevice,
+        _ if extent.is_some() => ProblemKind::RigHandeyeLaserline,
         // A Scheimpflug camera is planar intrinsics too: its sensor is part of the camera
         // model (calibration-rs 0.10).
-        (None, 1) => Topology::PlanarIntrinsics,
-        (None, _) => Topology::RigExtrinsics,
-        (Some(_), 1) => Topology::SingleCamHandeye,
-        (Some(_), _) => Topology::RigHandeye,
+        (None, 1) => ProblemKind::PlanarIntrinsics,
+        (None, _) => ProblemKind::RigExtrinsics,
+        (Some(_), 1) => ProblemKind::SingleCamHandeye,
+        (Some(_), _) => ProblemKind::RigHandeye,
     };
 
     let poses = Poses::new(baked);

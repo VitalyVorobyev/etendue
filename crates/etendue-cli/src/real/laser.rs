@@ -42,7 +42,7 @@ pub fn laser_residuals(
             let m: Vec<f64> = mine.iter().filter_map(|r| r.residual_m).collect();
             (!px.is_empty()).then(|| LaserResiduals {
                 camera: id(cam),
-                views: mine.iter().map(|r| r.pose).collect::<BTreeSet<_>>().len(),
+                views: mine.iter().map(|r| r.view).collect::<BTreeSet<_>>().len(),
                 pixels: px.len(),
                 rms_px: rms(&px),
                 max_px: px.iter().copied().map(f64::abs).fold(0.0, f64::max),
@@ -66,7 +66,7 @@ mod tests {
 
     fn residual(pose: usize, camera: usize, px: f64, m: f64) -> LaserFeatureResidual {
         let mut r = LaserFeatureResidual::default();
-        r.pose = pose;
+        r.view = pose;
         r.camera = camera;
         r.residual_m = Some(m);
         r.residual_px = Some(px);

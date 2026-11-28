@@ -18,8 +18,8 @@ use super::observations::{correspondences, laser_pixels, used_views};
 use super::report::{Estimate, EstimatedCamera, Plane, Report, Row, Workflow};
 use super::truth::Truth;
 use super::upstream::{
-    StageRun, camera_of, config, exported, plane_of, predicted, residuals, rig_handeye, sizes,
-    strict,
+    StageRun, camera_of, config, exported, handeye_mode, plane_of, predicted, residuals,
+    rig_handeye, sizes, strict,
 };
 use super::workflows::{Solved, finish};
 
@@ -117,12 +117,7 @@ pub(crate) fn rig(
     let (captures, points) = rig_captures(obs);
     let views: Vec<_> = captures
         .into_iter()
-        .map(|(k, cameras)| RigView {
-            obs: RigViewObs { cameras },
-            meta: RobotPoseMeta {
-                base_se3_gripper: poses[k],
-            },
-        })
+        .map(|(k, cameras)| RigView::new(RigViewObs::new(cameras), RobotPoseMeta::new(poses[k])))
         .collect();
     let count = views.len();
     let mut session = CalibrationSession::<rig_handeye::RigHandeyeProblem>::new();
@@ -141,7 +136,7 @@ pub(crate) fn rig(
         rig_handeye::step_intrinsics_optimize_all(&mut session, None)?;
         if let Some(rigs) = &s.cam_se3_rig {
             let manual = strict(
-                json!({ "cam_se3_rig": rigs, "rig_se3_target": s.rig_se3_target }),
+                json!({ "poses": { "cam_se3_rig": rigs, "rig_se3_target": s.rig_se3_target } }),
                 "rig seed",
             )?;
             rig_handeye::step_rig_init_with_seed(&mut session, manual, None)?;
@@ -150,7 +145,14 @@ pub(crate) fn rig(
         }
         rig_handeye::step_rig_optimize(&mut session, None)?;
         if let Some(he) = &s.handeye {
-            let manual = strict(json!({ "handeye": he }), "hand-eye seed")?;
+            let eye_in_hand = truth.eye_in_hand()?;
+            let key = if eye_in_hand {
+                "gripper_se3_rig"
+            } else {
+                "rig_se3_base"
+            };
+            let seed = json!({ "mode": handeye_mode(eye_in_hand), key: he });
+            let manual = strict(seed, "hand-eye seed")?;
             rig_handeye::step_handeye_init_with_seed(&mut session, manual, None)?;
         } else {
             rig_handeye::step_handeye_init(&mut session, None)?;
@@ -301,10 +303,7 @@ pub(crate) fn rig_extrinsics(
     let (captures, points) = rig_captures(obs);
     let views: Vec<_> = captures
         .into_iter()
-        .map(|(_, cameras)| RigView {
-            obs: RigViewObs { cameras },
-            meta: NoMeta,
-        })
+        .map(|(_, cameras)| RigView::new(RigViewObs::new(cameras), NoMeta))
         .collect();
     let count = views.len();
     let mut session = CalibrationSession::<rig_extrinsics::RigExtrinsicsProblem>::new();
@@ -322,7 +321,7 @@ pub(crate) fn rig_extrinsics(
         rig_extrinsics::step_intrinsics_optimize_all(&mut session, None)?;
         if let Some(rigs) = &s.cam_se3_rig {
             let manual = strict(
-                json!({ "cam_se3_rig": rigs, "rig_se3_target": s.rig_se3_target }),
+                json!({ "poses": { "cam_se3_rig": rigs, "rig_se3_target": s.rig_se3_target } }),
                 "rig seed",
             )?;
             rig_extrinsics::step_rig_init_with_seed(&mut session, manual, None)?;

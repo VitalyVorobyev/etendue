@@ -25,17 +25,17 @@ fn pobf_tilt_tan(tau: f64, s_o: f64, g: f64, f: f64) -> f64 {
 }
 
 fn as_built() -> CameraParams {
-    CameraParams {
-        projection: ProjectionParams::Pinhole,
-        distortion: DistortionParams::None,
-        sensor: SensorParams::Identity,
-        intrinsics: FxFyCxCy {
+    CameraParams::new(
+        ProjectionParams::Pinhole,
+        DistortionParams::None,
+        SensorParams::Identity,
+        FxFyCxCy {
             fx: 1.0,
             fy: 1.0,
             cx: 968.0,
             cy: 608.0,
         },
-    }
+    )
 }
 
 /// A 25 mm camera at f/4 and a laser 100 mm off its axis (camera −y), aimed at the axis 0.35 m

@@ -32,16 +32,17 @@ etendue-synth = { path = "crates/etendue-synth", version = "0.3.0" }
 # nalgebra would make those distinct types and break every cross-crate call.
 libm = "0.2"
 nalgebra = { version = "0.34", features = ["serde-serialize"] }
-# calibration-rs crates come from crates.io so every etendue library crate is
-# publishable. For local development they are redirected to the sibling
-# checkout by `[patch.crates-io]` at the bottom of this file.
-vision-calibration-core = "0.18.0"
-vision-calibration-dataset = "0.18.0"
+# calibration-rs crates come from crates.io, and only from there. The pin is
+# exact while calibration-rs is a release candidate. To try an unreleased
+# calibration-rs locally, pass a `[patch.crates-io]` table with
+# `cargo --config <file>` (CONTRIBUTING.md); never commit one.
+vision-calibration-core = "=1.0.0-rc.1"
+vision-calibration-dataset = "=1.0.0-rc.1"
 # The calibration workflows (P13, `etendue calibrate`): native only. It pulls the
 # solvers (faer, rayon) and calibration-rs's detectors; none of it reaches wasm.
-vision-calibration-pipeline = "0.18.0"
+vision-calibration-pipeline = "=1.0.0-rc.1"
 # The dataset runner's detection cache (etendue-cli, P20a).
-vision-calibration-detect = "0.18.0"
+vision-calibration-detect = "=1.0.0-rc.1"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # Float-comparison assertions for kernel unit tests. 0.5 matches the version
@@ -108,17 +109,3 @@ debug = 1
 
 [profile.dev.package."*"]
 opt-level = 2
-
-# Local development: build against the sibling calibration-rs checkout
-# (`../calibration-rs`) instead of the crates.io release. `cargo package` /
-# `cargo publish` ignore patches, so published crates depend on crates.io
-# `vision-calibration-*` only. The sibling must exist for this workspace to
-# build; CI clones it at the tag matching the version requirement above.
-[patch.crates-io]
-vision-calibration-core = { path = "../calibration-rs/crates/vision-calibration-core" }
-vision-calibration-dataset = { path = "../calibration-rs/crates/vision-calibration-dataset" }
-vision-calibration-pipeline = { path = "../calibration-rs/crates/vision-calibration-pipeline" }
-vision-calibration-optim = { path = "../calibration-rs/crates/vision-calibration-optim" }
-vision-calibration-linear = { path = "../calibration-rs/crates/vision-calibration-linear" }
-vision-calibration-detect = { path = "../calibration-rs/crates/vision-calibration-detect" }
-vision-geometry = { path = "../calibration-rs/crates/vision-geometry" }

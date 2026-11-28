@@ -6,11 +6,6 @@ on:
   pull_request:
 
 env:
-  # The sibling checkout supplies Rust source; real-image gates run locally.
-  GIT_LFS_SKIP_SMUDGE: "1"
-  # calibration-rs tag the `[patch.crates-io]` sibling is cloned at. Keep in
-  # step with the `vision-calibration-*` version requirement in Cargo.toml.
-  CALIBRATION_RS_REF: v0.18.0
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -24,10 +19,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Clone calibration-rs sibling ([patch.crates-io] target)
-        shell: bash
-        run: git clone --depth 1 --branch "$CALIBRATION_RS_REF" https://github.com/VitalyVorobyev/calibration-rs.git ../calibration-rs
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -59,9 +50,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Clone calibration-rs sibling ([patch.crates-io] target)
-        run: git clone --depth 1 --branch "$CALIBRATION_RS_REF" https://github.com/VitalyVorobyev/calibration-rs.git ../calibration-rs
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -156,9 +144,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Clone calibration-rs sibling ([patch.crates-io] target)
-        run: git clone --depth 1 --branch "$CALIBRATION_RS_REF" https://github.com/VitalyVorobyev/calibration-rs.git ../calibration-rs
-
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -199,9 +184,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Clone calibration-rs sibling ([patch.crates-io] target)
-        run: git clone --depth 1 --branch "$CALIBRATION_RS_REF" https://github.com/VitalyVorobyev/calibration-rs.git ../calibration-rs
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -295,9 +277,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Clone calibration-rs sibling ([patch.crates-io] target)
-        run: git clone --depth 1 --branch "$CALIBRATION_RS_REF" https://github.com/VitalyVorobyev/calibration-rs.git ../calibration-rs
 
       - name: System libraries (WebKitGTK)
         run: |

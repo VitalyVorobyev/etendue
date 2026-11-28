@@ -1,5 +1,4 @@
-//! Which manifest a dataset argument names: a path, an id of `local/datasets.toml`, or a public
-//! id of calibration-rs's data.
+//! Which manifest a dataset argument names: a path, or an id of `local/datasets.toml`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,9 +10,12 @@ use serde::{Deserialize, Serialize};
 /// `id = "path/to/dataset.toml"` per line, a relative path read from the file's folder.
 pub const LOCAL_DATASETS: &str = "local/datasets.toml";
 
-/// The public datasets found in a sibling calibration-rs checkout,
-/// `../calibration-rs/data/<id>/dataset.toml`, when `local/datasets.toml` does not name them.
+/// calibration-rs's public datasets (in its repository's `data/<id>`). etendue does not look for
+/// them anywhere: like any dataset, `local/datasets.toml` names where this machine has them.
 pub const PUBLIC: &[&str] = &["kuka_1", "DS8"];
+
+/// Where calibration-rs's public datasets are published.
+const PUBLIC_DATA: &str = "https://github.com/VitalyVorobyev/calibration-rs/tree/main/data";
 
 /// A real dataset: its manifest (calibration-rs's `dataset.toml`), and the id that named it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -52,8 +54,8 @@ impl DatasetSource {
 
 /// The dataset `arg` names, from `root` (the folder etendue runs from):
 /// - an existing manifest file, or a folder holding `dataset.toml`;
-/// - else an id: of [`LOCAL_DATASETS`] under `root`, or one of [`PUBLIC`] in the sibling
-///   calibration-rs checkout.
+/// - else an id of [`LOCAL_DATASETS`] under `root`. A public id ([`PUBLIC`]) it does not name
+///   is an error that says where to get the dataset.
 ///
 /// # Errors
 ///
@@ -83,24 +85,15 @@ pub fn resolve(arg: &str, root: &Path) -> Result<DatasetSource> {
         return Ok(source(Some(arg), manifest));
     }
     if PUBLIC.contains(&arg) {
-        let manifest = root
-            .join("../calibration-rs/data")
-            .join(arg)
-            .join("dataset.toml");
-        if !manifest.is_file() {
-            bail!(
-                "the public dataset `{arg}` is not at {} (clone calibration-rs beside etendue, \
-                 or name it in {LOCAL_DATASETS})",
-                manifest.display()
-            );
-        }
-        return Ok(source(Some(arg), manifest));
+        bail!(
+            "the public dataset `{arg}` is not named in {}: download it ({PUBLIC_DATA}/{arg}) \
+             and add `{arg} = \"<path>/dataset.toml\"` there",
+            local.display()
+        );
     }
     bail!(
-        "`{arg}` is not a manifest, a folder with dataset.toml, an id of {} or a public dataset \
-         ({})",
-        local.display(),
-        PUBLIC.join(", ")
+        "`{arg}` is not a manifest, a folder with dataset.toml, or an id of {}",
+        local.display()
     )
 }
 
@@ -139,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_an_id_and_a_public_id() {
+    fn a_path_or_an_id() {
         let root = scratch("resolve").join("etendue");
         std::fs::create_dir_all(root.join("local")).unwrap();
         let data = root.join("../data/mine");
@@ -166,17 +159,14 @@ mod tests {
             root.join("local/../../data/mine/dataset.toml")
         );
         assert_eq!(by_id.name(), "mine");
-        // A public id, from the sibling checkout.
+        // A public id is not looked for beside etendue, even where a checkout has it.
         let kuka = root.join("../calibration-rs/data/kuka_1");
         std::fs::create_dir_all(&kuka).unwrap();
         std::fs::write(kuka.join("dataset.toml"), "").unwrap();
-        assert_eq!(
-            resolve("kuka_1", &root).unwrap().manifest(),
-            kuka.join("dataset.toml")
-        );
-        // DS8 is public but not there; an unknown id is nothing.
-        let e = resolve("DS8", &root).unwrap_err().to_string();
-        assert!(e.contains("public dataset `DS8`"), "{e}");
+        let e = resolve("kuka_1", &root).unwrap_err().to_string();
+        assert!(e.contains("public dataset `kuka_1`"), "{e}");
+        assert!(e.contains("data/kuka_1"), "{e}");
+        // An unknown id is nothing.
         let e = resolve("theirs", &root).unwrap_err().to_string();
         assert!(e.contains("is not a manifest"), "{e}");
     }

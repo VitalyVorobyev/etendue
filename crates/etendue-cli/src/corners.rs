@@ -63,9 +63,9 @@ const CHESS_THRESHOLD: f32 = 15.0;
 
 /// The examples' camera (the G4.1 `brown` probe camera).
 fn camera() -> CameraParams {
-    CameraParams {
-        projection: ProjectionParams::Pinhole,
-        distortion: DistortionParams::BrownConrady5 {
+    CameraParams::new(
+        ProjectionParams::Pinhole,
+        DistortionParams::BrownConrady5 {
             params: BrownConrady5 {
                 k1: -0.08,
                 k2: 0.02,
@@ -75,14 +75,14 @@ fn camera() -> CameraParams {
                 iters: 8,
             },
         },
-        sensor: SensorParams::Identity,
-        intrinsics: FxFyCxCy {
+        SensorParams::Identity,
+        FxFyCxCy {
             fx: 2318.8,
             fy: 2318.8,
             cx: 640.0,
             cy: 512.0,
         },
-    }
+    )
 }
 
 /// `camera_se3_target` of each pose (camera at the world origin). The target's
@@ -111,11 +111,7 @@ fn poses() -> Vec<(&'static str, Isometry3<f64>)> {
 fn board() -> Result<etendue_synth::board::BoardLayout> {
     let [cols, rows] = SQUARES;
     let geometry = etendue_scene::TargetGeometry::Board {
-        board: vision_calibration_dataset::TargetSpec::Chessboard {
-            rows: rows - 1,
-            cols: cols - 1,
-            square_size_m: SQUARE_M,
-        },
+        board: vision_calibration_dataset::TargetSpec::chessboard(rows - 1, cols - 1, SQUARE_M),
     };
     etendue_synth::board::layout(&geometry)?.ok_or_else(|| anyhow!("a chessboard has a layout"))
 }

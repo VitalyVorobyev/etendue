@@ -254,9 +254,16 @@ The dataset is named by:
 - a manifest path, or a folder holding `dataset.toml`;
 - an id listed in `local/datasets.toml` (in the folder `etendue` runs from; one line per dataset,
   `my_cell = "/path/to/dataset.toml"`, a relative path read from `local/`). Keep this file out of
-  version control: it is how a private dataset is named without its path;
-- the public ids `kuka_1` and `DS8`, found in a calibration-rs checkout beside etendue
-  (`../calibration-rs/data/<id>/dataset.toml`) when `local/datasets.toml` does not name them.
+  version control: it is how a private dataset is named without its path.
+
+calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its command line
+downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
+
+```bash
+cargo install vision-calibration-cli --version =1.0.0-rc.1 --locked   # `vcal`
+vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
+vcal sample fetch ds8         # prints …/ds8/dataset.toml
+```
 
 The output folder is kept as a run, like `calibrate --run`: `config.json` (the manifest and id),
 `report.json` and `result.json` (calibration-rs's export, identical to `vcal run`'s

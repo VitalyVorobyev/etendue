@@ -24,17 +24,32 @@ https://vitalyvorobyev.github.io/etendue.
 
 ## Building from source
 
-etendue depends on calibration-rs's `vision-calibration-core` and `-dataset` from crates.io. For
-development, `[patch.crates-io]` in the root `Cargo.toml` (and in the Tauri shell's) redirects
-them to a sibling checkout, so clone both side by side:
+etendue takes calibration-rs (`vision-calibration-*`) from crates.io, pinned exactly in the root
+`Cargo.toml`. Nothing else needs checking out:
 
 ```bash
-git clone https://github.com/VitalyVorobyev/calibration-rs
 git clone https://github.com/VitalyVorobyev/etendue
-git -C calibration-rs checkout v0.9.0      # the tag CI uses (CALIBRATION_RS_REF)
 cd etendue
 cargo build --workspace
 ```
+
+To try an unreleased calibration-rs, keep a `[patch.crates-io]` table in a file of your own
+(never committed) and pass it to cargo; `build-npm.mjs` and the studio's e2e setup take the same
+file as `ETENDUE_CARGO_CONFIG`:
+
+```toml
+# ~/calibration-rs-dev.toml
+[patch.crates-io]
+vision-calibration-core = { path = "/path/to/calibration-rs/crates/vision-calibration-core" }
+# … dataset, pipeline, detect, optim, linear, vision-geometry likewise
+```
+
+```bash
+cargo test --workspace --config ~/calibration-rs-dev.toml
+```
+
+The patched crates must have the version `Cargo.toml` pins, or cargo ignores the patch (with a
+warning). Restore `Cargo.lock` afterwards.
 
 The Rust toolchain (with the wasm32 target) comes from `rust-toolchain.toml`. The web side needs
 [bun](https://bun.sh) and [wasm-pack](https://rustwasm.github.io/wasm-pack/); the Python tools
@@ -109,8 +124,8 @@ contributed to `assets/robots/` also passes the robot gates, and their results g
   calibration-rs, no rendering code in `etendue-core`.
 - **nalgebra is pinned** to the version calibration-rs uses (0.34); a second nalgebra in the
   graph breaks every type crossing into `vision-calibration-core`. `cargo xtask check-layering`
-  checks it, the crate layering, and that the calibration-rs version is the same in `Cargo.toml`,
-  the workflows and `tools/closed-loop`.
+  checks it, the crate layering, and that calibration-rs is one crates.io release: the same in
+  every `Cargo.toml` requirement and in `tools/closed-loop`'s wheel, and cloned by no workflow.
 - **Determinism**: no OS entropy in kernel code; the wasm graph has no `getrandom`. Randomness is
   seeded.
 - **Gates**: every measurement goes to `docs/measurements/` with the commit SHA it was measured

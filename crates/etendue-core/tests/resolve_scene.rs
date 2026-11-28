@@ -35,17 +35,17 @@ fn optics(tilt: [f64; 2]) -> OpticsSpec {
 }
 
 fn as_built() -> CameraParams {
-    CameraParams {
-        projection: ProjectionParams::Pinhole,
-        distortion: DistortionParams::None,
-        sensor: SensorParams::Identity,
-        intrinsics: FxFyCxCy {
+    CameraParams::new(
+        ProjectionParams::Pinhole,
+        DistortionParams::None,
+        SensorParams::Identity,
+        FxFyCxCy {
             fx: 1.0,
             fy: 1.0,
             cx: 960.0,
             cy: 600.0,
         },
-    }
+    )
 }
 
 fn pose(axis: Vector3<f64>, angle: f64, t: [f64; 3]) -> Isometry3<f64> {

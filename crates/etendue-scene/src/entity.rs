@@ -177,15 +177,16 @@ impl TargetGeometry {
     /// - chessboard: `(cols + 1) × (rows + 1)` squares (the counts are
     ///   interior corners);
     /// - ChArUco: `cols × rows` squares;
-    /// - ring grid: marker centres on a hex lattice (`pitch` apart in a row,
-    ///   `pitch·√3/2` between rows) plus the outer radius on every side.
+    /// - ring grid: marker centres on its lattice plus the outer radius on
+    ///   every side. On a hex lattice they are `pitch` apart in a row and
+    ///   `pitch·√3/2` between rows; on a rect lattice `pitch` apart both ways.
     ///
     /// Returns `None` for a `board` puzzleboard, whose size depends on a
     /// named calib-targets layout this crate does not know, and for a
     /// printed PuzzlePole, which is not planar.
     #[must_use]
     pub fn extent_m(&self) -> Option<[f64; 2]> {
-        use vision_calibration_dataset::TargetSpec as Board;
+        use vision_calibration_dataset::{RinggridLatticeSpec as Lattice, TargetSpec as Board};
         match self {
             Self::Rectangle { width, height } => Some([*width, *height]),
             Self::Printed { target } => target.extent_m(),
@@ -194,6 +195,7 @@ impl TargetGeometry {
                     rows,
                     cols,
                     square_size_m,
+                    ..
                 } => Some([
                     f64::from(cols + 1) * square_size_m,
                     f64::from(rows + 1) * square_size_m,
@@ -212,14 +214,23 @@ impl TargetGeometry {
                     rows,
                     long_row_cols,
                     marker_outer_radius_m,
+                    lattice,
                     ..
-                } => Some([
-                    f64::from(long_row_cols.saturating_sub(1)) * pitch_m
-                        + 2.0 * marker_outer_radius_m,
-                    f64::from(rows.saturating_sub(1)) * pitch_m * 3f64.sqrt() / 2.0
-                        + 2.0 * marker_outer_radius_m,
-                ]),
-                Board::Puzzleboard { .. } => None,
+                } => {
+                    let row_step = match lattice {
+                        Lattice::Hex => pitch_m * 3f64.sqrt() / 2.0,
+                        Lattice::Rect => *pitch_m,
+                        // A lattice this crate does not know yet.
+                        _ => return None,
+                    };
+                    Some([
+                        f64::from(long_row_cols.saturating_sub(1)) * pitch_m
+                            + 2.0 * marker_outer_radius_m,
+                        f64::from(rows.saturating_sub(1)) * row_step + 2.0 * marker_outer_radius_m,
+                    ])
+                }
+                // A puzzleboard, or a board kind this crate does not know yet.
+                _ => None,
             },
         }
     }
@@ -258,43 +269,25 @@ mod tests {
     fn extents_follow_each_board_kind() {
         let s = 0.025;
         assert_eq!(
-            board(Board::Chessboard {
-                rows: 6,
-                cols: 9,
-                square_size_m: s
-            })
-            .extent_m(),
+            board(Board::chessboard(6, 9, s)).extent_m(),
             Some([10.0 * s, 7.0 * s])
         );
         assert_eq!(
-            board(Board::Charuco {
-                rows: 5,
-                cols: 7,
-                square_size_m: s,
-                marker_size_m: 0.018,
-                dictionary: "DICT_4X4_50".into(),
-            })
-            .extent_m(),
+            board(Board::charuco(5, 7, s, 0.018, "DICT_4X4_50")).extent_m(),
             Some([7.0 * s, 5.0 * s])
         );
-        let [w, h] = board(Board::Ringgrid {
-            pitch_m: 0.01,
-            rows: 3,
-            long_row_cols: 4,
-            marker_outer_radius_m: 0.004,
-            marker_inner_radius_m: 0.002,
-            marker_ring_width_m: 0.001,
-        })
-        .extent_m()
-        .unwrap();
+        let [w, h] = board(Board::ringgrid(0.01, 3, 4, 0.004, 0.002, 0.001))
+            .extent_m()
+            .unwrap();
         assert!((w - 0.038).abs() < 1e-15);
         assert!((h - (0.02 * 3f64.sqrt() / 2.0 + 0.008)).abs() < 1e-15);
+        let [w, h] = board(Board::ringgrid_rect(0.01, 3, 4, 0.004, 0.002, 0.001))
+            .extent_m()
+            .unwrap();
+        assert!((w - 0.038).abs() < 1e-15);
+        assert!((h - 0.028).abs() < 1e-15);
         assert_eq!(
-            board(Board::Puzzleboard {
-                layout: "puzzle_130x130".into(),
-                cell_size_m: 0.01
-            })
-            .extent_m(),
+            board(Board::puzzleboard("puzzle_130x130", 0.01)).extent_m(),
             None
         );
         assert_eq!(

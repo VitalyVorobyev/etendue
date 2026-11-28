@@ -18,8 +18,8 @@ pub enum RealCommand {
     /// are found by etendue's stripe detector, and the run reports each camera's laser plane and
     /// stripe residuals.
     Calibrate {
-        /// The dataset: a manifest (`dataset.toml`) or its folder, an id of
-        /// `local/datasets.toml`, or a public id (`kuka_1`, `DS8`: in `../calibration-rs/data`).
+        /// The dataset: a manifest (`dataset.toml`) or its folder, or an id of
+        /// `local/datasets.toml` (calibration-rs's public `kuka_1` and `DS8` too).
         dataset: String,
         /// The run's folder (a project's `runs/<name>`): config.json, report.json and
         /// calibration-rs's export as result.json, with the detection cache in `.detections`.

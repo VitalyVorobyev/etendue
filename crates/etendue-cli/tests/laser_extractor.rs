@@ -111,13 +111,11 @@ fn the_extractor_finds_the_stripe_and_nothing_of_the_board() {
             let camera = gt.cameras.iter().find(|c| c.id == view.camera).unwrap();
             let [w, h] = camera.resolution;
             let pixels = image(w as usize, h as usize, &runs);
-            let spec = LaserExtractionSpec {
-                scan_axis: if along >= across {
-                    LaserScanAxis::Cols
-                } else {
-                    LaserScanAxis::Rows
-                },
-                ..LaserExtractionSpec::default()
+            let mut spec = LaserExtractionSpec::default();
+            spec.scan_axis = if along >= across {
+                LaserScanAxis::Cols
+            } else {
+                LaserScanAxis::Rows
             };
             let found = StripeExtractor
                 .extract(GrayImageView::new(w, h, &pixels).unwrap(), &spec)

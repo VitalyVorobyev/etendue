@@ -15,10 +15,10 @@
 //!   stack ([`DETECTORS`]: calib-targets, its grid and ringgrid), which may use
 //!   a second one; their points cross into etendue as plain arrays (ADR 0001,
 //!   amendment of 2026-10-19). Never the `k` crate (it requires nalgebra ^0.30).
-//! - The calibration-rs version is the same everywhere it is spelled out:
-//!   the `vision-calibration-*` requirements in `Cargo.toml`, every
-//!   workflow's `CALIBRATION_RS_REF` tag, and the closed-loop wheel pin
-//!   ([`check_calibration_rs`]).
+//! - calibration-rs comes from crates.io at one version: the
+//!   `vision-calibration-*` requirements in `Cargo.toml` agree, the
+//!   closed-loop wheel pin is the same release, and no workflow clones a
+//!   calibration-rs checkout to build against ([`check_calibration_rs`]).
 //!
 //! `--manifest-path <Cargo.toml>` checks only the last rule, on a crate
 //! outside the workspace (the studio's Tauri shell), whose graph the
@@ -261,33 +261,47 @@ fn pin(text: &str, prefix: &str, end: char) -> Option<String> {
     })
 }
 
-/// Check that calibration-rs's version is spelled the same everywhere: the
-/// workspace requirements (the reference), each workflow's
-/// `CALIBRATION_RS_REF` (`v<version>`, the tag CI clones for the
-/// `[patch.crates-io]`), and the `vision-calibration` wheel of
-/// `tools/closed-loop`. A tag that does not match makes the patch go unused.
-/// Returns the version.
+/// Check that calibration-rs is one crates.io release everywhere: the
+/// `vision-calibration-*` requirements of `Cargo.toml` (the reference, an
+/// exact `=` pin while it is a release candidate), and the
+/// `vision-calibration` wheel of `tools/closed-loop` (the same release in
+/// PEP 440 spelling). No workflow may clone a calibration-rs checkout to
+/// build against: the build takes crates.io's. Returns the version.
 fn check_calibration_rs(root: &Path, errors: &mut Vec<String>) -> Result<String> {
     let read = |rel: &str| {
         std::fs::read_to_string(root.join(rel)).with_context(|| format!("reading {rel}"))
     };
     let cargo = read("Cargo.toml")?;
-    let version = pin(&cargo, "vision-calibration-core = \"", '"')
+    let requirement = |name: &str| {
+        pin(&cargo, &format!("{name} = \""), '"').map(|v| v.trim_start_matches('=').to_owned())
+    };
+    let version = requirement("vision-calibration-core")
         .context("Cargo.toml: no vision-calibration-core requirement")?;
-    if pin(&cargo, "vision-calibration-dataset = \"", '"').as_deref() != Some(&version) {
-        errors.push(format!(
-            "Cargo.toml: vision-calibration-dataset must require {version} like vision-calibration-core"
-        ));
+    for name in [
+        "vision-calibration-dataset",
+        "vision-calibration-pipeline",
+        "vision-calibration-detect",
+    ] {
+        if requirement(name).as_deref() != Some(&version) {
+            errors.push(format!(
+                "Cargo.toml: {name} must require {version} like vision-calibration-core"
+            ));
+        }
+    }
+    if cargo
+        .lines()
+        .any(|l| l.trim_start().starts_with("[patch.crates-io]"))
+    {
+        errors
+            .push("Cargo.toml: no `[patch.crates-io]`; calibration-rs comes from crates.io".into());
     }
     let workflows = root.join(".github/workflows");
     for entry in std::fs::read_dir(&workflows).context("reading .github/workflows")? {
         let path = entry?.path();
         let text = std::fs::read_to_string(&path)?;
-        if let Some(tag) = pin(&text, "CALIBRATION_RS_REF:", '#')
-            && tag != format!("v{version}")
-        {
+        if text.contains("CALIBRATION_RS_REF") || text.contains("calibration-rs.git") {
             errors.push(format!(
-                "{}: CALIBRATION_RS_REF {tag}, but Cargo.toml requires {version}",
+                "{}: clones calibration-rs; the build takes crates.io's",
                 path.strip_prefix(root).unwrap_or(&path).display()
             ));
         }
@@ -297,13 +311,41 @@ fn check_calibration_rs(root: &Path, errors: &mut Vec<String>) -> Result<String>
         "\"vision-calibration==",
         '"',
     );
-    if wheel.as_deref() != Some(&version) {
+    if wheel.as_deref() != Some(&pep440(&version)) {
         errors.push(format!(
-            "tools/closed-loop/pyproject.toml: vision-calibration=={}, but Cargo.toml requires {version}",
-            wheel.unwrap_or_default()
+            "tools/closed-loop/pyproject.toml: vision-calibration=={}, but Cargo.toml requires {version} ({})",
+            wheel.unwrap_or_default(),
+            pep440(&version)
         ));
     }
     Ok(version)
+}
+
+/// A Cargo (semver) version in PEP 440's normal form, as PyPI spells the
+/// wheel: `1.0.0-rc.1` → `1.0.0rc1`, `1.0.0-beta.2` → `1.0.0b2`.
+fn pep440(semver: &str) -> String {
+    let Some((release, pre)) = semver.split_once('-') else {
+        return semver.to_owned();
+    };
+    let pre = pre.replace('.', "");
+    let pre = [("alpha", "a"), ("beta", "b"), ("rc", "rc")]
+        .iter()
+        .find_map(|(long, short)| pre.strip_prefix(long).map(|n| format!("{short}{n}")))
+        .unwrap_or(pre);
+    format!("{release}{pre}")
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::pep440;
+
+    #[test]
+    fn a_cargo_pre_release_is_spelled_as_pypi_spells_it() {
+        assert_eq!(pep440("0.18.0"), "0.18.0");
+        assert_eq!(pep440("1.0.0-rc.1"), "1.0.0rc1");
+        assert_eq!(pep440("1.0.0-beta.2"), "1.0.0b2");
+        assert_eq!(pep440("1.0.0-alpha.3"), "1.0.0a3");
+    }
 }
 
 #[cfg(test)]

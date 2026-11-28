@@ -134,6 +134,7 @@ pub fn printable(geometry: &TargetGeometry) -> Result<Option<TargetSpec>> {
             rows,
             cols,
             square_size_m,
+            ..
         } => Some(TargetSpec::Chessboard(ChessboardTargetSpec::new(
             *rows,
             *cols,
@@ -145,6 +146,7 @@ pub fn printable(geometry: &TargetGeometry) -> Result<Option<TargetSpec>> {
             square_size_m,
             marker_size_m,
             dictionary,
+            ..
         } => {
             let dict = builtin_dictionary(dictionary).ok_or_else(|| {
                 Error::InvalidInput(format!("unknown ArUco dictionary `{dictionary}`"))
@@ -430,23 +432,13 @@ mod tests {
 
     fn chessboard() -> TargetGeometry {
         TargetGeometry::Board {
-            board: Board::Chessboard {
-                rows: 6,
-                cols: 9,
-                square_size_m: 0.02,
-            },
+            board: Board::chessboard(6, 9, 0.02),
         }
     }
 
     fn charuco() -> TargetGeometry {
         TargetGeometry::Board {
-            board: Board::Charuco {
-                rows: 5,
-                cols: 7,
-                square_size_m: 0.03,
-                marker_size_m: 0.0225,
-                dictionary: "DICT_4X4_50".into(),
-            },
+            board: Board::charuco(5, 7, 0.03, 0.0225, "DICT_4X4_50"),
         }
     }
 
@@ -493,11 +485,7 @@ mod tests {
         // −X/+Y in the target frame; `grid = [column, row]`. It numbers only
         // ChArUco corners, so a chessboard point has a grid label and no id.
         let board = TargetGeometry::Board {
-            board: Board::Chessboard {
-                rows: 6,
-                cols: 9,
-                square_size_m: 0.025,
-            },
+            board: Board::chessboard(6, 9, 0.025),
         };
         let points = layout(&board).unwrap().unwrap().points;
         assert_eq!(points.len(), 54);
@@ -597,13 +585,7 @@ mod tests {
         };
         assert!(layout(&plain).unwrap().is_none());
         let bad = TargetGeometry::Board {
-            board: Board::Charuco {
-                rows: 5,
-                cols: 7,
-                square_size_m: 0.03,
-                marker_size_m: 0.0225,
-                dictionary: "DICT_NOPE".into(),
-            },
+            board: Board::charuco(5, 7, 0.03, 0.0225, "DICT_NOPE"),
         };
         assert!(layout(&bad).is_err());
     }
