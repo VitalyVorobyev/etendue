@@ -1,14 +1,20 @@
 # etendue-core
 
 The optics kernel of [etendue](https://github.com/VitalyVorobyev/etendue): concrete `f64`
-geometry and physics for laser-triangulation and camera design.
+geometry and physics for camera, laser-triangulation and rig design.
 
-- Thick-lens imaging and the circle of confusion, including the Scheimpflug plane of best focus.
-- Line lasers: the fan plane, Gaussian beam width, the stripe on a target and its projection.
-- Defocus maps and the in-focus, in-view working volume; N-view voxel overlap for symmetric rigs.
-- A component bank schema (sensors, lenses, lasers).
-- The Scheimpflug design solver (sensor tilt and focus for a working geometry) behind the
-  `solver` feature.
+- **Physical cameras**: a body, a sensor and a thick lens with pupils, focused at a distance
+  (`PhysicalCamera`). Projection, blur (circle of confusion), depth of field, Scheimpflug tilt,
+  and the equivalent pinhole it hands to calibration-rs.
+- **Scenes to projection frames**: cameras placed at their entrance pupils, attached things
+  re-expressed (`from_scene`).
+- **Line lasers**: the fan plane, Gaussian beam width, and the stripe on a plane, a cylinder or a
+  mesh.
+- **Triangulation heads**: per-point samples, maps and sections of a camera–laser head, the
+  Scheimpflug hinge rule and a head optimiser.
+- **Rigs**: per-voxel camera views and laser–camera pairs of a ring of cameras, and each camera's
+  sharp range.
 
-Camera models come from calibration-rs (`vision-calibration-core`). Documentation:
+Camera models come from calibration-rs (`vision-calibration-core`). Every transcendental goes
+through `libm`, so a wasm build matches the native one bit for bit. Documentation:
 <https://vitalyvorobyev.github.io/etendue>.

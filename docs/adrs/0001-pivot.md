@@ -11,7 +11,7 @@ etendue v0.1.0 has two parts:
 - `etendue-ui`, a hand-written winit + wgpu + egui desktop app.
 
 Milestones M0–M10 and the post-MVP items are done. The original handoff
-(`docs/handoff.md`) set these constraints:
+(`docs/history/handoff.md`) set these constraints:
 
 - "Pure Rust front-to-back. No Tauri / React / Vite / Bun."
 - "No Blender dependency."
@@ -193,6 +193,6 @@ polarization, coherent diffraction, and lens-prescription databases.
 ## References
 
 - `docs/pivot/PLAN.md` §0, §2, §7, §8
-- `docs/handoff.md` (constraints superseded above)
+- `docs/history/handoff.md` (constraints superseded above)
 - lab-ui `docs/plan/PLAN.md` L8-1
 - calibration-rs ADR 0009 (pose naming) and ADR 0018 (schema-driven UI)

@@ -10,17 +10,19 @@ https://vitalyvorobyev.github.io/etendue.
 |---|---|
 | `crates/etendue-scene` | Versioned JSON documents: scene (frame tree of robots, rigs, cameras, lasers, lights, targets, parts), scenario, baked scenario, robot manifest. No I/O, no kinematics. |
 | `crates/etendue-kinematics` | URDF robots: FK, Jacobian, damped-least-squares IK, analytic OPW IK (feature `opw`); scenario compilation and baking. The only home of FK/IK. |
-| `crates/etendue-synth` | Synthetic data: canonical render camera and remap LUTs, board geometry (calib-targets' print), analytic ground truth and calibration-rs dataset emission, laser stripes, render jobs, sensor model, EXR/PNG I/O (feature `images`). |
-| `crates/etendue-core` | Optics kernel: the physical camera model (mechanical frame, pupils, focus breathing) and its bridge from scenes, thick lens, Scheimpflug circle of confusion, laser plane and beam width, defocus map, working volume, the Scheimpflug design solver. |
-| `crates/etendue-cli` | The `etendue` binary and the `etendue_cli` pipeline library (load, gt, render, detect, poses). Embeds the Blender script (`blender/etendue_blender/`). |
+| `crates/etendue-synth` | Synthetic data: canonical render camera and remap LUTs, target geometry (calib-targets' print), analytic ground truth and calibration-rs dataset emission, laser stripes, render jobs, sensor and observation noise, the pose planner, the twin of a real calibration, EXR/PNG I/O (feature `images`). |
+| `crates/etendue-core` | Optics kernel: the physical camera model (ADR 0008: mechanical frame, pupils, focus, blur, Scheimpflug tilt) and its bridge from scenes, laser plane and beam width, triangulation heads, rig coverage, a deterministic Nelder–Mead. |
+| `crates/etendue-cli` | The `etendue` binary and the `etendue_cli` pipeline library (load, gt, render, detect, calibrate, real data, poses). Embeds the Blender script (`blender/etendue_blender/`). |
 | `crates/etendue-wasm` | wasm-bindgen facade, published to npm as `@etendue/wasm`, with a typed TS layer in `js/`. |
 | `web/apps/studio` | The studio (React, three.js). `src-tauri/` is its Tauri desktop shell, its own cargo workspace. |
+| `web/apps/book-demos` | The book's interactive widgets, built into `book/src/demos`. |
+| `book/` | The user documentation (mdBook). |
 | `xtask` | `cargo xtask check-layering`, `cargo xtask emit-schemas`, `cargo xtask check-file-size` (no source file over 800 lines; the allowances in `xtask/file-size-allowances.txt` only shrink). |
 | `schemas/` | JSON Schemas emitted from `etendue-scene` (CI checks them for drift). |
 | `assets/robots/` | Robot descriptions (`robot.urdf`, `robot.json`); meshes are rebuilt by `tools/robot-assets`. |
 | `examples/` | Example scenes and scenarios. |
 | `tools/` | `robot-assets` (pinned upstream robots → URDF + GLB), `closed-loop` (calibration-rs closed loop), `fixtures` (FK fixtures). |
-| `docs/` | Design records: `adrs/`, `pivot/PLAN.md` (the roadmap and its gates), `measurements/` (every gate result, with commit SHA), `derivations/`, and `kernel.md` (the optics kernel's module map, API shapes and the legacy kernel's conventions; the book's model pages are the user-facing explanation). |
+| `docs/` | Design records: `pivot/PLAN.md` (the roadmap: current phase, proposed next, deferred), `adrs/`, `measurements/` (every gate result with its commit SHA; `README.md` indexes them and lists each gate's command), `derivations/`, `kernel.md` (the optics kernel's module map and API shapes), and `history/` (the finished phases P0–P19 and the original handoff). |
 
 ## Building from source
 
@@ -71,22 +73,30 @@ CI runs these on Linux, macOS and Windows; run them before a pull request:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 cargo clippy -p etendue-wasm --target wasm32-unknown-unknown -- -D warnings
 cargo xtask check-layering && cargo xtask emit-schemas --check && cargo xtask check-file-size
-cargo test -p <crate> --all-features          # per crate (core, scene, kinematics, synth), never workspace-wide
+cargo xtask check-layering --manifest-path web/apps/studio/src-tauri/Cargo.toml
+cargo clippy -p <crate> --all-features --all-targets -- -D warnings   # per crate (core, scene, kinematics, synth),
+cargo test -p <crate> --all-features                                  # never workspace-wide
 cargo clippy --manifest-path web/apps/studio/src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml
+cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml       # both need web/apps/studio/dist to exist
+# web/ and etendue-wasm (after node crates/etendue-wasm/scripts/build-npm.mjs):
 cd web && bun run generate:types:check && bun run check:deps && bun run typecheck \
   && bun run lint && bun run format:check && bun run test && bun run build \
   && (cd apps/studio && bun run test:e2e)
+bun run --filter @etendue/book-demos build && mdbook build ../book && (cd apps/book-demos && bun run test:e2e)
 ```
+
+The closed loops (G5.1, G5.3) and the wasm gates (G0.1, G2.1) run in CI too; their commands, and
+every other gate's, are in `docs/measurements/README.md`.
 
 The web toolchain is TypeScript 7, oxlint (type-aware, `web/.oxlintrc.json`) and oxfmt
 (`.oxfmtrc.json`); `bun run format` formats. Run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` to skip formatting commits in blame.
 
-Gates that need Blender run locally (the pinned version is in `etendue.toml`). Their commands are
-in each `docs/measurements/` record.
+Gates that need Blender, a GPU or real data run locally (the pinned Blender version is in
+`etendue.toml`); `docs/measurements/README.md` lists them.
 
 ## Adding a robot to the library
 

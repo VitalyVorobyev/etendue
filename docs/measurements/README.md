@@ -1,0 +1,100 @@
+# Gate measurements
+
+Every gate result, with the commit it was measured on (CLAUDE.md constraint 7). Records are not
+edited after the fact. A later measurement gets a record of its own, and the index below says
+which record is current. The gates are defined in `docs/pivot/PLAN.md` (P20 onward) and
+`docs/history/plan-p0-p19.md` (P0–P19).
+
+Status: **current** is the latest result of a gate that still stands. **Superseded** means a later
+record re-ran it. A **characterisation** measures something without a pass bar, or is a gate that
+was mis-set or retired by a user decision. **Historical** records code that is gone.
+
+## Index
+
+| Area | Record | Gates | Status |
+|---|---|---|---|
+| Dependency bumps | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current |
+| | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
+| | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
+| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_0) |
+| | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in calibration_rs_1_0) |
+| | [g2_3_generator.md](g2_3_generator.md) | G2.3 sphere generator time | current |
+| Kinematics | [g1_1_fk.md](g1_1_fk.md), [g1_2_ik.md](g1_2_ik.md), [g1_3_robot_assets.md](g1_3_robot_assets.md), [g1_4_motion.md](g1_4_motion.md) | G1.1–G1.4 | current |
+| Studio | [g2_2_perf.md](g2_2_perf.md) | G2.2 playback frame time (GPU, local) | current |
+| | [p8_edit_baseline.md](p8_edit_baseline.md), [g8_1_drag.md](g8_1_drag.md) | P8 baseline, G8.1–G8.2 live editing | current |
+| | [g12_robot.md](g12_robot.md) | G12.1–G12.2 jogging | current |
+| | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
+| Synthesis | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
+| Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current |
+| | [g4_2_corner_bias.md](g4_2_corner_bias.md) | G4.2 corner bias | characterisation (mis-set) |
+| | [p4_5_determinism.md](p4_5_determinism.md), [p4_6_sensor.md](p4_6_sensor.md) | P4-5, P4-6 | current |
+| Closed loop | [closed_loop.md](closed_loop.md), [g5_3_laser_closed_loop.md](g5_3_laser_closed_loop.md), [head_triangulation.md](head_triangulation.md) | G5.1, G5.3, G5.3b, G5.3c | current (re-run in calibration_rs_1_0) |
+| | [closed_loop_images.md](closed_loop_images.md), [p5_1c_saddle_point.md](p5_1c_saddle_point.md), [g5_2_laser_width.md](g5_2_laser_width.md) | P5-1b image loop, P5-1c, G5.2 | current (its gate is an open decision) |
+| Optics | [g9_1_g9_4_camera_model.md](g9_1_g9_4_camera_model.md) | G9.1, G9.4 physical camera | current |
+| | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
+| | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
+| Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
+| | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
+| Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_0) |
+| | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14) |
+| | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
+
+## How to re-run
+
+Most gates run in CI (`cargo test --workspace`, the closed-loop and wasm jobs). These are the ones
+with a command of their own. Blender, GPU and real-data gates run locally only. Each record
+repeats its full procedure.
+
+```bash
+# wasm (after node crates/etendue-wasm/scripts/build-npm.mjs)
+node crates/etendue-wasm/tests/node/g01_parity.mjs > target/g01.json
+cargo run -p etendue-wasm --example g01_verify -- target/g01.json      # G0.1: 0 bit mismatches
+gzip -9c crates/etendue-wasm/pkg/etendue_wasm_bg.wasm | wc -c          # G2.1: ≤ 1572864
+node crates/etendue-wasm/tests/node/g2_3_generator.mjs                 # G2.3 ≤ 100 ms
+node crates/etendue-wasm/tests/node/g10_1_head.mjs                     # G10.1 ≤ 30 ms
+node crates/etendue-wasm/tests/node/g11_3_coverage.mjs                 # G11.3 64³ ≤ 100 ms
+node crates/etendue-wasm/tests/node/g12_2_jog.mjs                      # G12.2 (G12.1 is in the G0.1 probe)
+(cd web/apps/studio && bun run test:perf)                              # G2.2, headed Chromium on the GPU
+
+# Kinematics
+cargo test -p etendue-kinematics --all-features --test gates -- --nocapture   # G1.1, G1.2 (incl. OPW)
+cargo run --release -p etendue-kinematics --example g1_2_ik                   # full G1.2 report
+cargo test -p etendue-kinematics --test motion -- --nocapture                 # G1.4
+uv run --locked --project tools/robot-assets tools/robot-assets/build.py --report docs/measurements/g1_3_robot_assets.md   # G1.3
+uv run tools/fixtures/fk_fixture.py                                           # G1.1 fixtures (Pinocchio)
+
+# Synthesis and optics
+cargo test -p etendue-synth --test g3_2 -- --nocapture                        # G3.2
+cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
+cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
+
+# Blender (local; the pinned version is in etendue.toml)
+cargo run --release -p etendue-cli -- measure g4-1 -o target/g4_1             # G4.1, Blender side
+(cd web/apps/studio && bun x vitest run --project browser)                    # G4.1, web side
+cargo run --release -p etendue-cli -- measure g4-2 -o target/g4_2             # G4.2
+(cd web/apps/studio && bun x vitest run --project browser src/probe/g4_3.browser.test.ts)   # G4.3 (after g4-2)
+cargo run --release -p etendue-cli -- measure p4-5 -o target/p4_5             # P4-5
+cargo test -p etendue-synth --release --test ptc -- --nocapture               # P4-6
+python3 -m unittest discover -s crates/etendue-cli/blender/tests              # Blender conventions
+
+# Closed loop (G5.1, G5.3, G5.3b gated on exact input; CI runs them)
+etendue gt examples/closed_loop_ur5e/scene.json examples/closed_loop_ur5e/scenario.json -o target/gt
+etendue calibrate target/gt [--camera ID] [--noise n.json --trials N] -o report.json
+uv run --locked --project tools/closed-loop tools/closed-loop/parity.py report.json target/gt [--camera ID]   # G13.1
+uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py target/gt [--camera ID]         # the wheel's loop
+# P5-1b image loop (Blender): gt, render linear at s = 4, detect, calibrate from features
+etendue render examples/closed_loop_ur5e/{scene,scenario}.json -o target/gt --supersample 4 --samples 16 \
+  --sensor examples/closed_loop_ur5e/sensor_linear.json
+etendue detect target/gt
+uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py target/gt --features target/gt/features.json
+cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocapture   # G18
+
+# Real data (local; ids in the git-ignored local/datasets.toml)
+cargo install vision-calibration-cli --version =1.0.0-rc.1 --locked          # vcal
+vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
+VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
+cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2
+cargo test --release -p etendue-cli --test p1 -- --ignored --nocapture       # P1 (characterisation); ETENDUE_P1_SEEDS
+```
+
+Private datasets are named by id only; anything committed gives aggregate numbers only.
