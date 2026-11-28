@@ -22,7 +22,7 @@ pub(super) const MIN_CHAIN: usize = 16;
 const MAX_WIDTH_RATIO: f64 = 2.0;
 
 /// The centres of `centres` (one per scan line, as [`super::extract_along`] gives them) on chains
-/// of at least [`MIN_CHAIN`], at most [`MAX_WIDTH_RATIO`] times as wide as the longest; `along_x`
+/// of at least `MIN_CHAIN` (16) centres, at most `MAX_WIDTH_RATIO` (2) times as wide as the longest; `along_x`
 /// says which coordinate is the scan line's (`x` for a stripe along x).
 #[must_use]
 pub fn chained(centres: &[Centre], along_x: bool) -> Vec<Centre> {
