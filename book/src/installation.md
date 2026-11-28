@@ -116,15 +116,13 @@ Build from source for an unsupported platform, or to work on etendue itself.
   `sudo apt-get install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
   macOS needs the Xcode command-line tools; Windows needs WebView2 (preinstalled on Windows 11).
 
-etendue builds against [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs), checked
-out **next to it** (in the same parent folder):
-
 ```bash
-git clone https://github.com/VitalyVorobyev/calibration-rs
-git -C calibration-rs checkout v0.9.0
 git clone https://github.com/VitalyVorobyev/etendue
 cd etendue
 ```
+
+Its dependencies, [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs) included,
+come from crates.io.
 
 All the commands below run from the `etendue` folder.
 

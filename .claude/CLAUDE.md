@@ -56,8 +56,8 @@ cargo run --release -p etendue-cli -- measure p4-5 -o target/p4_5               
 cargo run --release -p etendue-cli -- measure g4-2 -o target/g4_2                                          # G4.2 corner bias (chess-corners)
 cd web/apps/studio && bun x vitest run --project browser src/probe/g4_3.browser.test.ts                   # G4.3 web vs Blender (after g4-2)
 cargo test -p etendue-synth --release --test ptc -- --nocapture                                           # P4-6 photon transfer
-cargo run --release -p etendue-cli -- real calibrate <id | dataset.toml> -o runs/<name>               # P20a real dataset (calibration-rs's runner; ids in git-ignored local/datasets.toml, kuka_1/DS8 from ../calibration-rs/data)
-VCAL=<calibration-rs>/target/release/vcal cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # gate R1 (local data): real calibrate = calibration-rs's vcal, bit for bit
+cargo run --release -p etendue-cli -- real calibrate <id | dataset.toml> -o runs/<name>               # P20a real dataset (calibration-rs's runner; ids in git-ignored local/datasets.toml; kuka_1/DS8 via `vcal sample fetch`)
+VCAL=<vcal 1.0.0-rc.1> cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # gate R1 (local data): real calibrate = calibration-rs's vcal, bit for bit
 cargo run --release -p etendue-cli -- real twin runs/<name> --trials 200 -o runs/<name>_twin   # P20b the real run's twin (truth = its result, its poses and seen points); --exact: G5.1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture                                  # gate T1 + T2 tables (local data: kuka_1, DS8)
 cargo run --release -p etendue-cli -- real split-half runs/<name> -o split_half.json                    # P20c planner σ (on the twin) vs real σ vs split-half σ
@@ -230,7 +230,7 @@ calibration-rs 0.8.2); keep it that way. Never call entropy from kernel code.
 
 **Studio desktop app** (ADR 0007; the main app since the egui app was deleted, 2026-10-17, tag
 `egui-ui-final`) — `web/apps/studio/src-tauri`, Tauri 2, its own cargo
-workspace (restates the calibration-rs patch and dev profile; `check-layering --manifest-path`
+workspace (restates the dev profile; `check-layering --manifest-path`
 guards its nalgebra). Native commands on the `etendue_cli` library: `generate_dataset` (gt →
 Blender → detect, progress over a channel, `cancel_run`), `blender_status`, `scenario_from_poses`,
 `calibrate_dataset` (P13: `etendue-cli::calibrate::run_dir` on a generated dataset, kept by `write_run` in the
@@ -262,18 +262,19 @@ math), `three-react` (R3F; per-frame work in `useFrame`, never React state), `wo
 Changes to them are lab-ui PRs (drafts until reviewed). `scripts/check-deps.ts` checks the
 studio imports only what it declares.
 
-**calibration-rs dependency: crates.io + `[patch.crates-io]`**
-- `vision-calibration-core = "0.18.0"` and `vision-calibration-dataset = "0.18.0"` come from
-  crates.io, so the library crates are publishable.
-- The root `Cargo.toml` `[patch.crates-io]` redirects them to
-  `../calibration-rs/crates/*` for local development. The sibling checkout must exist
-  to build this workspace. Published crates do not need it.
-- CI clones calibration-rs at `CALIBRATION_RS_REF` (a tag). Bump that together with the
-  version requirement.
-- Every calibration-rs crate in the graph has a `[patch]` line: core, dataset, and
-  (P13) pipeline, optim, linear, detect and vision-geometry, so they all come from one
-  checkout. Do not add a patch line for a crate nothing uses yet: cargo warns about
-  unused patches on every command.
+**calibration-rs dependency: crates.io only**
+- `vision-calibration-{core,dataset,pipeline,detect} = "=1.0.0-rc.1"` (root `Cargo.toml`, exact
+  while it is a release candidate). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
+  `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
+  (PEP 440 spelling, `1.0.0rc1`).
+- Bump calibration-rs in one change: the four requirements, the shell's lock, the wheel, a
+  measurement record (`docs/measurements/calibration_rs_<v>.md`).
+- To try an unreleased calibration-rs, pass a local `[patch.crates-io]` file with
+  `cargo --config <file>` (`ETENDUE_CARGO_CONFIG` for `build-npm.mjs` and the e2e setup); never
+  commit it (CONTRIBUTING.md).
+- Real datasets (`etendue real`, gates R1/T1/P1) resolve only through the git-ignored
+  `local/datasets.toml`. The public `kuka_1` and `DS8` come from `vcal sample fetch`; R1's `vcal`
+  is `cargo install vision-calibration-cli --version =<pinned>` (or `VCAL=<path>`).
 - `serde_json` has `float_roundtrip` enabled workspace-wide, because the default parser
   can be off by one ULP. Keep it: bit-exact round trips of poses and ground truth depend
   on it.
@@ -292,20 +293,12 @@ match calibration-rs exactly.
 **One exception** (ADR 0001 amendment of 2026-10-19, user decision):
 - `vision-calibration-pipeline` (in `etendue-cli`, for `etendue calibrate`) pulls calibration-rs's
   detectors. The detector stack (calib-targets, projective-grid, ringgrid) runs on nalgebra 0.35, as
-  it does in calibration-rs. calibration-rs 0.18.0's detectors use calib-targets 0.16.1, the same
-  copy as etendue's, on 0.35.
+  it does in calibration-rs (1.0.0-rc.1: calib-targets 0.16.3, ringgrid 0.16).
 - Its points cross into etendue only as plain arrays (`etendue-cli::detect`).
 - `cargo xtask check-layering` allows the second nalgebra for those crates only.
 - If a `cargo update` drags `projective-grid` back to 0.34, the detectors stop compiling. Re-resolve
   with `cargo update -p nalgebra@0.35.0 --precise 0.34.2` (it fails, but re-resolves), then
   `cargo update -p projective-grid`, in the root and in `web/apps/studio/src-tauri`.
-- Both locks are resolved against calibration-rs at `CALIBRATION_RS_REF`, which is what CI builds.
-  A sibling checkout on another branch resolves differently. Build against a clean clone of the tag
-  with `cargo … --config <file>`, where the file holds a `[patch.crates-io]` table with the seven
-  calibration-rs paths. Config patches override the manifest's.
-  - `build-npm.mjs` and the e2e setup take the same file as `ETENDUE_CARGO_CONFIG`.
-  - `cargo xtask check-layering` runs `cargo metadata` without the override, so it re-locks
-    against the sibling. Restore `Cargo.lock` after it (`git checkout Cargo.lock`).
 
 ## Conventions
 
@@ -445,7 +438,7 @@ also run its gates (`cargo clippy/test --manifest-path web/apps/studio/src-tauri
 | User docs (mdBook: user guide, CLI, formats, optics) | `book/`; `README.md` is user-facing and links no dev material |
 | Developer guide (layout, build, checks, conventions, releases) | `CONTRIBUTING.md` |
 | Project format, component library | `examples/etendue-project.json`, `examples/library/`; `etendue project check` (ADR 0009) |
-| calibration-rs source | `../calibration-rs/` |
+| calibration-rs | crates.io `vision-calibration-*`, https://github.com/VitalyVorobyev/calibration-rs |
 
 ## Roadmap
 

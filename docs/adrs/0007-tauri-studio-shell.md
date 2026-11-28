@@ -62,7 +62,8 @@ does with `app/src-tauri`. This keeps tauri-build's dependency tree out of
 
 Because it is outside the workspace, it restates what the root workspace
 gives its members:
-- the calibration-rs `[patch.crates-io]`;
+- the calibration-rs `[patch.crates-io]` (*amended 2026-11-28:* removed with the
+  root's; both workspaces take calibration-rs from crates.io);
 - the dev profile.
 
 Its graph is checked for the single-nalgebra pin by
