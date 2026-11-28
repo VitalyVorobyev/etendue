@@ -103,7 +103,8 @@ finds and warns that the version is unpinned. See [Troubleshooting](troubleshoot
 
 ## From source
 
-Build from source for an unsupported platform, or to work on etendue itself.
+Build from source for an unsupported platform. To work on etendue itself (its checks, gates and
+conventions), see [CONTRIBUTING.md](https://github.com/VitalyVorobyev/etendue/blob/main/CONTRIBUTING.md).
 
 ### Prerequisites
 

@@ -349,15 +349,14 @@ is then conditional on it); a single camera's own workflow. `--procedure` runs a
 id or a procedure file, as `calibrate --procedure` takes it. The report (`-o`) holds every split,
 the three system σ and every parameter's.
 
-Gate P1 asks that the planner's system σ be within 25 % of the split-half σ. With white views
-(the planner's model for a synthetic cell, and `scenario plan`'s), the planner's σ is a lower bound
-wherever the residuals vary from view to view more than white noise would (a real board, a real
-detector): the halves disagree by more than it predicts. Where the robot pose error dominates the
-system σ, the planner is only as good as its prior. The learnt noise model addresses both, and on
-`kuka_1` and `DS8` it predicts the split-half σ within 25 %. Its robot error rests on the view
-scatter describing every direction alike (the assumption calibration-rs makes when it scales its
-covariance by it), so treat it as an estimate: on `DS8` it is sensitive to which calibration's view
-scatter it takes.
+**Reading it.** With white views (the planner's model for a synthetic cell, and `scenario
+plan`'s), the planner's σ is a lower bound wherever the residuals vary from view to view more than
+white noise would (a real board, a real detector): the halves disagree by more than it predicts.
+Where the robot pose error dominates the system σ, the planner is only as good as its prior. The
+learnt noise model addresses both. On `kuka_1` the planner then agrees with the split-half σ
+(0.81 of it). On `DS8` it reads 0.90 or 0.63, depending on which calibration's view scatter it
+takes. With 30–40 views, one split-half estimate moves by 0.2–0.3 from one draw of the halves to
+the next, so read the ratio as agreement within that spread, not as a precise number.
 
 ## `scenario from-poses`
 
@@ -457,7 +456,7 @@ $ etendue scenario plan examples/closed_loop_ur5e/scene.json \
   (`"free": {"refine_rig": true}`) and takes the robot's poses as exact, at `--noise-px` of pixel
   noise per axis. The per-parameter σ it predicts match calibration-rs's own covariance to about
   5 %, and calibrating noisy observations from the chosen poses gives the predicted system
-  error ([measurement](https://github.com/VitalyVorobyev/etendue/blob/main/docs/measurements/g18_pose_planning.md)).
+  error (measured on the examples' cells: within 5 %).
 - **`--report`** writes the picks in order, the system σ after each (the curve to choose a budget
   from), the evenly thinned grid's σ for comparison (`grid_sigma_mm`, and `grid_sigma_curve_mm`
   for every smaller number), and every parameter's predicted σ. The picks for a budget are the

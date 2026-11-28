@@ -34,6 +34,9 @@ calibration came to the truth.
   trials, see each parameter's spread beside the solver's predicted σ, and every view's residuals.
 - **Pose planning**: suggest the robot poses that calibrate the cell best for a pose budget,
   ranked by the predicted error of a measured point in the robot's base, in mm.
+- **Real data** (command line): calibrate a real [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs)
+  dataset, laser rigs included, then build its simulated twin at the same robot poses. The twin
+  shows where the simulation and the planner's σ differ from the real cell.
 - **Library**: sensors, lenses, lasers, cameras, heads, rigs, mounts, targets and calibration
   procedures, plus imported robots, from the built-ins, your own bank and the project, with a
   guided builder that turns
