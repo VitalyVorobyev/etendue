@@ -2,8 +2,8 @@
 //!
 //! For each dataset (`kuka_1` and `DS8`, or the ids in `ETENDUE_R1_DATASETS`, resolved as
 //! `etendue real calibrate` resolves them from the workspace root), this runs calibration-rs's
-//! command line (`vcal run --redetect`, the binary in `VCAL`, default
-//! `../calibration-rs/target/release/vcal`, built from the tag etendue pins) and etendue's real
+//! command line (`vcal run --redetect`, the binary in `VCAL`, default `vcal` on the `PATH`; the
+//! release etendue pins, from `cargo install vision-calibration-cli --version =<it>`) and etendue's real
 //! calibration, both detecting afresh, and compares bit for bit:
 //! - etendue's kept export (`result.json`) with vcal's `calibration.json`, every number;
 //! - the report's estimate (intrinsics, distortion, `cam_se3_rig`, hand-eye), every residual
@@ -106,11 +106,9 @@ fn export_of(v: &Value) -> (Box<dyn CalibratedCameras>, Option<Iso3>, f64) {
             let e: SingleCamHandeyeExport = serde_json::from_value(v.clone()).unwrap();
             let he = match e.handeye {
                 SingleCamHandeyeSolution::EyeInHand {
-                    gripper_se3_camera, ..
-                } => gripper_se3_camera,
-                SingleCamHandeyeSolution::EyeToHand {
-                    camera_se3_base, ..
-                } => camera_se3_base,
+                    gripper_se3_cam, ..
+                } => gripper_se3_cam,
+                SingleCamHandeyeSolution::EyeToHand { cam_se3_base, .. } => cam_se3_base,
             };
             let mean = e.mean_reproj_error;
             (Box::new(e), Some(he), mean)
@@ -204,10 +202,7 @@ fn compare(report: &Report, vcal: &Value, quality: &Value, used: usize, t: &mut 
 
 /// `vcal run --redetect` of `manifest` into `out`: the number of views it used.
 fn vcal(manifest: &Path, out: &Path) -> usize {
-    let bin = std::env::var_os("VCAL").map_or_else(
-        || root().join("../calibration-rs/target/release/vcal"),
-        PathBuf::from,
-    );
+    let bin = std::env::var_os("VCAL").map_or_else(|| PathBuf::from("vcal"), PathBuf::from);
     let output = Command::new(&bin)
         .arg("run")
         .arg(manifest)

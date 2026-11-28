@@ -10,7 +10,7 @@ use etendue_synth::PixelCentre;
 use etendue_synth::dataset::{EmitOptions, GtHandeye, emit};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec};
 use nalgebra::Point3;
-use vision_calibration_dataset::{Topology, validate};
+use vision_calibration_dataset::{ProblemKind, validate};
 
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -73,7 +73,7 @@ fn eye_in_hand_example_emits_a_valid_rig_handeye_dataset() {
     validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
     assert_eq!(
         bundle.dataset.as_ref().unwrap().topology,
-        Topology::RigHandeye
+        ProblemKind::RigHandeye
     );
 
     let gt = &bundle.gt;
@@ -150,7 +150,7 @@ fn eye_to_hand_example_emits_an_eye_to_hand_dataset() {
     validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
     assert_eq!(
         bundle.dataset.as_ref().unwrap().topology,
-        Topology::RigHandeye
+        ProblemKind::RigHandeye
     );
     let Some(GtHandeye::EyeToHand {
         gripper_se3_target, ..
@@ -206,7 +206,7 @@ fn laser_example_emits_a_valid_rig_handeye_laserline_dataset() {
         validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
         assert_eq!(
             bundle.dataset.as_ref().unwrap().topology,
-            Topology::RigHandeyeLaserline
+            ProblemKind::RigHandeyeLaserline
         );
         for c in &bundle.dataset.as_ref().unwrap().cameras {
             assert!(c.laser_images.is_some(), "{name} {}: laser images", c.id);
@@ -300,7 +300,7 @@ fn one_laser_per_camera_gives_each_camera_its_own_plane() {
     let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
     validate(bundle.dataset.as_ref().unwrap()).unwrap();
     let gt = &bundle.gt;
-    assert_eq!(gt.topology, Topology::RigHandeyeLaserline);
+    assert_eq!(gt.topology, ProblemKind::RigHandeyeLaserline);
     let linked: Vec<(&str, Option<&str>)> = gt
         .lasers
         .iter()
@@ -398,7 +398,7 @@ fn a_single_camera_with_its_laser_is_a_laserline_device() {
     laser.camera = Some(cam.id.clone());
     let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
     let dataset = bundle.dataset.expect("a dataset");
-    assert_eq!(dataset.topology, Topology::LaserlineDevice);
+    assert_eq!(dataset.topology, ProblemKind::LaserlineDevice);
     validate(&dataset).expect("calibration-rs accepts it");
     assert!(
         dataset.robot_poses.is_some(),

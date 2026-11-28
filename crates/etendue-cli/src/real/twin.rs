@@ -23,7 +23,7 @@ use etendue_synth::observe::{
 use etendue_synth::twin::{TwinCamera, TwinView};
 use nalgebra::Isometry3;
 use vision_calibration_core::{CorrespondenceView, RunControl};
-use vision_calibration_dataset::{DatasetSpec, Topology};
+use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::common::HandeyeSolution;
 use vision_calibration_pipeline::dataset_runner::{
@@ -96,8 +96,8 @@ pub fn twin(run: &Path) -> Result<Twin> {
     let result = run.join(RUN_RESULT);
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
     let (cameras, handeye, views, uncertainty, robot) = match spec.topology {
-        Topology::SingleCamHandeye => {
-            let e: SingleCamHandeyeExport = crate::read_json(&result, "calibration result")?;
+        ProblemKind::SingleCamHandeye => {
+            let e: SingleCamHandeyeExport = read_result(&result)?;
             let input = build_single_cam_handeye_input(&spec, &base, detection, &control)?.input;
             let views = input
                 .views
@@ -106,20 +106,20 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 .collect::<Vec<_>>();
             let handeye = match e.handeye {
                 SingleCamHandeyeSolution::EyeInHand {
-                    gripper_se3_camera,
+                    gripper_se3_cam,
                     base_se3_target,
-                } => eye_in_hand(gripper_se3_camera, base_se3_target),
+                } => eye_in_hand(gripper_se3_cam, base_se3_target),
                 SingleCamHandeyeSolution::EyeToHand {
-                    camera_se3_base,
+                    cam_se3_base,
                     gripper_se3_target,
-                } => eye_to_hand(camera_se3_base, gripper_se3_target),
+                } => eye_to_hand(cam_se3_base, gripper_se3_target),
             };
             let cameras = vec![camera(&ids[0], e.camera, sizes[0], Isometry3::identity())];
-            let robot = e.robot_deltas.and(e.robot_pose_sigma);
+            let robot = e.robot_refinement.map(|r| r.sigma);
             (cameras, handeye, views, e.uncertainty, robot)
         }
-        Topology::RigHandeye => {
-            let e: RigHandeyeExport = crate::read_json(&result, "calibration result")?;
+        ProblemKind::RigHandeye => {
+            let e: RigHandeyeExport = read_result(&result)?;
             let input = build_rig_handeye_input(&spec, &base, detection, &control)?.input;
             let views = input
                 .views
@@ -154,7 +154,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 .enumerate()
                 .map(|(i, (p, x))| camera(&ids[i], p, sizes[i], x))
                 .collect();
-            let robot = e.robot_deltas.and(e.robot_pose_sigma);
+            let robot = e.robot_refinement.map(|r| r.sigma);
             (cameras, handeye, views, e.uncertainty, robot)
         }
         other => bail!(
@@ -293,4 +293,19 @@ fn eye_to_hand(rig_se3_base: Isometry3<f64>, gripper_se3_target: Isometry3<f64>)
         rig_se3_base,
         gripper_se3_target,
     }
+}
+
+/// A run's `result.json`, calibration-rs's export. Exports carry a `schema_version` since
+/// calibration-rs 1.0, so a run calibrated before it reads as an error that says so.
+fn read_result<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    crate::read_json(path, "calibration result").map_err(|e| {
+        if format!("{e:#}").contains("schema_version") {
+            e.context(
+                "the run was calibrated by a calibration-rs before 1.0: \
+                 calibrate it again with `etendue real calibrate`",
+            )
+        } else {
+            e
+        }
+    })
 }

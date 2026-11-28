@@ -179,17 +179,17 @@ mod tests {
     };
 
     fn camera() -> CameraModel {
-        CameraParams {
-            projection: ProjectionParams::Pinhole,
-            distortion: DistortionParams::None,
-            sensor: SensorParams::Identity,
-            intrinsics: FxFyCxCy {
+        CameraParams::new(
+            ProjectionParams::Pinhole,
+            DistortionParams::None,
+            SensorParams::Identity,
+            FxFyCxCy {
                 fx: 100.0,
                 fy: 100.0,
                 cx: 49.5,
                 cy: 39.5,
             },
-        }
+        )
         .build()
         .unwrap()
     }

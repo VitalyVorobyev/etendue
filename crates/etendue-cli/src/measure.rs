@@ -52,9 +52,9 @@ fn cameras() -> Vec<(&'static str, CameraParams)> {
     vec![
         (
             "brown",
-            CameraParams {
-                projection: ProjectionParams::Pinhole,
-                distortion: DistortionParams::BrownConrady5 {
+            CameraParams::new(
+                ProjectionParams::Pinhole,
+                DistortionParams::BrownConrady5 {
                     params: BrownConrady5 {
                         k1: -0.08,
                         k2: 0.02,
@@ -64,15 +64,15 @@ fn cameras() -> Vec<(&'static str, CameraParams)> {
                         iters: 8,
                     },
                 },
-                sensor: SensorParams::Identity,
-                intrinsics: intrinsics(2318.8, 2318.8, 640.0, 512.0),
-            },
+                SensorParams::Identity,
+                intrinsics(2318.8, 2318.8, 640.0, 512.0),
+            ),
         ),
         (
             "offcentre_tilt",
-            CameraParams {
-                projection: ProjectionParams::Pinhole,
-                distortion: DistortionParams::BrownConrady5 {
+            CameraParams::new(
+                ProjectionParams::Pinhole,
+                DistortionParams::BrownConrady5 {
                     params: BrownConrady5 {
                         k1: -0.05,
                         k2: 0.01,
@@ -82,14 +82,14 @@ fn cameras() -> Vec<(&'static str, CameraParams)> {
                         iters: 8,
                     },
                 },
-                sensor: SensorParams::Scheimpflug {
+                SensorParams::Scheimpflug {
                     params: ScheimpflugParams {
                         tilt_x: 2f64.to_radians(),
                         tilt_y: -1f64.to_radians(),
                     },
                 },
-                intrinsics: intrinsics(2300.0, 2296.0, 612.3, 541.7),
-            },
+                intrinsics(2300.0, 2296.0, 612.3, 541.7),
+            ),
         ),
     ]
 }

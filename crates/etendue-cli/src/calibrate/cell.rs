@@ -90,11 +90,15 @@ pub fn covariance(report: &Report) -> Option<(Vec<String>, DMatrix<f64>, Option<
     Some((labels, m, scatter))
 }
 
-/// A calibration-rs label in the planner's names.
+/// A calibration-rs label in the planner's names. calibration-rs 1.0 names the single camera's
+/// hand-eye `gripper_se3_cam` / `cam_se3_base`; runs kept before it say `gripper_se3_camera` /
+/// `camera_se3_base`.
 fn planner_label(label: &str) -> String {
     let label = label
         .replace("gripper_se3_camera.", "gripper_se3_rig.")
-        .replace("camera_se3_base.", "rig_se3_base.");
+        .replace("gripper_se3_cam.", "gripper_se3_rig.")
+        .replace("camera_se3_base.", "rig_se3_base.")
+        .replace("cam_se3_base.", "rig_se3_base.");
     if label.contains('.') {
         label
     } else {
@@ -112,6 +116,8 @@ mod tests {
         assert_eq!(planner_label("cam1.cx"), "cam1.cx");
         assert_eq!(planner_label("gripper_se3_camera.rx"), "gripper_se3_rig.rx");
         assert_eq!(planner_label("camera_se3_base.tz"), "rig_se3_base.tz");
+        assert_eq!(planner_label("gripper_se3_cam.rx"), "gripper_se3_rig.rx");
+        assert_eq!(planner_label("cam_se3_base.tz"), "rig_se3_base.tz");
         assert_eq!(planner_label("base_se3_target.ty"), "base_se3_target.ty");
     }
 }

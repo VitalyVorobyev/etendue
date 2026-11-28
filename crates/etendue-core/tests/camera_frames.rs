@@ -16,17 +16,17 @@ use nalgebra::{Point2, Point3};
 const PITCH: f64 = 5.86e-6;
 
 fn as_built() -> CameraParams {
-    CameraParams {
-        projection: ProjectionParams::Pinhole,
-        distortion: DistortionParams::None,
-        sensor: SensorParams::Identity,
-        intrinsics: FxFyCxCy {
+    CameraParams::new(
+        ProjectionParams::Pinhole,
+        DistortionParams::None,
+        SensorParams::Identity,
+        FxFyCxCy {
             fx: 1.0,
             fy: 1.0,
             cx: 960.3,
             cy: 600.7,
         },
-    }
+    )
 }
 
 fn lens(g: f64, e: f64) -> Lens {

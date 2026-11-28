@@ -13,8 +13,7 @@ default-run = "etendue-studio"
 # Its own workspace, outside the etendue one (ADR 0007): tauri-build's
 # dependency tree stays out of `cargo build --workspace`, and the web toolchain
 # owns this crate. The etendue crates come in by path. What the root
-# workspace applies to its members is restated here: the calibration-rs patch
-# (below) and the dev profile. CI checks the single-nalgebra pin on this
+# workspace applies to its members is restated here: the dev profile. CI checks the single-nalgebra pin on this
 # graph (`cargo xtask check-layering --manifest-path …`).
 [workspace]
 
@@ -50,13 +49,3 @@ debug = 1
 
 [profile.dev.package."*"]
 opt-level = 2
-
-# As in the root Cargo.toml: build against the sibling calibration-rs checkout.
-[patch.crates-io]
-vision-calibration-core = { path = "../../../../../calibration-rs/crates/vision-calibration-core" }
-vision-calibration-dataset = { path = "../../../../../calibration-rs/crates/vision-calibration-dataset" }
-vision-calibration-pipeline = { path = "../../../../../calibration-rs/crates/vision-calibration-pipeline" }
-vision-calibration-optim = { path = "../../../../../calibration-rs/crates/vision-calibration-optim" }
-vision-calibration-linear = { path = "../../../../../calibration-rs/crates/vision-calibration-linear" }
-vision-calibration-detect = { path = "../../../../../calibration-rs/crates/vision-calibration-detect" }
-vision-geometry = { path = "../../../../../calibration-rs/crates/vision-geometry" }

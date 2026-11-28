@@ -190,17 +190,17 @@ impl CanonicalCamera {
     #[must_use]
     pub fn pinhole(focal_px: f64, resolution: [u32; 2], pixel_centre: PixelCentre) -> Self {
         let centre = |n: u32| pixel_centre.edge() + f64::from(n) / 2.0;
-        let params = CameraParams {
-            projection: ProjectionParams::Pinhole,
-            distortion: DistortionParams::None,
-            sensor: SensorParams::Identity,
-            intrinsics: FxFyCxCy {
+        let params = CameraParams::new(
+            ProjectionParams::Pinhole,
+            DistortionParams::None,
+            SensorParams::Identity,
+            FxFyCxCy {
                 fx: focal_px,
                 fy: focal_px,
                 cx: centre(resolution[0]),
                 cy: centre(resolution[1]),
             },
-        };
+        );
         Self {
             params,
             resolution,
@@ -316,12 +316,12 @@ mod tests {
     use vision_calibration_core::BrownConrady5;
 
     fn pinhole(fx: f64, fy: f64, cx: f64, cy: f64) -> CameraParams {
-        CameraParams {
-            projection: ProjectionParams::Pinhole,
-            distortion: DistortionParams::None,
-            sensor: SensorParams::Identity,
-            intrinsics: FxFyCxCy { fx, fy, cx, cy },
-        }
+        CameraParams::new(
+            ProjectionParams::Pinhole,
+            DistortionParams::None,
+            SensorParams::Identity,
+            FxFyCxCy { fx, fy, cx, cy },
+        )
     }
 
     #[test]

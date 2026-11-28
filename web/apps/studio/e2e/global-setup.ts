@@ -3,8 +3,8 @@
  * what the studio shows (baked by @etendue/wasm) with `etendue bake` (ADR 0003: one bake); and
  * calibrate an example natively, so the mocked shell answers with a real calibration report.
  *
- * `ETENDUE_CARGO_CONFIG` (optional) is passed to cargo as `--config`: a `[patch.crates-io]`
- * table pointing calibration-rs at another checkout (CLAUDE.md: the locks follow the tag).
+ * `ETENDUE_CARGO_CONFIG` (optional) is passed to cargo as `--config`: a local, uncommitted
+ * `[patch.crates-io]` table, to try an unreleased calibration-rs (CONTRIBUTING.md).
  */
 
 import { execFileSync } from "node:child_process";

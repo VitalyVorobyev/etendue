@@ -468,9 +468,9 @@ dependencies = [
 
 [[package]]
 name = "calib-targets"
-version = "0.16.1"
+version = "0.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0989c5d41bc75e1ad70c6e22a459cc885be2a98820621bbcc31d5a7170298209"
+checksum = "c7c6f1a3568dee69503d49ef5ac6da8c4b6707a0814824c419bcee93e8c6014a"
 dependencies = [
  "calib-targets-aruco",
  "calib-targets-charuco",
@@ -562,9 +562,9 @@ dependencies = [
 
 [[package]]
 name = "calib-targets-print"
-version = "0.16.1"
+version = "0.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7df0370b1d96065bbb57031db4e962454082561709fa1f8c7268c2b357c897e0"
+checksum = "15121a2627bbbc51cca2a580e02a20dfac498955633691b96d2ac5b7d0611770"
 dependencies = [
  "calib-targets-aruco",
  "calib-targets-charuco",
@@ -4579,11 +4579,10 @@ checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
 
 [[package]]
 name = "ringgrid"
-version = "0.13.2"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4e3dbce1804726b1d9c512c0680088c6382c5db435639f6b304bb64a9f1761b"
+checksum = "fec37bb5c02c1636ef4f0737ef491748bb4d6aa9eb236a4c1adad97e3ff40eb0"
 dependencies = [
- "approx",
  "image",
  "nalgebra 0.35.0",
  "png 0.18.1",
@@ -5724,9 +5723,9 @@ dependencies = [
 
 [[package]]
 name = "tiny-solver"
-version = "0.18.7"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "112f244d890623703880cb2f57fcdf9c9cd8df8cba176af6d6dbbf19c60bbfff"
+checksum = "ea9f9393a54b2e2845bd1a29f57ee960f7d113f1b507d7a2f4d633431bad9369"
 dependencies = [
  "faer",
  "faer-ext",
@@ -6135,7 +6134,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision-calibration-core"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22a45c57526fd3049801e309ba33b658191501fbfa98ab8761c0067291ececee"
 dependencies = [
  "nalgebra 0.34.2",
  "rand 0.10.3",
@@ -6146,7 +6147,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-dataset"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f37b400dbee49d89565061478813864af6fa7ea1badc358fe720df5925c14c"
 dependencies = [
  "schemars 1.2.2",
  "serde",
@@ -6157,11 +6160,14 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-detect"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f2aec19e5c5ffe01f72bc9e6467e7858bd2f499aad2de74f69cd87e9e9a000e"
 dependencies = [
  "calib-targets",
  "image",
  "ringgrid",
+ "schemars 1.2.2",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -6169,7 +6175,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-linear"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7e0e2edbe460f971c677d8f0baa3570b68a665ad6b3a9bdf4c2f734934a7b57"
 dependencies = [
  "log",
  "nalgebra 0.34.2",
@@ -6182,7 +6190,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-optim"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c04fbbf67d0bdf257c759bc3135b7fcf757319be52cfdb068ed16e463d188b63"
 dependencies = [
  "factrs",
  "faer",
@@ -6198,7 +6208,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-pipeline"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "901ffcb917bc3e0a7b8130555452810f3de1241748a226d608cd86c0ccf19027"
 dependencies = [
  "glob",
  "image",
@@ -6218,7 +6230,9 @@ dependencies = [
 
 [[package]]
 name = "vision-geometry"
-version = "0.18.0"
+version = "1.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de4ec550951f8725bd0923f7fc6ca792d12df00cfade5f9cabe36daa3e46ea0c"
 dependencies = [
  "nalgebra 0.34.2",
  "thiserror 2.0.21",

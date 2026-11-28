@@ -14,12 +14,7 @@ use vision_calibration_core::{
 pub const RESOLUTION: [u32; 2] = [2048, 1536];
 
 fn camera(distortion: DistortionParams, sensor: SensorParams, k: FxFyCxCy<f64>) -> CameraParams {
-    CameraParams {
-        projection: ProjectionParams::Pinhole,
-        distortion,
-        sensor,
-        intrinsics: k,
-    }
+    CameraParams::new(ProjectionParams::Pinhole, distortion, sensor, k)
 }
 
 fn k(fx: f64, fy: f64, cx: f64, cy: f64) -> FxFyCxCy<f64> {

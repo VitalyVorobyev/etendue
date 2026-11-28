@@ -195,7 +195,7 @@ def observed_captures(gt: dict[str, Any], features: dict[str, Any] | None) -> li
 # ── Comparison ────────────────────────────────────────────────────────────────
 
 
-def intrinsics_rows(estimated: vc.Camera, truth: dict[str, Any], name: str) -> list[tuple[str, float, float | None]]:
+def intrinsics_rows(estimated: vc.CameraParams, truth: dict[str, Any], name: str) -> list[tuple[str, float, float | None]]:
     k = truth["params"]["intrinsics"]
     e = estimated.intrinsics
     d_true = truth["params"]["distortion"]
@@ -334,20 +334,22 @@ def nominal_seed(cameras: list[dict[str, Any]]) -> dict[str, Any]:
     return {"per_cam_intrinsics": intrinsics, "per_cam_distortion": None, "per_cam_sensors": sensors}
 
 
-class SeededLaserlineConfig(vc.RigHandeyeLaserlineConfig):
-    """The joint config with `handeye.manual_init` set.
+def run_laserline(
+    input: vc.RigHandeyeLaserlineInput, config: vc.RigHandeyeLaserlineConfig, seed: dict[str, Any] | None
+) -> vc.RigHandeyeLaserlineExport:
+    """The joint rig hand-eye laserline problem, with `handeye.manual_init` set to `seed`.
 
-    The wheel does not expose `manual_init` (calibration-rs 0.12.0), but the Rust config it is
-    deserialised into accepts it, so it is added to the payload.
+    The wheel's config does not expose `manual_init`, but the Rust config its payload is read into
+    does, so the seed goes into the payload the session is given.
     """
-
-    seed: dict[str, Any] | None = None
-
-    def to_payload(self) -> dict[str, Any]:
-        payload = super().to_payload()
-        if self.seed is not None:
-            payload["handeye"]["manual_init"] = self.seed
-        return payload
+    payload = config.to_payload()
+    if seed is not None:
+        payload["handeye"]["manual_init"] = seed
+    session = vc.RigHandeyeLaserlineSession()
+    session.set_input(input)
+    session.set_config(payload)
+    session.run_calibration()
+    return session.export()
 
 
 def laser_loop(
@@ -384,15 +386,16 @@ def laser_loop(
                     base_se3_gripper=base_se3_gripper.to_pose(),
                 )
             )
-    config = SeededLaserlineConfig()
-    config.handeye.handeye_init.handeye_mode = "EyeInHand"
+    config = vc.RigHandeyeLaserlineConfig()
+    config.handeye.handeye_init.handeye_mode = "eye_in_hand"
+    seed = None
     if scheimpflug(cameras):
-        config.seed = nominal_seed(cameras)
+        seed = nominal_seed(cameras)
         # The tilted sensor is part of the camera model (calibration-rs 0.10).
         config.handeye.camera.model.sensor = "scheimpflug"
         config.handeye.rig.refine_intrinsics = True
         config.handeye.rig.refine_sensor = True
-    result = vc.run_rig_handeye_laserline(vc.RigHandeyeLaserlineInput(num_cameras=len(cameras), views=views), config)
+    result = run_laserline(vc.RigHandeyeLaserlineInput(num_cameras=len(cameras), views=views), config, seed)
     def per_camera(i: int, camera: dict[str, Any]) -> list[tuple[str, float, float | None]]:
         rows = tilt_rows(result.cameras[i].sensor, camera, camera["id"]) if scheimpflug(cameras) else []
         plane = next(p for p in laser_of(camera["id"])["camera_planes"] if p["frame"] == camera["id"])
@@ -471,10 +474,10 @@ def main() -> int:
             if obs is not None:
                 views.append(vc.SingleCamHandeyeView(observation=obs, base_se3_gripper=base_se3_gripper.to_pose()))
         config = vc.SingleCamHandeyeConfig()
-        config.handeye_init.handeye_mode = "EyeInHand"
-        result = vc.run_single_cam_handeye(vc.SingleCamHandeyeInput(views=views), config)
+        config.handeye_init.handeye_mode = "eye_in_hand"
+        result = vc.single_cam_handeye.run_calibration(vc.SingleCamHandeyeInput(views=views), config)
         truth_gripper_se3_camera = gripper_se3_rig * cam_se3_rig[i].inv()
-        rot_err, trans_err = difference(Iso.pose(result.handeye.gripper_se3_camera), truth_gripper_se3_camera)
+        rot_err, trans_err = difference(Iso.pose(result.handeye.gripper_se3_cam), truth_gripper_se3_camera)
         tr_err, tt_err = difference(Iso.pose(result.handeye.base_se3_target), base_se3_target)
         rows = [("mean reprojection px", result.mean_reproj_error, GATE["mean_reproj_px"])]
         rows += intrinsics_rows(result.camera, cameras[i], name)
@@ -493,8 +496,8 @@ def main() -> int:
         if any(o is not None for o in obs):
             views.append(vc.RigHandeyeView(cameras=obs, base_se3_gripper=base_se3_gripper.to_pose()))
     config = vc.RigHandeyeConfig()
-    config.handeye_init.handeye_mode = "EyeInHand"
-    result = vc.run_rig_handeye(vc.RigHandeyeInput(num_cameras=len(cameras), views=views), config)
+    config.handeye_init.handeye_mode = "eye_in_hand"
+    result = vc.rig_handeye.run_calibration(vc.RigHandeyeInput(num_cameras=len(cameras), views=views), config)
     rows = rig_rows(result, cameras, cam_se3_rig, gripper_se3_rig, base_se3_target)
     return 0 if report(f"rig hand-eye ({len(cameras)} cameras, {len(views)} views)", rows, gated=gated) else 1
 

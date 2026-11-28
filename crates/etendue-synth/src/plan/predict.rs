@@ -223,15 +223,15 @@ pub(super) mod tests {
     use vision_calibration_core::{
         BrownConrady5, CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
     };
-    use vision_calibration_dataset::Topology;
+    use vision_calibration_dataset::ProblemKind;
 
     /// One camera 0.6 m above a 9 × 9 board, sixteen tilted views.
     pub(in crate::plan) fn truth() -> GroundTruth {
         let camera = TwinCamera {
             id: "a".into(),
-            params: CameraParams {
-                projection: ProjectionParams::Pinhole,
-                distortion: DistortionParams::BrownConrady5 {
+            params: CameraParams::new(
+                ProjectionParams::Pinhole,
+                DistortionParams::BrownConrady5 {
                     params: BrownConrady5 {
                         k1: -0.1,
                         k2: 0.02,
@@ -241,14 +241,14 @@ pub(super) mod tests {
                         iters: 8,
                     },
                 },
-                sensor: SensorParams::Identity,
-                intrinsics: FxFyCxCy {
+                SensorParams::Identity,
+                FxFyCxCy {
                     fx: 1000.0,
                     fy: 1001.0,
                     cx: 640.0,
                     cy: 480.0,
                 },
-            },
+            ),
             resolution: [1280, 960],
             cam_se3_rig: Isometry3::identity(),
         };
@@ -281,7 +281,7 @@ pub(super) mod tests {
                 }
             })
             .collect();
-        twin(Topology::SingleCamHandeye, &[camera], handeye, &views).unwrap()
+        twin(ProblemKind::SingleCamHandeye, &[camera], handeye, &views).unwrap()
     }
 
     fn robot_at(robot: RobotPrior) -> NoiseModel {

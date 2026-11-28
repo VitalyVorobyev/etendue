@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use nalgebra::{Isometry3, Point3};
 use vision_calibration_core::CameraParams;
-use vision_calibration_dataset::Topology;
+use vision_calibration_dataset::ProblemKind;
 
 use crate::dataset::{GT_VERSION, GroundTruth, GtCamera, GtCapture, GtHandeye, GtTarget, GtView};
 use crate::gt::{BoardPoint, GtPoint};
@@ -53,7 +53,7 @@ pub struct TwinView {
 /// No camera, a view whose camera count differs from `cameras`', a camera model that does not
 /// build, or a found point that does not project (behind its camera).
 pub fn twin(
-    topology: Topology,
+    topology: ProblemKind,
     cameras: &[TwinCamera],
     handeye: GtHandeye,
     views: &[TwinView],
@@ -216,9 +216,9 @@ mod tests {
     fn camera(id: &str, x: f64) -> TwinCamera {
         TwinCamera {
             id: id.into(),
-            params: CameraParams {
-                projection: ProjectionParams::Pinhole,
-                distortion: DistortionParams::BrownConrady5 {
+            params: CameraParams::new(
+                ProjectionParams::Pinhole,
+                DistortionParams::BrownConrady5 {
                     params: BrownConrady5 {
                         k1: -0.1,
                         k2: 0.02,
@@ -228,14 +228,14 @@ mod tests {
                         iters: 8,
                     },
                 },
-                sensor: SensorParams::Identity,
-                intrinsics: FxFyCxCy {
+                SensorParams::Identity,
+                FxFyCxCy {
                     fx: 1000.0,
                     fy: 1001.0,
                     cx: 640.0,
                     cy: 480.0,
                 },
-            },
+            ),
             resolution: [1280, 960],
             cam_se3_rig: Isometry3::translation(x, 0.0, 0.0),
         }
@@ -282,7 +282,7 @@ mod tests {
                 points: vec![Some(second.clone()), Some(second[..6].to_vec())],
             },
         ];
-        let gt = twin(Topology::RigHandeye, &cams, handeye(), &views).unwrap();
+        let gt = twin(ProblemKind::RigHandeye, &cams, handeye(), &views).unwrap();
         assert_eq!(gt.target.points.len(), 16);
         assert_eq!(gt.cameras[1].cam_se3_rig, Some(cams[1].cam_se3_rig));
         assert!(gt.captures[0].views[1].points.is_empty());
@@ -320,7 +320,7 @@ mod tests {
             points: vec![Some(grid(2)), None],
         }];
         let e = twin(
-            Topology::SingleCamHandeye,
+            ProblemKind::SingleCamHandeye,
             &[camera("a", 0.0)],
             handeye(),
             &views,
