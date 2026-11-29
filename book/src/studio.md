@@ -22,7 +22,13 @@ in a browser, with [some limits](#in-a-browser).
 
 Every edit is applied at once, and the views follow. An edit that would make the scene invalid
 (an item attached to nothing, a start pose outside the joint limits) is refused with the reason,
-and nothing changes.
+and nothing changes. Whatever the kernel refuses shows the same way: in a pane, a red box with the
+kernel's message and the document paths it names; after an action (an export, Resolve IK), a red
+notice with the same message.
+
+**Units.** Figures read the same in every workspace: lengths in mm (µm below a millimetre),
+angles in degrees, pixels in px, motion times in s, exposures in µs, laser power in mW,
+wavelengths in nm and shares in %. Documents store SI units (m, rad, s); see [Formats](formats.md).
 
 ## The File menu
 
@@ -49,6 +55,8 @@ A scene that does not validate leaves the previous one open and lists its proble
 
 Design a laser-triangulation head — a camera and a line laser fixed to its body — against the
 window it must measure in. The workspace works on the project's library, not on the open cell.
+The head you are designing is kept per project: it survives switching workspaces and reloading
+the studio. A head the kernel refuses says why, with **Start again from the project's head**.
 The physics is in [Triangulation heads](models/heads.md), and the
 [head design tutorial](tutorials/head_design.md) walks through it.
 
@@ -102,7 +110,8 @@ working f-number, Airy disc and pupils.
 ## Rigs
 
 Repeat one unit — a camera from the library, or a head with its laser — as a stereo pair or a
-ring, and see what the rig covers. Like Optics, the workspace works on the library. The model is
+ring, and see what the rig covers. Like Optics, the workspace works on the library, and the rig
+you are designing is kept per project across workspaces and reloads. The model is
 in [Working volume and rig coverage](models/coverage.md), and the
 [rig tutorial](tutorials/rig_layout.md) walks through it.
 

@@ -51,6 +51,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   views, pixels, RMS from the laser line in px and from the plane in m), and the command prints
   them. On the private Scheimpflug rig the planes agree with calibration-rs's reference run to
   0.5 mrad (`docs/measurements/p20d_laser.md`).
+- **URDF `<mimic>` joints** (P23): `etendue-kinematics` moves a mimic joint with its master
+  (`multiplier · q + offset`, chains composed) in FK, the Jacobian and IK; it is not a degree of
+  freedom and the manifest does not list it. Floating, planar and spherical joints are refused by
+  name.
+- **The studio's `etendue export` and `etendue project check`** (P23, desktop app): File ▸ Export
+  ▸ Motion to a folder writes the CLI's four files from the cell as edited, and File ▸ Check
+  _project_ lists the project check's problems. `etendue_cli::project::inspect` returns them.
+- **Studio** (P23): the Optics head and the Rigs rig are kept per project across reloads;
+  playback and design sliders re-render only the panes that show them; kernel errors show one
+  way; every figure's unit is formatted in one place (exposures in µs throughout).
+
+### Fixed
+
+- `tools/robot-assets/build.py` wrote the building machine's absolute cache path into the igus
+  ReBeL URDF's mesh URIs; they are `package://` again, and a rebuild leaves the tree unchanged.
 
 ### Changed
 

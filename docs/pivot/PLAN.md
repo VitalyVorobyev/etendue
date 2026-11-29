@@ -19,6 +19,32 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20a–P20d | real data (below) | R1, T1 pass; P1 retired |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
+| P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
+
+### P23 — Studio gaps
+
+- *Status (2026-11-29):* done (`p23/studio-gaps`, `docs/measurements/p23_studio_gaps.md`). The
+  P19g leftovers and the smaller gaps of "Next" (items 5 and 6 of 2026-11-28):
+  - **Re-renders** (G23.1): the Motion workspace followed the playhead from inside the App at
+    20 Hz, re-rendering the whole studio during playback in every workspace; it now follows it
+    only while jogging, and the step at the playhead only in Motion. Playback re-renders the App
+    2–4 times in 3 s (from 12–19), an Optics slider drag 0 times (from 28): the Optics head and
+    the Rigs rig are drafts outside the App (`state/draft.ts`), each pane subscribing.
+  - **Drafts** (G23.2): the head and the rig are kept per project in local storage and come back
+    after a reload; a stored draft of another shape is dropped.
+  - **Kernel errors** (G23.3): `KernelError` in a pane, `toastFailure` after an action, both
+    through `describeFailure`, replace 19 hand-built displays in five styles.
+  - **Units** (G23.4): `src/units.ts` formats every figure with a unit (84 hand-rolled sites
+    before, 0 after); exposures read in µs everywhere, a laser's waist distance in mm in the
+    Library as in Optics.
+  - **`export` and `project check`** (G23.5): Tauri commands on the `etendue_cli` library; the
+    export's four files equal the CLI's byte for byte; File menu items in the desktop app only.
+  - **URDF `<mimic>`** (G23.6): mimic joints in FK, the Jacobian and IK, not degrees of freedom;
+    FK against a closed form within 1.1e-15; floating, planar and spherical joints are still
+    refused, by name. G1.1 and G1.2 unchanged.
+  - **Robot assets** (G23.7): `build.py` wrote the building machine's cache path into the igus
+    ReBeL URDF; mesh URIs are `package://` again, and a build from another cache path leaves
+    `git status` clean.
 
 ### P22b — Stripe radiometry and SNR
 
@@ -203,10 +229,8 @@ real-calibration workflow.
 2. The twin has no laser (P20d2), so the laser rigs cannot be twinned.
 3. The ground truth and the planner ignore the robot's self-occlusion and collisions.
 4. No MTF (radiometry and SNR landed in P22b).
-5. P19g's UX leftovers: wider re-renders than needed, Optics and Rigs drafts lost on reload,
-   several ways to show a kernel error, no units pass.
-6. `export` and `project check` have no studio counterpart. URDF `<mimic>` and other joint types
-   are refused.
+5. ~~P19g's UX leftovers~~ and ~~`export` and `project check` in the studio, URDF `<mimic>`~~:
+   done in P23. Floating, planar and spherical URDF joints are still refused.
 
 **Proposed phases.**
 - **P21 — Adopt calibration-rs 1.0's analysis, delete etendue's copies.**
