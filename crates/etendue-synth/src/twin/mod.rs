@@ -3,14 +3,14 @@
 //! real cell's robot may not be in the library.
 //!
 //! - **Truth:** the calibrated cameras, their `cam_se3_rig` and the hand-eye; with lasers, each
-//!   camera's calibrated plane ([`laser`], P20d2).
+//!   camera's calibrated plane (`laser`, P20d2).
 //! - **Target:** the points calibration-rs laid the target out with, as the views name them.
 //! - **Captures:** one per calibrated view, in its order, with the robot pose the calibration
 //!   took (`base_se3_tcp`, exact). A laser stage on a frozen rig calibration has no hand-eye: its
 //!   views place the target in the rig's frame instead, and the world is the rig's.
 //! - **Views:** exactly the points the detector found, in its order, projected through the truth
 //!   with calibration-rs's camera model. A point the detector found is seen, so no visibility
-//!   test applies. Laser pixels become points of the true stripe near them ([`laser`]).
+//!   test applies. Laser pixels become points of the true stripe near them (`laser`).
 
 use std::collections::BTreeMap;
 
