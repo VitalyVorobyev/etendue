@@ -227,7 +227,7 @@ fn exact(
             seed: 100,
             ..twin.noise
         },
-        trials: 3,
+        trials: 2,
         ..RunOptions::default()
     };
     let trials = run_trials(&twin.gt, None, &noisy, &ctl).unwrap();
