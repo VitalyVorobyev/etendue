@@ -30,12 +30,13 @@ use etendue_kinematics::{IkOptions, RobotModel};
 use etendue_scene::{
     FrameGraph, GeneratorSpec, ScenarioSpec, SceneSpec, SphereGenerator, Step, TargetGeometry,
 };
-use nalgebra::{Isometry3, Rotation3, Translation3, UnitQuaternion, Vector3};
+use nalgebra::{Isometry3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraModel;
 
 use crate::board::{Surface, layout};
 use crate::gt::{BoardPoint, VisibilitySpec, project_points};
+use crate::occlusion::Occluders;
 use crate::{Error, PixelCentre, Result};
 
 /// Why a candidate was kept or not.
@@ -300,6 +301,10 @@ fn order(model: &RobotModel, start: &[f64], poses: &[Vec<f64>]) -> Vec<usize> {
 /// Generate the candidates and the scenario of `spec` for `scene`, whose
 /// robots are `robots` (aligned with `scene.robots`), sampled at `dt`.
 ///
+/// A camera sees a target point when it projects inside the image, faces the camera, and no mesh
+/// of `occluders` is in the way (the robot hiding its own target, P22a); a candidate is kept when
+/// every required camera sees `min_visible_fraction` of the points.
+///
 /// # Errors
 ///
 /// [`Error::InvalidInput`] if the spec names an unknown robot, frame,
@@ -311,6 +316,7 @@ pub fn generate(
     robots: &[RobotModel],
     spec: &SphereGenerator,
     dt: f64,
+    occluders: &Occluders,
 ) -> Result<Generated> {
     if spec.radii_m.is_empty() || !spec.radii_m.iter().all(|r| r.is_finite() && *r > 0.0) {
         return Err(bad("radii must be positive"));
@@ -413,6 +419,10 @@ pub fn generate(
         margin_px: spec.require.margin_px,
     };
     let edge = PixelCentre::Integer.edge();
+    let occluder_frames = occluders
+        .frames()
+        .map(|f| posed.index(f))
+        .collect::<Result<Vec<_>>>()?;
 
     let rolls = if spec.roll_rad.is_empty() {
         vec![0.0]
@@ -520,9 +530,10 @@ pub fn generate(
         c.status = feasibility(model, &q, spec);
         if c.status == CandidateStatus::Ok {
             let frames = posed.at(r, &q);
+            let blocking = occluders.posed(|i, _| Ok(frames[occluder_frames[i]]))?;
             for (id, frame, camera, resolution) in &camera_models {
                 // Where the target is with the robot there (it moves eye-to-hand).
-                let seen = project_points(
+                let mut seen = project_points(
                     camera,
                     *resolution,
                     &frames[*frame],
@@ -530,10 +541,10 @@ pub fn generate(
                     &points,
                     &visibility,
                     edge,
-                )
-                .iter()
-                .filter(|p| p.visible())
-                .count();
+                );
+                let eye = Point3::from(frames[*frame].translation.vector);
+                blocking.mark(&mut seen, &points, &frames[target_frame], &[eye]);
+                let seen = seen.iter().filter(|p| p.visible()).count();
                 if (seen as f64) < f * points.len() as f64 {
                     c.status = CandidateStatus::NotVisible {
                         camera: id.clone(),

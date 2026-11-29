@@ -2,7 +2,7 @@
 
 use etendue_kinematics::RobotModel;
 use etendue_scene::{SceneSpec, SphereGenerator};
-use nalgebra::Isometry3;
+use nalgebra::{Isometry3, Point3};
 use vision_calibration_core::CameraParams;
 
 use super::bad;
@@ -11,6 +11,7 @@ use super::predict::frames;
 use crate::board::layout;
 use crate::dataset::GroundTruth;
 use crate::gt::{VisibilitySpec, project_points};
+use crate::occlusion::Occluders;
 use crate::poses::{CandidateStatus, Generated, Posed, mounting};
 use crate::{PixelCentre, Result};
 
@@ -28,7 +29,8 @@ pub struct EstimatedCell {
 
 /// The system error of `estimate`: the RMS, over every sighting of the target's points by every
 /// feasible candidate, of how far (mm, across the line of sight) the estimated cell places a
-/// point known in the base frame — the quantity [`super::plan`] predicts the σ of.
+/// point known in the base frame — the quantity [`super::plan`] predicts the σ of. A sighting
+/// `occluders` hide is not one, as in [`super::plan`].
 ///
 /// # Errors
 ///
@@ -39,6 +41,7 @@ pub fn system_error(
     generated: &Generated,
     sphere: &SphereGenerator,
     estimate: &EstimatedCell,
+    occluders: &Occluders,
 ) -> Result<f64> {
     let posed = Posed::new(scene, robots)?;
     let r = scene
@@ -93,6 +96,10 @@ pub fn system_error(
         margin_px: sphere.require.margin_px,
     };
     let edge = PixelCentre::Integer.edge();
+    let occluder_frames = occluders
+        .frames()
+        .map(|f| posed.index(f))
+        .collect::<Result<Vec<_>>>()?;
     let (mut sum, mut count) = (0.0, 0usize);
     for c in generated
         .candidates
@@ -106,10 +113,11 @@ pub fn system_error(
         );
         let base_se3_tcp = f[base_frame].inverse() * f[tcp_frame];
         let base_se3_target = f[base_frame].inverse() * f[target_frame];
+        let blocking = occluders.posed(|i, _| Ok(f[occluder_frames[i]]))?;
         for ((frame, true_model, fx, resolution), (model, cam_se3_ref)) in
             truth.iter().zip(&estimated)
         {
-            let seen = project_points(
+            let mut seen = project_points(
                 true_model,
                 *resolution,
                 &f[*frame],
@@ -118,6 +126,8 @@ pub fn system_error(
                 &visibility,
                 edge,
             );
+            let eye = Point3::from(f[*frame].translation.vector);
+            blocking.mark(&mut seen, &board.points, &f[target_frame], &[eye]);
             let true_chain = f[*frame].inverse() * f[target_frame];
             let est_chain = cam_se3_ref
                 * ref_se3_base(mounting, &estimate.handeye, &base_se3_tcp)

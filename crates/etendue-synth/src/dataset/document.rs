@@ -11,8 +11,9 @@ use crate::gt::{BoardPoint, GtPoint};
 use crate::laser::GtPlane;
 
 /// The `gt.json` format version. Version 2 adds the laser fields; version 3
-/// the target's geometry and 3-D points, laser images and stripe widths.
-pub const GT_VERSION: u32 = 3;
+/// the target's geometry and 3-D points, laser images and stripe widths; version 4 self-occlusion
+/// (P22a): the `blocked` reason and [`GroundTruth::occluders`].
+pub const GT_VERSION: u32 = 4;
 
 /// Everything a synthetic dataset needs besides the renders.
 #[derive(Clone, Debug)]
@@ -39,6 +40,10 @@ pub struct GroundTruth {
     pub topology: ProblemKind,
     /// The pixel-centre convention pixels are given in.
     pub pixel_centre: PixelCentre,
+    /// The frames of the meshes points were tested against for occlusion
+    /// ([`crate::occlusion`]); empty when occlusion was off or the scene has no mesh.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub occluders: Vec<String>,
     /// True camera models, in dataset camera order.
     pub cameras: Vec<GtCamera>,
     /// The rig the cameras are mounted on, if any.

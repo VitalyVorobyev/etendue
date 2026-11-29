@@ -13,6 +13,7 @@ pub mod export;
 pub mod gt;
 pub mod library;
 pub mod load;
+pub mod occluders;
 pub mod poses;
 pub mod procedure;
 pub mod progress;

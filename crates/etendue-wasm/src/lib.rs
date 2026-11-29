@@ -20,6 +20,7 @@
 mod error;
 mod head;
 mod library;
+mod occlusion;
 pub mod rig;
 pub mod stripe;
 
@@ -47,6 +48,7 @@ use etendue_synth::dataset::{EmitOptions, emit_scene};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec, project_points};
 use etendue_synth::laser::{StripeSurface, stripe};
 use etendue_synth::observe::{ObservationNoise, Observations, observe};
+use etendue_synth::occlusion::Occluders;
 use etendue_synth::plan::{PlanSpec, Planned, plan};
 use etendue_synth::poses::{Generated, generate};
 use etendue_synth::target_mesh::{TargetMesh, geometry_mesh};
@@ -81,6 +83,8 @@ pub struct Session {
     /// `robots[i]`'s manifest.
     manifests: Vec<RobotManifest>,
     cameras: Vec<CameraModel>,
+    /// The meshes that hide target points ([`Session::set_occluder`]).
+    occluders: Occluders,
 }
 
 impl Session {
@@ -148,6 +152,7 @@ impl Session {
             robots,
             manifests,
             cameras,
+            occluders: Occluders::none(),
         })
     }
 
@@ -193,7 +198,8 @@ impl Session {
             .iter()
             .map(|&at| self.robots[at].links().to_vec())
             .collect();
-        FrameGraph::build(&scene, &links).map_err(|e| Error::invalid("scene", e))?;
+        let graph = FrameGraph::build(&scene, &links).map_err(|e| Error::invalid("scene", e))?;
+        let frames: Vec<String> = graph.names().map(str::to_owned).collect();
         let cameras = scene
             .cameras
             .iter()
@@ -213,6 +219,7 @@ impl Session {
             .map(|&at| self.manifests[at].clone())
             .collect();
         self.scene = scene;
+        self.retain_occluders(&frames);
         self.mech_se3_projection = mech_se3_projection;
         self.cameras = cameras;
         Ok(())
@@ -278,8 +285,14 @@ impl Session {
             return Err(Error::Input(problems.join("; ")));
         }
         let baked = self.bake(scenario_json)?;
-        let bundle = emit_scene(&self.scene, &baked, &self.manifests, &EmitOptions::STANDARD)
-            .map_err(|e| Error::Input(e.to_string()))?;
+        let bundle = emit_scene(
+            &self.scene,
+            &baked,
+            &self.manifests,
+            &EmitOptions::STANDARD,
+            &self.occluders,
+        )
+        .map_err(|e| Error::Input(e.to_string()))?;
         Ok(observe(&bundle.gt, &noise))
     }
 
@@ -375,7 +388,8 @@ impl Session {
     pub fn generate_poses(&self, spec_json: &str, dt: f64) -> Result<Generated> {
         let spec: GeneratorSpec = parse("generator", spec_json)?;
         let GeneratorSpec::Sphere(sphere) = spec;
-        generate(&self.scene, &self.robots, &sphere, dt).map_err(|e| Error::Input(e.to_string()))
+        generate(&self.scene, &self.robots, &sphere, dt, &self.occluders)
+            .map_err(|e| Error::Input(e.to_string()))
     }
 
     /// Plan calibration poses (P18): run the generator of `spec_json`, then choose from its
@@ -391,10 +405,17 @@ impl Session {
         let spec: GeneratorSpec = parse("generator", spec_json)?;
         let GeneratorSpec::Sphere(sphere) = spec;
         let options: PlanSpec = parse("plan", plan_json)?;
-        let generated = generate(&self.scene, &self.robots, &sphere, dt)
+        let generated = generate(&self.scene, &self.robots, &sphere, dt, &self.occluders)
             .map_err(|e| Error::Input(e.to_string()))?;
-        plan(&self.scene, &self.robots, &generated, &sphere, &options)
-            .map_err(|e| Error::Input(e.to_string()))
+        plan(
+            &self.scene,
+            &self.robots,
+            &generated,
+            &sphere,
+            &options,
+            &self.occluders,
+        )
+        .map_err(|e| Error::Input(e.to_string()))
     }
 
     fn robot(&self, robot_id: &str) -> Result<&RobotModel> {

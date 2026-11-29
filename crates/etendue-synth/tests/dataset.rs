@@ -9,6 +9,7 @@ use etendue_scene::{RobotManifest, ScenarioSpec, SceneSpec};
 use etendue_synth::PixelCentre;
 use etendue_synth::dataset::{EmitOptions, GtHandeye, emit};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec};
+use etendue_synth::occlusion::Occluders;
 use nalgebra::Point3;
 use vision_calibration_dataset::{ProblemKind, validate};
 
@@ -59,6 +60,8 @@ fn bake_example(
     (bake(scene, &scenario, &[model]).unwrap(), vec![manifest])
 }
 
+const NONE: Occluders = Occluders::none();
+
 const OPTIONS: EmitOptions = EmitOptions {
     visibility: VisibilitySpec { margin_px: 2.0 },
     pixel_centre: PixelCentre::Integer,
@@ -69,7 +72,7 @@ const OPTIONS: EmitOptions = EmitOptions {
 fn eye_in_hand_example_emits_a_valid_rig_handeye_dataset() {
     let (scene, baked, manifests) = example("eye_in_hand_ur5e");
     let points = chessboard_points();
-    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
+    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).unwrap();
     validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
     assert_eq!(
         bundle.dataset.as_ref().unwrap().topology,
@@ -146,7 +149,15 @@ fn eye_in_hand_example_emits_a_valid_rig_handeye_dataset() {
 #[test]
 fn eye_to_hand_example_emits_an_eye_to_hand_dataset() {
     let (scene, baked, manifests) = example("eye_to_hand_ur5e");
-    let bundle = emit(&scene, &baked, &manifests, &chessboard_points(), &OPTIONS).unwrap();
+    let bundle = emit(
+        &scene,
+        &baked,
+        &manifests,
+        &chessboard_points(),
+        &OPTIONS,
+        &NONE,
+    )
+    .unwrap();
     validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
     assert_eq!(
         bundle.dataset.as_ref().unwrap().topology,
@@ -169,8 +180,18 @@ fn eye_to_hand_example_emits_an_eye_to_hand_dataset() {
 #[test]
 fn rejects_scenes_that_are_not_one_calibration_problem() {
     let (mut scene, baked, manifests) = example("eye_in_hand_ur5e");
-    assert!(emit(&scene, &baked, &manifests, &chessboard_points(), &OPTIONS).is_ok());
-    assert!(emit(&scene, &baked, &[], &chessboard_points(), &OPTIONS).is_err());
+    assert!(
+        emit(
+            &scene,
+            &baked,
+            &manifests,
+            &chessboard_points(),
+            &OPTIONS,
+            &NONE
+        )
+        .is_ok()
+    );
+    assert!(emit(&scene, &baked, &[], &chessboard_points(), &OPTIONS, &NONE).is_err());
     let mut two_targets = scene.clone();
     let mut extra = two_targets.targets[0].clone();
     extra.id = "board2".into();
@@ -181,12 +202,23 @@ fn rejects_scenes_that_are_not_one_calibration_problem() {
             &baked,
             &manifests,
             &chessboard_points(),
-            &OPTIONS
+            &OPTIONS,
+            &NONE
         )
         .is_err()
     );
     scene.cameras.clear();
-    assert!(emit(&scene, &baked, &manifests, &chessboard_points(), &OPTIONS).is_err());
+    assert!(
+        emit(
+            &scene,
+            &baked,
+            &manifests,
+            &chessboard_points(),
+            &OPTIONS,
+            &NONE
+        )
+        .is_err()
+    );
 }
 
 /// The laser example's board points, from its layout (P3-3).
@@ -202,7 +234,7 @@ fn laser_example_emits_a_valid_rig_handeye_laserline_dataset() {
     for name in ["laser_ur5e", "laser_scheimpflug_ur5e"] {
         let (scene, baked, manifests) = example(name);
         let points = laser_board_points(&scene);
-        let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
+        let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).unwrap();
         validate(bundle.dataset.as_ref().unwrap()).expect("calibration-rs accepts the manifest");
         assert_eq!(
             bundle.dataset.as_ref().unwrap().topology,
@@ -266,22 +298,22 @@ fn laser_example_emits_a_valid_rig_handeye_laserline_dataset() {
 fn rejects_laser_topologies_not_emitted_yet() {
     let (scene, baked, manifests) = example("laser_ur5e");
     let points = laser_board_points(&scene);
-    assert!(emit(&scene, &baked, &manifests, &points, &OPTIONS).is_ok());
+    assert!(emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).is_ok());
     // A laser fixed in the world is not on the rig.
     let mut fixed = scene.clone();
     fixed.lasers[0].parent = etendue_scene::FrameRef::world();
-    assert!(emit(&fixed, &baked, &manifests, &points, &OPTIONS).is_err());
+    assert!(emit(&fixed, &baked, &manifests, &points, &OPTIONS, &NONE).is_err());
     // One camera, the laser on the rig but not on the camera: not one head.
     let mut single = scene.clone();
     single.cameras.truncate(1);
     single.cameras[0].parent = etendue_scene::FrameRef::from("ur5e/tool0");
-    assert!(emit(&single, &baked, &manifests, &points, &OPTIONS).is_err());
+    assert!(emit(&single, &baked, &manifests, &points, &OPTIONS, &NONE).is_err());
     // Two lasers.
     let mut two = scene.clone();
     let mut extra = two.lasers[0].clone();
     extra.id = "laser2".into();
     two.lasers.push(extra);
-    assert!(emit(&two, &baked, &manifests, &points, &OPTIONS).is_err());
+    assert!(emit(&two, &baked, &manifests, &points, &OPTIONS, &NONE).is_err());
 }
 
 #[test]
@@ -297,7 +329,7 @@ fn one_laser_per_camera_gives_each_camera_its_own_plane() {
     scene.validate().unwrap();
     let (baked, manifests) = bake_example(&scene, "laser_ur5e");
     let points = laser_board_points(&scene);
-    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
+    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).unwrap();
     validate(bundle.dataset.as_ref().unwrap()).unwrap();
     let gt = &bundle.gt;
     assert_eq!(gt.topology, ProblemKind::RigHandeyeLaserline);
@@ -355,7 +387,7 @@ fn a_puzzlepole_has_ground_truth_but_no_dataset() {
     let layout = etendue_synth::board::layout(&scene.targets[0].geometry)
         .unwrap()
         .unwrap();
-    let bundle = emit(&scene, &baked, &manifests, &layout.points, &OPTIONS).unwrap();
+    let bundle = emit(&scene, &baked, &manifests, &layout.points, &OPTIONS, &NONE).unwrap();
     // calibration-rs takes no cylinder yet: ground truth only.
     assert!(bundle.dataset.is_none());
     let gt = &bundle.gt;
@@ -396,7 +428,7 @@ fn a_single_camera_with_its_laser_is_a_laserline_device() {
     laser.parent_se3_self = rig_se3_cam.inverse() * laser.parent_se3_self;
     laser.parent = etendue_scene::FrameRef::from(cam.id.as_str());
     laser.camera = Some(cam.id.clone());
-    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS).unwrap();
+    let bundle = emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).unwrap();
     let dataset = bundle.dataset.expect("a dataset");
     assert_eq!(dataset.topology, ProblemKind::LaserlineDevice);
     validate(&dataset).expect("calibration-rs accepts it");

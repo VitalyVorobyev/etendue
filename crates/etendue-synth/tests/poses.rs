@@ -8,6 +8,7 @@ use etendue_scene::{GeneratorSpec, RobotManifest, SceneSpec, SphereGenerator};
 use etendue_synth::PixelCentre;
 use etendue_synth::board::layout;
 use etendue_synth::gt::{VisibilitySpec, project_points};
+use etendue_synth::occlusion::Occluders;
 use etendue_synth::poses::{CandidateStatus, generate};
 use nalgebra::{Point3, Vector3};
 
@@ -40,7 +41,14 @@ fn spec() -> SphereGenerator {
 #[test]
 fn every_candidate_looks_at_the_centre() {
     let (scene, model) = setup();
-    let generated = generate(&scene, std::slice::from_ref(&model), &spec(), 0.01).unwrap();
+    let generated = generate(
+        &scene,
+        std::slice::from_ref(&model),
+        &spec(),
+        0.01,
+        &Occluders::none(),
+    )
+    .unwrap();
     assert_eq!(generated.candidates.len(), 2 * 3 * 8 * 2);
     let board = scene.targets.iter().find(|t| t.id == "board").unwrap();
     let centre = board.parent_se3_self * Point3::origin();
@@ -60,7 +68,7 @@ fn every_candidate_looks_at_the_centre() {
 fn kept_poses_are_feasible_and_every_camera_sees_the_whole_board() {
     let (scene, model) = setup();
     let robots = std::slice::from_ref(&model);
-    let generated = generate(&scene, robots, &spec(), 0.01).unwrap();
+    let generated = generate(&scene, robots, &spec(), 0.01, &Occluders::none()).unwrap();
     let kept = generated
         .candidates
         .iter()
@@ -113,7 +121,14 @@ fn kept_poses_are_feasible_and_every_camera_sees_the_whole_board() {
 #[test]
 fn the_tour_is_no_longer_than_the_grid_order() {
     let (scene, model) = setup();
-    let generated = generate(&scene, std::slice::from_ref(&model), &spec(), 0.01).unwrap();
+    let generated = generate(
+        &scene,
+        std::slice::from_ref(&model),
+        &spec(),
+        0.01,
+        &Occluders::none(),
+    )
+    .unwrap();
     let travel = |a: &[f64], b: &[f64]| {
         a.iter()
             .zip(b)
@@ -165,7 +180,14 @@ fn eye_to_hand() -> (SceneSpec, RobotModel, SphereGenerator) {
 #[test]
 fn eye_to_hand_the_robot_holds_the_board_on_the_sphere_before_the_fixed_rig() {
     let (scene, model, sphere) = eye_to_hand();
-    let generated = generate(&scene, std::slice::from_ref(&model), &sphere, 0.01).unwrap();
+    let generated = generate(
+        &scene,
+        std::slice::from_ref(&model),
+        &sphere,
+        0.01,
+        &Occluders::none(),
+    )
+    .unwrap();
     let rig = generated.candidates[0].world_se3_sensor;
     let board = scene.targets.iter().find(|t| t.id == "board").unwrap();
     let base = scene.robots[0].parent_se3_self;
@@ -209,13 +231,13 @@ fn a_sensor_and_target_both_fixed_and_bad_specs_are_refused() {
     let mut s = spec();
     s.look = "board".into();
     assert!(
-        generate(&scene, robots, &s, 0.01).is_err(),
+        generate(&scene, robots, &s, 0.01, &Occluders::none()).is_err(),
         "neither the board nor the rig's stand-in is on the tool"
     );
     let mut s = spec();
     s.radii_m.clear();
-    assert!(generate(&scene, robots, &s, 0.01).is_err());
+    assert!(generate(&scene, robots, &s, 0.01, &Occluders::none()).is_err());
     let mut s = spec();
     s.robot = "nope".into();
-    assert!(generate(&scene, robots, &s, 0.01).is_err());
+    assert!(generate(&scene, robots, &s, 0.01, &Occluders::none()).is_err());
 }

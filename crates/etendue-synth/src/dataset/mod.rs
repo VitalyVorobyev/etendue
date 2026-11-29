@@ -29,7 +29,7 @@ mod frames;
 use etendue_scene::{
     BakedScenario, LaserSpec, ParsedFrameRef, RobotManifest, SceneSpec, TargetGeometry,
 };
-use nalgebra::Isometry3;
+use nalgebra::{Isometry3, Point3};
 use serde_json::json;
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
@@ -39,6 +39,7 @@ use frames::{Anchor, Poses, anchor, mounted_on};
 
 use crate::gt::{BoardPoint, VisibilitySpec, project_points};
 use crate::laser::{StripeSurface, beam_widths, plane_in, stripe};
+use crate::occlusion::Occluders;
 use crate::{Error, PixelCentre, Result};
 
 /// Options of [`emit`].
@@ -64,7 +65,8 @@ impl EmitOptions {
 }
 
 /// [`emit`] for a scene's own target: the scene must have exactly one, a printed one
-/// (calib-targets), whose feature points [`crate::board::layout`] gives.
+/// (calib-targets), whose feature points [`crate::board::layout`] gives. `occluders` hide points
+/// as in [`emit`].
 ///
 /// # Errors
 ///
@@ -75,6 +77,7 @@ pub fn emit_scene(
     baked: &BakedScenario,
     manifests: &[RobotManifest],
     options: &EmitOptions,
+    occluders: &Occluders,
 ) -> Result<Bundle> {
     let [target] = scene.targets.as_slice() else {
         return Err(Error::InvalidInput(format!(
@@ -91,13 +94,18 @@ pub fn emit_scene(
             ))
         })?
         .points;
-    emit(scene, baked, manifests, &points, options)
+    emit(scene, baked, manifests, &points, options, occluders)
 }
 
 /// Build the dataset bundle.
 ///
 /// `manifests[i]` is the manifest of `scene.robots[i]`; `points` are the
 /// feature points of the scene's (single) board target, in the target frame.
+///
+/// A visible point (or stripe point) that one of `occluders` hides from its camera (or from its
+/// laser) is marked [`Occlusion::Blocked`](crate::gt::Occlusion::Blocked), so observations leave
+/// it out; [`GroundTruth::occluders`] lists the meshes' frames. [`Occluders::none`] turns
+/// occlusion off.
 ///
 /// # Errors
 ///
@@ -112,6 +120,7 @@ pub fn emit(
     manifests: &[RobotManifest],
     points: &[BoardPoint],
     options: &EmitOptions,
+    occluders: &Occluders,
 ) -> Result<Bundle> {
     let bad = |m: String| Err(Error::InvalidInput(m));
     if scene.cameras.is_empty() {
@@ -329,6 +338,7 @@ pub fn emit(
             .map(|c| c.id.clone())
             .unwrap_or_default();
         let world_se3_target = poses.at(&target.id, k)?;
+        let posed = occluders.posed(|_, frame| poses.at(frame, k))?;
         let laser_stripes = match extent {
             Some(extent) => lasers_on_rig
                 .iter()
@@ -356,8 +366,10 @@ pub fn emit(
             .zip(&models)
             .map(|(c, model)| {
                 let world_se3_camera = poses.at(&c.id, k)?;
-                let project = |points: &[BoardPoint]| {
-                    project_points(
+                // The projection centre: the resolved scene's cameras sit at their pupils.
+                let eye = Point3::from(world_se3_camera.translation.vector);
+                let project = |points: &[BoardPoint], eyes: &[Point3<f64>]| {
+                    let mut seen = project_points(
                         model,
                         c.resolution,
                         &world_se3_camera,
@@ -365,21 +377,27 @@ pub fn emit(
                         points,
                         &options.visibility,
                         options.pixel_centre.edge(),
-                    )
+                    );
+                    posed.mark(&mut seen, points, &world_se3_target, eyes);
+                    seen
                 };
+                let laser_points = imaged_by(&c.id)
+                    .into_iter()
+                    .map(|i| {
+                        let apex = poses.at(&lasers_on_rig[i].id, k)?.translation.vector;
+                        Ok(GtStripeView {
+                            laser: laser_stripes[i].laser.clone(),
+                            points: project(&laser_stripes[i].points, &[eye, Point3::from(apex)]),
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 Ok(GtView {
                     camera: c.id.clone(),
                     image: image(&c.id, &id),
                     world_se3_camera,
-                    points: project(points),
+                    points: project(points, &[eye]),
                     laser_image: extent.is_some().then(|| laser_image(&c.id, &id)),
-                    laser_points: imaged_by(&c.id)
-                        .into_iter()
-                        .map(|i| GtStripeView {
-                            laser: laser_stripes[i].laser.clone(),
-                            points: project(&laser_stripes[i].points),
-                        })
-                        .collect(),
+                    laser_points,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -468,6 +486,7 @@ pub fn emit(
         robot_poses,
         gt: GroundTruth {
             version: GT_VERSION,
+            occluders: occluders.frames().map(str::to_owned).collect(),
             topology,
             pixel_centre: options.pixel_centre,
             cameras,
