@@ -31,6 +31,9 @@ import { type CheckResult, ProjectCheckDialog, exportMotionToFolder, runProjectC
 import { Header, type Mode } from "./panels/Header";
 import { Viewport } from "./panels/Viewport";
 import { CalibrationRunner } from "./state/calibrationRun";
+import { RealRunner } from "./state/realRun";
+import { useRealWorkspace } from "./real/Workspace";
+import { readText } from "./kernel/real";
 import { useCalibrateWorkspace } from "./calibrate/Workspace";
 import { DatasetRunner } from "./state/datasetRun";
 import { useUnsavedGuard } from "./state/guard";
@@ -49,8 +52,20 @@ const MODE_KEY = "etendue-studio:mode";
 const NO_OVERRIDES: readonly PoseOverride[] = [];
 const NO_CELLS: readonly Cell[] = [];
 
-/** The workspaces. Calibrate is in a browser too, as a preview of what a calibration observes. */
-const MODES: Mode[] = ["library", "optics", "rigs", "setup", "motion", "images", "dataset"];
+/**
+ * The workspaces. Calibrate is in a browser too, as a preview of what a calibration observes; Real
+ * (a real dataset against its twin) is the desktop app's only.
+ */
+const MODES: Mode[] = [
+  "library",
+  "optics",
+  "rigs",
+  "setup",
+  "motion",
+  "images",
+  "dataset",
+  ...(isTauri() ? (["real"] as const) : []),
+];
 
 function storedMode(modes: Mode[]): Mode {
   try {
@@ -70,6 +85,7 @@ export function App() {
   const [studio] = useState(() => new Studio(createPlayhead(1, 0.01)));
   const [runner] = useState(() => new DatasetRunner(studio));
   const [calibration] = useState(() => new CalibrationRunner());
+  const [realRunner] = useState(() => new RealRunner(readText));
   const studioState = useStudio(studio);
   const {
     current,
@@ -356,8 +372,10 @@ export function App() {
   const optics = useOpticsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
   const rigs = useRigsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
 
-  const left = mode === "setup" ? setup.left : null;
-  const right = mode === "setup" ? setup.right : mode === "motion" ? motion.right : null;
+  // The Real workspace (a real dataset against its twin, desktop only).
+  const real = useRealWorkspace(realRunner);
+  const left = mode === "setup" ? setup.left : mode === "real" ? real.left : null;
+  const right = mode === "setup" ? setup.right : mode === "motion" ? motion.right : mode === "real" ? real.right : null;
 
   // A pane that fails to render shows why, and starts again in another workspace or document.
   const guarded = (pane: ReactNode) => (
@@ -411,7 +429,13 @@ export function App() {
                 : left,
         )}
         leftLabel={
-          mode === "library" ? "Library items" : mode === "optics" || mode === "rigs" ? "Design" : "Scene frames"
+          mode === "library"
+            ? "Library items"
+            : mode === "optics" || mode === "rigs"
+              ? "Design"
+              : mode === "real"
+                ? "Real dataset"
+                : "Scene frames"
         }
         main={guarded(
           mode === "library"
@@ -420,7 +444,9 @@ export function App() {
               ? optics.main
               : mode === "rigs"
                 ? rigs.main
-                : main,
+                : mode === "real"
+                  ? real.main
+                  : main,
         )}
         right={guarded(
           mode === "library"
@@ -438,14 +464,17 @@ export function App() {
               ? "Figures"
               : mode === "motion"
                 ? "Program"
-                : "Inspector"
+                : mode === "real"
+                  ? "Planner"
+                  : "Inspector"
         }
         rightSize={{ defaultSize: 380, minSize: 260, maxSize: "50%" }}
         bottom={
           current &&
           mode !== "library" &&
           mode !== "optics" &&
-          mode !== "rigs" && (
+          mode !== "rigs" &&
+          mode !== "real" && (
             <PlaybackBar
               playhead={playhead}
               playing={playing}
