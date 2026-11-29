@@ -804,6 +804,10 @@ export interface LaserLayout {
  */
 export interface SensorPart {
   /**
+   * Dark current, electrons per pixel per second.
+   */
+  dark_current_e_per_s?: number | null;
+  /**
    * Peak quantum efficiency, in `[0, 1]`.
    */
   peak_qe?: number | null;
@@ -811,6 +815,12 @@ export interface SensorPart {
    * Pixel pitch, metres.
    */
   pixel_pitch_m: number;
+  /**
+   * Quantum efficiency against wavelength, `[[nm, qe], …]` with the wavelengths increasing:
+   * the radiometry interpolates it linearly at the laser's wavelength (and holds the end
+   * values beyond the ends). Absent, it uses `peak_qe` at every wavelength.
+   */
+  qe_curve?: [number, number][] | null;
   /**
    * Read noise (RMS), electrons.
    */

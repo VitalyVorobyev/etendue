@@ -46,6 +46,7 @@ describe("head designs", () => {
     }
     expect(back.tilt).toEqual(p.tilt);
     expect(back.laser.waist_distance_m).toBe(p.laser.waist_distance_m);
+    expect(back.laser.power_mw).toBe(p.laser.power_mw);
   });
 
   it("take a library lens, keeping the f-number within it", () => {

@@ -198,9 +198,45 @@ fn main() -> ExitCode {
             mismatches += 1;
         }
     }
+    // Its stripe radiometry (P22b).
+    let native_stripes =
+        etendue_wasm::stripe::head_stripe_map(text("design"), None, [16, 12], text("stripe_spec"))
+            .expect("native stripe map");
+    let wasm_stripes = decode(&head["stripe_map"]);
+    assert_eq!(
+        native_stripes.len(),
+        wasm_stripes.len(),
+        "stripe map length"
+    );
+    for (i, (a, b)) in native_stripes.iter().zip(&wasm_stripes).enumerate() {
+        if a.to_bits() != b.to_bits() {
+            if mismatches < 10 {
+                eprintln!("stripe map: mismatch at {i}: native {a:e} vs wasm {b:e}");
+            }
+            mismatches += 1;
+        }
+    }
+    total += native_stripes.len();
+    let summary = etendue_wasm::stripe::head_stripe_summary(
+        text("design"),
+        None,
+        [16, 12],
+        text("stripe_spec"),
+        20.0,
+    )
+    .expect("native stripe summary");
+    if json(&summary) != text("stripe_summary") {
+        eprintln!(
+            "stripe summary differs:\n  native {}\n  wasm   {}",
+            json(&summary),
+            text("stripe_summary")
+        );
+        mismatches += 1;
+    }
     println!(
-        "  head               map {} values, section, Scheimpflug, optimum",
-        native_map.len()
+        "  head               map {} values, section, Scheimpflug, optimum; stripe map {} values, summary",
+        native_map.len(),
+        native_stripes.len()
     );
     // G12.1: the UR5e's forward kinematics, a TCP and an IK answer (P12).
     let robot = &probe["robot"];
@@ -251,7 +287,7 @@ fn main() -> ExitCode {
     // A ring of heads' coverage (P11).
     let rig = &probe["rig"];
     let text = |key: &str| rig[key].as_str().expect("rig probe text");
-    let native = etendue_wasm::rig_coverage(text("layout"), text("grid"), text("criteria"))
+    let native = etendue_wasm::rig::rig_coverage(text("layout"), text("grid"), text("criteria"))
         .expect("native rig coverage");
     let wasm: Vec<u8> = rig["coverage"]
         .as_array()
@@ -275,7 +311,7 @@ fn main() -> ExitCode {
             .count()
     );
     // Where each camera is sharp along its axis (P11): the JSON text, so every value.
-    let sharpness = etendue_wasm::rig_sharpness(text("layout"), text("criteria"))
+    let sharpness = etendue_wasm::rig::rig_sharpness(text("layout"), text("criteria"))
         .expect("native rig sharpness");
     let native = serde_json::to_string(&sharpness).expect("sharpness as JSON");
     if native != text("sharpness") {

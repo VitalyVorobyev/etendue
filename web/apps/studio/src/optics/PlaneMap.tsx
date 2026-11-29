@@ -1,19 +1,30 @@
-import type { HeadMap } from "@etendue/wasm";
+import type { HeadMap, StripeMap } from "@etendue/wasm";
 import { SegmentedControl } from "@vitavision/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { stripeWidth } from "./analysis";
 
 /** What the map shows. */
-export type Metric = "blur" | "stripe" | "depth" | "lateral" | "triangulation";
+export type Metric = "blur" | "stripe" | "depth" | "lateral" | "triangulation" | "snr" | "signal";
 
-const METRICS: { value: Metric; label: string; unit: string; of: (m: HeadMap, i: number) => number }[] = [
-  { value: "blur", label: "Blur", unit: "px", of: (m, i) => m.blur_px[i]! },
-  { value: "stripe", label: "Stripe", unit: "px", of: stripeWidth },
-  { value: "depth", label: "dZ/px", unit: "µm", of: (m, i) => m.depth_m_per_px[i]! * 1e6 },
-  { value: "lateral", label: "Lateral/px", unit: "µm", of: (m, i) => m.lateral_m_per_px[i]! * 1e6 },
-  { value: "triangulation", label: "Angle", unit: "°", of: (m, i) => (m.triangulation_rad[i]! * 180) / Math.PI },
+/** The head's map and, when its parts' data allow, the stripe's radiometry. */
+interface Maps {
+  map: HeadMap;
+  stripe: StripeMap | null;
+}
+
+const METRICS: { value: Metric; label: string; unit: string; of: (m: Maps, i: number) => number }[] = [
+  { value: "blur", label: "Blur", unit: "px", of: (m, i) => m.map.blur_px[i]! },
+  { value: "stripe", label: "Stripe", unit: "px", of: (m, i) => stripeWidth(m.map, i) },
+  { value: "depth", label: "dZ/px", unit: "µm", of: (m, i) => m.map.depth_m_per_px[i]! * 1e6 },
+  { value: "lateral", label: "Lateral/px", unit: "µm", of: (m, i) => m.map.lateral_m_per_px[i]! * 1e6 },
+  { value: "triangulation", label: "Angle", unit: "°", of: (m, i) => (m.map.triangulation_rad[i]! * 180) / Math.PI },
+  { value: "snr", label: "SNR", unit: "", of: (m, i) => m.stripe?.snr[i] ?? NaN },
+  { value: "signal", label: "Signal", unit: "e⁻", of: (m, i) => m.stripe?.signal_e[i] ?? NaN },
 ];
+
+/** What a saturated sample is drawn in, on the radiometric metrics. */
+const SATURATED: [number, number, number] = [214, 39, 140];
 
 /** Viridis, sampled: perceptually even, readable for colour-blind viewers. */
 const VIRIDIS: [number, number, number][] = [
@@ -42,15 +53,22 @@ const fmt = (x: number) => (Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 1
 /**
  * The laser plane face on, over the head's window: across the line (horizontal) by range along
  * the laser (vertical, the far end up). Each sample is coloured by the chosen metric; samples the
- * camera does not see are hatched; the blur limit is drawn as a contour.
+ * camera does not see are hatched; the blur limit is drawn as a contour. On the SNR and signal
+ * metrics, the target SNR is a black contour and saturated samples are magenta.
  */
 export function PlaneMap({
   map,
+  stripe = null,
+  targetSnr = null,
   range,
   width,
   blurLimitPx,
 }: {
   map: HeadMap;
+  /** The stripe's radiometry over the same grid, when known. */
+  stripe?: StripeMap | null;
+  /** The SNR the window must reach. */
+  targetSnr?: number | null;
   /** The window along the laser (m). */
   range: [number, number];
   /** Its width along the line (m). */
@@ -60,22 +78,29 @@ export function PlaneMap({
   const [metric, setMetric] = useState<Metric>("blur");
   const [hover, setHover] = useState<{ a: number; b: number; value: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  // The stripe's width needs the beam's waist.
+  // The stripe's width needs the beam's waist; its radiometry, the parts' data as well.
   const metrics = useMemo(
-    () => (map.beam_px.some(Number.isFinite) ? METRICS : METRICS.filter((m) => m.value !== "stripe")),
-    [map],
+    () =>
+      METRICS.filter(
+        (m) =>
+          (m.value !== "stripe" || map.beam_px.some(Number.isFinite)) &&
+          ((m.value !== "snr" && m.value !== "signal") || stripe !== null),
+      ),
+    [map, stripe],
   );
   const spec = metrics.find((m) => m.value === metric) ?? METRICS[0]!;
+  const maps = useMemo(() => ({ map, stripe }), [map, stripe]);
+  const radiometric = stripe !== null && (spec.value === "snr" || spec.value === "signal");
   const { across, along } = map;
   const [lo, hi] = useMemo(() => {
     let [min, max] = [Infinity, -Infinity];
     for (let i = 0; i < across * along; i++) {
       if (!map.visible[i]) continue;
-      const v = spec.of(map, i);
+      const v = spec.of(maps, i);
       if (Number.isFinite(v)) [min, max] = [Math.min(min, v), Math.max(max, v)];
     }
     return Number.isFinite(min) ? [min, max > min ? max : min + 1e-9] : [0, 1];
-  }, [map, spec, across, along]);
+  }, [map, maps, spec, across, along]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -94,8 +119,23 @@ export function PlaneMap({
           image.data.set(stripe ? [150, 150, 150, 90] : [150, 150, 150, 40], o);
           continue;
         }
-        const [r, g, b] = colour((spec.of(map, k) - lo) / (hi - lo));
+        if (radiometric && stripe.saturated[k]) {
+          image.data.set([...SATURATED, 255], o);
+          continue;
+        }
+        const [r, g, b] = colour((spec.of(maps, k) - lo) / (hi - lo));
         image.data.set([r, g, b, 255], o);
+        // The target SNR, on the radiometric metrics.
+        if (radiometric && targetSnr !== null) {
+          const snr = stripe.snr;
+          const t = targetSnr;
+          const right = i + 1 < across ? snr[k + 1]! : snr[k]!;
+          const up = j + 1 < along ? snr[k + across]! : snr[k]!;
+          if ((snr[k]! - t) * (right - t) < 0 || (snr[k]! - t) * (up - t) < 0) {
+            image.data.set([0, 0, 0, 255], o);
+            continue;
+          }
+        }
         // The blur limit: where neighbours straddle it.
         const blur = map.blur_px[k]!;
         const right = i + 1 < across ? map.blur_px[k + 1]! : blur;
@@ -106,7 +146,7 @@ export function PlaneMap({
       }
     }
     ctx.putImageData(image, 0, 0);
-  }, [map, spec, lo, hi, across, along, blurLimitPx]);
+  }, [map, maps, stripe, radiometric, targetSnr, spec, lo, hi, across, along, blurLimitPx]);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -118,7 +158,7 @@ export function PlaneMap({
     setHover({
       a: (fx - 0.5) * width,
       b: range[0] + fy * (range[1] - range[0]),
-      value: map.visible[k] ? spec.of(map, k) : null,
+      value: map.visible[k] ? spec.of(maps, k) : null,
     });
   };
 
@@ -162,7 +202,9 @@ export function PlaneMap({
             ? `${(hover.a * 1000).toFixed(1)} mm across, ${(hover.b * 1000).toFixed(1)} mm out: ${
                 hover.value === null ? "not seen" : `${fmt(hover.value)} ${spec.unit}`
               }`
-            : `${(width * 1000).toFixed(0)} mm across × ${(range[0] * 1000).toFixed(0)}–${(range[1] * 1000).toFixed(0)} mm along the laser · white: ${blurLimitPx} px blur`}
+            : `${(width * 1000).toFixed(0)} mm across × ${(range[0] * 1000).toFixed(0)}–${(range[1] * 1000).toFixed(0)} mm along the laser · white: ${blurLimitPx} px blur${
+                radiometric ? ` · black: SNR ${targetSnr} · magenta: saturated` : ""
+              }`}
         </div>
       </div>
     </div>

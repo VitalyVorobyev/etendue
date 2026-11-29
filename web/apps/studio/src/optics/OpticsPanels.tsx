@@ -10,6 +10,8 @@ import { type Live, NumberRow, SliderRow } from "../panels/controls/SliderRow";
 import type { HeadAnalysis } from "./analysis";
 import { type HeadParams, aimDistance, fromItem, laserParams, toDesign, withLens, withSetting } from "./design";
 import { LensSearch } from "./LensSearch";
+import { noiseOf } from "./stripe";
+import { ExposureFold, StripeFold } from "./StripePanels";
 
 const DEG = 180 / Math.PI;
 
@@ -85,7 +87,7 @@ export function OpticsForm({
             current={p.name}
             onPick={(ref) => {
               const item = lib(ref);
-              const next = item && fromItem(item);
+              const next = item && fromItem(item, project);
               if (next) onChange(next);
               else
                 setError(
@@ -103,7 +105,12 @@ export function OpticsForm({
               if (s?.sensor)
                 onChange({
                   ...p,
-                  sensor: { name: s.name, pixel_pitch_m: s.sensor.pixel_pitch_m, resolution: s.sensor.resolution },
+                  sensor: {
+                    name: s.name,
+                    pixel_pitch_m: s.sensor.pixel_pitch_m,
+                    resolution: s.sensor.resolution,
+                    noise: noiseOf(s.sensor),
+                  },
                 });
             }}
           />
@@ -296,6 +303,7 @@ export function OpticsForm({
           </div>
         )}
       </Fold>
+      <ExposureFold params={p} onChange={onChange} analysis={analysis} />
       <Fold
         title="Window"
         summary={`${(p.depth_m * 1000).toFixed(0)} × ${(p.width_m * 1000).toFixed(0)} mm · ≤ ${p.max_blur_px} px`}
@@ -467,6 +475,7 @@ export function OpticsReadouts({ params, analysis }: { params: HeadParams; analy
           </Row>
         </div>
       </Fold>
+      <StripeFold analysis={analysis} />
       <Fold
         title="Scheimpflug"
         summary={scheimpflug ? "laser plane in focus" : off === null ? "none" : `${off.toFixed(2)}° off`}

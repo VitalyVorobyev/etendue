@@ -15,6 +15,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 |---|---|
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
+| `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
 
 ### The egui-era kernel, removed in P19f
@@ -79,7 +80,20 @@ derivation's plane-of-best-focus closed form as an independent check of the hing
   `Grid` allows 1–512 voxels per axis; `Criteria { max_blur_px: 2, wavelength_nm: 550 }` by
   default. `rig::sharpness` gives each camera's `Sharpness::{Everywhere, Nowhere, Between}`.
 
-Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`).
+- `head` is split by responsibility: `mod.rs` (the head, `sample`, `map`, `scheimpflug`,
+  `apply`), `optimise.rs`, `section.rs`, `radiometry.rs`.
+- Radiometry (P22b): `Head::stripe(a, b, &Exposure)` and `stripe_map(window, grid, &Exposure)` →
+  `Stripe { visible, irradiance_w_m2, pixel_fraction, pixel_power_w, signal: Signal }`;
+  `summarise_stripes(stripes, exposure, target_snr)` → `StripeSummary` (dimmest and brightest
+  visible points, saturated share, exposure and power for the target and for saturation).
+  `Exposure { power_w, exposure_s, reflectance, sensor: SensorNoise }`; the closed forms are
+  `radiometry`'s. The surface is flat, square to the central ray (it holds the plane's normal, as
+  `beam_px` assumes) and Lambertian; the line is uniform (Powell); the peak pixel's share across
+  the stripe is `erf(1/(√2·ω))` with `ω = ½·hypot(beam_px, blur_px)`. `Beam::radius_at` is the
+  Gaussian beam radius both `sample` and the radiometry use.
+
+Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
+(`g22b_radiometry.md`).
 
 ## The laser line (`laser`, `scene`)
 
@@ -104,5 +118,6 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`).
 | `crates/etendue-core/tests/camera_frames.rs` | `PhysicalCamera` vs the paraxial trace (25 cases), the thin-lens limit, refocusing (G9.4) |
 | `crates/etendue-core/tests/resolve_scene.rs` | `from_scene::resolve`: projection frames, attached entities, idempotence |
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |
+| `crates/etendue-core/tests/radiometry.rs` | the stripe radiometry against hand calculations, its scaling, the summary's recommendations (G22b) |
 | `crates/etendue-core/tests/rig_coverage.rs` | two-view volume against the analytic frusta (G11.2), sharp ranges |
 | `solver::nelder_mead` unit tests | the minimiser on its test functions |

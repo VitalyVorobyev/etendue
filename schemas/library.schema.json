@@ -2033,6 +2033,14 @@
       "description": "An image sensor.",
       "type": "object",
       "properties": {
+        "dark_current_e_per_s": {
+          "description": "Dark current, electrons per pixel per second.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "peak_qe": {
           "description": "Peak quantum efficiency, in `[0, 1]`.",
           "type": [
@@ -2045,6 +2053,22 @@
           "description": "Pixel pitch, metres.",
           "type": "number",
           "format": "double"
+        },
+        "qe_curve": {
+          "description": "Quantum efficiency against wavelength, `[[nm, qe], …]` with the wavelengths increasing:\nthe radiometry interpolates it linearly at the laser's wavelength (and holds the end\nvalues beyond the ends). Absent, it uses `peak_qe` at every wavelength.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          }
         },
         "read_noise_e": {
           "description": "Read noise (RMS), electrons.",

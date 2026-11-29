@@ -1,7 +1,7 @@
 /**
  * A laser-triangulation head as the Optics workspace edits it: the parts (sensor, lens, laser),
  * the camera's setting (f-number, focus, tilt), where the laser sits (a baseline off the camera
- * axis, aimed at a point on it) and the window it must work in. `toDesign` turns it into the
+ * axis, aimed at a point on it), the window it must work in and how its stripe is exposed. `toDesign` turns it into the
  * library's `HeadDesign`, with the camera's params derived by the kernel (ADR 0008).
  */
 
@@ -17,12 +17,14 @@ import {
 import { Matrix4, Quaternion, Vector3 } from "three";
 
 import { type Project, itemsOf } from "../io/project";
+import { STRIPE_DEFAULTS, type SensorNoise, noiseFor, noiseOf } from "./stripe";
 
 export interface HeadParams {
   /** The design's name and library id. */
   name: string;
   id: string;
-  sensor: { name: string; pixel_pitch_m: number; resolution: [number, number] };
+  /** The sensor; `noise` is its library part's radiometric data, when known. */
+  sensor: { name: string; pixel_pitch_m: number; resolution: [number, number]; noise: SensorNoise | null };
   lens: {
     name: string;
     focal_length_m: number;
@@ -42,6 +44,8 @@ export interface HeadParams {
     fan_half_angle: number;
     beam_waist_m: number | null;
     waist_distance_m: number;
+    /** Optical power (mW), when known. */
+    power_mw: number | null;
   };
   fan_length_m: number;
   /** The laser's origin: `baseline` off the camera axis (toward camera −y), `height` along it (m). */
@@ -54,6 +58,10 @@ export interface HeadParams {
   width_m: number;
   /** The blur the window must stay under (px). */
   max_blur_px: number;
+  /** The stripe's exposure (s), the surface's Lambertian reflectance, and the SNR its dimmest point must reach. */
+  exposure_s: number;
+  reflectance: number;
+  target_snr: number;
 }
 
 /** The laser's pose in the camera body for `p`: its line along camera x, aimed at the axis. */
@@ -110,6 +118,7 @@ export function toDesign(p: HeadParams): HeadDesign {
       fan_half_angle: p.laser.fan_half_angle,
       ...(p.laser.beam_waist_m !== null ? { beam_waist_m: p.laser.beam_waist_m } : {}),
       ...(p.laser.waist_distance_m > 0 ? { waist_distance_m: p.laser.waist_distance_m } : {}),
+      ...(p.laser.power_mw !== null ? { power_mw: p.laser.power_mw } : {}),
     },
     fan_length_m: p.fan_length_m,
     camera_se3_laser: laserPose(p),
@@ -151,7 +160,7 @@ const PLACE = { baseline_m: 0.1, height_m: 0.05, aim_m: 0.35 };
 export function laserParams(
   part: {
     name: string;
-    laser: Pick<LaserPart, "wavelength_nm" | "fan_half_angle" | "beam_waist_m" | "waist_distance_m">;
+    laser: Pick<LaserPart, "wavelength_nm" | "fan_half_angle" | "beam_waist_m" | "waist_distance_m" | "power_mw">;
   },
   place: Pick<HeadParams, "baseline_m" | "height_m" | "aim_m">,
 ): HeadParams["laser"] {
@@ -161,6 +170,7 @@ export function laserParams(
     fan_half_angle: part.laser.fan_half_angle,
     beam_waist_m: part.laser.beam_waist_m ?? null,
     waist_distance_m: part.laser.waist_distance_m ?? aimDistance(place),
+    power_mw: part.laser.power_mw ?? null,
   };
 }
 
@@ -176,11 +186,7 @@ export function initialHead(project: Project | null): HeadParams {
   if (!camera || !optics) return fallback;
   return {
     ...fallback,
-    sensor: {
-      name: optics.sensor.name ?? "sensor",
-      pixel_pitch_m: optics.sensor.pixel_pitch_m,
-      resolution: camera.resolution,
-    },
+    sensor: sensorOf(project, optics.sensor, camera.resolution),
     lens: {
       name: optics.lens.name ?? "lens",
       focal_length_m: optics.lens.focal_length_m,
@@ -190,6 +196,16 @@ export function initialHead(project: Project | null): HeadParams {
     },
     f_number: optics.lens.f_number,
   };
+}
+
+/** A camera's sensor as its optics name it, with the project's noise data for it. */
+export function sensorOf(
+  project: Project | null,
+  sensor: { name?: string | null; pixel_pitch_m: number },
+  resolution: [number, number],
+): HeadParams["sensor"] {
+  const s = { name: sensor.name ?? "sensor", pixel_pitch_m: sensor.pixel_pitch_m, resolution };
+  return { ...s, noise: noiseFor(project, s) };
 }
 
 function startingParts(project: Project | null): HeadParams {
@@ -203,8 +219,18 @@ function startingParts(project: Project | null): HeadParams {
     name: "Laser head",
     id: "laser_head",
     sensor: sensor?.sensor
-      ? { name: sensor.name, pixel_pitch_m: sensor.sensor.pixel_pitch_m, resolution: sensor.sensor.resolution }
-      : { name: "Sony IMX174", pixel_pitch_m: 5.86e-6, resolution: [1936, 1216] },
+      ? {
+          name: sensor.name,
+          pixel_pitch_m: sensor.sensor.pixel_pitch_m,
+          resolution: sensor.sensor.resolution,
+          noise: noiseOf(sensor.sensor),
+        }
+      : {
+          name: "Sony IMX174",
+          pixel_pitch_m: 5.86e-6,
+          resolution: [1936, 1216],
+          noise: { peak_qe: 0.78, well_depth_e: 32000, read_noise_e: 6 },
+        },
     lens: lens?.lens
       ? {
           name: lens.name,
@@ -220,7 +246,10 @@ function startingParts(project: Project | null): HeadParams {
     laser: laserParams(
       laser?.laser
         ? { name: laser.name, laser: laser.laser }
-        : { name: "660 nm line laser", laser: { wavelength_nm: 660, fan_half_angle: 0.26, beam_waist_m: 5e-5 } },
+        : {
+            name: "660 nm line laser",
+            laser: { wavelength_nm: 660, fan_half_angle: 0.26, beam_waist_m: 5e-5, power_mw: 30 },
+          },
       PLACE,
     ),
     fan_length_m: 1,
@@ -228,6 +257,7 @@ function startingParts(project: Project | null): HeadParams {
     depth_m: 0.12,
     width_m: 0.04,
     max_blur_px: 2,
+    ...STRIPE_DEFAULTS,
   };
 }
 
@@ -251,9 +281,10 @@ export function toItem(p: HeadParams): LibraryItem {
 
 /**
  * `p` from a library head, when its laser sits as this editor places lasers (its line along
- * camera x, aimed at the axis); `null` otherwise.
+ * camera x, aimed at the axis); `null` otherwise. The sensor's noise data comes from `project`'s
+ * sensor of that name.
  */
-export function fromItem(item: LibraryItem): HeadParams | null {
+export function fromItem(item: LibraryItem, project: Project | null = null): HeadParams | null {
   const head = item.head;
   const optics = head?.camera.optics;
   if (!head || !optics) return null;
@@ -269,11 +300,7 @@ export function fromItem(item: LibraryItem): HeadParams | null {
   return {
     name: item.name,
     id: item.id,
-    sensor: {
-      name: optics.sensor.name ?? "sensor",
-      pixel_pitch_m: optics.sensor.pixel_pitch_m,
-      resolution: head.camera.resolution,
-    },
+    sensor: sensorOf(project, optics.sensor, head.camera.resolution),
     lens: {
       name: optics.lens.name ?? "lens",
       focal_length_m: optics.lens.focal_length_m,
@@ -290,6 +317,7 @@ export function fromItem(item: LibraryItem): HeadParams | null {
       fan_half_angle: head.laser.fan_half_angle,
       beam_waist_m: head.laser.beam_waist_m ?? null,
       waist_distance_m: head.laser.waist_distance_m ?? 0,
+      power_mw: head.laser.power_mw ?? null,
     },
     fan_length_m: head.fan_length_m,
     baseline_m: -oy,
@@ -298,6 +326,7 @@ export function fromItem(item: LibraryItem): HeadParams | null {
     depth_m: window ? window.far_m - window.near_m : 0.1,
     width_m: window?.width_m ?? 0.04,
     max_blur_px: window?.max_blur_px ?? 2,
+    ...STRIPE_DEFAULTS,
     // A window off its centre is re-centred on the aim point.
     ...(window ? { depth_m: 2 * Math.max(centre - window.near_m, window.far_m - centre) } : {}),
   };

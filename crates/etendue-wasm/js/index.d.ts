@@ -411,6 +411,63 @@ export interface HeadMap {
   pixel_v: Float64Array;
 }
 
+/** How a head's stripe is exposed (P22b). The laser's power is the design's `laser.power_mw`. */
+export interface StripeExposure {
+  /** Exposure time (s). */
+  exposure_s: number;
+  /** The surface's Lambertian reflectance, in [0, 1] (default 0.5). */
+  reflectance?: number;
+  /** The sensor's radiometric data, named as a library sensor part names them. */
+  sensor: {
+    /** Used at every wavelength without a curve. */
+    peak_qe?: number;
+    /** `[[nm, qe], …]`, interpolated at the laser's wavelength. */
+    qe_curve?: [number, number][];
+    well_depth_e: number;
+    read_noise_e: number;
+    dark_current_e_per_s?: number;
+  };
+}
+
+/** A head's stripe at the peak pixel over a window, in {@link HeadMap}'s order (NaN without a known beam waist). */
+export interface StripeMap {
+  across: number;
+  along: number;
+  /** 1 where the camera sees the point. */
+  visible: Uint8Array;
+  /** Peak irradiance across the stripe on the surface (W/m²). */
+  irradiance_w_m2: Float64Array;
+  /** The share of the stripe's power across it in the peak pixel. */
+  pixel_fraction: Float64Array;
+  /** Power into the peak pixel (W). */
+  pixel_power_w: Float64Array;
+  /** Signal electrons, dark electrons and the noise (shot, dark and read; electrons RMS). */
+  signal_e: Float64Array;
+  dark_e: Float64Array;
+  noise_e: Float64Array;
+  snr: Float64Array;
+  /** 1 where signal and dark electrons fill the well. */
+  saturated: Uint8Array;
+}
+
+/** A stripe map at its dimmest and brightest visible points, and the settings a target SNR asks for. */
+export interface StripeSummary {
+  /** The visible points' share that saturates. */
+  saturated_share: number;
+  min_signal_e: number | null;
+  min_snr: number | null;
+  max_signal_e: number | null;
+  max_snr: number | null;
+  target_snr: number;
+  /** The exposure (s) that gives the dimmest point the target SNR, at the design's power. */
+  exposure_for_target_s: number | null;
+  /** The laser power (W) that does, at this exposure. */
+  power_for_target_w: number | null;
+  /** The exposure (s) and the power (W) at which the brightest point fills its well. */
+  saturating_exposure_s: number | null;
+  saturating_power_w: number | null;
+}
+
 /** The noise of synthesised observations (etendue-synth `ObservationNoise`); every field defaults to 0. */
 export interface ObservationNoise {
   /** Target-point pixel noise per axis (px). */
@@ -589,6 +646,36 @@ export function headMap(
   across: number,
   along: number,
 ): HeadMap;
+
+/**
+ * A head's stripe radiometry over a window (the design's when `window` is null): electrons, noise,
+ * SNR and saturation of the peak pixel at every point of an `across` × `along` grid.
+ *
+ * @throws {@link EtendueError} for a head without a window or a laser power, a sensor without a
+ * QE, or an exposure out of its physical range.
+ */
+export function headStripeMap(
+  design: HeadDesignDoc | string,
+  window: import("./types/library.js").HeadWindow | string | null,
+  across: number,
+  along: number,
+  exposure: StripeExposure,
+): StripeMap;
+
+/**
+ * {@link headStripeMap}'s dimmest and brightest visible points, and the exposure and laser power
+ * that give the dimmest `targetSnr`, and that saturate the brightest.
+ *
+ * @throws {@link EtendueError} as {@link headStripeMap}.
+ */
+export function headStripeSummary(
+  design: HeadDesignDoc | string,
+  window: import("./types/library.js").HeadWindow | string | null,
+  across: number,
+  along: number,
+  exposure: StripeExposure,
+  targetSnr: number,
+): StripeSummary;
 
 /**
  * A head's Scheimpflug drawing: rays traced from the laser's central ray at `probes` (m), and the

@@ -98,6 +98,8 @@ export function useOpticsWorkspace({
           <div className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] divide-x divide-line">
             <PlaneMap
               map={analysis.map}
+              stripe={typeof analysis.stripe === "string" ? null : analysis.stripe.map}
+              targetSnr={params.target_snr}
               range={analysis.range}
               width={params.width_m}
               blurLimitPx={params.max_blur_px}

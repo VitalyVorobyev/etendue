@@ -102,6 +102,17 @@ const headSection = wasm.headSection(headDesign, JSON.stringify({ probes: [0.25,
 const headScheimpflug = wasm.headScheimpflug(headDesign);
 const headSearch = JSON.stringify({ grid: [9, 9], f_number_range: [2, 16], tilt_free: false });
 const headOptimum = wasm.headOptimise(headDesign, headSearch);
+// P22b: its stripe radiometry, with the library's IMX174 (its QE curve at 660 nm), and the summary.
+const { peak_qe, qe_curve, well_depth_e, read_noise_e, dark_current_e_per_s } = JSON.parse(
+  read("examples/library/sensors/imx174.json"),
+).sensor;
+const stripeSpec = JSON.stringify({
+  exposure_s: 1e-4,
+  reflectance: 0.4,
+  sensor: { peak_qe, qe_curve, well_depth_e, read_noise_e, dark_current_e_per_s },
+});
+const stripeMap = Array.from(wasm.headStripeMap(headDesign, undefined, 16, 12, stripeSpec), hex);
+const stripeSummary = wasm.headStripeSummary(headDesign, undefined, 16, 12, stripeSpec, 20);
 
 // Gate G12.1 (P12): the UR5e's link poses at 1000 seeded joint vectors within ±0.9 of each
 // joint's range, and its TCP and an IK answer from a nearby seed.
@@ -176,6 +187,9 @@ process.stdout.write(
       scheimpflug: headScheimpflug,
       search: headSearch,
       optimum: headOptimum,
+      stripe_spec: stripeSpec,
+      stripe_map: stripeMap,
+      stripe_summary: stripeSummary,
     },
     rig: { layout: rigLayout, grid: rigGrid, criteria: rigCriteria, coverage: rigCoverage, sharpness: rigSharpness },
     robot: {
