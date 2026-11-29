@@ -3,5 +3,5 @@
 871 crates/etendue-cli/src/detect/mod.rs
 1148 crates/etendue-core/src/laser/intersect.rs
 1835 crates/etendue-wasm/src/lib.rs
-955 tools/robot-assets/build.py
+871 tools/robot-assets/build.py
 905 web/apps/studio/src/library/Workspace.tsx
