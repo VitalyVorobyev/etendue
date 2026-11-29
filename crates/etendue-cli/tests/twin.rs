@@ -61,6 +61,7 @@ fn as_calibrated(gt: &GroundTruth) -> (Vec<TwinCamera>, GtHandeye, Vec<TwinView>
             params: c.params.clone(),
             resolution: c.resolution,
             cam_se3_rig: c.cam_se3_rig.unwrap() * rig_se3_ref,
+            laser_plane: None,
         })
         .collect();
     let Some(GtHandeye::EyeInHand {
@@ -82,7 +83,9 @@ fn as_calibrated(gt: &GroundTruth) -> (Vec<TwinCamera>, GtHandeye, Vec<TwinView>
         .captures
         .iter()
         .map(|c| TwinView {
-            base_se3_tcp: c.base_se3_tcp.unwrap(),
+            base_se3_tcp: c.base_se3_tcp,
+            rig_se3_target: None,
+            laser: Vec::new(),
             points: c
                 .views
                 .iter()
@@ -106,7 +109,7 @@ fn as_calibrated(gt: &GroundTruth) -> (Vec<TwinCamera>, GtHandeye, Vec<TwinView>
 fn the_twin_of_a_calibration_recovers_its_truth_and_matches_white_noise() {
     let gt = truth("twin_test");
     let (cameras, handeye, views) = as_calibrated(&gt);
-    let twin_gt = twin(gt.topology, &cameras, handeye, &views).unwrap();
+    let twin_gt = twin(gt.topology, &cameras, Some(handeye), &views).unwrap();
     assert_eq!(twin_gt.captures.len(), views.len());
     // The twin sees what the truth sees, where the truth sees it.
     let seen = |g: &GroundTruth| -> Vec<[f64; 2]> {
@@ -215,7 +218,7 @@ fn the_twin_of_a_calibration_recovers_its_truth_and_matches_white_noise() {
 fn on_white_noise_the_split_half_sigma_is_the_planners() {
     let gt = truth("split_half_test");
     let (cameras, handeye, views) = as_calibrated(&gt);
-    let twin_gt = twin(gt.topology, &cameras, handeye, &views).unwrap();
+    let twin_gt = twin(gt.topology, &cameras, Some(handeye), &views).unwrap();
     let noise = ObservationNoise {
         pixel_sigma_px: 0.5,
         seed: 11,

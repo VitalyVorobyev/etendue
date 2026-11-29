@@ -27,9 +27,10 @@ pub enum RealCommand {
         output: PathBuf,
     },
     /// Build the twin of a real run (`real calibrate`'s output): its result as the truth, its
-    /// robot poses, and in each view the points its detector found, observed with the noise the
-    /// real residuals imply. Calibrate it with the real run's workflow and configuration over
-    /// seeded trials, keep the run, and set the real run against it.
+    /// robot poses, and in each view the points its detector found (with a laser, its planes and
+    /// the stripes where the extractor found them), observed with the noise the real residuals
+    /// imply. Calibrate it with the real run's workflow and configuration over seeded trials, keep
+    /// the run, and set the real run against it.
     Twin {
         /// The real run's folder (with its `.detections`; the dataset's images must still be
         /// where it found them).
@@ -191,18 +192,28 @@ fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Resul
     } else {
         ObservationNoise { seed, ..twin.noise }
     };
+    let views = || twin.gt.captures.iter().flat_map(|c| &c.views);
+    let stripe: usize = views()
+        .flat_map(|v| &v.laser_points)
+        .map(|s| s.points.len())
+        .sum();
     println!(
-        "twin of {} ({}): {} views, {} points; noise σ {:.4} px, robot {:.3e} rad, {:.3e} m",
+        "twin of {} ({}): {} views, {} points{}; noise σ {:.4} px{}, robot {:.3e} rad, {:.3e} m",
         run.display(),
         twin.source.name(),
         twin.gt.captures.len(),
-        twin.gt
-            .captures
-            .iter()
-            .flat_map(|c| &c.views)
-            .map(|v| v.points.len())
-            .sum::<usize>(),
+        views().map(|v| v.points.len()).sum::<usize>(),
+        if stripe > 0 {
+            format!(", {stripe} laser pixels")
+        } else {
+            String::new()
+        },
         noise.pixel_sigma_px,
+        if stripe > 0 {
+            format!(", laser {:.4} px", noise.laser_sigma_px)
+        } else {
+            String::new()
+        },
         noise.robot_rot_sigma_rad,
         noise.robot_trans_sigma_m,
     );
@@ -241,6 +252,18 @@ fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Resul
             c.real.view,
             c.twin.view
         );
+        if let Some(l) = &c.laser {
+            println!(
+                "    laser: rms {:.4} / {:.4} px = {:.2} ({:.1} / {:.1} µm from the plane), {} / {} pixels",
+                l.real.rms_px,
+                l.twin.rms_px,
+                l.rms_ratio,
+                l.real.rms_m * 1e6,
+                l.twin.rms_m * 1e6,
+                l.real.pixels,
+                l.twin.pixels
+            );
+        }
     }
     if let Some(scatter) = twin.view_scatter {
         println!(

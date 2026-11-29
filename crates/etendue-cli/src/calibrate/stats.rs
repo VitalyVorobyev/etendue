@@ -106,6 +106,30 @@ fn samples(truth: &Truth, r: &Report) -> Vec<Sample> {
                 ));
             }
         }
+        if let (Some(Some(p)), Some(i)) = (
+            r.estimate.laser_planes.get(j),
+            truth.gt.cameras.iter().position(|c| c.id == e.id),
+        ) && let Some(t) = truth.plane(i)
+        {
+            let (nt, ne) = (Vector3::from(t.normal), Vector3::from(p.normal));
+            let (nt_len, ne_len) = (nt.norm(), ne.norm());
+            // `(n̂, d)` and `(−n̂, −d)` are one plane: the estimate on the truth's side.
+            let sign = (if ne.dot(&nt) < 0.0 { -1.0 } else { 1.0 }) / ne_len;
+            let (ne, de) = (ne * sign, p.distance * sign);
+            let (nt, dt) = (nt / nt_len, t.distance / nt_len);
+            for (k, n) in ["nx", "ny", "nz"].iter().enumerate() {
+                let s = sigma(&[format!("cam{j}.plane.{n}"), format!("plane.{n}")]);
+                out.push((format!("{} laser {n}", e.id), "", nt[k], ne[k], s));
+            }
+            let s = sigma(&[format!("cam{j}.plane.d"), "plane.d".to_owned()]);
+            out.push((
+                format!("{} laser d", e.id),
+                "mm",
+                dt * 1e3,
+                de * 1e3,
+                s.map(|s| s * 1e3),
+            ));
+        }
     }
     if let (Some(he), Some(first)) = (r.estimate.handeye, r.cameras.first())
         && let Some(i) = truth.gt.cameras.iter().position(|c| &c.id == first)

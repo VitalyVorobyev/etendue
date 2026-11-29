@@ -35,5 +35,7 @@ pub use split_half::{
     calibrate_splits, judge, learnt_model, planner_procedure, split_half, split_half_run,
 };
 pub use splits::{Split, splits};
-pub use twin::{Twin, twin};
-pub use versus::{CameraVersus, MIN_BIN, ParamVersus, Versus, Whiteness, versus, whiteness};
+pub use twin::{TakenView, Twin, taken_views, twin, twin_of};
+pub use versus::{
+    CameraVersus, LaserVersus, MIN_BIN, ParamVersus, Versus, Whiteness, versus, whiteness,
+};

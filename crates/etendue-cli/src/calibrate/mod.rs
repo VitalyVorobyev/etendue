@@ -7,7 +7,10 @@
 //! - **rig hand-eye laserline**: a rig with lasers (seeded from nominal values when a camera is
 //!   Scheimpflug, as the script does);
 //! - **laserline device**: one camera carrying its laser (a triangulation head), with the
-//!   hand-eye solved on the same views by the single-camera workflow.
+//!   hand-eye solved on the same views by the single-camera workflow;
+//! - **rig laserline device**: a rig's laser planes on its truth's cameras, rig and target poses,
+//!   frozen: the twin of a real laser stage of that kind (P20d2), chosen by the ground truth's
+//!   topology alone.
 //!
 //! Eye-to-hand datasets are calibrated too (the script handles eye-in-hand only).
 //!
@@ -20,6 +23,7 @@ mod compare;
 mod observations;
 mod report;
 mod rig;
+mod rig_laser_device;
 mod runs;
 mod stats;
 mod truth;
@@ -51,7 +55,8 @@ pub(crate) use workflows::{head, intrinsics, single};
 
 use anyhow::Result;
 use etendue_synth::dataset::GroundTruth;
-use etendue_synth::observe::Observations;
+use etendue_synth::observe::{ObservationNoise, Observations};
+use vision_calibration_dataset::ProblemKind;
 
 /// Report version.
 pub const REPORT_VERSION: u32 = 3;
@@ -82,7 +87,8 @@ pub struct Options {
 }
 
 /// Calibrate `obs` of `gt`'s dataset with the procedure the dataset's shape calls for (`auto`,
-/// [`crate::procedure::auto`]) and compare with the truth. Rows are gated by G5.1 (G5.3) on the
+/// [`crate::procedure::auto`]), or for a `rig_laserline_device` truth (a twin's) its planes on
+/// the truth's frozen rig, and compare with the truth. Rows are gated by G5.1 (G5.3) on the
 /// exact analytic observations only.
 ///
 /// # Errors
@@ -90,6 +96,14 @@ pub struct Options {
 /// When the dataset has no robot, the observations do not match the truth's captures, or a
 /// calibration-rs workflow fails.
 pub fn calibrate(gt: &GroundTruth, obs: &Observations, options: &Options) -> Result<Report> {
+    if gt.topology == ProblemKind::RigLaserlineDevice && options.procedure.is_none() {
+        // A twin of a laser stage on a frozen rig calibration: its upstream is the truth.
+        check_observations(gt, obs)?;
+        let gated = obs.noise == ObservationNoise::default() && !options.detected;
+        let mut report = rig_laser_device::rig_laser_device(&Truth::new(gt), obs, gated)?;
+        report.procedure = "rig_laserline_device".into();
+        return Ok(report);
+    }
     let procedure = match &options.procedure {
         Some(p) => p.clone(),
         None => crate::procedure::auto(gt, options)?,
