@@ -9,6 +9,7 @@
 import type { HeadMap } from "@etendue/wasm";
 
 import { stripeWidth } from "./analysis";
+import { mm, px } from "../units";
 
 /** Ranges drawn, evenly over the window. */
 const STRIPES = 7;
@@ -62,7 +63,7 @@ export function SensorStripes({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2" data-testid="sensor-stripes">
       <div className="font-mono text-[11px] text-fg-muted">
-        The laser line on the sensor, {(range[0] * 1000).toFixed(0)}–{(range[1] * 1000).toFixed(0)} mm out
+        The laser line on the sensor, {(range[0] * 1000).toFixed(0)}–{mm(range[1], 0)} out
       </div>
       <svg
         className="min-h-0 w-full flex-1 rounded-sm border border-line bg-canvas"
@@ -115,7 +116,8 @@ export function SensorStripes({
                   fill={colour}
                   className="font-mono"
                 >
-                  {(b * 1000).toFixed(0)} mm{s.mid !== null ? ` · ${s.mid.toFixed(1)} px` : ""}
+                  {mm(b, 0)}
+                  {s.mid !== null ? ` · ${px(s.mid, 1)}` : ""}
                 </text>
               )}
             </g>

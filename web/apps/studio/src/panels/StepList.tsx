@@ -6,6 +6,7 @@ import { useMemo } from "react";
 
 import { useThrottledPlayhead } from "../kernel/useThrottled";
 import { countRender } from "../state/renders";
+import { deg, seconds } from "../units";
 
 const ICON = {
   ptp_joints: MoveRight,
@@ -14,8 +15,6 @@ const ICON = {
   capture: Camera,
   wait: Clock,
 } as const;
-
-const DEG = 180 / Math.PI;
 
 function describe(step: Step): string {
   switch (step.type) {
@@ -42,11 +41,11 @@ export function warningText(w: MotionWarning): string {
     case "ik_restart_used":
       return `IK found this pose only from restart ${w.attempt}: the arm may switch branch and swing far. Resolve IK to pin it.`;
     case "near_limit":
-      return `${w.joint} comes within ${(w.margin * DEG).toFixed(1)}° of its limit.`;
+      return `${w.joint} comes within ${deg(w.margin, 1)} of its limit.`;
     case "near_singular":
       return `Passes near a singularity (smallest Jacobian singular value ${w.sigma.toFixed(3)}).`;
     case "large_joint_jump":
-      return `Joints change ${(w.jump * DEG).toFixed(1)}° between LIN waypoints.`;
+      return `Joints change ${deg(w.jump, 1)} between LIN waypoints.`;
   }
 }
 
@@ -56,7 +55,7 @@ function timing(report: StepReport): string | null {
   if (report.duration_s === 0) return "no motion";
   const b = report.binding;
   const limit = b ? ` · ${b.joint} ${b.quantity.slice(0, 3)} ${Math.round(b.fraction * 100)}%` : "";
-  return `${report.duration_s.toFixed(2)} s${limit}`;
+  return `${seconds(report.duration_s, 2)}${limit}`;
 }
 
 /**

@@ -12,6 +12,7 @@ import { Row } from "../panels/controls/Library";
 import { type Live, SliderRow } from "../panels/controls/SliderRow";
 import type { HeadAnalysis } from "./analysis";
 import type { HeadParams } from "./design";
+import { mW, percent, us } from "../units";
 
 /** A live edit of one number of the design (there is no bake to wait for). */
 function live(
@@ -22,8 +23,7 @@ function live(
   return { preview: (v) => onChange(set(params, v)), commit: () => {}, cancel: () => {} };
 }
 
-const us = (s: number) => (s >= 1e-3 ? `${(s * 1e3).toFixed(2)} ms` : `${(s * 1e6).toFixed(1)} µs`);
-const mw = (w: number) => `${(w * 1e3).toFixed(w >= 0.01 ? 0 : 2)} mW`;
+const mw = (w: number) => mW(w, w >= 0.01 ? 0 : 2);
 const electrons = (e: number) => (e >= 1e4 ? `${(e / 1e3).toFixed(1)} k e⁻` : `${e.toFixed(0)} e⁻`);
 
 /** The exposure, the laser's power, the surface and the SNR the window must reach. */
@@ -149,7 +149,7 @@ export function StripeFold({ analysis }: { analysis: HeadAnalysis }) {
           {s.max_signal_e === null ? "—" : `${electrons(s.max_signal_e)} · SNR ${s.max_snr?.toFixed(1) ?? "—"}`}
         </Row>
         <Row label="saturated">
-          <span className={saturates ? "text-defect" : "text-normal"}>{(s.saturated_share * 100).toFixed(1)} %</span>
+          <span className={saturates ? "text-defect" : "text-normal"}>{percent(s.saturated_share, 1)}</span>
         </Row>
         <Row label={`SNR ${s.target_snr} needs`}>
           {s.exposure_for_target_s === null ? "—" : us(s.exposure_for_target_s)} or{" "}

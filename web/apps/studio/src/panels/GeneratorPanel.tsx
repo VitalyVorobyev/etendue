@@ -6,8 +6,7 @@ import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "
 
 import { type KernelFailure, describeFailure } from "../kernel/etendue";
 import { KernelError, toastFailure } from "./KernelError";
-
-const DEG = 180 / Math.PI;
+import { DEG, withUnit } from "../units";
 
 /** A spec for `scene`: the sphere generator over its first robot, the rig (or camera) it carries, and its first target. */
 export function defaultSpec(scene: SceneSpec): GeneratorSpec | null {
@@ -236,8 +235,8 @@ function SuggestPoses({
         <>
           <ReadoutStrip
             items={[
-              { label: "suggested σ", value: planned === undefined ? "–" : `${planned.toFixed(4)} mm` },
-              { label: "grid σ", value: grid == null ? "–" : `${grid.toFixed(4)} mm` },
+              { label: "suggested σ", value: planned === undefined ? "–" : `${withUnit(planned, 4, "mm")}` },
+              { label: "grid σ", value: grid == null ? "–" : `${withUnit(grid, 4, "mm")}` },
             ]}
           />
           <LineChart

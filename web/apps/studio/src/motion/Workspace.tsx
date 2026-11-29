@@ -23,6 +23,7 @@ import { JogPanel } from "../robot/JogPanel";
 import { stepAt, tcpPath } from "../scene/TcpPath";
 import type { Studio } from "../state/studio";
 import { toastFailure } from "../panels/KernelError";
+import { seconds } from "../units";
 
 const NO_OVERRIDES: readonly PoseOverride[] = [];
 
@@ -268,7 +269,7 @@ export function useMotionWorkspace({
                 className="border-b border-line px-3 py-2 font-mono text-xs text-fg-muted"
                 data-testid="motion-summary"
               >
-                {report.duration_s.toFixed(2)} s · {report.captures} captures ·{" "}
+                {seconds(report.duration_s, 2)} · {report.captures} captures ·{" "}
                 {report.steps.reduce((n, s) => n + (s.warnings?.length ?? 0), 0)} warnings
               </div>
             )}

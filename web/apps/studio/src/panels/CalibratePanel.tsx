@@ -43,10 +43,9 @@ import { ResidualViews, type ViewChoice } from "../calibrate/ResidualViews";
 import { runName } from "../calibrate/runs";
 import { SolverView, VerdictBadge, WORKFLOW } from "../calibrate/SolverView";
 import { type CalibrationRunner, useCalibrationRun } from "../state/calibrationRun";
+import { DEG, residualPx } from "../units";
 
 export type Source = "exact" | "noisy" | "detected";
-
-const DEG = Math.PI / 180;
 
 /** The result's tabs. */
 type ResultTab = "errors" | "views" | "parameters" | "solver";
@@ -94,16 +93,13 @@ export function noiseOf(f: NoiseForm): ObservationNoise {
     outlier_sigma_px: f.outlierSigma,
     dropout_fraction: f.dropouts / 100,
     laser_sigma_px: f.laser,
-    robot_rot_sigma_rad: f.robotDeg * DEG,
+    robot_rot_sigma_rad: f.robotDeg / DEG,
     robot_trans_sigma_m: f.robotMm / 1000,
     seed: f.seed,
   };
 }
 
 const sci = (v: number) => (Number.isFinite(v) ? v.toExponential(3) : "—");
-/** Pixels: fixed where readable, scientific below a thousandth. */
-const px = (v: number) =>
-  !Number.isFinite(v) ? "—" : v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : v.toFixed(4);
 
 /** Where the observations come from: exact, with noise, or (after a render) the detector's. */
 export function SourceControl({
@@ -396,8 +392,9 @@ export function CalibratePanel({
             {first.quality && <VerdictBadge verdict={first.quality.verdict} />}
           </div>
           <p className="font-mono text-xs text-fg-muted" data-testid="calibration-residuals">
-            reprojection: mean {px(first.residuals.mean_px)} px · rms per axis {px(first.residuals.rms_axis_px)} px ·
-            max {px(first.residuals.max_px)} px over {first.residuals.count} points
+            reprojection: mean {residualPx(first.residuals.mean_px)} · rms per axis{" "}
+            {residualPx(first.residuals.rms_axis_px)} · max {residualPx(first.residuals.max_px)} over{" "}
+            {first.residuals.count} points
           </p>
           {first.estimate.offsets && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted" data-testid="estimate-scale">
@@ -436,7 +433,7 @@ export function CalibratePanel({
                   variant="fluid"
                   height={220}
                   footer={`${shown.reports.length > 1 ? "First trial. " : ""}Mean per camera: ${first.residuals.per_camera_mean_px
-                    .map((m, i) => `${first.cameras[i] ?? i} ${px(m)} px`)
+                    .map((m, i) => `${first.cameras[i] ?? i} ${residualPx(m)}`)
                     .join(", ")}`}
                 />
               </div>

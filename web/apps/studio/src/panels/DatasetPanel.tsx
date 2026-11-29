@@ -28,6 +28,7 @@ import {
   dataRoot,
 } from "../kernel/native";
 import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
+import { px } from "../units";
 
 const STAGES: Record<Stage, string> = {
   ground_truth: "Ground truth",
@@ -111,8 +112,8 @@ const COLUMNS = [
     numeric: true,
     cell: (r: CameraSummary) => r.mislabelled + r.unmatched,
   },
-  { key: "rms", header: "RMS vs GT", numeric: true, cell: (r: CameraSummary) => `${r.rms_px.toFixed(4)} px` },
-  { key: "max", header: "Max", numeric: true, cell: (r: CameraSummary) => `${r.max_px.toFixed(3)} px` },
+  { key: "rms", header: "RMS vs GT", numeric: true, cell: (r: CameraSummary) => `${px(r.rms_px, 4)}` },
+  { key: "max", header: "Max", numeric: true, cell: (r: CameraSummary) => `${px(r.max_px, 3)}` },
 ];
 
 /**

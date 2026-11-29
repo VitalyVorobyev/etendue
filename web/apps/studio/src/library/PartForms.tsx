@@ -6,8 +6,7 @@
 import type { ItemSource, LaserPart, LensPart, LibraryItem, MountPart, SensorPart } from "@etendue/wasm";
 import { quaternionFromRpy, rpyFromQuaternion } from "@vitavision/three";
 import { Field, Input, NumberInput, PoseInput, Select, Textarea, VectorInput } from "@vitavision/ui";
-
-const DEG = 180 / Math.PI;
+import { DEG } from "../units";
 
 /** `part` with `key` set to `value`, or without `key` when `value` is `null`. */
 function withField<T extends object, K extends keyof T>(part: T, key: K, value: T[K] | null): T {
@@ -272,8 +271,9 @@ export function LaserForm({
       />
       <Num
         label="Waist distance"
-        unit="m"
-        precision={3}
+        unit="mm"
+        scale={1e3}
+        precision={0}
         min={0}
         optional
         value={part.waist_distance_m}

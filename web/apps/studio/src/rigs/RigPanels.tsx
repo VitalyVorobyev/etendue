@@ -13,8 +13,8 @@ import { type RigParams, fromItem, tiltOf, unitOfHead, unitOfItem, withWorkingDi
 import type { VoxelShow } from "./RigView";
 import { countRender } from "../state/renders";
 import { KernelError } from "../panels/KernelError";
+import { DEG, deg, mm } from "../units";
 
-const DEG = 180 / Math.PI;
 const OPTICS_HEAD = "__optics";
 
 function live(
@@ -24,8 +24,6 @@ function live(
 ): Live<number> {
   return { preview: (v) => onChange(set(params, v)), commit: () => {}, cancel: () => {} };
 }
-
-const mm = (m: number) => `${(m * 1000).toFixed(0)} mm`;
 
 /** The rig's design: its unit, how the units are arranged, and the box it is judged over. */
 export function RigForm({
@@ -99,7 +97,7 @@ export function RigForm({
             description={
               p.refocus
                 ? "Each camera focuses where its axis crosses the working distance."
-                : `As the unit is: ${mm(p.unit.camera.optics.focus_distance_m)}.`
+                : `As the unit is: ${mm(p.unit.camera.optics.focus_distance_m, 0)}.`
             }
           />
         )}
@@ -113,8 +111,8 @@ export function RigForm({
         title="Arrangement"
         summary={
           stereo
-            ? `stereo · ${mm(2 * p.radius_m)} · ${p.converge ? `converging at ${mm(p.working_distance_m)}` : "parallel"}`
-            : `ring of ${p.count} · ρ ${mm(p.radius_m)} · φ ${(tilt * DEG).toFixed(1)}°`
+            ? `stereo · ${mm(2 * p.radius_m, 0)} · ${p.converge ? `converging at ${mm(p.working_distance_m, 0)}` : "parallel"}`
+            : `ring of ${p.count} · ρ ${mm(p.radius_m, 0)} · φ ${deg(tilt, 1)}`
         }
       >
         <SegmentedControl
@@ -222,14 +220,14 @@ export function RigForm({
           label={stereo ? "Converge at the working distance" : "Axes meet at the working distance"}
           description={
             p.converge
-              ? `φ = atan(ρ / d) = ${(tilt * DEG).toFixed(2)}°`
+              ? `φ = atan(ρ / d) = ${deg(tilt, 2)}`
               : stereo
                 ? "Off with φ = 0 for a parallel pair."
                 : "φ set by hand."
           }
         />
       </Fold>
-      <Fold title="Coverage" summary={`${mm(2 * p.box.half_m)} box · ≤ ${p.max_blur_px} px · ${p.resolution}³`}>
+      <Fold title="Coverage" summary={`${mm(2 * p.box.half_m, 0)} box · ≤ ${p.max_blur_px} px · ${p.resolution}³`}>
         <Rows>
           <SliderRow
             label="width"
@@ -332,11 +330,11 @@ export function RigReadouts({
         summary={`${k} camera${k === 1 ? "" : "s"}${lasers.length ? ` · ${lasers.length} lasers` : ""}`}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-          <Row label={params.arrangement === "stereo" ? "baseline" : "neighbours"}>{mm(analysis.neighbour_m)}</Row>
-          <Row label="φ to the axis">{(tiltOf(params) * DEG).toFixed(2)}°</Row>
-          <Row label="between axes">{(analysis.axisAngle * DEG).toFixed(2)}°</Row>
+          <Row label={params.arrangement === "stereo" ? "baseline" : "neighbours"}>{mm(analysis.neighbour_m, 0)}</Row>
+          <Row label="φ to the axis">{deg(tiltOf(params), 2)}</Row>
+          <Row label="between axes">{deg(analysis.axisAngle, 2)}</Row>
           <Row label="axes meet">
-            {tiltOf(params) > 1e-9 ? mm(params.radius_m / Math.tan(tiltOf(params))) : "never (parallel)"}
+            {tiltOf(params) > 1e-9 ? mm(params.radius_m / Math.tan(tiltOf(params)), 0) : "never (parallel)"}
           </Row>
         </div>
       </Fold>
@@ -355,7 +353,7 @@ export function RigReadouts({
               <Row label="by 2+ pairs">{cm3(volumes.measured[1])}</Row>
             </>
           )}
-          <Row label="voxel">{(voxel * 1000).toFixed(1)} mm</Row>
+          <Row label="voxel">{mm(voxel, 1)}</Row>
         </div>
         <RowLabel>show</RowLabel>
         <SegmentedControl

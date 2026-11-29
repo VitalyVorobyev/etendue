@@ -10,7 +10,7 @@ const sources = import.meta.glob(["../**/*.ts", "../**/*.tsx", "!../**/*.test.ts
   query: "?raw",
   import: "default",
   eager: true,
-}) as Record<string, string>;
+});
 
 /** The two homes of a kernel error: its description, and its display. */
 const OWN = ["../kernel/etendue.ts", "./KernelError.tsx"];

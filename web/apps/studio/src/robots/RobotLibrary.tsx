@@ -11,8 +11,7 @@ import type { LibraryRobot } from "virtual:etendue-robots";
 
 import type { LoadedRobot } from "../io/load";
 import { type RobotFacts, robotFacts } from "./facts";
-
-const DEG = 180 / Math.PI;
+import { deg, mm } from "../units";
 
 type Joint = RobotFacts["joints"][number];
 
@@ -115,10 +114,9 @@ export function RobotLibrary({
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge tone="neutral">{shown.dof} axes</Badge>
                 <span>
-                  TCP up to <span className="font-mono tabular-nums">{(shown.reach_m * 1000).toFixed(0)} mm</span> from
-                  the base
+                  TCP up to <span className="font-mono tabular-nums">{mm(shown.reach_m, 0)}</span> from the base
                 </span>
-                <span className="text-fg-muted">({(shown.home_m * 1000).toFixed(0)} mm at rest)</span>
+                <span className="text-fg-muted">({mm(shown.home_m, 0)} at rest)</span>
                 {!shown.meshes_redistributable && <Badge tone="defect">meshes not redistributable</Badge>}
               </div>
               <Table
@@ -133,7 +131,7 @@ export function RobotLibrary({
                     header: "Range",
                     cell: (j: Joint) => (
                       <span className="font-mono text-xs tabular-nums">
-                        {(j.lower * DEG).toFixed(0)}° … {(j.upper * DEG).toFixed(0)}°
+                        {deg(j.lower, 0)} … {deg(j.upper, 0)}
                       </span>
                     ),
                   },
@@ -141,7 +139,7 @@ export function RobotLibrary({
                     key: "speed",
                     header: "Speed",
                     cell: (j: Joint) => (
-                      <span className="font-mono text-xs tabular-nums">{(j.max_velocity * DEG).toFixed(0)}°/s</span>
+                      <span className="font-mono text-xs tabular-nums">{deg(j.max_velocity, 0)}/s</span>
                     ),
                   },
                 ]}
