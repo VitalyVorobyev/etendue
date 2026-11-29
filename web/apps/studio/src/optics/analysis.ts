@@ -1,7 +1,7 @@
 /**
  * Everything the Optics workspace draws for a head, from the kernel in one pass: the design, the
- * camera's derived optics, the Scheimpflug section, the map over the window, and the window's
- * worst figures. A head the kernel refuses (a focus closer than the lens reaches, say) gives the
+ * camera's derived optics, the Scheimpflug section, the map over the window, the window's
+ * worst figures and the stripe's radiometry. A head the kernel refuses (a focus closer than the lens reaches, say) gives the
  * reason instead.
  */
 
@@ -11,13 +11,18 @@ import {
   type HeadMap,
   type HeadSection,
   type HeadSetting,
+  type StripeMap,
+  type StripeSummary,
   deriveOptics,
   headMap,
   headScheimpflug,
   headSection,
+  headStripeMap,
+  headStripeSummary,
 } from "@etendue/wasm";
 
 import { type HeadParams, toDesign, windowRange } from "./design";
+import { stripeExposure } from "./stripe";
 
 /** The window's figures over its visible samples. */
 export interface WindowStats {
@@ -49,6 +54,8 @@ export interface HeadAnalysis {
   /** The window along the laser's central ray (m). */
   range: [number, number];
   stats: WindowStats;
+  /** The stripe's radiometry over the window, or why there is none (a part's data unknown). */
+  stripe: { map: StripeMap; summary: StripeSummary } | string;
 }
 
 /** The map's grid: across the line by along the range. */
@@ -99,7 +106,15 @@ export function analyse(p: HeadParams): HeadAnalysis | string {
     } catch {
       hinge = null;
     }
-    return { design, derived, section, map, hinge, range, stats: stats(map) };
+    const exposure = stripeExposure(p);
+    const stripe =
+      typeof exposure === "string"
+        ? exposure
+        : {
+            map: headStripeMap(design, null, GRID[0], GRID[1], exposure),
+            summary: headStripeSummary(design, null, GRID[0], GRID[1], exposure, p.target_snr),
+          };
+    return { design, derived, section, map, hinge, range, stats: stats(map), stripe };
   } catch (e) {
     return e instanceof Error ? e.message.split("\n")[0]! : String(e);
   }
