@@ -38,6 +38,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_0) |
 | | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14) |
 | | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
+| | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
 
 ## How to re-run
 
@@ -94,6 +95,7 @@ cargo install vision-calibration-cli --version =1.0.0-rc.1 --locked          # v
 vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
 VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2
+cargo test --release -p etendue-cli --test twin_laser -- --include-ignored --nocapture   # T1-laser (no real data)
 cargo test --release -p etendue-cli --test p1 -- --ignored --nocapture       # P1 (characterisation); ETENDUE_P1_SEEDS
 ```
 

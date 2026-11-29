@@ -16,7 +16,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P8–P13 | live editing, physical cameras (ADR 0008), heads, rigs, robot jogging, native calibration | pass |
 | P14–P18 | component bank, cell builder, procedure bank, simulation lab, pose planning | pass |
 | P19 | consolidation; release 0.3.0 (2026-11-13) | — |
-| P20a–P20d | real data (below) | R1, T1 pass; P1 retired |
+| P20a–P20d2 | real data (below) | R1, T1 pass; P1 retired; T1-laser pass on the frozen-rig stage, joint open |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
 
 ### P20 — Real data: a simulated twin of a real calibration
@@ -163,9 +163,31 @@ manifests:
     planes agree with calibration-rs's reference run (its own extractor, the same upstream) to
     0.16–0.51 mrad and ≤ 6 µm. CI: `tests/laser_extractor.rs` (the extractor on `laser_ur5e`'s
     analytic stripes over a dim checkerboard).
-- **P20d2 — The twin's laser (deferred).** The twin gains the laser: stripes simulated at the real
-  run's poses, and G5.3c triangulation on the twin against the real stripe residuals. Not planned
-  until asked for.
+- **P20d2 — The twin's laser.** The twin gains the laser: the real run's planes, and its stripes
+  at the real poses, where the real extractor found them.
+  - **Gate T1-laser** (no real data: the private rigs' paths are lost, and no public calibration-rs
+    dataset has a laser): synthetic laser calibrations stand in for the real run. (a) exact: the
+    twin recovers its planes within 1e-6° and 5e-6 mm; (b) noisy: each plane's std over 200 trials
+    within 15 % of its predicted σ (`d` and the normal's two components across it).
+  - *Status (2026-11-29):* built (`p20d2/twin-laser`, `docs/measurements/p20d2_twin_laser.md`).
+    `etendue real twin` reads `rig_laserline_device` and `rig_handeye_laserline` runs
+    (calibration-rs 1.0 exports); `etendue_cli::real::twin_of` twins any export with the views it
+    took. Each real stripe pixel becomes the nearest point of the true stripe
+    (`etendue-synth::twin::laser`), stored as the laser-stripe ground truth. A
+    `rig_laserline_device` twin is calibrated by that stage on its truth as the frozen rig. Plane
+    parameters join `param_stats` and `versus`, beside the stripe residuals.
+    - **`rig_laserline_device`** (the private rigs' stage): T1-laser **passes**, planes to 6e-13°
+      exact, std/σ 0.97–1.09.
+    - **`rig_handeye_laserline`** (joint): T1-laser **fails** on the normal, as calibration-rs's
+      findings, not the twin's (its stripes are on its planes to 1e-12 m). (a): the joint solve
+      stops at its convergence tolerance (1.2–1.7e-6 px, as T1's real twins), planes 1.0–1.9e-5°
+      (within G5.3 by 500×). (b): 1.17–3.73 on the normal, cx, cy and the hand-eye rotation
+      alike (`d` 0.99–1.06): the joint covariance holds `k3`, `p1`, `p2` at the noisy warm start's
+      values, P20b's held-rig finding in the joint solve. Upstream fix proposed: refine `p1`, `p2`
+      in the joint stage.
+  - **Open decision (user):** the joint solve's T1-laser bars (keep, or (a) at G5.3 as T1 exact
+    uses G5.1), and the upstream PR. The private rigs are re-run with the commands in the record
+    and `book/src/cli.md`.
 - **P20e — Studio.** Open a dataset by id, calibrate it, and show the real report beside its
   twin's: residual maps, σ, verdicts.
 
@@ -186,7 +208,8 @@ real-calibration workflow.
 **Feature gaps, by value to a user.**
 1. Real data is CLI-only: `real calibrate`, `real twin` and `real split-half` have no studio
    counterpart.
-2. The twin has no laser (P20d2), so the laser rigs cannot be twinned.
+2. The private laser rigs' twins are not re-run (their paths are lost); the joint laser solve's
+   σ is understated upstream (P20d2).
 3. The ground truth and the planner ignore the robot's self-occlusion and collisions.
 4. No radiometry, SNR or MTF, which exposure and laser-power planning need.
 5. P19g's UX leftovers: wider re-renders than needed, Optics and Rigs drafts lost on reload,
@@ -208,7 +231,6 @@ real-calibration workflow.
     calibrates itself. `real/resolve.rs` and the kept-real-run path shrink.
   - The studio shows twin against real (residual maps, σ ratios, verdicts) and the planner's next
     views. It hands run inspection to calibration-rs's Studio.
-- **P20d2 — The twin's laser**, when asked for (unchanged).
 - **P22 — Physical fidelity for planning.** Robot self-occlusion in the ground truth and the
   planner first, then radiometry and SNR (from the deferred list).
 
