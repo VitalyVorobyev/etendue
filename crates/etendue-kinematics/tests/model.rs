@@ -174,13 +174,17 @@ fn unsupported_models_are_rejected() {
     // tcp_link must descend from base_link.
     let err = RobotModel::from_urdf_str(RP_ARM, &manifest(&[], "tcp", "base"));
     assert!(err.is_err());
-    // Mimic joints are not supported.
+    // A mimic joint is not a degree of freedom: the manifest may not list it.
     let mimic = RP_ARM.replace(
         r#"<axis xyz="1 0 0"/>"#,
         r#"<axis xyz="1 0 0"/><mimic joint="r" multiplier="1" offset="0"/>"#,
     );
     let err = RobotModel::from_urdf_str(&mimic, &manifest(&["r", "p"], "base", "tcp")).unwrap_err();
-    assert!(err.to_string().contains("mimic"), "{err}");
+    assert!(err.to_string().contains("mimic joints excluded"), "{err}");
+    let err = RobotModel::from_urdf_str(&floating, &manifest(&["r", "p"], "base", "tcp"))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("`floating` is not supported"), "{err}");
 }
 
 #[test]

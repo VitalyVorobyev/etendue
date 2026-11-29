@@ -681,7 +681,7 @@ def joint_entries(chain: list[Joint], accel: dict[str, tuple[float, str]], jerk:
         if j.kind not in MOVABLE:
             continue
         if j.mimic:
-            raise BuildError(f"joint {j.name}: mimic joints are not supported")
+            continue  # follows its master: not a degree of freedom, not in the manifest
         if j.limit is None or j.limit.get("velocity") is None:
             raise BuildError(f"joint {j.name}: missing <limit velocity>")
         velocity = float(j.limit.get("velocity"))
@@ -757,7 +757,7 @@ def build_robot(cfg: dict, cache_dir: Path) -> RobotResult:
     for j in chain:
         if j.kind not in (*MOVABLE, "fixed"):
             raise BuildError(f"joint {j.name}: unsupported type {j.kind!r} on the base->tcp chain")
-    movable_names = [j.name for j in chain if j.kind in MOVABLE]
+    movable_names = [j.name for j in chain if j.kind in MOVABLE and not j.mimic]
     accel = limits_from(cfg["acceleration"], "acceleration", movable_names, cache_dir)
     jerk = limits_from(cfg["jerk"], "jerk", movable_names, cache_dir, acceleration=accel)
     joints = joint_entries(chain, accel, jerk)

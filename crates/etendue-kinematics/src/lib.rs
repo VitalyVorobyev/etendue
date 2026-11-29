@@ -22,6 +22,7 @@
 pub mod error;
 pub mod fk;
 pub mod ik;
+mod mimic;
 #[cfg(feature = "opw")]
 pub mod opw;
 pub mod report;

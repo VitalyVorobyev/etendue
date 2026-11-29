@@ -1,8 +1,10 @@
 //! URDF → kinematic tree, bound to a [`RobotManifest`].
 //!
 //! Supported joint types: `revolute`, `continuous` (a revolute joint whose
-//! limits come from the manifest), `prismatic`, and `fixed`. `floating`,
-//! `planar`, and `spherical` joints and `<mimic>` are rejected.
+//! limits come from the manifest), `prismatic`, and `fixed`; a movable joint
+//! may `<mimic>` another (`q = multiplier · q_master + offset`, see
+//! [`crate::mimic`]), and is then not a degree of freedom. `floating`,
+//! `planar`, and `spherical` joints are rejected.
 //!
 //! URDF semantics: a joint's `<origin>` is the pose of the joint frame in the
 //! parent link frame; the child link frame coincides with the joint frame
@@ -16,6 +18,7 @@ use etendue_scene::RobotManifest;
 use nalgebra::{Isometry3, Translation3, Unit, Vector3};
 
 use crate::error::{Error, Result};
+use crate::mimic::{self, JointValue, MimicSpec};
 
 /// The motion a joint allows.
 #[derive(Clone, Debug)]
@@ -85,8 +88,9 @@ pub struct ActiveJoint {
 /// A robot's kinematic tree bound to its manifest.
 ///
 /// The joint vector `q` is ordered as the manifest's `joints` — exactly the
-/// movable joints on the path `base_link → tcp_link`. Movable joints off that
-/// path (e.g. gripper fingers) are held at zero.
+/// movable joints on the path `base_link → tcp_link`, less the `<mimic>`
+/// joints, which follow their masters. Movable joints off that path (e.g.
+/// gripper fingers) are held at zero, and their mimics at their offsets.
 ///
 /// `base_link` need not be an ancestor of `tcp_link`: REP-199 descriptions
 /// hang the controller's `base` frame off `base_link` with a fixed joint. The
@@ -111,8 +115,9 @@ pub struct RobotModel {
     pub(crate) chain: Vec<usize>,
     /// Commanded joints, in `q` order.
     pub(crate) active: Vec<ActiveJoint>,
-    /// `q` index of each joint (`None` for fixed or off-path joints).
-    pub(crate) q_index: Vec<Option<usize>>,
+    /// Where each joint's position comes from: `q`, a mimic of `q`, or a
+    /// constant (fixed and off-path joints).
+    pub(crate) values: Vec<JointValue>,
 }
 
 fn pose(p: &urdf_rs::Pose) -> Isometry3<f64> {
@@ -129,6 +134,49 @@ fn axis(joint: &urdf_rs::Joint) -> Result<Unit<Vector3<f64>>> {
     })
 }
 
+/// Each joint's `<mimic>`, by joint index. A mimic on a fixed joint is
+/// ignored (a fixed joint does not move).
+fn mimic_specs(urdf: &[urdf_rs::Joint], joints: &[Joint]) -> Result<Vec<Option<MimicSpec>>> {
+    urdf.iter()
+        .zip(joints)
+        .map(|(uj, joint)| {
+            let Some(m) = uj.mimic.as_ref() else {
+                return Ok(None);
+            };
+            if matches!(joint.kind, JointKind::Fixed) {
+                return Ok(None);
+            }
+            let master = joints
+                .iter()
+                .position(|j| j.name == m.joint)
+                .ok_or_else(|| {
+                    Error::InvalidModel(format!(
+                        "joint `{}`: <mimic> names `{}`, which is not a URDF joint",
+                        uj.name, m.joint
+                    ))
+                })?;
+            if matches!(joints[master].kind, JointKind::Fixed) {
+                return Err(Error::InvalidModel(format!(
+                    "joint `{}`: <mimic> names the fixed joint `{}`",
+                    uj.name, m.joint
+                )));
+            }
+            let (multiplier, offset) = (m.multiplier.unwrap_or(1.0), m.offset.unwrap_or(0.0));
+            if !multiplier.is_finite() || !offset.is_finite() {
+                return Err(Error::InvalidModel(format!(
+                    "joint `{}`: <mimic> multiplier and offset must be finite",
+                    uj.name
+                )));
+            }
+            Ok(Some(MimicSpec {
+                master,
+                multiplier,
+                offset,
+            }))
+        })
+        .collect()
+}
+
 impl RobotModel {
     /// Parse `urdf` and bind it to `manifest`.
     ///
@@ -138,10 +186,11 @@ impl RobotModel {
     /// - [`Error::Validation`] if the manifest fails
     ///   [`RobotManifest::validate`];
     /// - [`Error::InvalidModel`] if the URDF is not a single tree, uses an
-    ///   unsupported joint type or `<mimic>`, if `base_link` / `tcp_link` are
-    ///   missing, if the path from `base_link` to the common ancestor with
-    ///   `tcp_link` contains a movable joint, or if the manifest joints are
-    ///   not exactly the movable joints on the path, in order.
+    ///   unsupported joint type, if a `<mimic>` names a missing or fixed joint
+    ///   or the mimics form a cycle, if `base_link` / `tcp_link` are missing,
+    ///   if the path from `base_link` to the common ancestor with `tcp_link`
+    ///   contains a movable joint, or if the manifest joints are not exactly
+    ///   the movable, non-mimic joints on the path, in order.
     pub fn from_urdf_str(urdf: &str, manifest: &RobotManifest) -> Result<Self> {
         manifest.validate()?;
         let robot = urdf_rs::read_from_string(urdf).map_err(|e| Error::Urdf(e.to_string()))?;
@@ -163,12 +212,6 @@ impl RobotModel {
         let mut joints = Vec::with_capacity(robot.joints.len());
         let mut parent_joint: Vec<Option<usize>> = vec![None; links.len()];
         for (j, uj) in robot.joints.iter().enumerate() {
-            if uj.mimic.is_some() {
-                return Err(Error::InvalidModel(format!(
-                    "joint `{}`: <mimic> is not supported",
-                    uj.name
-                )));
-            }
             let kind = match uj.joint_type {
                 urdf_rs::JointType::Fixed => JointKind::Fixed,
                 urdf_rs::JointType::Revolute | urdf_rs::JointType::Continuous => {
@@ -177,8 +220,10 @@ impl RobotModel {
                 urdf_rs::JointType::Prismatic => JointKind::Prismatic { axis: axis(uj)? },
                 ref other => {
                     return Err(Error::InvalidModel(format!(
-                        "joint `{}`: unsupported joint type {other:?}",
-                        uj.name
+                        "joint `{}`: joint type `{}` is not supported (supported: revolute, \
+                         continuous, prismatic, fixed, and <mimic> on a movable joint)",
+                        uj.name,
+                        format!("{other:?}").to_lowercase()
                     )));
                 }
             };
@@ -198,6 +243,8 @@ impl RobotModel {
                 kind,
             });
         }
+
+        let mimics = mimic_specs(&robot.joints, &joints)?;
 
         let roots: Vec<usize> = (0..links.len())
             .filter(|&l| parent_joint[l].is_none())
@@ -262,14 +309,14 @@ impl RobotModel {
         let movable: Vec<usize> = chain
             .iter()
             .copied()
-            .filter(|&j| !matches!(joints[j].kind, JointKind::Fixed))
+            .filter(|&j| !matches!(joints[j].kind, JointKind::Fixed) && mimics[j].is_none())
             .collect();
         let movable_names: Vec<&str> = movable.iter().map(|&j| joints[j].name.as_str()).collect();
         let manifest_names: Vec<&str> = manifest.joints.iter().map(|j| j.name.as_str()).collect();
         if movable_names != manifest_names {
             return Err(Error::InvalidModel(format!(
                 "manifest joints {manifest_names:?} must equal the movable joints on the path \
-                 {} → {}: {movable_names:?}",
+                 {} → {} (mimic joints excluded): {movable_names:?}",
                 manifest.base_link, manifest.tcp_link
             )));
         }
@@ -292,6 +339,8 @@ impl RobotModel {
                 }
             })
             .collect();
+        let names: Vec<String> = joints.iter().map(|j| j.name.clone()).collect();
+        let values = mimic::resolve(&names, &q_index, &mimics)?;
 
         Ok(Self {
             id: manifest.id.clone(),
@@ -304,7 +353,7 @@ impl RobotModel {
             base_se3_ancestor: ancestor_se3_base.inverse(),
             chain,
             active,
-            q_index,
+            values,
         })
     }
 
