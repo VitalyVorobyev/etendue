@@ -70,11 +70,11 @@ pub fn write(loaded: &Loaded, baked: &BakedScenario, output: &Path) -> Result<Gt
     write_with(loaded, baked, output, true)
 }
 
-/// [`write`], with occlusion on or off (`etendue gt --no-occlusion`).
+/// [`write()`], with occlusion on or off (`etendue gt --no-occlusion`).
 ///
 /// # Errors
 ///
-/// As [`write`], and if a mesh file does not parse.
+/// As [`write()`], and if a mesh file does not parse.
 pub fn write_with(
     loaded: &Loaded,
     baked: &BakedScenario,
