@@ -2,8 +2,8 @@
 //!
 //! Supported joint types: `revolute`, `continuous` (a revolute joint whose
 //! limits come from the manifest), `prismatic`, and `fixed`; a movable joint
-//! may `<mimic>` another (`q = multiplier · q_master + offset`, see
-//! [`crate::mimic`]), and is then not a degree of freedom. `floating`,
+//! may `<mimic>` another (`q = multiplier · q_master + offset`), and is
+//! then not a degree of freedom: it follows its master. `floating`,
 //! `planar`, and `spherical` joints are rejected.
 //!
 //! URDF semantics: a joint's `<origin>` is the pose of the joint frame in the
