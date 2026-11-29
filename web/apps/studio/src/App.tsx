@@ -1,5 +1,5 @@
 import { type FrameTreeRuntime, type Iso3, invertIso3 } from "@vitavision/three";
-import { Button, Callout, ConfirmDialog, Empty } from "@vitavision/ui";
+import { Button, ConfirmDialog, Empty } from "@vitavision/ui";
 import {
   AppShell,
   PlaybackBar,
@@ -27,6 +27,7 @@ import { CameraGrid } from "./panels/CameraGrid";
 import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
 import { exportsOf } from "./panels/exports";
+import { type CheckResult, ProjectCheckDialog, exportMotionToFolder, runProjectCheck } from "./panels/NativeTools";
 import { Header, type Mode } from "./panels/Header";
 import { Viewport } from "./panels/Viewport";
 import { CalibrationRunner } from "./state/calibrationRun";
@@ -35,6 +36,8 @@ import { DatasetRunner } from "./state/datasetRun";
 import { useUnsavedGuard } from "./state/guard";
 import { useEditShortcuts } from "./state/shortcuts";
 import { Studio, initialExample, useStudio } from "./state/studio";
+import { countRender } from "./state/renders";
+import { KernelError } from "./panels/KernelError";
 
 /** A value that belongs to one opened document: it resets when another one opens. */
 interface Scoped<T> {
@@ -63,6 +66,7 @@ function storedMode(modes: Mode[]): Mode {
 const SCENE_MODES: readonly Mode[] = ["setup", "motion", "images", "dataset"];
 
 export function App() {
+  countRender("App");
   const [studio] = useState(() => new Studio(createPlayhead(1, 0.01)));
   const [runner] = useState(() => new DatasetRunner(studio));
   const [calibration] = useState(() => new CalibrationRunner());
@@ -88,6 +92,7 @@ export function App() {
   // The Library workspace: every item the project sees, to browse and edit.
   const libraryPanels = useLibraryWorkspace(studio, studioState);
   const [cellDialog, setCellDialog] = useState(false);
+  const [projectCheck, setProjectCheck] = useState<CheckResult | null>(null);
   const { playhead } = studio;
   const [mode, setModeState] = useState<Mode>(() => storedMode(MODES));
   const [selection, setSelection] = useState<Scoped<string | null>>({ opened: 0, value: null });
@@ -226,6 +231,13 @@ export function App() {
   };
 
   const exports = useMemo(() => exportsOf(current, shownRobot), [current, shownRobot]);
+  // The desktop app's `etendue export` and `etendue project check` (absent in a browser).
+  const native = isTauri();
+  const onExportFolder =
+    native && current?.loaded.scenario ? () => void exportMotionToFolder(current, shownRobot) : null;
+  const projectDir = native && project ? (project.source.absolute?.(project.root) ?? null) : null;
+  const onCheckProject =
+    projectDir !== null ? () => void runProjectCheck(projectDir.replace(/\/+$/, "")).then(setProjectCheck) : null;
   // The Setup workspace (the frame tree, the Inspector, the selection's handle).
   const setup = useSetupWorkspace({
     active: mode === "setup",
@@ -327,9 +339,7 @@ export function App() {
   ) : (
     <div className="grid h-full place-items-center p-6">
       {failure ? (
-        <Callout tone="error" title={failure.title}>
-          {failure.message}
-        </Callout>
+        <KernelError failure={failure} />
       ) : (
         <Empty>{loading ? "Loading…" : "Open an example from the File menu, or drop a scene.json."}</Empty>
       )}
@@ -344,16 +354,7 @@ export function App() {
     setSelected(id);
   };
   const optics = useOpticsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
-  const rigs = useRigsWorkspace({
-    studio,
-    project,
-    head: optics.edited,
-    shownHead: optics.params,
-    current,
-    loading,
-    parent: placeParent,
-    onPlaced,
-  });
+  const rigs = useRigsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
 
   const left = mode === "setup" ? setup.left : null;
   const right = mode === "setup" ? setup.right : mode === "motion" ? motion.right : null;
@@ -396,6 +397,8 @@ export function App() {
             onPoses={current ? importPoses : null}
             onSave={current ? (as) => void studio.save(as) : null}
             exports={exports}
+            onExportFolder={onExportFolder}
+            onCheckProject={onCheckProject}
           />
         }
         left={guarded(
@@ -465,6 +468,7 @@ export function App() {
           onSave={studio.saveAsCell}
         />
       )}
+      <ProjectCheckDialog result={projectCheck} onClose={() => setProjectCheck(null)} />
       {setup.dialog}
       <ConfirmDialog
         open={question !== null}

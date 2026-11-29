@@ -1,5 +1,5 @@
 import type { CameraSpec, Iso3Schema, LaserSpec, LightSpec, SceneSpec } from "@etendue/wasm";
-import { Badge, Callout, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
+import { Badge, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useState } from "react";
 
@@ -12,8 +12,9 @@ import { Fold, RowLabel, Rows } from "./controls/Fold";
 import { type Live, NumberRow, PoseReadout, PoseRows, SliderRow, poseSummary } from "./controls/SliderRow";
 import { RigBuilder } from "./RigBuilder";
 import { TargetEditor } from "./TargetEditor";
-
-const DEG = 180 / Math.PI;
+import { countRender } from "../state/renders";
+import { KernelError } from "./KernelError";
+import { DEG, deg, nm, px, seconds, withUnit } from "../units";
 
 /** Apply an edit of the document; whether it was accepted. */
 export type OnEdit = (label: string, change: (doc: Doc) => Doc) => boolean;
@@ -99,7 +100,7 @@ function CameraDetails({ camera, field }: { camera: CameraSpec; field: FieldLive
     <>
       <Fold
         title="Image"
-        summary={`${camera.resolution[0]}×${camera.resolution[1]} px${fx !== null ? ` · f ${fx.toFixed(0)} px` : ""}`}
+        summary={`${camera.resolution[0]}×${camera.resolution[1]} px${fx !== null ? ` · f ${px(fx, 0)}` : ""}`}
       >
         <Rows>
           {(["width", "height"] as const).map((label, i) => (
@@ -165,10 +166,7 @@ function CameraDetails({ camera, field }: { camera: CameraSpec; field: FieldLive
 
 function LaserDetails({ laser, field }: { laser: LaserSpec; field: FieldLive }) {
   return (
-    <Fold
-      title="Laser"
-      summary={`${(2 * laser.fan_half_angle * DEG).toFixed(0)}° fan · ${laser.wavelength_nm.toFixed(0)} nm`}
-    >
+    <Fold title="Laser" summary={`${deg(2 * laser.fan_half_angle, 0)} fan · ${nm(laser.wavelength_nm, 0)}`}>
       <Rows>
         <SliderRow
           label="fan"
@@ -229,7 +227,7 @@ function LaserDetails({ laser, field }: { laser: LaserSpec; field: FieldLive }) 
 
 function LightDetails({ light, field }: { light: LightSpec; field: FieldLive }) {
   return (
-    <Fold title="Light" summary={`${light.shape.type} · ${light.power_w.toFixed(0)} W`}>
+    <Fold title="Light" summary={`${light.shape.type} · ${withUnit(light.power_w, 0, "W")}`}>
       <Rows>
         <SliderRow
           label="power"
@@ -330,7 +328,7 @@ function RobotDetails({
         rowKey={(row) => row.name}
         columns={[
           { key: "name", header: "joint", cell: (row) => row.name },
-          { key: "q", header: "q", numeric: true, cell: (row) => `${(row.q * DEG).toFixed(1)}°` },
+          { key: "q", header: "q", numeric: true, cell: (row) => `${deg(row.q, 1)}` },
           {
             key: "rest",
             header: "rest",
@@ -353,7 +351,7 @@ function RobotDetails({
                   }}
                 />
               ) : (
-                `${((initial[row.i] ?? 0) * DEG).toFixed(1)}°`
+                `${withUnit((initial[row.i] ?? 0) * DEG, 1, "°")}`
               ),
           },
           {
@@ -361,9 +359,7 @@ function RobotDetails({
             header: "limits",
             numeric: true,
             cell: (row) =>
-              row.lower === -row.upper
-                ? `±${(row.upper * DEG).toFixed(0)}°`
-                : `${(row.lower * DEG).toFixed(0)}° … ${(row.upper * DEG).toFixed(0)}°`,
+              row.lower === -row.upper ? `±${deg(row.upper, 0)}` : `${deg(row.lower, 0)} … ${deg(row.upper, 0)}`,
           },
         ]}
       />
@@ -412,6 +408,7 @@ export function Inspector({
   /** The selection was renamed. */
   onRenamed: (id: string) => void;
 }) {
+  countRender("Inspector");
   const k = useThrottledPlayhead(playhead, 100);
   const [span, setSpan] = useState<(typeof SPANS)[number]>(100);
   const scene = preview?.doc.scene ?? current.loaded.scene;
@@ -515,18 +512,7 @@ export function Inspector({
     <div className="pb-3" data-testid="inspector">
       {failure && (
         <div className="p-3">
-          <Callout tone="error" title={failure.title}>
-            <p>{failure.message}</p>
-            {failure.issues.length > 0 && (
-              <ul className="mt-1 list-disc pl-4 font-mono text-xs">
-                {failure.issues.map((i) => (
-                  <li key={i.path + i.message}>
-                    {i.path}: {i.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Callout>
+          <KernelError failure={failure} />
         </div>
       )}
       {selected === null ? (
@@ -547,7 +533,7 @@ export function Inspector({
           />
           <ReadoutStrip
             items={[
-              { label: "duration", value: `${((baked.samples.length - 1) * baked.dt).toFixed(2)} s` },
+              { label: "duration", value: `${seconds((baked.samples.length - 1) * baked.dt, 2)}` },
               { label: "captures", value: baked.samples.filter((s) => s.capture).length },
             ]}
           />
@@ -604,7 +590,7 @@ export function Inspector({
           {world && (
             <Fold
               title="World"
-              summary={`t = ${(sample?.t ?? 0).toFixed(2)} s · ${world.translation.map((x) => (x * 1000).toFixed(1)).join(", ")} mm`}
+              summary={`t = ${seconds(sample?.t ?? 0, 2)} · ${world.translation.map((x) => (x * 1000).toFixed(1)).join(", ")} mm`}
               defaultOpen={false}
               testId="world-pose"
             >

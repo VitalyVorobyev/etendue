@@ -9,6 +9,7 @@ import { useMemo } from "react";
 
 import type { FeatureResidual } from "../kernel/native";
 import { type ViewResiduals, groupViews, overallRms } from "./residuals";
+import { residual, residualPx } from "../units";
 
 /** How much the camera view magnifies the residual vectors. */
 export const RESIDUAL_SCALES = [1, 10, 100, 1000] as const;
@@ -18,9 +19,6 @@ export interface ViewChoice {
   capture: string;
   camera: string;
 }
-
-const px = (v: number) =>
-  !Number.isFinite(v) ? "—" : v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : v.toFixed(3);
 
 export function ResidualViews({
   features,
@@ -43,10 +41,10 @@ export function ResidualViews({
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="residual-views">
       <p className="text-xs text-fg-muted">
-        {trials > 1 ? "The first trial's residuals" : "The residuals"}, {views.length} views; RMS {px(rms)} px over{" "}
-        {features.length} points. Choose a view to see it in the camera view: each observed point is a dot, green within
-        the RMS, amber up to twice it, red beyond; a cross is where the estimate projects it, and the line between them
-        is the residual, magnified.
+        {trials > 1 ? "The first trial's residuals" : "The residuals"}, {views.length} views; RMS {residualPx(rms, 3)}{" "}
+        over {features.length} points. Choose a view to see it in the camera view: each observed point is a dot, green
+        within the RMS, amber up to twice it, red beyond; a cross is where the estimate projects it, and the line
+        between them is the residual, magnified.
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted" data-testid="residual-scale">
         <span>Residuals drawn times</span>
@@ -72,7 +70,7 @@ export function ResidualViews({
               key: "rms",
               header: "RMS px",
               numeric: true,
-              cell: (v: ViewResiduals) => px(v.rms),
+              cell: (v: ViewResiduals) => residual(v.rms, 3),
               sortValue: (v) => v.rms,
               firstSort: "descending",
             },
@@ -80,7 +78,7 @@ export function ResidualViews({
               key: "max",
               header: "Max px",
               numeric: true,
-              cell: (v: ViewResiduals) => px(v.max),
+              cell: (v: ViewResiduals) => residual(v.max, 3),
               sortValue: (v) => v.max,
               firstSort: "descending",
             },

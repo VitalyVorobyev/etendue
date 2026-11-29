@@ -4,6 +4,7 @@ import { NumberInput, Slider } from "@vitavision/ui";
 import type { KeyboardEvent } from "react";
 
 import { RowLabel, Rows } from "./Fold";
+import { DEG } from "../../units";
 
 /**
  * An edit that is shown while it is made (a drag, typing) and recorded once: `preview` on every
@@ -14,8 +15,6 @@ export interface Live<T> {
   commit: () => void;
   cancel: () => void;
 }
-
-const DEG = 180 / Math.PI;
 
 /** The keys that end typing into a field: Enter keeps the value, Escape drops it. */
 function endKeys(live: Live<never> | Live<number>) {

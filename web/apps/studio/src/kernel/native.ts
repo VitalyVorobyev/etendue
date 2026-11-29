@@ -291,3 +291,46 @@ export async function openBankDir(): Promise<{ dir: string; manifest: BankManife
   const [dir, manifest] = await invoke<[string, BankManifest]>("open_bank");
   return { dir: normalize(dir), manifest };
 }
+
+/** What `export_motion` exports: the open cell as edited (`tools::ExportRequest`). */
+export interface ExportRequest {
+  scene: SceneSpec;
+  /** The scene file it came from, if any (its robot manifests resolve relative to it). */
+  origin: string | null;
+  scenario: ScenarioSpec;
+  /** The robot whose motion is exported (`null`: the scene's only robot). */
+  robot: string | null;
+  /** The folder the files go to (a writable one: picked in the studio). */
+  folder: string;
+}
+
+/**
+ * Export a scenario's motion into a folder as `etendue export` does, on the same library code:
+ * `captures.csv`, `trajectory.csv`, `motion_report.json` and `scenario_resolved.json`. Resolves
+ * with one line per file written; rejects with the CLI's error.
+ */
+export function exportMotion(request: ExportRequest): Promise<string[]> {
+  return invoke<string[]>("export_motion", { request });
+}
+
+/** `etendue_cli::project::ProjectSummary`. */
+export interface ProjectSummary {
+  name: string;
+  cells: number;
+  /** Library items, by folder (`lenses`). */
+  library: Record<string, number>;
+  robots: number;
+  /** Copies whose source in the bank has changed or gone: not problems. */
+  notes: string[];
+}
+
+/** `etendue project check`'s findings (`tools::ProjectCheck`): none in `problems`, the project checks. */
+export interface ProjectCheck {
+  summary: ProjectSummary;
+  problems: string[];
+}
+
+/** Check the project folder `dir` as `etendue project check` does. Rejects when its manifest does not read. */
+export function checkProject(dir: string): Promise<ProjectCheck> {
+  return invoke<ProjectCheck>("check_project", { dir });
+}

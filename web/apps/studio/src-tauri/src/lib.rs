@@ -15,10 +15,14 @@
 //!   webview writes only under the folders the user chose in a dialog (to
 //!   save or to pick) and the datasets folder ([`Access`]) — never into the
 //!   data root, so an example is saved elsewhere;
-//! - [`blender_status`] and [`scenario_from_poses`].
+//! - [`blender_status`] and [`scenario_from_poses`];
+//! - `etendue export` and `etendue project check`: [`export_motion`] into a
+//!   writable folder, [`check_project`] on a readable project folder.
 
+mod access;
 mod docs;
 mod pipeline;
+mod tools;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,7 +33,9 @@ use etendue_cli::progress::{Control, Progress};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use access::{Access, manifest_dirs, resolve};
 use pipeline::{BlenderStatus, DatasetRequest, Outcome};
+use tools::{ExportRequest, ProjectCheck};
 
 /// Cancellation flags of the runs in flight, by caller-chosen run id.
 #[derive(Default)]
@@ -55,128 +61,6 @@ impl Runs {
             true
         })
     }
-}
-
-/// `path` made absolute and free of `.`/`..` and links: its longest existing
-/// ancestor canonicalised (without Windows' `\\?\` prefix, which `/`-joined
-/// paths from the webview would break), the rest appended.
-fn resolve(path: &Path) -> Option<PathBuf> {
-    let mut existing = path;
-    let mut rest = Vec::new();
-    loop {
-        if let Ok(p) = dunce::canonicalize(existing) {
-            let mut out = p;
-            for part in rest.iter().rev() {
-                out.push(part);
-            }
-            return Some(out);
-        }
-        let name = existing.file_name()?;
-        if name == ".." || name == "." {
-            return None;
-        }
-        rest.push(name.to_owned());
-        existing = existing.parent()?;
-    }
-}
-
-/// A list of folders, and whether a path is under one of them.
-#[derive(Default)]
-struct Folders(Mutex<Vec<PathBuf>>);
-
-impl Folders {
-    /// Add `dir` (resolved); its resolved form, if it resolves.
-    fn add(&self, dir: &Path) -> Option<PathBuf> {
-        let dir = resolve(dir)?;
-        self.0.lock().expect("folders lock").push(dir.clone());
-        Some(dir)
-    }
-
-    /// `path` resolved, if it is under one of the folders.
-    fn check(&self, path: &Path, outside: &str) -> Result<PathBuf, String> {
-        let resolved = resolve(path).ok_or_else(|| format!("{}: no such path", path.display()))?;
-        if self
-            .0
-            .lock()
-            .expect("folders lock")
-            .iter()
-            .any(|dir| resolved.starts_with(dir))
-        {
-            Ok(resolved)
-        } else {
-            Err(format!("{}: {outside}", path.display()))
-        }
-    }
-}
-
-/// The folders the webview may use. It reads under, and loads through the
-/// asset protocol from, the data root, the folders of the files and folders
-/// the user picked or saved to, and the robot manifests a picked scene names.
-/// It writes only under the folders the user chose in a dialog and the
-/// datasets folder — never into the data root.
-#[derive(Default)]
-struct Access {
-    read: Folders,
-    write: Folders,
-}
-
-impl Access {
-    /// Let the webview read under `dir`.
-    fn allow_read(&self, app: &AppHandle, dir: &Path) {
-        let Some(dir) = self.read.add(dir) else {
-            return;
-        };
-        if let Err(e) = app.asset_protocol_scope().allow_directory(&dir, true) {
-            eprintln!("asset scope: {}: {e}", dir.display());
-        }
-    }
-
-    /// Let the webview read and write under `dir`.
-    fn allow_write(&self, app: &AppHandle, dir: &Path) {
-        self.allow_read(app, dir);
-        self.write.add(dir);
-    }
-
-    /// `path` resolved, if the webview may read it.
-    fn readable(&self, path: &Path) -> Result<PathBuf, String> {
-        self.read
-            .check(path, "outside the folders opened in the studio")
-    }
-
-    /// `path` resolved, if the webview may write it.
-    fn writable(&self, path: &Path) -> Result<PathBuf, String> {
-        self.write.check(
-            path,
-            "not in a folder chosen in the studio (use Save As… to choose one)",
-        )
-    }
-}
-
-/// The robot manifest folders a scene file names (relative to it), so a
-/// picked scene can load robots kept elsewhere.
-fn manifest_dirs(scene: &Path) -> Vec<PathBuf> {
-    #[derive(serde::Deserialize)]
-    struct Robot {
-        manifest: PathBuf,
-    }
-    #[derive(serde::Deserialize)]
-    struct Scene {
-        #[serde(default)]
-        robots: Vec<Robot>,
-    }
-    let Some(dir) = scene.parent() else {
-        return vec![];
-    };
-    std::fs::read_to_string(scene)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Scene>(&t).ok())
-        .map(|s| {
-            s.robots
-                .iter()
-                .filter_map(|r| dir.join(&r.manifest).parent().map(Path::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Show a file dialog: JSON files (`multiple` or one), or a folder
@@ -602,6 +486,33 @@ fn calibration_runs(
     etendue_cli::calibrate::read_runs(&folder).map_err(|e| format!("{e:#}"))
 }
 
+/// Export the open cell's motion into `request.folder`, a writable folder, as
+/// `etendue export` does (`tools::EXPORT_FILES`). One line per file written.
+#[tauri::command]
+async fn export_motion(
+    request: ExportRequest,
+    access: State<'_, Access>,
+    root: State<'_, Option<DataRoot>>,
+) -> Result<Vec<String>, String> {
+    let folder = access.writable(&request.folder)?;
+    let request = ExportRequest { folder, ..request };
+    let library = root.inner().as_ref().map(|r| r.root.clone());
+    tools::export_motion(&request, library.as_deref()).map_err(|e| format!("{e:#}"))
+}
+
+/// Check the project folder `dir` (readable) as `etendue project check` does,
+/// noting copies from the user's bank whose source has changed.
+#[tauri::command]
+async fn check_project(
+    dir: PathBuf,
+    access: State<'_, Access>,
+    root: State<'_, Option<DataRoot>>,
+) -> Result<ProjectCheck, String> {
+    let dir = access.readable(&dir)?;
+    let bank = root.inner().as_ref().map(|r| r.bank.clone());
+    tools::check_project(&dir, bank.as_deref()).map_err(|e| format!("{e:#}"))
+}
+
 /// Ask a run to stop. `true` if it was still running.
 #[tauri::command]
 fn cancel_run(run_id: String, runs: State<'_, Runs>) -> bool {
@@ -653,6 +564,8 @@ pub fn run() {
             calibrate_dataset,
             calibration_runs,
             cancel_run,
+            export_motion,
+            check_project,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the etendue studio");

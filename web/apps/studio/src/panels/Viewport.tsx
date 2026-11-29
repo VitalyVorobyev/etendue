@@ -25,6 +25,7 @@ import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
+import { countRender } from "../state/renders";
 
 /** Per kernel session: each camera's border rays and the model they were computed for. */
 const rayCache = new WeakMap<EtendueScene, Map<string, { key: string; rays: Float64Array }>>();
@@ -178,6 +179,7 @@ export function Viewport({
   /** A calibration's estimate to draw beside the truth (the Calibrate workspace). */
   estimate?: EstimateDrawing | null | undefined;
 }) {
+  countRender("Viewport");
   const [options, setOptions] = useState<GizmoOptions>({ mode: "translate", space: "local", snap: false });
   const { loaded, session, baked } = current;
   const { scene } = loaded;

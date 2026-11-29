@@ -10,6 +10,7 @@ import { useState } from "react";
 import { type Project, itemsOf } from "../io/project";
 import type { HeadParams } from "./design";
 import { type LensCandidate, type LensMiss, searchLenses } from "./lenses";
+import { percent, px, um } from "../units";
 
 export function LensSearch({
   params,
@@ -59,8 +60,8 @@ export function LensSearch({
                     {c.name}
                   </span>
                   <span className="font-mono text-[11px] text-fg-muted tabular-nums">
-                    {(c.coverage * 100).toFixed(1)} % · {c.worstBlurPx.toFixed(2)} px · ≤{" "}
-                    {(c.worstDepthPerPx * 1e6).toFixed(0)} µm/px · f/{c.params.f_number.toFixed(1)}
+                    {percent(c.coverage, 1)} · {px(c.worstBlurPx, 2)} · ≤ {um(c.worstDepthPerPx, 0)}/px · f/
+                    {c.params.f_number.toFixed(1)}
                   </span>
                 </div>
                 <Button

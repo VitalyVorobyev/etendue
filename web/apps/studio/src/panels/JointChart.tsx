@@ -4,9 +4,10 @@ import type { Playhead } from "@vitavision/workbench";
 import { useMemo } from "react";
 
 import { useThrottledPlayhead } from "../kernel/useThrottled";
+import { countRender } from "../state/renders";
+import { DEG } from "../units";
 
 const MAX_POINTS = 400;
-const DEG = 180 / Math.PI;
 
 /** What the chart plots per joint. */
 export type JointQuantity = "position" | "velocity" | "acceleration";
@@ -39,6 +40,7 @@ export function JointChart({
   /** Plot height in CSS pixels; the chart then takes its container's width. */
   height?: number | undefined;
 }) {
+  countRender("JointChart");
   const r = baked.robots.findIndex((x) => x.id === robot);
   const series = useMemo<Series[]>(() => {
     if (r < 0) return [];

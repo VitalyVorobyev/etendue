@@ -13,6 +13,8 @@ import { Quaternion, Vector3 } from "three";
 
 import type { RigAnalysis } from "./analysis";
 import { type RigParams, tiltOf, withWorkingDistance } from "./design";
+import { countRender } from "../state/renders";
+import { mm } from "../units";
 
 /** One colour per count, 1 to 8 views, cool to warm (viridis into plasma), as RGB. */
 const VIEW_RGB: [number, number, number][] = [
@@ -228,6 +230,7 @@ export function SliceMaps({
   params: RigParams;
   onChange?: ((p: RigParams) => void) | undefined;
 }) {
+  countRender("SliceMaps");
   const { grid, coverage, layout } = analysis;
   const [nx, ny, nz] = grid.n;
   const [gx0, gy0, gz0] = grid.min;
@@ -251,7 +254,6 @@ export function SliceMaps({
   const zMax = gz1 + 0.05 * (gz1 - zMin);
   const tilt = tiltOf(params);
   const wd = params.working_distance_m;
-  const mm = (m: number) => `${(m * 1000).toFixed(0)} mm`;
   const edit = onChange ?? null;
   const phase = params.arrangement === "ring" ? params.phase_rad : 0;
 
@@ -259,7 +261,7 @@ export function SliceMaps({
     <div className="grid h-full min-h-0 grid-cols-2 gap-3 p-3" data-testid="rig-slices">
       <Slice
         label="Side"
-        caption={`x across, ${mm(gz0)} to ${mm(gz1)} down the axis`}
+        caption={`x across, ${mm(gz0, 0)} to ${mm(gz1, 0)} down the axis`}
         testId="rig-slice-side"
         view={[-reach, zMin, reach, zMax]}
         box={[gx0, gz0, gx1, gz1]}
@@ -371,7 +373,7 @@ export function SliceMaps({
       </Slice>
       <Slice
         label="Top"
-        caption={`x–y at ${mm(zTop)}`}
+        caption={`x–y at ${mm(zTop, 0)}`}
         testId="rig-slice-top"
         view={[-reach, -reach, reach, reach]}
         box={[gx0, -gy1, gx1, -gy0]}

@@ -22,7 +22,13 @@ in a browser, with [some limits](#in-a-browser).
 
 Every edit is applied at once, and the views follow. An edit that would make the scene invalid
 (an item attached to nothing, a start pose outside the joint limits) is refused with the reason,
-and nothing changes.
+and nothing changes. Whatever the kernel refuses shows the same way: in a pane, a red box with the
+kernel's message and the document paths it names; after an action (an export, Resolve IK), a red
+notice with the same message.
+
+**Units.** Figures read the same in every workspace: lengths in mm (µm below a millimetre),
+angles in degrees, pixels in px, motion times in s, exposures in µs, laser power in mW,
+wavelengths in nm and shares in %. Documents store SI units (m, rad, s); see [Formats](formats.md).
 
 ## The File menu
 
@@ -38,7 +44,9 @@ Everything that opens, saves or exports is in the **File** menu.
 | **Import tool poses…** | Replace the scenario with a stop-and-shoot one built from a file of tool poses, as [`etendue scenario from-poses`](cli.md#scenario-from-poses) does. |
 | **Save**, **Save as…** | Write the scene, and its scenario as `scenario.json` next to it. Robot paths are rewritten relative to where it is saved. A built-in example is never overwritten: saving it asks where. In a browser, **Download scene** downloads both files. |
 | **Save as a cell of _project_…** | Add the scene and scenario to the open project as a new cell folder, listed in its manifest. |
+| **Check _project_…** | (Desktop app) Check the open project as [`etendue project check`](cli.md#project-check) does, on the same code: every cell loads and its scenario compiles, every library item, the defaults and the robots. The dialog lists each problem, and notes the copies whose source in your bank has changed. |
 | **Export** | The capture poses of a robot (CSV or JSON), its joint trajectory (CSV), the motion report (JSON), the scenario, or the baked motion. The formats are those of [`etendue export`](cli.md#export). |
+| **Export ▸ Motion to a folder (as etendue export)…** | (Desktop app) Pick a folder and write what `etendue export --captures captures.csv --trajectory trajectory.csv --report motion_report.json --resolved scenario_resolved.json` writes, from the cell as edited, byte for byte the CLI's files. |
 | The cells | The open project's cells (at start, the built-in examples). Choose one to open it. |
 
 A scene that does not validate leaves the previous one open and lists its problems.
@@ -47,6 +55,8 @@ A scene that does not validate leaves the previous one open and lists its proble
 
 Design a laser-triangulation head — a camera and a line laser fixed to its body — against the
 window it must measure in. The workspace works on the project's library, not on the open cell.
+The head you are designing is kept per project: it survives switching workspaces and reloading
+the studio. A head the kernel refuses says why, with **Start again from the project's head**.
 The physics is in [Triangulation heads](models/heads.md), and the
 [head design tutorial](tutorials/head_design.md) walks through it.
 
@@ -100,7 +110,8 @@ working f-number, Airy disc and pupils.
 ## Rigs
 
 Repeat one unit — a camera from the library, or a head with its laser — as a stereo pair or a
-ring, and see what the rig covers. Like Optics, the workspace works on the library. The model is
+ring, and see what the rig covers. Like Optics, the workspace works on the library, and the rig
+you are designing is kept per project across workspaces and reloads. The model is
 in [Working volume and rig coverage](models/coverage.md), and the
 [rig tutorial](tutorials/rig_layout.md) walks through it.
 
@@ -392,3 +403,5 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   noise, and step through the captures. It totals the captures, views, points, outliers and
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
+- **Check _project_…** and **Motion to a folder** are the desktop app's; the per-file exports
+  of the File menu work in a browser too.

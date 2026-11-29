@@ -3,6 +3,8 @@ import { SegmentedControl } from "@vitavision/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { stripeWidth } from "./analysis";
+import { countRender } from "../state/renders";
+import { mm } from "../units";
 
 /** What the map shows. */
 export type Metric = "blur" | "stripe" | "depth" | "lateral" | "triangulation" | "snr" | "signal";
@@ -75,6 +77,7 @@ export function PlaneMap({
   width: number;
   blurLimitPx: number;
 }) {
+  countRender("PlaneMap");
   const [metric, setMetric] = useState<Metric>("blur");
   const [hover, setHover] = useState<{ a: number; b: number; value: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -199,10 +202,10 @@ export function PlaneMap({
         />
         <div className="pointer-events-none absolute bottom-1 left-1 rounded-sm bg-surface/85 px-1.5 py-0.5 font-mono text-[11px] text-fg tabular-nums">
           {hover
-            ? `${(hover.a * 1000).toFixed(1)} mm across, ${(hover.b * 1000).toFixed(1)} mm out: ${
+            ? `${mm(hover.a, 1)} across, ${mm(hover.b, 1)} out: ${
                 hover.value === null ? "not seen" : `${fmt(hover.value)} ${spec.unit}`
               }`
-            : `${(width * 1000).toFixed(0)} mm across × ${(range[0] * 1000).toFixed(0)}–${(range[1] * 1000).toFixed(0)} mm along the laser · white: ${blurLimitPx} px blur${
+            : `${mm(width, 0)} across × ${(range[0] * 1000).toFixed(0)}–${mm(range[1], 0)} along the laser · white: ${blurLimitPx} px blur${
                 radiometric ? ` · black: SNR ${targetSnr} · magenta: saturated` : ""
               }`}
         </div>

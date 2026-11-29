@@ -46,8 +46,9 @@ import {
   targetCoverage,
 } from "./assemble";
 import { type CellChecks, type View, aimRobot, checkCell } from "./checks";
+import { KernelError } from "../panels/KernelError";
+import { DEG, mm, percent, px } from "../units";
 
-const DEG = 180 / Math.PI;
 /** The edit's label: what Undo names. */
 const LABEL = "build a cell";
 const RPY = { toEuler: rpyFromQuaternion, fromEuler: quaternionFromRpy, labels: ["roll", "pitch", "yaw"] } as const;
@@ -189,11 +190,7 @@ function ItemSelect({
 function Views({ checks }: { checks: CellChecks | null }) {
   if (!checks) return null;
   if (checks.problem) {
-    return (
-      <Callout tone="error" title="The kernel refuses this cell">
-        {checks.problem}
-      </Callout>
-    );
+    return <KernelError title="The kernel refused this cell" failure={checks.problem} />;
   }
   return (
     <div className="space-y-1" data-testid="cell-views">
@@ -203,7 +200,7 @@ function Views({ checks }: { checks: CellChecks | null }) {
           <li key={v.camera} className="flex items-center gap-2 text-xs">
             <span className="min-w-0 flex-1 truncate font-mono">{v.camera}</span>
             {v.distance_m !== null && (
-              <span className="font-mono tabular-nums text-fg-muted">{(v.distance_m * 1000).toFixed(0)} mm</span>
+              <span className="font-mono tabular-nums text-fg-muted">{mm(v.distance_m, 0)}</span>
             )}
             <Badge tone={v.total === 0 ? "neutral" : v.seen === v.total ? "normal" : v.seen > 0 ? "warning" : "defect"}>
               {v.total === 0 ? "no points" : `sees ${v.seen} of ${v.total}`}
@@ -396,8 +393,8 @@ export function useCellBuilder(
           />
           {unit && (
             <p className="font-mono text-xs text-fg-muted">
-              {unit.camera.resolution[0]}×{unit.camera.resolution[1]} px · f{" "}
-              {unit.camera.params.intrinsics.fx.toFixed(1)} px{unit.camera.optics ? " · physical optics" : ""}
+              {unit.camera.resolution[0]}×{unit.camera.resolution[1]} px · f {px(unit.camera.params.intrinsics.fx, 1)}
+              {unit.camera.optics ? " · physical optics" : ""}
               {unit.laser ? " · with its laser" : ""}
             </p>
           )}
@@ -458,8 +455,8 @@ export function useCellBuilder(
               />
               {design && (
                 <p className="font-mono text-xs text-fg-muted">
-                  {design.count} camera{design.count === 1 ? "" : "s"} · ρ {(design.radius_m * 1000).toFixed(1)} mm ·{" "}
-                  {design.lasers ? "lasers · " : ""}working distance {(design.working_distance_m * 1000).toFixed(0)} mm
+                  {design.count} camera{design.count === 1 ? "" : "s"} · ρ {mm(design.radius_m, 1)} ·{" "}
+                  {design.lasers ? "lasers · " : ""}working distance {mm(design.working_distance_m, 0)}
                 </p>
               )}
               <div className="space-y-2" data-testid="rig-positions">
@@ -580,10 +577,9 @@ export function useCellBuilder(
           {coverage && checks?.extent && (
             <div className="space-y-1" data-testid="target-coverage">
               <p className="text-xs">
-                {(checks.extent[0] * 1000).toFixed(0)} × {(checks.extent[1] * 1000).toFixed(0)} mm: it spans{" "}
-                <span className="font-mono tabular-nums">{(coverage.fraction * 100).toFixed(0)} %</span> of the image
-                width at {(distance * 1000).toFixed(0)} mm (the image is {(coverage.fov_m * 1000).toFixed(0)} mm wide
-                there).
+                {(checks.extent[0] * 1000).toFixed(0)} × {mm(checks.extent[1], 0)}: it spans{" "}
+                <span className="font-mono tabular-nums">{percent(coverage.fraction, 0)}</span> of the image width at{" "}
+                {mm(distance, 0)} (the image is {mm(coverage.fov_m, 0)} wide there).
               </p>
               {coverage.verdict !== "ok" && (
                 <Callout tone="warning" title={coverage.verdict === "small" ? "A small target" : "A large target"}>
@@ -615,9 +611,7 @@ export function useCellBuilder(
         });
         if (typeof answer === "string") setAim(answer);
         else if (!answer.converged)
-          setAim(
-            `Out of reach: no joints put the target ${(distance * 1000).toFixed(0)} mm in front of the rig from here.`,
-          );
+          setAim(`Out of reach: no joints put the target ${mm(distance, 0)} in front of the rig from here.`);
         else {
           setAim(null);
           setRobot({ q: answer.q });

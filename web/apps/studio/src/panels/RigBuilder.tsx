@@ -6,8 +6,7 @@ import type { ReactNode } from "react";
 import { expandRig } from "../kernel/etendue";
 import { applyLayout } from "../scene/edit";
 import type { OnEdit } from "./Inspector";
-
-const DEG = 180 / Math.PI;
+import { DEG, deg } from "../units";
 
 const PRESETS = [
   { value: "1", label: "Mono" },
@@ -196,7 +195,7 @@ export function RigBuilder({ scene, rig, onEdit }: { scene: SceneSpec; rig: stri
               )}
               {converging && (
                 <span className="font-mono text-xs text-fg-muted">
-                  {(Math.atan2(layout.radius_m, layout.working_distance_m) * DEG).toFixed(1)}°
+                  {deg(Math.atan2(layout.radius_m, layout.working_distance_m), 1)}
                 </span>
               )}
             </div>

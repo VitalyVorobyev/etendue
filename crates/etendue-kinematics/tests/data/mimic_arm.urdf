@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<!-- Hand-written planar arm with <mimic> joints for etendue-kinematics tests:
+     two commanded joints (j1 revolute, j3 prismatic); j2 mimics j1, j4 mimics j3,
+     j5 mimics j2 (a chain of mimics); off the base -> tcp path, finger_a is held
+     at zero, finger_b mimics it (held at its offset) and finger_c mimics j1.
+     All revolute axes are +Z and all prismatic axes +X, so the TCP has a closed
+     form (tests/mimic.rs). -->
+<robot name="mimic_arm">
+  <link name="base"/>
+  <link name="l1"/><link name="l2"/><link name="l3"/><link name="l4"/><link name="l5"/>
+  <link name="tcp"/>
+  <link name="finger_a"/><link name="finger_b"/><link name="finger_c"/>
+  <joint name="j1" type="revolute"><parent link="base"/><child link="l1"/>
+    <origin xyz="0 0 0.5"/><axis xyz="0 0 1"/>
+    <limit lower="-3" upper="3" effort="1" velocity="1"/></joint>
+  <joint name="j2" type="revolute"><parent link="l1"/><child link="l2"/>
+    <origin xyz="0.4 0 0"/><axis xyz="0 0 1"/>
+    <limit lower="-3" upper="3" effort="1" velocity="1"/>
+    <mimic joint="j1" multiplier="0.5" offset="0.1"/></joint>
+  <joint name="j3" type="prismatic"><parent link="l2"/><child link="l3"/>
+    <origin xyz="0.3 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.2" effort="1" velocity="1"/></joint>
+  <joint name="j4" type="prismatic"><parent link="l3"/><child link="l4"/>
+    <origin xyz="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="0" upper="0.5" effort="1" velocity="1"/>
+    <mimic joint="j3" multiplier="2" offset="0.01"/></joint>
+  <joint name="j5" type="continuous"><parent link="l4"/><child link="l5"/>
+    <origin xyz="0.2 0 0"/><axis xyz="0 0 1"/>
+    <mimic joint="j2" multiplier="-1" offset="0.2"/></joint>
+  <joint name="tool" type="fixed"><parent link="l5"/><child link="tcp"/>
+    <origin xyz="0.1 0 0"/></joint>
+  <joint name="finger_a" type="prismatic"><parent link="tcp"/><child link="finger_a"/>
+    <axis xyz="0 1 0"/><limit lower="0" upper="0.04" effort="1" velocity="1"/></joint>
+  <joint name="finger_b" type="prismatic"><parent link="tcp"/><child link="finger_b"/>
+    <axis xyz="0 1 0"/><limit lower="-0.04" upper="0" effort="1" velocity="1"/>
+    <mimic joint="finger_a" multiplier="-1" offset="0.02"/></joint>
+  <joint name="finger_c" type="revolute"><parent link="tcp"/><child link="finger_c"/>
+    <axis xyz="0 0 1"/><limit lower="-3" upper="3" effort="1" velocity="1"/>
+    <mimic joint="j1"/></joint>
+</robot>

@@ -10,6 +10,7 @@ import { BoxGeometry, Color, type InstancedMesh, Matrix4, MeshLambertMaterial, V
 
 import type { RigAnalysis } from "./analysis";
 import { MEASURED, VIEW_COLOURS } from "./SliceMaps";
+import { countRender } from "../state/renders";
 
 /** What the voxels show: those seen by at least `views` cameras, or those a pair measures. */
 export type VoxelShow = { kind: "views"; min: number } | { kind: "measured" };
@@ -93,6 +94,7 @@ export function RigView({
   selected: string | null;
   onSelect: (id: string | null) => void;
 }) {
+  countRender("RigView");
   const far = analysis.grid.max[2];
   const height = far + 0.05;
   // Rx(π): the rig's +Z (its cameras' view) points down.

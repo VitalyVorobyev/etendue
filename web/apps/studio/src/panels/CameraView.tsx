@@ -18,6 +18,7 @@ import { Vector3 } from "three";
 
 import type { PoseSource } from "../kernel/posed";
 import { targetOutline } from "../scene/targets";
+import { countRender } from "../state/renders";
 
 /** `[u0, v0, u1, v1, …]` with `NaN` breaks as segments between consecutive seen points. */
 function polyline(uv: Float64Array): number[] {
@@ -175,6 +176,7 @@ export function CameraView({
    */
   residualsAt?: ((camera: string, k: number) => { marks: MeasurePrimitive[]; points: number } | null) | undefined;
 }) {
+  countRender("CameraView");
   const k = usePlayhead(playhead);
   const [view, setView] = useState<StageView | null>(null);
   const [overlay, setOverlay] = useState(true);

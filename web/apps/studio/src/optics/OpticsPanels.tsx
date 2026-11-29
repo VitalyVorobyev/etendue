@@ -1,5 +1,5 @@
 import { type HeadOptimum, headOptimise } from "@etendue/wasm";
-import { Button, Callout, Input, Switch } from "@vitavision/ui";
+import { Button, Input, Switch } from "@vitavision/ui";
 import { Crosshair, PackagePlus, Sparkles } from "lucide-react";
 import { useState } from "react";
 
@@ -12,8 +12,10 @@ import { type HeadParams, aimDistance, fromItem, laserParams, toDesign, withLens
 import { LensSearch } from "./LensSearch";
 import { noiseOf } from "./stripe";
 import { ExposureFold, StripeFold } from "./StripePanels";
-
-const DEG = 180 / Math.PI;
+import { countRender } from "../state/renders";
+import { KernelError } from "../panels/KernelError";
+import { describeFailure, failureLine } from "../kernel/etendue";
+import { DEG, deg, mm, percent, px, um, withUnit } from "../units";
 
 /** A live edit of one number of the design: shown as it moves (there is no bake to wait for). */
 function live(
@@ -45,6 +47,7 @@ export function OpticsForm({
   /** Put the head into the open cell; `null` when no cell is open. */
   onPlace: ((p: HeadParams) => void) | null;
 }) {
+  countRender("OpticsForm");
   const [tiltFree, setTiltFree] = useState(true);
   const [optimum, setOptimum] = useState<{ for: HeadParams; result: HeadOptimum } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function OpticsForm({
       setOptimum({ for: p, result });
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message.split("\n")[0]! : String(e));
+      setError(failureLine(describeFailure(e, "The optimiser failed")));
     }
   };
   const result = optimum?.for === p ? optimum.result : null;
@@ -78,7 +81,7 @@ export function OpticsForm({
           onChange={(e) => onChange({ ...p, name: e.target.value })}
         />
       </div>
-      <Fold title="Parts" summary={`${(f * 1000).toFixed(0)} mm · ${p.sensor.name}`}>
+      <Fold title="Parts" summary={`${mm(f, 0)} · ${p.sensor.name}`}>
         <Rows>
           <Pick
             label="head"
@@ -136,10 +139,7 @@ export function OpticsForm({
           />
         </Rows>
       </Fold>
-      <Fold
-        title="Camera"
-        summary={`f/${p.f_number.toFixed(1)} · ${(p.focus_distance_m * 1000).toFixed(0)} mm · ${(p.tilt[0] * DEG).toFixed(2)}°`}
-      >
+      <Fold title="Camera" summary={`f/${p.f_number.toFixed(1)} · ${mm(p.focus_distance_m, 0)} · ${deg(p.tilt[0], 2)}`}>
         <Rows>
           <SliderRow
             label="f-number"
@@ -201,7 +201,7 @@ export function OpticsForm({
       </Fold>
       <Fold
         title="Lens"
-        summary={`g ${(p.lens.principal_gap_m * 1000).toFixed(1)} · e ${(p.lens.entrance_pupil_m * 1000).toFixed(1)} mm`}
+        summary={`g ${(p.lens.principal_gap_m * 1000).toFixed(1)} · e ${mm(p.lens.entrance_pupil_m, 1)}`}
         defaultOpen={false}
       >
         <Rows>
@@ -238,8 +238,8 @@ export function OpticsForm({
       </Fold>
       <Fold
         title="Laser"
-        summary={`${(p.baseline_m * 1000).toFixed(0)} mm off axis · aimed at ${(p.aim_m * 1000).toFixed(0)} mm${
-          p.laser.beam_waist_m !== null ? ` · focused at ${(p.laser.waist_distance_m * 1000).toFixed(0)} mm` : ""
+        summary={`${mm(p.baseline_m, 0)} off axis · aimed at ${mm(p.aim_m, 0)}${
+          p.laser.beam_waist_m !== null ? ` · focused at ${mm(p.laser.waist_distance_m, 0)}` : ""
         }`}
       >
         <Rows>
@@ -304,10 +304,7 @@ export function OpticsForm({
         )}
       </Fold>
       <ExposureFold params={p} onChange={onChange} analysis={analysis} />
-      <Fold
-        title="Window"
-        summary={`${(p.depth_m * 1000).toFixed(0)} × ${(p.width_m * 1000).toFixed(0)} mm · ≤ ${p.max_blur_px} px`}
-      >
+      <Fold title="Window" summary={`${(p.depth_m * 1000).toFixed(0)} × ${mm(p.width_m, 0)} · ≤ ${p.max_blur_px} px`}>
         <Rows>
           <SliderRow
             label="depth"
@@ -342,7 +339,7 @@ export function OpticsForm({
       </Fold>
       <Fold
         title="Optimise"
-        summary={result ? `${result.worst_blur_px.toFixed(2)} px worst` : "smallest worst blur over the window"}
+        summary={result ? `${px(result.worst_blur_px, 2)} worst` : "smallest worst blur over the window"}
       >
         <Switch
           checked={tiltFree}
@@ -368,8 +365,8 @@ export function OpticsForm({
               </span>
               <RowLabel>setting</RowLabel>
               <span className="font-mono tabular-nums">
-                {(result.best.tilt[0] * DEG).toFixed(2)}°, {(result.best.tilt[1] * DEG).toFixed(2)}° ·{" "}
-                {(result.best.focus_distance_m * 1000).toFixed(1)} mm · f/{result.best.f_number.toFixed(1)}
+                {deg(result.best.tilt[0], 2)}, {deg(result.best.tilt[1], 2)} · {mm(result.best.focus_distance_m, 1)} ·
+                f/{result.best.f_number.toFixed(1)}
               </span>
             </Rows>
             {typeof analysis !== "string" && result.worst_blur_px > analysis.stats.worstBlurPx + 1e-6 && (
@@ -393,7 +390,7 @@ export function OpticsForm({
             </div>
           </div>
         )}
-        {error && <p className="text-xs text-defect">{error}</p>}
+        {error && <KernelError title="The optimiser failed" failure={error} />}
         <LensSearch params={p} project={project} tiltFree={tiltFree} onApply={onChange} />
       </Fold>
       <Fold title="Library" summary={project?.manifest.name ?? ""}>
@@ -426,17 +423,13 @@ export function OpticsForm({
   );
 }
 
-const mm = (m: number, digits = 1) => `${(m * 1000).toFixed(digits)} mm`;
-const um = (m: number) => `${(m * 1e6).toFixed(1)} µm`;
-
 /** What the design gives: the camera's derived optics and the window's worst figures. */
 export function OpticsReadouts({ params, analysis }: { params: HeadParams; analysis: HeadAnalysis | string }) {
+  countRender("OpticsReadouts");
   if (typeof analysis === "string") {
     return (
       <div className="p-3">
-        <Callout tone="warning" title="The kernel refused this head">
-          <p>{analysis}</p>
-        </Callout>
+        <KernelError title="The kernel refused this head" failure={analysis} />
       </div>
     );
   }
@@ -451,12 +444,12 @@ export function OpticsReadouts({ params, analysis }: { params: HeadParams; analy
   const scheimpflug = off !== null && focusOff !== null && off < 0.01 && focusOff < 1e-4;
   return (
     <div className="pb-3" data-testid="optics-readouts">
-      <Fold title="Window" summary={`${(stats.coverage * 100).toFixed(0)} % seen · ${stats.worstBlurPx.toFixed(2)} px`}>
+      <Fold title="Window" summary={`${percent(stats.coverage, 0)} seen · ${px(stats.worstBlurPx, 2)}`}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-          <Row label="seen">{(stats.coverage * 100).toFixed(1)} %</Row>
+          <Row label="seen">{percent(stats.coverage, 1)}</Row>
           <Row label="worst blur">
             <span className={stats.worstBlurPx > params.max_blur_px ? "text-defect" : "text-normal"}>
-              {stats.worstBlurPx.toFixed(2)} px
+              {px(stats.worstBlurPx, 2)}
             </span>
           </Row>
           <Row label="depth / px">
@@ -466,39 +459,35 @@ export function OpticsReadouts({ params, analysis }: { params: HeadParams; analy
             {um(stats.lateralPerPx[0])} – {um(stats.lateralPerPx[1])}
           </Row>
           <Row label="stripe width">
-            {stats.stripePx
-              ? `${stats.stripePx[0].toFixed(1)} – ${stats.stripePx[1].toFixed(1)} px`
-              : "beam waist unknown"}
+            {stats.stripePx ? `${stats.stripePx[0].toFixed(1)} – ${px(stats.stripePx[1], 1)}` : "beam waist unknown"}
           </Row>
           <Row label="triangulation">
-            {(stats.triangulationRad[0] * DEG).toFixed(1)}° – {(stats.triangulationRad[1] * DEG).toFixed(1)}°
+            {deg(stats.triangulationRad[0], 1)} – {deg(stats.triangulationRad[1], 1)}
           </Row>
         </div>
       </Fold>
       <StripeFold analysis={analysis} />
       <Fold
         title="Scheimpflug"
-        summary={scheimpflug ? "laser plane in focus" : off === null ? "none" : `${off.toFixed(2)}° off`}
+        summary={scheimpflug ? "laser plane in focus" : off === null ? "none" : `${withUnit(off, 2, "°")} off`}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-          <Row label="hinge tilt">
-            {hinge ? `${(hinge.tilt[0] * DEG).toFixed(2)}°, ${(hinge.tilt[1] * DEG).toFixed(2)}°` : "—"}
-          </Row>
+          <Row label="hinge tilt">{hinge ? `${deg(hinge.tilt[0], 2)}, ${deg(hinge.tilt[1], 2)}` : "—"}</Row>
           <Row label="hinge focus">{hinge ? mm(hinge.focus_distance_m) : "—"}</Row>
         </div>
       </Fold>
-      <Fold title="Camera" summary={`fx ${fx.toFixed(0)} px`}>
+      <Fold title="Camera" summary={`fx ${px(fx, 0)}`}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-          <Row label="fx">{fx.toFixed(1)} px</Row>
+          <Row label="fx">{px(fx, 1)}</Row>
           <Row label="breathing">
             {fx >= fxInf ? "+" : ""}
-            {((fx / fxInf - 1) * 100).toFixed(2)} %
+            {percent(fx / fxInf - 1, 2)}
           </Row>
           <Row label="magnification">{derived.magnification.toFixed(4)}×</Row>
           <Row label="object pixel">{um(params.sensor.pixel_pitch_m / derived.magnification)}</Row>
           <Row label="working f/#">{derived.working_f_number.toFixed(2)}</Row>
           <Row label="Airy ⌀">
-            {um(airy)} · {(airy / params.sensor.pixel_pitch_m).toFixed(2)} px
+            {um(airy)} · {px(airy / params.sensor.pixel_pitch_m, 2)}
           </Row>
           <Row label="entrance pupil ⌀">{mm(derived.entrance_pupil_diameter_m, 2)}</Row>
           <Row label="pupil magnification">{derived.pupil_magnification.toFixed(3)}</Row>

@@ -24,6 +24,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [p8_edit_baseline.md](p8_edit_baseline.md), [g8_1_drag.md](g8_1_drag.md) | P8 baseline, G8.1–G8.2 live editing | current |
 | | [g12_robot.md](g12_robot.md) | G12.1–G12.2 jogging | current |
 | | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
+| | [p23_studio_gaps.md](p23_studio_gaps.md) | G23.1–G23.7 re-renders, drafts, kernel errors, units, export and project check, URDF mimic, byte-stable robot build | current |
 | Synthesis | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
 | Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current |
 | | [g4_2_corner_bias.md](g4_2_corner_bias.md) | G4.2 corner bias | characterisation (mis-set) |

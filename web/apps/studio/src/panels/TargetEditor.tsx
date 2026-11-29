@@ -1,6 +1,7 @@
 import { type TargetSpec, poleCircumferences } from "@etendue/wasm";
 import { NumberInput, Section, Select } from "@vitavision/ui";
 import type { ReactNode } from "react";
+import { mm, withUnit } from "../units";
 
 /** The geometry of a target. */
 type Geometry = TargetSpec["geometry"];
@@ -313,7 +314,7 @@ function PrintedFields({
           {square}
           <Row label="cylinder">
             <span className="font-mono text-xs">
-              ⌀ {diameter.toFixed(1)} mm × {(target.axial_squares * target.square_size_mm).toFixed(0)} mm
+              ⌀ {withUnit(diameter, 1, "mm")} × {withUnit(target.axial_squares * target.square_size_mm, 0, "mm")}
             </span>
           </Row>
         </>
@@ -398,7 +399,7 @@ export function TargetEditor({
         {extent && (
           <Row label="extent">
             <span className="font-mono text-xs">
-              {(extent[0] * 1000).toFixed(1)} × {(extent[1] * 1000).toFixed(1)} mm
+              {(extent[0] * 1000).toFixed(1)} × {mm(extent[1], 1)}
             </span>
           </Row>
         )}

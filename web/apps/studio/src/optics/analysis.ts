@@ -21,6 +21,7 @@ import {
   headStripeSummary,
 } from "@etendue/wasm";
 
+import { describeFailure, failureLine } from "../kernel/etendue";
 import { type HeadParams, toDesign, windowRange } from "./design";
 import { stripeExposure } from "./stripe";
 
@@ -91,7 +92,7 @@ function stats(map: HeadMap): WindowStats {
   };
 }
 
-/** Analyse `p`; a string says why the kernel refused it. */
+/** Analyse `p`; a string says why the kernel refused it (`failureLine`). */
 export function analyse(p: HeadParams): HeadAnalysis | string {
   try {
     const design = toDesign(p);
@@ -116,6 +117,6 @@ export function analyse(p: HeadParams): HeadAnalysis | string {
           };
     return { design, derived, section, map, hinge, range, stats: stats(map), stripe };
   } catch (e) {
-    return e instanceof Error ? e.message.split("\n")[0]! : String(e);
+    return failureLine(describeFailure(e, "The kernel refused it"));
   }
 }

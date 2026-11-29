@@ -9,7 +9,7 @@
 import type { ObservationNoise, Observations } from "@etendue/wasm";
 import { useEffect, useState } from "react";
 
-import type { Baked } from "../kernel/etendue";
+import { type Baked, describeFailure, failureLine } from "../kernel/etendue";
 
 const SETTLE_MS = 150;
 
@@ -37,7 +37,7 @@ export function useObservations(
         const observations = current.session.observe(scenario, noise);
         setComputed({ current, noise, observations, error: null });
       } catch (e) {
-        setComputed({ current, noise, observations: null, error: e instanceof Error ? e.message : String(e) });
+        setComputed({ current, noise, observations: null, error: failureLine(describeFailure(e)) });
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);

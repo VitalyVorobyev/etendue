@@ -19,9 +19,9 @@ impl RobotModel {
         assert_eq!(q.len(), self.dof(), "joint vector length");
         let mut root_se3: Vec<Isometry3<f64>> = vec![Isometry3::identity(); self.links.len()];
         for &link in &self.topo[1..] {
-            let j = &self.joints[self.parent_joint[link].expect("non-root link has a parent")];
-            let qj = self.q_index[self.parent_joint[link].unwrap()].map_or(0.0, |i| q[i]);
-            root_se3[link] = root_se3[j.parent] * j.transform(qj);
+            let ji = self.parent_joint[link].expect("non-root link has a parent");
+            let j = &self.joints[ji];
+            root_se3[link] = root_se3[j.parent] * j.transform(self.values[ji].at(q));
         }
         let base_se3_root = root_se3[self.base].inverse();
         root_se3.iter().map(|p| base_se3_root * p).collect()
@@ -37,13 +37,14 @@ impl RobotModel {
     pub fn tcp_pose(&self, q: &[f64]) -> Isometry3<f64> {
         assert_eq!(q.len(), self.dof(), "joint vector length");
         self.chain.iter().fold(self.base_se3_ancestor, |acc, &j| {
-            acc * self.joints[j].transform(self.q_index[j].map_or(0.0, |i| q[i]))
+            acc * self.joints[j].transform(self.values[j].at(q))
         })
     }
 
     /// `base_se3_tcp` and the 6 × dof geometric Jacobian of the TCP in the
     /// base frame: rows 0–2 linear velocity of the TCP origin, rows 3–5
-    /// angular velocity.
+    /// angular velocity. A `<mimic>` joint adds its motion, times its
+    /// multiplier, to its master's column.
     ///
     /// # Panics
     ///
@@ -53,46 +54,64 @@ impl RobotModel {
         assert_eq!(q.len(), self.dof(), "joint vector length");
         // Joint frames (after origin, before motion) and the TCP pose.
         let mut acc = self.base_se3_ancestor;
-        let mut axes: Vec<(usize, Vector3<f64>, Vector3<f64>, bool)> =
-            Vec::with_capacity(self.dof());
+        let mut axes: Vec<Axis> = Vec::with_capacity(self.dof());
         for &j in &self.chain {
             let joint = &self.joints[j];
-            let qj = self.q_index[j].map_or(0.0, |i| q[i]);
+            let value = self.values[j];
             let joint_frame = acc * joint.origin;
-            match (&joint.kind, self.q_index[j]) {
-                (JointKind::Revolute { axis }, Some(i)) => {
-                    axes.push((
-                        i,
-                        joint_frame.rotation * axis.into_inner(),
-                        joint_frame.translation.vector,
-                        true,
-                    ));
-                }
-                (JointKind::Prismatic { axis }, Some(i)) => {
-                    axes.push((
-                        i,
-                        joint_frame.rotation * axis.into_inner(),
-                        joint_frame.translation.vector,
-                        false,
-                    ));
-                }
-                _ => {}
+            let revolute = match &joint.kind {
+                JointKind::Revolute { axis } => Some((axis, true)),
+                JointKind::Prismatic { axis } => Some((axis, false)),
+                JointKind::Fixed => None,
+            };
+            if let (Some((axis, revolute)), Some((i, rate))) = (revolute, value.derivative()) {
+                axes.push(Axis {
+                    column: i,
+                    rate,
+                    z: joint_frame.rotation * axis.into_inner(),
+                    p: joint_frame.translation.vector,
+                    revolute,
+                });
             }
-            acc *= joint.transform(qj);
+            acc *= joint.transform(value.at(q));
         }
         let p_tcp = acc.translation.vector;
         let mut jac = DMatrix::zeros(6, self.dof());
-        for (i, z, p, revolute) in axes {
-            if revolute {
-                jac.fixed_view_mut::<3, 1>(0, i)
-                    .copy_from(&z.cross(&(p_tcp - p)));
-                jac.fixed_view_mut::<3, 1>(3, i).copy_from(&z);
+        for Axis {
+            column: i,
+            rate,
+            z,
+            p,
+            revolute,
+        } in axes
+        {
+            let (linear, angular) = if revolute {
+                (z.cross(&(p_tcp - p)), z)
             } else {
-                jac.fixed_view_mut::<3, 1>(0, i).copy_from(&z);
+                (z, Vector3::zeros())
+            };
+            // A commanded joint's column is written once (rate 1, so the
+            // values are exact); mimics add theirs to their master's.
+            for r in 0..3 {
+                jac[(r, i)] += rate * linear[r];
+                jac[(r + 3, i)] += rate * angular[r];
             }
         }
         (acc, jac)
     }
+}
+
+/// A moving joint's axis on the TCP chain, in the base frame.
+struct Axis {
+    /// Jacobian column (`q` index) the joint moves with.
+    column: usize,
+    /// `d q_joint / d q[column]` (1, or a mimic's multiplier).
+    rate: f64,
+    /// Unit axis.
+    z: Vector3<f64>,
+    /// A point on the axis (the joint frame's origin).
+    p: Vector3<f64>,
+    revolute: bool,
 }
 
 /// `J·Jᵀ` of a 6 × n Jacobian, summed in order. nalgebra hands dynamic products to

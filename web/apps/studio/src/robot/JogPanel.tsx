@@ -14,8 +14,8 @@ import { Fold, RowLabel, Rows } from "../panels/controls/Fold";
 import { Row } from "../panels/controls/Library";
 import { PoseReadout, SliderRow } from "../panels/controls/SliderRow";
 import { type Jog, jogged } from "./jog";
+import { DEG } from "../units";
 
-const DEG = 180 / Math.PI;
 /** A joint this close to a limit is flagged (rad). */
 const NEAR_LIMIT = 5 / DEG;
 /** Below this manipulability the arm is close to a singularity. */

@@ -17,7 +17,12 @@ A robot is its URDF plus a manifest (`robot.json`) that names:
 
 The URDF supplies the chain: for each joint its origin (a fixed transform from the parent link)
 and its axis. Revolute, continuous, prismatic and fixed joints are supported; floating, planar and
-spherical joints and mimic joints are not. The library's robots (UR5e, ABB IRB 1200-5/0.90, igus
+spherical joints are not, and are refused by name. A movable joint may `<mimic>` another: its
+position is `multiplier · q_master + offset` (defaults 1 and 0). A mimic joint is not a degree of
+freedom, so the manifest does not list it; forward kinematics moves it with its master, the
+Jacobian adds its motion (times the multiplier) to its master's column, and IK solves for the
+masters only. A chain of mimics composes; a mimic of a joint off the base–TCP path (a held gripper
+finger) sits at its offset. The library's robots (UR5e, ABB IRB 1200-5/0.90, igus
 ReBeL 6DOF) are on [Robots](../robots.md).
 
 ## Forward kinematics

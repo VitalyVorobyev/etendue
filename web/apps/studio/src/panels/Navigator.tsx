@@ -22,6 +22,7 @@ import type { LibraryRobot } from "virtual:etendue-robots";
 
 import type { EntityList } from "../scene/edit";
 import type { NodeKind, SceneNode } from "../scene/model";
+import { countRender } from "../state/renders";
 
 /** What “Add” offers, in order. */
 const ADDABLE: { list: EntityList; label: string; icon: LucideIcon }[] = [
@@ -89,6 +90,7 @@ export function Navigator({
   /** Start the cell builder: a new cell from library items, in place of this one. */
   onNewCell?: (() => void) | undefined;
 }) {
+  countRender("Navigator");
   const nodes = useMemo(() => [toTreeNode(tree)], [tree]);
   // Everything open except the groups of bare robot links, which are long and rarely needed.
   const expanded = useMemo(() => {

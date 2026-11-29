@@ -7,12 +7,12 @@
   <link name="base_link">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint0.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint0.dae"/>
       </geometry>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint0Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint0Coll.dae"/>
       </geometry>
     </collision>
     <inertial>
@@ -30,13 +30,13 @@
   <link name="link_1">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint1.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint1.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint1Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint1Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -56,13 +56,13 @@
   <link name="link_2">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint2.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint2.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint2Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint2Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -82,13 +82,13 @@
   <link name="link_5">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint3.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint3.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint3Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint3Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -108,13 +108,13 @@
   <link name="link_6">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint4.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint4.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint4Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint4Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -134,13 +134,13 @@
   <link name="link_7">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint5.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint5.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint5Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint5Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0 0 0"/>
     </collision>
@@ -159,13 +159,13 @@
   <link name="link_8">
     <visual>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint6.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint6.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0 0"/>
     </visual>
     <collision>
       <geometry>
-        <mesh filename="file:///Users/vitalyvorobyev/vision/etendue/tools/robot-assets/.cache/iRC_ROS-41701e6df339/irc_ros_description/meshes/igus_rebel_6dof_00/Joint6Coll.dae"/>
+        <mesh filename="package://irc_ros_description/meshes/igus_rebel_6dof_00/Joint6Coll.dae"/>
       </geometry>
       <origin rpy="0 0 0" xyz="0.0 0 0"/>
     </collision>
