@@ -113,6 +113,55 @@ pub struct SensorPart {
     /// Peak quantum efficiency, in `[0, 1]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peak_qe: Option<f64>,
+    /// Quantum efficiency against wavelength, `[[nm, qe], …]` with the wavelengths increasing:
+    /// the radiometry interpolates it linearly at the laser's wavelength (and holds the end
+    /// values beyond the ends). Absent, it uses `peak_qe` at every wavelength.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qe_curve: Option<Vec<[f64; 2]>>,
+    /// Dark current, electrons per pixel per second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark_current_e_per_s: Option<f64>,
+}
+
+impl SensorPart {
+    /// Physical-range checks, reported under `sensor.`.
+    fn check(&self, issues: &mut Issues) {
+        issues.check_positive("sensor.pixel_pitch_m", self.pixel_pitch_m);
+        if self.resolution[0] == 0 || self.resolution[1] == 0 {
+            issues.push("sensor.resolution", "must be non-zero");
+        }
+        if let Some(w) = self.well_depth_e {
+            issues.check_positive("sensor.well_depth_e", w);
+        }
+        if let Some(r) = self.read_noise_e {
+            issues.check_non_negative("sensor.read_noise_e", r);
+        }
+        if let Some(d) = self.dark_current_e_per_s {
+            issues.check_non_negative("sensor.dark_current_e_per_s", d);
+        }
+        if let Some(qe) = self.peak_qe
+            && !(0.0..=1.0).contains(&qe)
+        {
+            issues.push("sensor.peak_qe", "must be in [0, 1]");
+        }
+        if let Some(curve) = &self.qe_curve {
+            if curve.is_empty() {
+                issues.push("sensor.qe_curve", "must hold at least one point");
+            }
+            for (i, [nm, qe]) in curve.iter().enumerate() {
+                issues.check_positive(&format!("sensor.qe_curve[{i}][0]"), *nm);
+                if !(0.0..=1.0).contains(qe) {
+                    issues.push(format!("sensor.qe_curve[{i}][1]"), "must be in [0, 1]");
+                }
+                if i > 0 && *nm <= curve[i - 1][0] {
+                    issues.push(
+                        format!("sensor.qe_curve[{i}][0]"),
+                        "wavelengths must increase",
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// A lens mount.
@@ -400,15 +449,7 @@ impl LibraryItem {
             );
         }
         if let Some(s) = &self.sensor {
-            issues.check_positive("sensor.pixel_pitch_m", s.pixel_pitch_m);
-            if s.resolution[0] == 0 || s.resolution[1] == 0 {
-                issues.push("sensor.resolution", "must be non-zero");
-            }
-            if let Some(qe) = s.peak_qe
-                && !(0.0..=1.0).contains(&qe)
-            {
-                issues.push("sensor.peak_qe", "must be in [0, 1]");
-            }
+            s.check(&mut issues);
         }
         if let Some(l) = &self.lens {
             issues.check_positive("lens.focal_length_m", l.focal_length_m);
@@ -430,6 +471,9 @@ impl LibraryItem {
             }
             if let Some(d) = l.waist_distance_m {
                 issues.check_non_negative("laser.waist_distance_m", d);
+            }
+            if let Some(p) = l.power_mw {
+                issues.check_positive("laser.power_mw", p);
             }
         }
         if let Some(c) = &self.camera {
@@ -512,6 +556,33 @@ mod tests {
                 message: e.to_string(),
             }],
         })
+    }
+
+    #[test]
+    fn a_sensors_radiometry_is_checked() {
+        let mut item = read(sensor()).unwrap();
+        let s = item.sensor.as_mut().unwrap();
+        s.qe_curve = Some(vec![[400.0, 0.5], [550.0, 0.8], [700.0, 0.4]]);
+        s.dark_current_e_per_s = Some(20.0);
+        item.validate().unwrap();
+        let s = item.sensor.as_mut().unwrap();
+        s.qe_curve = Some(vec![[550.0, 0.5], [500.0, 1.2]]);
+        s.dark_current_e_per_s = Some(-1.0);
+        let paths: Vec<String> = item
+            .validate()
+            .unwrap_err()
+            .issues
+            .into_iter()
+            .map(|i| i.path)
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "sensor.dark_current_e_per_s",
+                "sensor.qe_curve[1][1]",
+                "sensor.qe_curve[1][0]"
+            ]
+        );
     }
 
     #[test]

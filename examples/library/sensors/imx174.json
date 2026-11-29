@@ -4,13 +4,56 @@
   "name": "Sony IMX174 (global shutter, 1/1.2\")",
   "description": "Values are illustrative: check them against the datasheet before a real design.",
   "sensor": {
-    "pixel_pitch_m": 0.00000586,
+    "pixel_pitch_m": 5.86e-06,
     "resolution": [
       1936,
       1216
     ],
     "well_depth_e": 32000,
     "read_noise_e": 6,
-    "peak_qe": 0.78
+    "peak_qe": 0.78,
+    "qe_curve": [
+      [
+        400,
+        0.45
+      ],
+      [
+        450,
+        0.66
+      ],
+      [
+        500,
+        0.76
+      ],
+      [
+        530,
+        0.78
+      ],
+      [
+        600,
+        0.7
+      ],
+      [
+        660,
+        0.58
+      ],
+      [
+        700,
+        0.5
+      ],
+      [
+        800,
+        0.3
+      ],
+      [
+        900,
+        0.15
+      ],
+      [
+        1000,
+        0.04
+      ]
+    ],
+    "dark_current_e_per_s": 5
   }
 }

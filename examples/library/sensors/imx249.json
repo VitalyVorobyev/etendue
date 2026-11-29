@@ -4,13 +4,56 @@
   "name": "Sony IMX249 (global shutter, 1/1.2\")",
   "description": "Values are illustrative: check them against the datasheet before a real design.",
   "sensor": {
-    "pixel_pitch_m": 0.00000586,
+    "pixel_pitch_m": 5.86e-06,
     "resolution": [
       1920,
       1200
     ],
     "well_depth_e": 33000,
     "read_noise_e": 7,
-    "peak_qe": 0.72
+    "peak_qe": 0.72,
+    "qe_curve": [
+      [
+        400,
+        0.42
+      ],
+      [
+        450,
+        0.61
+      ],
+      [
+        500,
+        0.7
+      ],
+      [
+        530,
+        0.72
+      ],
+      [
+        600,
+        0.65
+      ],
+      [
+        660,
+        0.54
+      ],
+      [
+        700,
+        0.46
+      ],
+      [
+        800,
+        0.28
+      ],
+      [
+        900,
+        0.14
+      ],
+      [
+        1000,
+        0.04
+      ]
+    ],
+    "dark_current_e_per_s": 5
   }
 }

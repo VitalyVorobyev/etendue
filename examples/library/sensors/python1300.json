@@ -4,13 +4,56 @@
   "name": "ON Semiconductor Python 1300 (global shutter)",
   "description": "Values are illustrative: check them against the datasheet before a real design.",
   "sensor": {
-    "pixel_pitch_m": 0.0000048,
+    "pixel_pitch_m": 4.8e-06,
     "resolution": [
       1280,
       1024
     ],
     "well_depth_e": 10000,
     "read_noise_e": 6,
-    "peak_qe": 0.55
+    "peak_qe": 0.55,
+    "qe_curve": [
+      [
+        400,
+        0.3
+      ],
+      [
+        450,
+        0.42
+      ],
+      [
+        500,
+        0.52
+      ],
+      [
+        550,
+        0.55
+      ],
+      [
+        600,
+        0.52
+      ],
+      [
+        660,
+        0.45
+      ],
+      [
+        700,
+        0.4
+      ],
+      [
+        800,
+        0.28
+      ],
+      [
+        900,
+        0.15
+      ],
+      [
+        1000,
+        0.05
+      ]
+    ],
+    "dark_current_e_per_s": 4
   }
 }
