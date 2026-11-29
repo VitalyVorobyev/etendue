@@ -128,6 +128,8 @@ def expand_xacro(entry: Path, args: dict[str, str], packages: dict[str, Path], b
     # PyPI xacro resolves $(find) through ament_index; route it to the pinned checkout.
     xacro.substitution_args._eval_find = find
     doc = xacro.process_file(str(entry), mappings={k: str(v) for k, v in args.items()})
+    for mesh in doc.getElementsByTagName("mesh"):
+        mesh.setAttribute("filename", package_uri(mesh.getAttribute("filename"), packages))
     # xacro prepends a banner containing the absolute input path; replace it
     # with a machine-independent one so the output is reproducible.
     for node in list(doc.childNodes):
@@ -136,6 +138,21 @@ def expand_xacro(entry: Path, args: dict[str, str], packages: dict[str, Path], b
     for line in banner:
         doc.insertBefore(doc.createComment(f" {line} "), doc.documentElement)
     return doc.toprettyxml(indent="  ")
+
+
+def package_uri(uri: str, packages: dict[str, Path]) -> str:
+    """``file://`` (from ``file://$(find pkg)/...``) back to ``package://pkg/...``.
+
+    ``$(find)`` expands to the checkout's absolute path, which differs per machine;
+    the committed URDF must not depend on where the cache is (G1.3: byte-stable).
+    """
+    if not uri.startswith("file://"):
+        return uri
+    path = Path(uri[len("file://") :]).resolve()
+    for pkg, root in sorted(packages.items(), key=lambda kv: -len(str(kv[1]))):
+        if root in path.parents:
+            return f"package://{pkg}/{path.relative_to(root).as_posix()}"
+    raise BuildError(f"{uri}: not inside a package declared in robots.toml `packages`")
 
 
 def add_frames(urdf_text: str, frames: list[dict]) -> str:
