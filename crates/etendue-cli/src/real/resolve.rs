@@ -97,6 +97,47 @@ pub fn resolve(arg: &str, root: &Path) -> Result<DatasetSource> {
     )
 }
 
+/// A dataset `local/datasets.toml` names, or a public one it does not.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LocalDataset {
+    pub id: String,
+    /// Whether its manifest is there (a public id the file does not name is not).
+    pub found: bool,
+}
+
+/// The ids [`LOCAL_DATASETS`] under `root` names, sorted, with whether each manifest
+/// exists; then the [`PUBLIC`] ids it does not name. No file, no local ids.
+///
+/// # Errors
+///
+/// A [`LOCAL_DATASETS`] that does not read.
+pub fn local_datasets(root: &Path) -> Result<Vec<LocalDataset>> {
+    let local = root.join(LOCAL_DATASETS);
+    let mut out = Vec::new();
+    if local.is_file() {
+        let text = std::fs::read_to_string(&local)
+            .with_context(|| format!("reading {}", local.display()))?;
+        let ids: toml::Table =
+            toml::from_str(&text).with_context(|| format!("reading {}", local.display()))?;
+        for id in ids.keys() {
+            let found = local_entry(&local, id)?.is_some_and(|m| m.is_file());
+            out.push(LocalDataset {
+                id: id.clone(),
+                found,
+            });
+        }
+    }
+    for id in PUBLIC {
+        if !out.iter().any(|d| d.id == *id) {
+            out.push(LocalDataset {
+                id: (*id).to_owned(),
+                found: false,
+            });
+        }
+    }
+    Ok(out)
+}
+
 fn source(id: Option<&str>, manifest: PathBuf) -> DatasetSource {
     DatasetSource {
         id: id.map(str::to_owned),
@@ -169,6 +210,37 @@ mod tests {
         // An unknown id is nothing.
         let e = resolve("theirs", &root).unwrap_err().to_string();
         assert!(e.contains("is not a manifest"), "{e}");
+    }
+
+    #[test]
+    fn local_datasets_list_the_file_then_the_public_ids_it_lacks() {
+        let root = scratch("list");
+        assert_eq!(
+            local_datasets(&root).unwrap(),
+            PUBLIC
+                .iter()
+                .map(|id| LocalDataset {
+                    id: (*id).into(),
+                    found: false
+                })
+                .collect::<Vec<_>>()
+        );
+        std::fs::create_dir_all(root.join("local/data")).unwrap();
+        std::fs::write(root.join("local/data/dataset.toml"), "").unwrap();
+        std::fs::write(
+            root.join(LOCAL_DATASETS),
+            "mine = \"data/dataset.toml\"\nkuka_1 = \"/no/such/dataset.toml\"\n",
+        )
+        .unwrap();
+        let ids: Vec<(String, bool)> = local_datasets(&root)
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.id, d.found))
+            .collect();
+        assert_eq!(
+            ids,
+            [("kuka_1", false), ("mine", true), ("DS8", false)].map(|(i, f)| (i.to_owned(), f))
+        );
     }
 
     #[test]

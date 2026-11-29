@@ -2,13 +2,15 @@
 //! result, its robot poses and the points its detector found. No scene and no robot model: a
 //! real cell's robot may not be in the library.
 //!
-//! - **Truth:** the calibrated cameras, their `cam_se3_rig` and the hand-eye.
+//! - **Truth:** the calibrated cameras, their `cam_se3_rig` and the hand-eye; with lasers, each
+//!   camera's calibrated plane (`laser`, P20d2).
 //! - **Target:** the points calibration-rs laid the target out with, as the views name them.
 //! - **Captures:** one per calibrated view, in its order, with the robot pose the calibration
-//!   took (`base_se3_tcp`, exact).
+//!   took (`base_se3_tcp`, exact). A laser stage on a frozen rig calibration has no hand-eye: its
+//!   views place the target in the rig's frame instead, and the world is the rig's.
 //! - **Views:** exactly the points the detector found, in its order, projected through the truth
 //!   with calibration-rs's camera model. A point the detector found is seen, so no visibility
-//!   test applies.
+//!   test applies. Laser pixels become points of the true stripe near them (`laser`).
 
 use std::collections::BTreeMap;
 
@@ -16,9 +18,16 @@ use nalgebra::{Isometry3, Point3};
 use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::ProblemKind;
 
-use crate::dataset::{GT_VERSION, GroundTruth, GtCamera, GtCapture, GtHandeye, GtTarget, GtView};
+use crate::dataset::{
+    GT_VERSION, GroundTruth, GtCamera, GtCapture, GtHandeye, GtStripe, GtTarget, GtView,
+};
 use crate::gt::{BoardPoint, GtPoint};
+use crate::laser::GtPlane;
 use crate::{Error, PixelCentre, Result};
+
+mod laser;
+
+pub use laser::laser_id;
 
 /// A calibrated camera of the real cell.
 #[derive(Clone, Debug)]
@@ -32,42 +41,56 @@ pub struct TwinCamera {
     /// The rig in the camera's frame (identity for the reference camera, and for a camera
     /// without a rig).
     pub cam_se3_rig: Isometry3<f64>,
+    /// The calibrated plane of the camera's laser, in its frame (`frame` its id), `n̂·p + d = 0`.
+    pub laser_plane: Option<GtPlane>,
 }
 
 /// One calibrated view of the real cell.
 #[derive(Clone, Debug)]
 pub struct TwinView {
-    /// The robot pose the calibration took, `base_se3_tcp`.
-    pub base_se3_tcp: Isometry3<f64>,
+    /// The robot pose the calibration took, `base_se3_tcp`; `None` when its solve has no robot
+    /// (a laser stage on a frozen rig calibration).
+    pub base_se3_tcp: Option<Isometry3<f64>>,
+    /// The target in the rig's frame, which places it in a twin without a hand-eye.
+    pub rig_se3_target: Option<Isometry3<f64>>,
     /// Per camera, in camera order: the target points (target frame, metres) the detector found,
     /// in its order; `None` where the camera has no detection in this view.
     pub points: Vec<Option<Vec<[f64; 3]>>>,
+    /// Per camera, in camera order: the laser pixels the extractor found; `None` where it found
+    /// none. Empty when no camera has a laser.
+    pub laser: Vec<Option<Vec<[f64; 2]>>>,
 }
 
-/// The ground truth of the twin of a real hand-eye calibration: `cameras` and `handeye` (in
+/// The ground truth of the twin of a real calibration: `cameras` and `handeye` (in
 /// calibration-rs's frames: the rig is the reference camera's) as the truth, `views` as the
-/// captures. `topology` is the real manifest's.
+/// captures. `topology` is the real manifest's. Without a hand-eye, each view's `rig_se3_target`
+/// places the target.
 ///
 /// # Errors
 ///
-/// No camera, a view whose camera count differs from `cameras`', a camera model that does not
-/// build, or a found point that does not project (behind its camera).
+/// No camera, a view whose camera count differs from `cameras`', a view the hand-eye (or its
+/// `rig_se3_target`) cannot place, a camera model that does not build, a found point that does
+/// not project (behind its camera), or laser pixels of a camera without a plane, or off its
+/// stripe.
 pub fn twin(
     topology: ProblemKind,
     cameras: &[TwinCamera],
-    handeye: GtHandeye,
+    handeye: Option<GtHandeye>,
     views: &[TwinView],
 ) -> Result<GroundTruth> {
     if cameras.is_empty() {
         return Err(Error::InvalidInput("a twin needs a camera".into()));
     }
-    if let Some(k) = views.iter().position(|v| v.points.len() != cameras.len()) {
+    if let Some(k) = views.iter().position(|v| {
+        v.points.len() != cameras.len() || !(v.laser.is_empty() || v.laser.len() == cameras.len())
+    }) {
         return Err(Error::InvalidInput(format!(
             "view {k} has {} cameras, the calibration {}",
-            views[k].points.len(),
+            views[k].points.len().max(views[k].laser.len()),
             cameras.len()
         )));
     }
+    let lasers = laser::lasers(cameras);
     let models = cameras
         .iter()
         .map(|c| c.params.build())
@@ -75,27 +98,43 @@ pub fn twin(
     let (points, index) = target_points(views);
     let mut captures = Vec::with_capacity(views.len());
     for (k, view) in views.iter().enumerate() {
+        let missing = |what: &str| Error::InvalidInput(format!("view {k} has no {what}"));
         let (world_se3_rig, world_se3_target) = match &handeye {
-            GtHandeye::EyeInHand {
+            Some(GtHandeye::EyeInHand {
                 gripper_se3_rig,
                 base_se3_target,
                 ..
-            } => (view.base_se3_tcp * gripper_se3_rig, *base_se3_target),
-            GtHandeye::EyeToHand {
+            }) => (
+                view.base_se3_tcp.ok_or_else(|| missing("robot pose"))? * gripper_se3_rig,
+                *base_se3_target,
+            ),
+            Some(GtHandeye::EyeToHand {
                 rig_se3_base,
                 gripper_se3_target,
                 ..
-            } => (
+            }) => (
                 rig_se3_base.inverse(),
-                view.base_se3_tcp * gripper_se3_target,
+                view.base_se3_tcp.ok_or_else(|| missing("robot pose"))? * gripper_se3_target,
+            ),
+            None => (
+                Isometry3::identity(),
+                view.rig_se3_target.ok_or_else(|| missing("target pose"))?,
             ),
         };
         let mut gt_views = Vec::with_capacity(cameras.len());
-        for ((camera, model), found) in cameras.iter().zip(&models).zip(&view.points) {
+        let mut stripes: Vec<_> = lasers
+            .iter()
+            .map(|l| GtStripe {
+                laser: l.id.clone(),
+                points: Vec::new(),
+                width_m: Vec::new(),
+            })
+            .collect();
+        for (i, (camera, model)) in cameras.iter().zip(&models).enumerate() {
             let world_se3_camera = world_se3_rig * camera.cam_se3_rig.inverse();
             let camera_se3_target = world_se3_camera.inverse() * world_se3_target;
             let mut seen = Vec::new();
-            for xyz in found.iter().flatten() {
+            for xyz in view.points[i].iter().flatten() {
                 let p = camera_se3_target * Point3::from(*xyz);
                 let pixel = (p.z > 0.0)
                     .then(|| model.project_point_c(&p.coords))
@@ -112,22 +151,31 @@ pub fn twin(
                     occluded: None,
                 });
             }
+            let mut laser_points = Vec::new();
+            if let Some(Some(pixels)) = view.laser.get(i) {
+                let (stripe, imaged) = laser::stripe(model, camera, &camera_se3_target, pixels)
+                    .map_err(|e| Error::InvalidInput(format!("view {k}: {e}")))?;
+                if let Some(slot) = stripes.iter_mut().find(|s| s.laser == stripe.laser) {
+                    *slot = stripe;
+                }
+                laser_points.push(imaged);
+            }
             gt_views.push(GtView {
                 camera: camera.id.clone(),
                 image: String::new(),
                 world_se3_camera,
                 points: seen,
                 laser_image: None,
-                laser_points: Vec::new(),
+                laser_points,
             });
         }
         captures.push(GtCapture {
             id: k.to_string(),
             sample: k,
             t: 0.0,
-            base_se3_tcp: Some(view.base_se3_tcp),
+            base_se3_tcp: view.base_se3_tcp,
             world_se3_target,
-            laser_stripes: Vec::new(),
+            laser_stripes: stripes,
             views: gt_views,
         });
     }
@@ -148,13 +196,13 @@ pub fn twin(
             })
             .collect(),
         rig: rig.then(|| "rig".to_owned()),
-        handeye: Some(handeye),
+        handeye,
         target: GtTarget {
             id: "target".into(),
             geometry: None,
             points,
         },
-        lasers: Vec::new(),
+        lasers,
         captures,
     })
 }
@@ -239,6 +287,7 @@ mod tests {
             ),
             resolution: [1280, 960],
             cam_se3_rig: Isometry3::translation(x, 0.0, 0.0),
+            laser_plane: None,
         }
     }
 
@@ -275,15 +324,19 @@ mod tests {
         second.reverse();
         let views = [
             TwinView {
-                base_se3_tcp: pose(0.0),
+                base_se3_tcp: Some(pose(0.0)),
+                rig_se3_target: None,
                 points: vec![Some(grid(4)), None],
+                laser: Vec::new(),
             },
             TwinView {
-                base_se3_tcp: pose(0.05),
+                base_se3_tcp: Some(pose(0.05)),
+                rig_se3_target: None,
                 points: vec![Some(second.clone()), Some(second[..6].to_vec())],
+                laser: Vec::new(),
             },
         ];
-        let gt = twin(ProblemKind::RigHandeye, &cams, handeye(), &views).unwrap();
+        let gt = twin(ProblemKind::RigHandeye, &cams, Some(handeye()), &views).unwrap();
         assert_eq!(gt.target.points.len(), 16);
         assert_eq!(gt.cameras[1].cam_se3_rig, Some(cams[1].cam_se3_rig));
         assert!(gt.captures[0].views[1].points.is_empty());
@@ -317,16 +370,74 @@ mod tests {
     #[test]
     fn a_view_with_another_camera_count_is_refused() {
         let views = [TwinView {
-            base_se3_tcp: pose(0.0),
+            base_se3_tcp: Some(pose(0.0)),
+            rig_se3_target: None,
             points: vec![Some(grid(2)), None],
+            laser: Vec::new(),
         }];
         let e = twin(
             ProblemKind::SingleCamHandeye,
             &[camera("a", 0.0)],
-            handeye(),
+            Some(handeye()),
             &views,
         )
         .unwrap_err();
         assert!(e.to_string().contains("view 0 has 2 cameras"), "{e}");
+    }
+
+    #[test]
+    fn a_frozen_rig_places_the_target_per_view_and_carries_the_lasers() {
+        let mut cams = [camera("a", 0.0), camera("b", -0.1)];
+        // Camera a's laser: a plane through its x axis, tilted about it.
+        let (c, s) = (0.3f64.cos(), 0.3f64.sin());
+        cams[0].laser_plane = Some(GtPlane {
+            frame: "a".into(),
+            convention: crate::laser::PlaneConvention::UnitNormalOffsetM,
+            normal: [0.0, c, s],
+            distance: -0.15 * s,
+        });
+        // The target 0.7 m ahead of the rig, facing it.
+        let rig_se3_target = Isometry3::translation(-0.03, -0.03, 0.7);
+        let model = cams[0].params.build().unwrap();
+        // Pixels near the stripe: the image of the line y·c + z·s = 0.15·s on the target.
+        let pixels: Vec<[f64; 2]> = (0..10)
+            .map(|i| {
+                let x = 0.01 * f64::from(i);
+                let y = (0.15 * s - 0.7 * s) / c;
+                let px = model.project_point_c(&Vector3::new(x, y, 0.7)).unwrap();
+                [px.x + 0.2, px.y]
+            })
+            .collect();
+        let views = [TwinView {
+            base_se3_tcp: None,
+            rig_se3_target: Some(rig_se3_target),
+            points: vec![Some(grid(4)), Some(grid(3))],
+            laser: vec![Some(pixels.clone()), None],
+        }];
+        let gt = twin(ProblemKind::RigLaserlineDevice, &cams, None, &views).unwrap();
+        assert!(gt.handeye.is_none());
+        assert_eq!(gt.captures[0].world_se3_target, rig_se3_target);
+        assert_eq!(gt.lasers.len(), 1);
+        assert_eq!(gt.lasers[0].camera.as_deref(), Some("a"));
+        let stripe = &gt.captures[0].laser_stripes[0];
+        assert_eq!(stripe.points.len(), pixels.len());
+        let seen = &gt.captures[0].views[0].laser_points;
+        assert_eq!(seen.len(), 1);
+        assert!(gt.captures[0].views[1].laser_points.is_empty());
+        // Exact observations of the stripe are its projections, near the pixels they came from.
+        let obs = observe(&gt, &ObservationNoise::default());
+        let laser = &obs.captures[0].views[0].laser;
+        assert_eq!(laser.len(), pixels.len());
+        for (o, px) in laser.iter().zip(&pixels) {
+            assert!((o[0] - px[0]).hypot(o[1] - px[1]) < 0.3, "{o:?} {px:?}");
+        }
+        assert!(obs.captures[0].views[1].laser.is_empty());
+        // Without a hand-eye a view needs its target pose.
+        let unplaced = [TwinView {
+            rig_se3_target: None,
+            ..views[0].clone()
+        }];
+        let e = twin(ProblemKind::RigLaserlineDevice, &cams, None, &unplaced).unwrap_err();
+        assert!(e.to_string().contains("no target pose"), "{e}");
     }
 }

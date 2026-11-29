@@ -9,7 +9,9 @@ use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_pipeline::common::{CalibratedCameras, HandeyeSolution};
-use vision_calibration_pipeline::dataset_runner::{CalibrationExport, DatasetCalibration};
+use vision_calibration_pipeline::dataset_runner::{
+    CalibrationExport, DatasetCalibration, RejectedDetection,
+};
 use vision_calibration_pipeline::single_cam_handeye::SingleCamHandeyeSolution;
 
 use super::{LaserResiduals, laser_residuals};
@@ -76,9 +78,39 @@ pub fn report(
     base_dir: &std::path::Path,
     run: &DatasetCalibration,
 ) -> Result<Report> {
+    report_of(
+        spec,
+        base_dir,
+        &Calibration {
+            export: &run.export,
+            image_sizes: &run.image_sizes,
+            usable_views: run.usable_views,
+            total_views: run.total_views,
+            rejected: &run.rejected,
+        },
+    )
+}
+
+/// What a real report is made of: a calibration's export, and what the runner's detection kept
+/// of the dataset (a [`DatasetCalibration`]'s parts, so that an export calibration-rs wrote
+/// elsewhere reports as one etendue ran, [`super::import`]).
+pub(super) struct Calibration<'a> {
+    pub(super) export: &'a CalibrationExport,
+    pub(super) image_sizes: &'a [[u32; 2]],
+    pub(super) usable_views: usize,
+    pub(super) total_views: usize,
+    pub(super) rejected: &'a [RejectedDetection],
+}
+
+/// [`report`] of `run`'s parts.
+pub(super) fn report_of(
+    spec: &DatasetSpec,
+    base_dir: &std::path::Path,
+    run: &Calibration,
+) -> Result<Report> {
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
     let id = |i: usize| ids.get(i).cloned().unwrap_or_else(|| format!("camera{i}"));
-    let (workflow, mean_px, handeye) = match &run.export {
+    let (workflow, mean_px, handeye) = match run.export {
         CalibrationExport::PlanarIntrinsics(e) => {
             (Workflow::PlanarIntrinsics, e.mean_reproj_error, None)
         }
@@ -121,7 +153,7 @@ pub fn report(
         ),
         other => bail!("a {:?} export, which etendue does not read", other.kind()),
     };
-    let export = &run.export;
+    let export = run.export;
     let params = export.camera_params();
     let cam_se3_rig = export.cam_se3_rig();
     let cameras = params
@@ -138,7 +170,7 @@ pub fn report(
     let mut residuals = residuals(export.diagnostics(), mean_px, params.len());
     let views = per_view(&residuals.features, &residuals.errors_px, &id);
     name_features(&mut residuals, &id);
-    let (export_json, quality) = exported(export, &run.image_sizes)?;
+    let (export_json, quality) = exported(export, run.image_sizes)?;
     let lasers = laser_residuals(export.diagnostics(), params.len(), &id);
     let laser_pixels = lasers.iter().map(|l| l.pixels).sum();
     let planes = export.laser_planes_cam();

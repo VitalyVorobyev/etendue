@@ -14,6 +14,7 @@ export default defineConfig({
     "drafts.spec.ts",
     "cell_builder.spec.ts",
     "optics_snr.spec.ts",
+    "real.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,

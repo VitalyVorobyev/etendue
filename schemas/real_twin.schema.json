@@ -1,0 +1,899 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TwinReport",
+  "description": "A real run against its twin.",
+  "type": "object",
+  "properties": {
+    "cameras": {
+      "description": "The cameras, by id.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dataset": {
+      "description": "The dataset: its id, or its manifest's path.",
+      "type": "string"
+    },
+    "estimate": {
+      "description": "The real estimate, parameter by parameter.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Estimated"
+      }
+    },
+    "maps": {
+      "description": "Each camera's mean residual over the image, real and twin.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ResidualMap"
+      }
+    },
+    "noise": {
+      "description": "The noise the twin's observations got (the level the real run implies), with the first\ntrial's seed.",
+      "$ref": "#/$defs/ObservationNoise"
+    },
+    "real": {
+      "description": "The real calibration.",
+      "$ref": "#/$defs/Calibration"
+    },
+    "rejected": {
+      "description": "The detections the dataset runner left out.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RejectedView"
+      }
+    },
+    "topology": {
+      "description": "The manifest's topology (calibration-rs's `snake_case` name).",
+      "type": "string"
+    },
+    "total_views": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "trials": {
+      "description": "The twin's trials.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "twin": {
+      "description": "The twin's first trial.",
+      "$ref": "#/$defs/Calibration"
+    },
+    "usable_views": {
+      "description": "Views that entered the real calibration, and the views the manifest's images formed.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "versus": {
+      "description": "Each camera's residuals and each parameter the twin's trials move, real against twin.",
+      "$ref": "#/$defs/Versus"
+    },
+    "view_scatter": {
+      "description": "calibration-rs's view scatter of the real run: how many times its parameters vary across\nviews more than its residual noise predicts (its σ is scaled by it); `None` when they agree.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "views": {
+      "description": "Each view's residuals, real and twin.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ViewVersus"
+      }
+    },
+    "workflow": {
+      "$ref": "#/$defs/Workflow"
+    }
+  },
+  "required": [
+    "version",
+    "dataset",
+    "topology",
+    "workflow",
+    "cameras",
+    "usable_views",
+    "total_views",
+    "rejected",
+    "real",
+    "twin",
+    "noise",
+    "trials",
+    "estimate",
+    "versus",
+    "maps",
+    "views"
+  ],
+  "$defs": {
+    "Calibration": {
+      "description": "One calibration's residuals and verdict.",
+      "type": "object",
+      "properties": {
+        "max_px": {
+          "description": "Largest Euclidean error (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "mean_px": {
+          "description": "calibration-rs's mean Euclidean error (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "noise_px": {
+          "description": "The reprojection noise σ calibration-rs infers from the residuals (px).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "points": {
+          "description": "Points with a residual.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "quality": {
+          "description": "calibration-rs's quality verdict.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QualityReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rms_axis_px": {
+          "description": "Root mean square per image axis (px).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "points",
+        "mean_px",
+        "rms_axis_px",
+        "max_px"
+      ]
+    },
+    "CameraVersus": {
+      "description": "One camera, real against twin.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "laser": {
+          "description": "The stripe residuals, for a camera with laser pixels in both.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaserVersus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "real": {
+          "$ref": "#/$defs/Whiteness"
+        },
+        "rms_ratio": {
+          "description": "`real.rms_axis_px / twin.rms_axis_px` (`null` when the twin has no residual).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "twin": {
+          "$ref": "#/$defs/Whiteness"
+        }
+      },
+      "required": [
+        "camera",
+        "real",
+        "twin"
+      ]
+    },
+    "CheckKind": {
+      "description": "What a check examines; [`assess`] describes each check.",
+      "oneOf": [
+        {
+          "description": "Whether the data determines every estimated parameter.",
+          "type": "string",
+          "const": "observability"
+        },
+        {
+          "description": "Whether the final solve converged.",
+          "type": "string",
+          "const": "convergence"
+        },
+        {
+          "description": "Whether the reprojection noise matches the stated feature noise.",
+          "type": "string",
+          "const": "variance_factor"
+        },
+        {
+          "description": "How precisely the camera places a ray, at worst, over its image.",
+          "type": "string",
+          "const": "projection_sigma"
+        },
+        {
+          "description": "How much of the image the observed features reached.",
+          "type": "string",
+          "const": "feature_coverage"
+        },
+        {
+          "description": "Views whose residuals are far above the noise level.",
+          "type": "string",
+          "const": "view_outliers"
+        },
+        {
+          "description": "Camera parameters the data cannot tell apart.",
+          "type": "string",
+          "const": "parameter_correlation"
+        },
+        {
+          "description": "Whether the covariance describes the joint error of the shared\nparameters, or a combination of them errs well beyond its σ at\nsecond order.",
+          "type": "string",
+          "const": "covariance_linearity"
+        }
+      ]
+    },
+    "CheckStatus": {
+      "description": "The outcome of one check.",
+      "oneOf": [
+        {
+          "description": "Assessed, and nothing found.",
+          "type": "string",
+          "const": "pass"
+        },
+        {
+          "description": "Assessed, with a weakness.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Assessed, and failed.",
+          "type": "string",
+          "const": "fail"
+        },
+        {
+          "description": "Not assessed: the result lacks the check's inputs. The message says\nwhich.",
+          "type": "string",
+          "const": "not_applicable"
+        }
+      ]
+    },
+    "Estimated": {
+      "description": "One parameter of the real estimate, labelled as [`calibrate::ParamStats`] labels it.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "sigma": {
+          "description": "calibration-rs's σ; `None` for a parameter it held fixed.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "unit": {
+          "description": "`px`, `deg`, `mm`, or empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The value; `None` for a hand-eye component, which is measured as an offset in\ncalibration-rs's tangent and has no value of its own.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "label",
+        "unit"
+      ]
+    },
+    "LaserResiduals": {
+      "description": "The laser residuals of one camera.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "description": "The camera, by id.",
+          "type": "string"
+        },
+        "max_px": {
+          "description": "Largest distance from the line (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "pixels": {
+          "description": "Laser pixels with a residual.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "rms_m": {
+          "description": "Root mean square of the back-projected pixels' distances from the calibrated plane (m).",
+          "type": "number",
+          "format": "double"
+        },
+        "rms_px": {
+          "description": "Root mean square of the pixels' distances from the calibrated laser line in the image\n(px): the residual the laser solve minimises.",
+          "type": "number",
+          "format": "double"
+        },
+        "views": {
+          "description": "Views with laser pixels.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "camera",
+        "views",
+        "pixels",
+        "rms_px",
+        "max_px",
+        "rms_m"
+      ]
+    },
+    "LaserVersus": {
+      "description": "One camera's laser stripe residuals, real against twin.",
+      "type": "object",
+      "properties": {
+        "real": {
+          "$ref": "#/$defs/LaserResiduals"
+        },
+        "rms_ratio": {
+          "description": "`real.rms_px / twin.rms_px`: the line distance, the residual the laser solve minimises.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "twin": {
+          "$ref": "#/$defs/LaserResiduals"
+        }
+      },
+      "required": [
+        "real",
+        "twin"
+      ]
+    },
+    "MapBin": {
+      "description": "The residuals in one bin of a [`ResidualMap`].",
+      "type": "object",
+      "properties": {
+        "du_px": {
+          "description": "The mean residual (px); zero in a bin without points.",
+          "type": "number",
+          "format": "double"
+        },
+        "dv_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "points": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "points",
+        "du_px",
+        "dv_px"
+      ]
+    },
+    "Measurement": {
+      "description": "A check's measured value and the limit that decided its status.",
+      "type": "object",
+      "properties": {
+        "threshold": {
+          "description": "The limit it was compared to: the one it crossed, or, for a pass, the\nnearest one.",
+          "type": "number",
+          "format": "double"
+        },
+        "unit": {
+          "description": "The unit of both.",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "The measured value; for a check over several items (views, parameter\npairs), the worst one.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "value",
+        "threshold",
+        "unit"
+      ]
+    },
+    "ObservationNoise": {
+      "description": "The noise of synthesised observations. Every field defaults to zero: exact observations.",
+      "type": "object",
+      "properties": {
+        "dropout_fraction": {
+          "description": "Share of seen target points the detector misses, in `[0, 1]`.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "laser_sigma_px": {
+          "description": "Laser-stripe pixel noise, per axis (px).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "outlier_fraction": {
+          "description": "Share of seen target points that are outliers, in `[0, 1]`.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "outlier_sigma_px": {
+          "description": "An outlier's displacement, per axis (px).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "pixel_sigma_px": {
+          "description": "Target-point pixel noise, per axis (px).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "robot_rot_sigma_rad": {
+          "description": "The robot's reported TCP rotation error, per rotation-vector component (rad).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "robot_trans_sigma_m": {
+          "description": "The robot's reported TCP translation error, per axis (m).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "seed": {
+          "description": "The stream's seed.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "ParamVersus": {
+      "description": "One parameter, real against twin.",
+      "type": "object",
+      "properties": {
+        "distance_sigma": {
+          "description": "`(real − twin mean) / twin std`: how far the real estimate is from where its twin\nlands, in the twin's σ.",
+          "type": "number",
+          "format": "double"
+        },
+        "label": {
+          "description": "As [`crate::calibrate::ParamStats`] labels it (`cam0 fx`, `hand-eye tz`).",
+          "type": "string"
+        },
+        "real": {
+          "description": "The real estimate (the twin's truth).",
+          "type": "number",
+          "format": "double"
+        },
+        "real_sigma": {
+          "description": "calibration-rs's σ of the real estimate.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "twin_sigma": {
+          "description": "calibration-rs's σ of the twin's, the mean over its trials.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "twin_std": {
+          "description": "The twin's standard deviation over its trials.",
+          "type": "number",
+          "format": "double"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "unit",
+        "real",
+        "twin_std",
+        "distance_sigma"
+      ]
+    },
+    "QualityCheck": {
+      "description": "One check of a [`QualityReport`].",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "description": "The camera, for a check made per camera; `None` for one about the\nwhole result.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "kind": {
+          "description": "What the check examines.",
+          "$ref": "#/$defs/CheckKind"
+        },
+        "measurement": {
+          "description": "The measured value; absent for a check not applicable, and for the\nobservability and convergence checks, which read a status.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measurement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "description": "One sentence on the outcome, or on why the check was not applicable.",
+          "type": "string"
+        },
+        "status": {
+          "description": "Its outcome.",
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "subjects": {
+          "description": "What the check names: unobservable or at-bound parameter labels,\ncorrelated parameter pairs (`fx/cx`), or outlier views (`view 3`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "status",
+        "message"
+      ]
+    },
+    "QualityReport": {
+      "description": "The verdict on a calibration result and the checks behind it.",
+      "type": "object",
+      "properties": {
+        "checks": {
+          "description": "Every check, the result-wide ones first, then each camera's.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QualityCheck"
+          }
+        },
+        "verdict": {
+          "description": "The worst verdict of the assessed checks; `warn` when no check could\nbe assessed, since then nothing vouches for the result.",
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "checks"
+      ]
+    },
+    "RejectedView": {
+      "description": "A detection the dataset runner left out of the calibration.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "description": "The camera, by id.",
+          "type": "string"
+        },
+        "image": {
+          "description": "The image, relative to the manifest's folder when it is under it.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "calibration-rs's reason.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "camera",
+        "image",
+        "reason"
+      ]
+    },
+    "ResidualMap": {
+      "description": "One camera's mean residual (projected − observed) over a grid on its image.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "grid": {
+          "description": "Bins across and down the image (the grid the whiteness across the image is scored on).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "real": {
+          "description": "The real run's bins, row-major from the top left.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapBin"
+          }
+        },
+        "size": {
+          "description": "The image's width and height (px).",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "twin": {
+          "description": "The twin's first trial's bins.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapBin"
+          }
+        }
+      },
+      "required": [
+        "camera",
+        "size",
+        "grid",
+        "real",
+        "twin"
+      ]
+    },
+    "Unit": {
+      "description": "The unit of a measured value.",
+      "oneOf": [
+        {
+          "description": "Pixels.",
+          "type": "string",
+          "const": "pixel"
+        },
+        {
+          "description": "A share in `[0, 1]`.",
+          "type": "string",
+          "const": "fraction"
+        },
+        {
+          "description": "A dimensionless ratio, such as σ̂²/σ₀².",
+          "type": "string",
+          "const": "ratio"
+        },
+        {
+          "description": "Multiples of the estimated noise level σ̂.",
+          "type": "string",
+          "const": "sigma"
+        },
+        {
+          "description": "An absolute correlation coefficient in `[0, 1]`.",
+          "type": "string",
+          "const": "correlation"
+        }
+      ]
+    },
+    "Verdict": {
+      "description": "The judgment of a result, or of one check.\n\nOrdered by severity: `Pass < Warn < Fail`.",
+      "oneOf": [
+        {
+          "description": "Nothing found that limits the result.",
+          "type": "string",
+          "const": "pass"
+        },
+        {
+          "description": "Usable, with a weakness worth knowing; the message says which.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "The data does not support the result.",
+          "type": "string",
+          "const": "fail"
+        }
+      ]
+    },
+    "Versus": {
+      "description": "A real calibration against its twin.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraVersus"
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParamVersus"
+          }
+        }
+      },
+      "required": [
+        "cameras",
+        "params"
+      ]
+    },
+    "ViewStat": {
+      "description": "The residuals of one view in one camera.",
+      "type": "object",
+      "properties": {
+        "max_px": {
+          "description": "Largest Euclidean error (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "mean_px": {
+          "description": "Mean Euclidean error (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "points": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "rms_axis_px": {
+          "description": "Root mean square per image axis (px).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "points",
+        "mean_px",
+        "rms_axis_px",
+        "max_px"
+      ]
+    },
+    "ViewVersus": {
+      "description": "One view's residuals in one camera, real and twin.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "real": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "twin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ViewStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "view": {
+          "description": "calibration-rs's view index (the usable views in pairing order); the twin's views are the\nsame, in the same order.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "view",
+        "camera"
+      ]
+    },
+    "Whiteness": {
+      "description": "The residuals of one camera of one calibration. A score without a bin to score is NaN, which\nJSON writes as `null`.",
+      "type": "object",
+      "properties": {
+        "max_bin_px": {
+          "description": "The largest bin's mean residual (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "points": {
+          "description": "Points with a residual.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "radial_px": {
+          "description": "The mean radial residual (px, positive outward) in each ring, centre outward (`null` for\na ring without points).",
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "rms_axis_px": {
+          "description": "Root mean square per image axis (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "spatial": {
+          "description": "Across the image: `Σ n |mean|² / σ²` over the bins, per degree of freedom (1 when white).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "view": {
+          "description": "Within each view: as `spatial`, on each view's own coarser grid (1 when white).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "points",
+        "rms_axis_px",
+        "max_bin_px",
+        "radial_px"
+      ]
+    },
+    "Workflow": {
+      "description": "The calibration-rs workflow a dataset was solved with.",
+      "type": "string",
+      "enum": [
+        "single_cam_handeye",
+        "rig_handeye",
+        "rig_handeye_laserline",
+        "laserline_device",
+        "planar_intrinsics",
+        "rig_extrinsics",
+        "rig_laserline_device"
+      ]
+    }
+  }
+}

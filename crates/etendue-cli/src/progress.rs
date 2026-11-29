@@ -80,6 +80,12 @@ impl<'a> Control<'a> {
         self.report(Progress::Step { stage, done, total });
     }
 
+    /// The flag that cancels the run, for a control of part of it that reports elsewhere.
+    #[must_use]
+    pub fn cancel_flag(&self) -> Option<&'a AtomicBool> {
+        self.cancel
+    }
+
     /// Whether the run has been cancelled.
     pub fn cancelled(&self) -> bool {
         self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))

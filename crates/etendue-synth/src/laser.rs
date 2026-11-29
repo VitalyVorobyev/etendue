@@ -48,6 +48,21 @@ pub struct GtPlane {
     pub distance: f64,
 }
 
+impl GtPlane {
+    /// This plane in `frame`, given `frame_se3_own` (the pose of this plane's frame in `frame`):
+    /// `n̂' = R n̂`, `d' = d − n̂'·t`, so a point `p` on it is on the moved plane at `R p + t`.
+    #[must_use]
+    pub fn moved(&self, frame: &str, frame_se3_own: &Isometry3<f64>) -> Self {
+        let n = frame_se3_own.rotation * Vector3::from(self.normal);
+        Self {
+            frame: frame.to_owned(),
+            convention: self.convention,
+            normal: [n.x, n.y, n.z],
+            distance: self.distance - n.dot(&frame_se3_own.translation.vector),
+        }
+    }
+}
+
 /// The fan plane of a laser in `frame`, given `frame_se3_laser`. The fan is
 /// the laser-local `x = 0` plane, so `n̂` is the laser's +X axis and the plane
 /// passes through the laser origin.
@@ -379,5 +394,13 @@ mod tests {
             assert!((n.dot(&p.coords) + cam.distance).abs() < 1e-12);
         }
         assert!((Vector3::from(cam.normal).norm() - 1.0).abs() < 1e-15);
+        // Moving the camera's plane into the world is the world's plane.
+        let world = cam.moved("world", &world_se3_cam);
+        let direct = plane_in("world", &world_se3_laser);
+        assert_eq!(world.frame, "world");
+        for k in 0..3 {
+            assert!((world.normal[k] - direct.normal[k]).abs() < 1e-12);
+        }
+        assert!((world.distance - direct.distance).abs() < 1e-12);
     }
 }

@@ -202,6 +202,10 @@ pub struct RunConfig {
     /// `gt.json` in its own run folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<String>,
+    /// For a real run read from calibration-rs's export instead of calibrated
+    /// ([`crate::real::import`], P20e): the export's path, as given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<String>,
 }
 
 /// Keep `run` of `dataset` in `folder` (created): [`RUN_CONFIG`], [`RUN_REPORT`] and
@@ -222,6 +226,7 @@ pub fn write_run(
         options: options.clone(),
         real: None,
         twin: None,
+        export: None,
     };
     keep(folder, &config, run)
 }
@@ -237,12 +242,29 @@ pub fn write_real_run(
     source: &crate::real::DatasetSource,
     run: &Run,
 ) -> Result<()> {
+    write_imported_run(folder, source, None, run)
+}
+
+/// Keep `run`, the real dataset `source`'s calibration read from calibration-rs's export in
+/// `export` ([`crate::real::import`]; `None`: etendue calibrated it), in `folder` (created): the
+/// files of [`write_run`], the export's path in the config.
+///
+/// # Errors
+///
+/// When a file cannot be written.
+pub fn write_imported_run(
+    folder: &std::path::Path,
+    source: &crate::real::DatasetSource,
+    export: Option<&std::path::Path>,
+    run: &Run,
+) -> Result<()> {
     let config = RunConfig {
         version: 2,
         dataset: source.base_dir().to_string_lossy().into_owned(),
         options: RunOptions::default(),
         real: Some(source.clone()),
         twin: None,
+        export: export.map(|e| e.to_string_lossy().into_owned()),
     };
     keep(folder, &config, run)
 }
@@ -266,6 +288,7 @@ pub fn write_twin_run(
         options: options.clone(),
         real: Some(twin.source.clone()),
         twin: Some(real_run.to_string_lossy().into_owned()),
+        export: None,
     };
     keep(folder, &config, run)?;
     let path = folder.join(TWIN_GT);

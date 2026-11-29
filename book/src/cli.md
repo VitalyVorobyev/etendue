@@ -14,7 +14,7 @@ etendue render    <scene> <scenario> -o <dir> [options]
 etendue detect    <dir>
 etendue calibrate <dir> [--noise <noise.json>] [--trials N] [--camera <id>] [--procedure <id | file>]
                   [--features <features.json>] [--laser-features <file>] [-o <report.json>] [--run <dir>]
-etendue real calibrate <id | dataset.toml> -o <dir>
+etendue real calibrate <id | dataset.toml> [--export <calibration.json>] -o <dir>
 etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
@@ -231,7 +231,7 @@ a full example.
 ## `real calibrate`
 
 ```text
-etendue real calibrate <id | dataset.toml | folder> -o <folder>
+etendue real calibrate <id | dataset.toml | folder> [--export <calibration.json>] -o <folder>
 ```
 
 Calibrates a **real** dataset: images and robot poses described by a calibration-rs
@@ -272,6 +272,20 @@ The output folder is kept as a run, like `calibrate --run`: `config.json` (the m
 `calibration.json`), with the detection cache in `.detections/`, so a second run into the same
 folder detects nothing again. Nothing is written to the dataset's folder.
 
+**A calibration calibration-rs ran.** With `--export`, the calibration is not run again: it is
+read from calibration-rs's export of it, such as `vcal run`'s `calibration.json` (calibration-rs
+1.0). The dataset is still detected (into `.detections/`), since the report's views left out and
+the twin's views come from the detections, but nothing is solved. The export must be of the
+manifest's topology and of the views the runner keeps; its residuals name them, and an export of
+another dataset or another topology is refused. `config.json` records the export's path. An export
+of the same manifest with calibration-rs's defaults reads back as the calibration etendue would
+have run, byte for byte.
+
+```bash
+vcal run /path/to/kuka_1/dataset.toml -o runs/vcal
+etendue real calibrate kuka_1 --export runs/vcal/calibration.json -o runs/real
+```
+
 There is no truth, so there are no compared rows and no closed-loop check. The report has the
 residuals of every feature and every view, calibration-rs's σ of each parameter and the noise the
 residuals imply, the quality verdict with its checks, and the views the runner left out with the
@@ -292,17 +306,28 @@ and the same seen points, simulated. `<run>` is the folder `real calibrate` kept
 images must still be where it found them, since its detection cache is keyed by them.
 
 - **The truth** is the real calibration's result: the cameras, their poses on the rig and the
-  hand-eye. No scene and no robot model are needed.
+  hand-eye, and a laser workflow's planes, one per camera in its frame. No scene and no robot
+  model are needed.
 - **The views** are the real calibration's: each view's robot pose as the calibration took it, and
   in each view exactly the points the detector found, in its order, projected through the truth.
+- **The stripes**, with a laser: each stripe pixel the extractor found is back-projected onto the
+  target and moved to the nearest point of the true stripe, where the camera's plane meets the
+  target. The twin's stripe has the real one's pixels, extent and gaps, exactly on its plane.
 - **The noise** is what the real run implies: calibration-rs's reprojection noise σ on every point,
-  and on the robot poses the pose error the real calibration weighed its pose corrections with.
+  on the stripe pixels its laser line noise σ (cameras pooled; a joint solve on the point-to-plane
+  distance states its σ in metres, so there the same median-based estimator is taken on the stripe
+  pixels' line distances), and on the robot poses the pose error the real calibration weighed its
+  pose corrections with.
 - **The calibration** is the real run's: the workflow the manifest's topology picks, with its
-  default configuration. Only hand-eye datasets (`single_cam_handeye`, `rig_handeye`) have a twin.
+  default configuration. Hand-eye datasets (`single_cam_handeye`, `rig_handeye`) and a rig's laser
+  stage (`rig_handeye_laserline`, `rig_laserline_device`) have a twin. A `rig_laserline_device`
+  run fitted its planes on a frozen rig hand-eye calibration: the twin freezes its truth, which is
+  that calibration, and the target poses the run took from it. Its σ is conditional on that
+  calibration, as the real run's is.
 
 With `--trials N` the twin is observed and calibrated `N` times, with seeds `S, S + 1, …`; with
-`--exact` it is calibrated once on noise-free observations, and the closed-loop check (G5.1) says
-whether it recovers its truth. The output folder is kept as a run: `config.json` names the dataset
+`--exact` it is calibrated once on noise-free observations, and the closed-loop check (G5.1; G5.3
+with lasers) says whether it recovers its truth. The output folder is kept as a run: `config.json` names the dataset
 and the real run (`twin`), `report.json` holds every trial, `result.json` the first trial's
 calibration-rs export, and `gt.json` the twin's ground truth.
 
@@ -312,8 +337,28 @@ It then sets the real run against its twin, per camera:
   per view): `Σ n |mean|² / σ²` per degree of freedom, about 1 for white residuals and several
   times 1 where the residuals have a shape a model does not explain;
 
+- with a laser, the stripe residuals' RMS (the line distance in pixels, the residual the laser
+  solve minimises, and the distance from the plane in µm), real over twin;
+
 and, with several trials, per parameter: the real σ, the twin's predicted σ and its scatter over
 the trials, and how far the real estimate is from the twin's mean, in the twin's σ.
+
+All of it is written as `twin_report.json` in the output folder (without `--exact`): the real
+estimate with its σ, both runs' residuals and calibration-rs's verdicts, the noise the twin was
+observed with, the comparison above, each camera's mean residual on the 8 × 6 grid (real and
+twin), and each view's residuals. It is the document the studio's
+[Real workspace](studio.md#real) shows; its schema is `schemas/real_twin.schema.json`. A laser plane's
+parameters are its normal's components `nx ny nz` and its distance `d` (mm), in its camera's
+frame, the sign taken to the truth's. Of the normal, the two components across it carry its
+scatter; the third, the one along it, moves only to second order.
+
+A laser rig, re-run from its manifest:
+
+```bash
+etendue real calibrate my_laser_rig -o runs/real       # a rig_laserline_device manifest, id in local/datasets.toml
+etendue real twin runs/real --exact -o runs/twin_exact  # the twin recovers its planes
+etendue real twin runs/real --trials 200 --seed 100 -o runs/twin
+```
 
 ## `real split-half`
 

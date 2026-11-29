@@ -1281,6 +1281,13 @@
           "description": "The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).",
           "type": "string"
         },
+        "export": {
+          "description": "For a real run read from calibration-rs's export instead of calibrated\n([`crate::real::import`], P20e): the export's path, as given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "options": {
           "description": "How a synthetic dataset was calibrated (the defaults for a real one).",
           "$ref": "#/$defs/RunOptions"

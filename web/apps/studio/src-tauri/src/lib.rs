@@ -17,11 +17,15 @@
 //!   data root, so an example is saved elsewhere;
 //! - [`blender_status`] and [`scenario_from_poses`];
 //! - `etendue export` and `etendue project check`: [`export_motion`] into a
-//!   writable folder, [`check_project`] on a readable project folder.
+//!   writable folder, [`check_project`] on a readable project folder;
+//! - real datasets (`etendue real`, P20e): the `real` module's commands, a
+//!   dataset calibrated or read from calibration-rs's export, its twin and
+//!   the planner's split-half check, kept in the datasets folder.
 
 mod access;
 mod docs;
 mod pipeline;
+mod real;
 mod tools;
 
 use std::collections::HashMap;
@@ -566,6 +570,13 @@ pub fn run() {
             cancel_run,
             export_motion,
             check_project,
+            real::real_datasets,
+            real::pick_real,
+            real::real_calibrate,
+            real::real_twin,
+            real::real_split_half,
+            real::real_kept,
+            real::real_kept_split_half,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the etendue studio");

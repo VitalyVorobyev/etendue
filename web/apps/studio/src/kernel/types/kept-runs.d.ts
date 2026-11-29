@@ -84,6 +84,11 @@ export interface RunConfig {
    * The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).
    */
   dataset: string;
+  /**
+   * For a real run read from calibration-rs's export instead of calibrated
+   * ([`crate::real::import`], P20e): the export's path, as given.
+   */
+  export?: string | null;
   options: RunOptions;
   /**
    * The real dataset calibrated (P20a), or twinned: its manifest, and the id that named it.

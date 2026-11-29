@@ -32,7 +32,7 @@ import { pickJsonFiles } from "../kernel/native";
 import { countRender } from "../state/renders";
 
 /** The studio's workspaces. Each keeps the 3D view or the camera images as its main surface. */
-export type Mode = "library" | "optics" | "rigs" | "setup" | "motion" | "images" | "dataset";
+export type Mode = "library" | "optics" | "rigs" | "setup" | "motion" | "images" | "dataset" | "real";
 
 export const MODES: { value: Mode; label: string }[] = [
   { value: "library", label: "Library" },
@@ -42,6 +42,7 @@ export const MODES: { value: Mode; label: string }[] = [
   { value: "motion", label: "Motion" },
   { value: "images", label: "Images" },
   { value: "dataset", label: "Calibrate" },
+  { value: "real", label: "Real" },
 ];
 
 /** One entry of the File ▸ Export section. */
