@@ -57,7 +57,7 @@ fn dataset(id: &str, trials: u32) -> Vec<String> {
     let source = real::resolve(id, &root()).unwrap();
     let dir = root().join("target/t1").join(id);
     let real_run = dir.join("real");
-    let run = real::calibrate(&source, &real_run).unwrap();
+    let run = real::calibrate(&source, &real_run, &Control::new(&|_| {}, None)).unwrap();
     calibrate::write_real_run(&real_run, &source, &run).unwrap();
     let twin = real::twin(&real_run).unwrap();
     let ctl = Control::new(&|_| {}, None);

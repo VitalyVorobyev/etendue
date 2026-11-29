@@ -30,52 +30,59 @@ use crate::calibrate::{FeatureResidual, Report, Run, param_stats};
 /// The fewest points a bin or a view needs to be scored.
 pub const MIN_BIN: usize = 5;
 /// Bins across and down the image.
-const GRID: [usize; 2] = [8, 6];
+pub(super) const GRID: [usize; 2] = [8, 6];
 /// Bins across and down the image within one view.
 const VIEW_GRID: [usize; 2] = [4, 3];
 /// Radial rings.
 const RINGS: usize = 4;
 
-/// The residuals of one camera of one calibration.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// The residuals of one camera of one calibration. A score without a bin to score is NaN, which
+/// JSON writes as `null`.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Whiteness {
     /// Points with a residual.
     pub points: usize,
     /// Root mean square per image axis (px).
     pub rms_axis_px: f64,
     /// Across the image: `Σ n |mean|² / σ²` over the bins, per degree of freedom (1 when white).
+    #[schemars(with = "Option<f64>")]
     pub spatial: f64,
     /// The largest bin's mean residual (px).
     pub max_bin_px: f64,
     /// Within each view: as `spatial`, on each view's own coarser grid (1 when white).
+    #[schemars(with = "Option<f64>")]
     pub view: f64,
-    /// The mean radial residual (px, positive outward) in each ring, centre outward.
+    /// The mean radial residual (px, positive outward) in each ring, centre outward (`null` for
+    /// a ring without points).
+    #[schemars(with = "[Option<f64>; RINGS]")]
     pub radial_px: [f64; RINGS],
 }
 
 /// One camera, real against twin.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct CameraVersus {
     pub camera: String,
     pub real: Whiteness,
     pub twin: Whiteness,
-    /// `real.rms_axis_px / twin.rms_axis_px`.
+    /// `real.rms_axis_px / twin.rms_axis_px` (`null` when the twin has no residual).
+    #[schemars(with = "Option<f64>")]
     pub rms_ratio: f64,
     /// The stripe residuals, for a camera with laser pixels in both.
     pub laser: Option<LaserVersus>,
 }
 
 /// One camera's laser stripe residuals, real against twin.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct LaserVersus {
     pub real: LaserResiduals,
     pub twin: LaserResiduals,
     /// `real.rms_px / twin.rms_px`: the line distance, the residual the laser solve minimises.
+    #[schemars(with = "Option<f64>")]
     pub rms_ratio: f64,
 }
 
 /// One parameter, real against twin.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct ParamVersus {
     /// As [`crate::calibrate::ParamStats`] labels it (`cam0 fx`, `hand-eye tz`).
     pub label: String,
@@ -94,7 +101,7 @@ pub struct ParamVersus {
 }
 
 /// A real calibration against its twin.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Versus {
     pub cameras: Vec<CameraVersus>,
     pub params: Vec<ParamVersus>,
@@ -247,11 +254,7 @@ pub fn whiteness(
         let [x, y] = f.observed_px;
         n += 1;
         sq += d[0] * d[0] + d[1] * d[1];
-        let bin = |g: [usize; 2]| {
-            let col = ((x / w * g[0] as f64).floor().max(0.0) as usize).min(g[0] - 1);
-            let row = ((y / h * g[1] as f64).floor().max(0.0) as usize).min(g[1] - 1);
-            row * g[0] + col
-        };
+        let bin = |g: [usize; 2]| cell([x, y], [w, h], g);
         bins[bin(GRID)].add(d);
         views
             .entry((f.capture.as_str(), bin(VIEW_GRID)))
@@ -281,6 +284,14 @@ pub fn whiteness(
         view: score(views.values(), var),
         radial_px: rings.map(|(k, s)| if k == 0 { f64::NAN } else { s / k as f64 }),
     }
+}
+
+/// The bin of a pixel at `at` in an image of `size` cut into a `grid` (columns, rows), row-major;
+/// a pixel outside goes to the nearest bin.
+pub(super) fn cell(at: [f64; 2], size: [f64; 2], grid: [usize; 2]) -> usize {
+    let col = ((at[0] / size[0] * grid[0] as f64).floor().max(0.0) as usize).min(grid[0] - 1);
+    let row = ((at[1] / size[1] * grid[1] as f64).floor().max(0.0) as usize).min(grid[1] - 1);
+    row * grid[0] + col
 }
 
 #[cfg(test)]

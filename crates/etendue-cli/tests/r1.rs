@@ -245,7 +245,12 @@ fn r1_real_calibration_equals_calibration_rs() {
         let out = scratch.join(id);
         let _ = std::fs::remove_dir_all(&out);
         let used = vcal(source.manifest(), &out.join("vcal"));
-        let run = etendue_cli::real::calibrate(&source, &out.join("etendue")).unwrap();
+        let run = etendue_cli::real::calibrate(
+            &source,
+            &out.join("etendue"),
+            &etendue_cli::progress::Control::new(&|_| {}, None),
+        )
+        .unwrap();
         let report = &run.reports[0];
         let mut t = Tally::default();
         t.json(
