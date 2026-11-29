@@ -23,217 +23,24 @@
 //! and calibrates, its own laser only. Other laser topologies are not
 //! emitted yet.
 
-use std::collections::BTreeMap;
+mod document;
+mod frames;
 
 use etendue_scene::{
     BakedScenario, LaserSpec, ParsedFrameRef, RobotManifest, SceneSpec, TargetGeometry,
 };
-use nalgebra::Isometry3;
-use serde::{Deserialize, Serialize};
+use nalgebra::{Isometry3, Point3};
 use serde_json::json;
-use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
-use crate::gt::{BoardPoint, GtPoint, VisibilitySpec, project_points};
-use crate::laser::{GtPlane, StripeSurface, beam_widths, plane_in, stripe};
+pub use document::*;
+pub use frames::dataset_target;
+use frames::{Anchor, Poses, anchor, mounted_on};
+
+use crate::gt::{BoardPoint, VisibilitySpec, project_points};
+use crate::laser::{StripeSurface, beam_widths, plane_in, stripe};
+use crate::occlusion::Occluders;
 use crate::{Error, PixelCentre, Result};
-
-/// The `gt.json` format version. Version 2 adds the laser fields; version 3
-/// the target's geometry and 3-D points, laser images and stripe widths.
-pub const GT_VERSION: u32 = 3;
-
-/// Everything a synthetic dataset needs besides the renders.
-#[derive(Clone, Debug)]
-pub struct Bundle {
-    /// `dataset.json`, when calibration-rs takes the target (a chessboard,
-    /// a ChArUco board in OpenCV's layout, a ring grid, a `board`
-    /// puzzleboard); `None` for a target it does not calibrate from yet (a
-    /// marker board, a printed PuzzleBoard, the PuzzlePole), whose ground
-    /// truth is still written.
-    pub dataset: Option<DatasetSpec>,
-    /// `robot_poses.json` (hand-eye topologies only).
-    pub robot_poses: Option<serde_json::Value>,
-    /// `gt.json`.
-    pub gt: GroundTruth,
-}
-
-/// The ground truth of a synthetic dataset (`gt.json`, etendue-owned).
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GroundTruth {
-    /// Format version, [`GT_VERSION`].
-    pub version: u32,
-    /// The calibration problem the dataset poses.
-    pub topology: ProblemKind,
-    /// The pixel-centre convention pixels are given in.
-    pub pixel_centre: PixelCentre,
-    /// True camera models, in dataset camera order.
-    pub cameras: Vec<GtCamera>,
-    /// The rig the cameras are mounted on, if any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rig: Option<String>,
-    /// True hand-eye, for hand-eye topologies.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handeye: Option<GtHandeye>,
-    /// The target and its feature points.
-    pub target: GtTarget,
-    /// True laser planes, for laser topologies.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub lasers: Vec<GtLaser>,
-    /// One entry per capture, in time order (= dataset image order).
-    pub captures: Vec<GtCapture>,
-}
-
-/// A laser's true plane.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtLaser {
-    /// Laser id in the scene.
-    pub id: String,
-    /// The camera that images it, with one laser per camera; absent when
-    /// every camera images it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub camera: Option<String>,
-    /// The plane in etendue's rig frame (the scene's rig entity). That is
-    /// **not** calibration-rs's rig frame, which is the first camera's: compare
-    /// a solved rig-frame plane with `camera_planes[0]` instead.
-    pub rig_plane: GtPlane,
-    /// The plane in each camera's frame, in dataset camera order.
-    pub camera_planes: Vec<GtPlane>,
-}
-
-/// A laser's stripe on the target at one capture.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtStripe {
-    /// Laser id.
-    pub laser: String,
-    /// Stripe points in the target frame; [`GtPoint::point`] of a
-    /// [`GtStripeView`] indexes this. Empty if the laser misses the target.
-    pub points: Vec<BoardPoint>,
-    /// The beam's `1/e²` diameter at each point, metres (the laser's Gaussian
-    /// beam, waist at its origin).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub width_m: Vec<f64>,
-}
-
-/// What one camera sees of one laser's stripe.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtStripeView {
-    /// Laser id.
-    pub laser: String,
-    /// Every stripe point, projected, with visibility.
-    pub points: Vec<GtPoint>,
-}
-
-/// A camera's true parameters and mount.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtCamera {
-    /// Camera id (= dataset camera id).
-    pub id: String,
-    /// The calibration-rs model.
-    pub params: CameraParams,
-    /// Image size `[width, height]`.
-    pub resolution: [u32; 2],
-    /// Pose of the rig in the camera frame, if the camera is on a rig.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cam_se3_rig: Option<Isometry3<f64>>,
-    /// For a camera with physical optics (ADR 0008): its projection frame (the entrance pupil,
-    /// the frame of `params` and of every camera pose here) in its body's frame, where the scene
-    /// places it. A calibration recovers the projection frame; this gives the body.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mech_se3_projection: Option<Isometry3<f64>>,
-}
-
-/// True hand-eye transform, in calibration-rs `HandeyeMountSpec` terms.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum GtHandeye {
-    /// Cameras on the robot: the rig (or camera) in the gripper frame, and the
-    /// fixed target in the robot base frame.
-    EyeInHand {
-        /// Robot id.
-        robot: String,
-        /// The link robot poses refer to (`base_se3_<tcp_link>`).
-        tcp_link: String,
-        /// `gripper_se3_rig`.
-        gripper_se3_rig: Isometry3<f64>,
-        /// `base_se3_target`.
-        base_se3_target: Isometry3<f64>,
-    },
-    /// Target on the robot: the fixed rig and the target in the gripper frame.
-    EyeToHand {
-        /// Robot id.
-        robot: String,
-        /// The link robot poses refer to (`base_se3_<tcp_link>`).
-        tcp_link: String,
-        /// `rig_se3_base`.
-        rig_se3_base: Isometry3<f64>,
-        /// `gripper_se3_target`.
-        gripper_se3_target: Isometry3<f64>,
-    },
-}
-
-/// The target of the dataset.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtTarget {
-    /// Target id in the scene.
-    pub id: String,
-    /// What the target is (the scene's geometry), so the dataset's tools
-    /// know which detector to run even when there is no `dataset.json`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub geometry: Option<TargetGeometry>,
-    /// Feature points in the target frame; [`GtPoint::point`] indexes this.
-    pub points: Vec<BoardPoint>,
-}
-
-/// One capture.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtCapture {
-    /// Capture id.
-    pub id: String,
-    /// Baked sample index.
-    pub sample: usize,
-    /// Time in seconds.
-    pub t: f64,
-    /// Robot pose `base_se3_<tcp_link>` (hand-eye topologies).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_se3_tcp: Option<Isometry3<f64>>,
-    /// Target pose in the world.
-    pub world_se3_target: Isometry3<f64>,
-    /// Each laser's stripe on the target, in [`GroundTruth::lasers`] order.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub laser_stripes: Vec<GtStripe>,
-    /// One view per camera, in dataset camera order.
-    pub views: Vec<GtView>,
-}
-
-/// What one camera sees at one capture.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct GtView {
-    /// Camera id.
-    pub camera: String,
-    /// Image path relative to the dataset directory.
-    pub image: String,
-    /// Camera pose in the world.
-    pub world_se3_camera: Isometry3<f64>,
-    /// Every target point, projected, with visibility.
-    pub points: Vec<GtPoint>,
-    /// Laser image path relative to the dataset directory, for laser
-    /// topologies: what `etendue render` writes for this camera (P7-7). The
-    /// analytic loop reads the stripe pixels from `laser_points` instead.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub laser_image: Option<String>,
-    /// The stripe of each laser this camera images, projected, in
-    /// [`GtCapture::laser_stripes`] order (a subsequence: match by laser id).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub laser_points: Vec<GtStripeView>,
-}
 
 /// Options of [`emit`].
 #[derive(Clone, Copy, Debug)]
@@ -258,7 +65,8 @@ impl EmitOptions {
 }
 
 /// [`emit`] for a scene's own target: the scene must have exactly one, a printed one
-/// (calib-targets), whose feature points [`crate::board::layout`] gives.
+/// (calib-targets), whose feature points [`crate::board::layout`] gives. `occluders` hide points
+/// as in [`emit`].
 ///
 /// # Errors
 ///
@@ -269,6 +77,7 @@ pub fn emit_scene(
     baked: &BakedScenario,
     manifests: &[RobotManifest],
     options: &EmitOptions,
+    occluders: &Occluders,
 ) -> Result<Bundle> {
     let [target] = scene.targets.as_slice() else {
         return Err(Error::InvalidInput(format!(
@@ -285,132 +94,18 @@ pub fn emit_scene(
             ))
         })?
         .points;
-    emit(scene, baked, manifests, &points, options)
-}
-
-/// Where a frame is ultimately attached.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Anchor {
-    World,
-    Robot { robot: String },
-}
-
-fn anchor(scene: &SceneSpec, id: &str) -> Result<Anchor> {
-    let (_, end) = ancestry(scene, id)?;
-    Ok(match end {
-        ParsedFrameRef::RobotLink { robot, .. } => Anchor::Robot {
-            robot: robot.to_owned(),
-        },
-        _ => Anchor::World,
-    })
-}
-
-/// Whether `id` hangs (through entity parents) below the entity `ancestor`.
-fn mounted_on(scene: &SceneSpec, id: &str, ancestor: &str) -> bool {
-    ancestry(scene, id).is_ok_and(|(chain, _)| chain.contains(&ancestor))
-}
-
-/// The entities above `id`, nearest first, and the frame the chain ends on
-/// (the world or a robot link).
-///
-/// # Errors
-///
-/// If an entity on the way is missing, a parent does not parse, or the
-/// parents form a cycle.
-fn ancestry<'s>(scene: &'s SceneSpec, id: &'s str) -> Result<(Vec<&'s str>, ParsedFrameRef<'s>)> {
-    let parents: BTreeMap<&str, &etendue_scene::FrameRef> =
-        scene.mounted().map(|m| (m.id, m.parent)).collect();
-    let mut chain = Vec::new();
-    let mut at = id;
-    for _ in 0..=parents.len() {
-        let parent = parents
-            .get(at)
-            .ok_or_else(|| Error::InvalidInput(format!("no scene entity `{at}`")))?;
-        match parent.parse().map_err(Error::InvalidInput)? {
-            ParsedFrameRef::Entity(e) => {
-                chain.push(e);
-                at = e;
-            }
-            end => return Ok((chain, end)),
-        }
-    }
-    Err(Error::InvalidInput(format!("parent cycle above `{id}`")))
-}
-
-struct Poses<'a> {
-    baked: &'a BakedScenario,
-    index: BTreeMap<&'a str, usize>,
-}
-
-impl<'a> Poses<'a> {
-    fn new(baked: &'a BakedScenario) -> Self {
-        let index = baked
-            .frames
-            .iter()
-            .enumerate()
-            .map(|(i, f)| (f.as_str(), i))
-            .collect();
-        Self { baked, index }
-    }
-
-    fn at(&self, frame: &str, k: usize) -> Result<Isometry3<f64>> {
-        let i = *self.index.get(frame).ok_or_else(|| {
-            Error::InvalidInput(format!("frame `{frame}` is not in the baked scenario"))
-        })?;
-        Ok(self.baked.samples[k].world_se3_frame[i])
-    }
-}
-
-/// The calibration-rs dataset target of a scene target, if calibration-rs
-/// takes it: a `board` as written; a printed chessboard; a printed ChArUco
-/// board in OpenCV's layout with one-bit borders and no insets (what the
-/// calibration-rs detector assumes).
-#[must_use]
-pub fn dataset_target(geometry: &TargetGeometry) -> Option<vision_calibration_dataset::TargetSpec> {
-    use etendue_scene::{CharucoLayout, PrintedTarget};
-    use vision_calibration_dataset::TargetSpec as Board;
-    match geometry {
-        TargetGeometry::Board { board } => Some(board.clone()),
-        TargetGeometry::Printed {
-            target:
-                PrintedTarget::Chessboard {
-                    inner_rows,
-                    inner_cols,
-                    square_size_mm,
-                    inner_square_rel: None,
-                },
-        } => Some(Board::chessboard(
-            *inner_rows,
-            *inner_cols,
-            square_size_mm / 1000.0,
-        )),
-        TargetGeometry::Printed {
-            target:
-                PrintedTarget::Charuco {
-                    rows,
-                    cols,
-                    square_size_mm,
-                    marker_size_rel,
-                    dictionary,
-                    marker_layout: CharucoLayout::OpencvCharuco,
-                    border_bits: 1,
-                    inner_square_rel: None,
-                },
-        } => Some(Board::charuco(
-            *rows,
-            *cols,
-            square_size_mm / 1000.0,
-            marker_size_rel * square_size_mm / 1000.0,
-            dictionary.clone(),
-        )),
-        _ => None,
-    }
+    emit(scene, baked, manifests, &points, options, occluders)
 }
 
 /// Build the dataset bundle.
 ///
 /// `manifests[i]` is the manifest of `scene.robots[i]`; `points` are the
 /// feature points of the scene's (single) board target, in the target frame.
+///
+/// A visible point (or stripe point) that one of `occluders` hides from its camera (or from its
+/// laser) is marked [`Occlusion::Blocked`](crate::gt::Occlusion::Blocked), so observations leave
+/// it out; [`GroundTruth::occluders`] lists the meshes' frames. [`Occluders::none`] turns
+/// occlusion off.
 ///
 /// # Errors
 ///
@@ -425,6 +120,7 @@ pub fn emit(
     manifests: &[RobotManifest],
     points: &[BoardPoint],
     options: &EmitOptions,
+    occluders: &Occluders,
 ) -> Result<Bundle> {
     let bad = |m: String| Err(Error::InvalidInput(m));
     if scene.cameras.is_empty() {
@@ -642,6 +338,7 @@ pub fn emit(
             .map(|c| c.id.clone())
             .unwrap_or_default();
         let world_se3_target = poses.at(&target.id, k)?;
+        let posed = occluders.posed(|_, frame| poses.at(frame, k))?;
         let laser_stripes = match extent {
             Some(extent) => lasers_on_rig
                 .iter()
@@ -669,8 +366,10 @@ pub fn emit(
             .zip(&models)
             .map(|(c, model)| {
                 let world_se3_camera = poses.at(&c.id, k)?;
-                let project = |points: &[BoardPoint]| {
-                    project_points(
+                // The projection centre: the resolved scene's cameras sit at their pupils.
+                let eye = Point3::from(world_se3_camera.translation.vector);
+                let project = |points: &[BoardPoint], eyes: &[Point3<f64>]| {
+                    let mut seen = project_points(
                         model,
                         c.resolution,
                         &world_se3_camera,
@@ -678,21 +377,27 @@ pub fn emit(
                         points,
                         &options.visibility,
                         options.pixel_centre.edge(),
-                    )
+                    );
+                    posed.mark(&mut seen, points, &world_se3_target, eyes);
+                    seen
                 };
+                let laser_points = imaged_by(&c.id)
+                    .into_iter()
+                    .map(|i| {
+                        let apex = poses.at(&lasers_on_rig[i].id, k)?.translation.vector;
+                        Ok(GtStripeView {
+                            laser: laser_stripes[i].laser.clone(),
+                            points: project(&laser_stripes[i].points, &[eye, Point3::from(apex)]),
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 Ok(GtView {
                     camera: c.id.clone(),
                     image: image(&c.id, &id),
                     world_se3_camera,
-                    points: project(points),
+                    points: project(points, &[eye]),
                     laser_image: extent.is_some().then(|| laser_image(&c.id, &id)),
-                    laser_points: imaged_by(&c.id)
-                        .into_iter()
-                        .map(|i| GtStripeView {
-                            laser: laser_stripes[i].laser.clone(),
-                            points: project(&laser_stripes[i].points),
-                        })
-                        .collect(),
+                    laser_points,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -781,6 +486,7 @@ pub fn emit(
         robot_poses,
         gt: GroundTruth {
             version: GT_VERSION,
+            occluders: occluders.frames().map(str::to_owned).collect(),
             topology,
             pixel_centre: options.pixel_centre,
             cameras,

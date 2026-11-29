@@ -184,6 +184,7 @@ pub fn twin(
         version: GT_VERSION,
         topology,
         pixel_centre: PixelCentre::Integer,
+        occluders: Vec::new(),
         cameras: cameras
             .iter()
             .map(|c| GtCamera {

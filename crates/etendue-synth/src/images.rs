@@ -185,6 +185,39 @@ pub fn read_exr_passes(path: &Path) -> Result<RenderPasses> {
     })
 }
 
+/// The object-index pass (`Object Index`, formerly `IndexOB`) of a Blender multilayer EXR, row-major, top row first, with
+/// its width and height: each pixel's object's pass index ([`crate::job::TARGET_PASS_INDEX`],
+/// [`crate::job::ROBOT_PASS_INDEX`]; 0 where nothing is hit). The gate of P22a reads it.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if the file does not read or has no object-index channel.
+pub fn read_exr_index(path: &Path) -> Result<(u32, u32, Vec<f32>)> {
+    use exr::prelude::{ReadChannels, ReadLayers, read};
+    let bad = |m: String| crate::Error::InvalidInput(format!("{}: {m}", path.display()));
+    let image = read()
+        .no_deep_data()
+        .largest_resolution_level()
+        .all_channels()
+        .all_layers()
+        .all_attributes()
+        .from_file(path)
+        .map_err(|e| bad(e.to_string()))?;
+    for layer in &image.layer_data {
+        if let Some(ch) = layer.channel_data.list.iter().find(|ch| {
+            let name = ch.name.to_string();
+            // Blender 5 names it `Object Index.X`; older releases `IndexOB.X`.
+            ["Object Index.X", "IndexOB.X"]
+                .iter()
+                .any(|pass| name == *pass || name.ends_with(&format!(".{pass}")))
+        }) {
+            let (w, h) = (layer.size.width() as u32, layer.size.height() as u32);
+            return Ok((w, h, ch.sample_data.values_as_f32().collect()));
+        }
+    }
+    Err(bad("no object-index channel".into()))
+}
+
 /// Resample a canonical render onto the calibrated camera: output pixel
 /// `(i, j)` samples `canonical` bilinearly at the LUT entry. Pixels without
 /// an entry (`NaN`) are black.

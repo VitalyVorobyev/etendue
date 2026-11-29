@@ -9,7 +9,7 @@ etendue validate  <scene> [scenario]
 etendue bake      <scene> <scenario> -o <baked.json> [--pretty] [--derivatives]
 etendue export    <scene> <scenario> [--robot <id>] [--captures <file>] [--trajectory <file>]
                   [--report <file>] [--resolved <file>]
-etendue gt        <scene> <scenario> -o <dir>
+etendue gt        <scene> <scenario> -o <dir> [--no-occlusion]
 etendue render    <scene> <scenario> -o <dir> [options]
 etendue detect    <dir>
 etendue calibrate <dir> [--noise <noise.json>] [--trials N] [--camera <id>] [--procedure <id | file>]
@@ -18,8 +18,8 @@ etendue real calibrate <id | dataset.toml> [--export <calibration.json>] -o <dir
 etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
-etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates <file>] [--dt T]
-etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5]
+etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates <file>] [--dt T] [--no-occlusion]
+etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5] [--no-occlusion]
 etendue project check <dir> [--bank <dir>]
 etendue library list [--project <dir>] [--bank <dir>] [--builtin <dir>]
 etendue library check <dir>
@@ -97,17 +97,19 @@ motion report (18.61 s, 3 warning(s)) → out/report.json
 ## `gt`
 
 ```text
-etendue gt <scene> <scenario> -o <dir>
+etendue gt <scene> <scenario> -o <dir> [--no-occlusion]
 ```
 
 Writes the analytic ground truth into `<dir>`: `gt.json`, `dataset.json` (the calibration-rs
 dataset manifest) and, for a robot cell, `robot_poses.json`. The kind of calibration problem
-follows from the scene; the image paths `dataset.json` names are where `render` writes. See
+follows from the scene; the image paths `dataset.json` names are where `render` writes. Points
+the robot's links or a part hide from a camera are marked `blocked` (`--no-occlusion` skips the
+test; a robot whose meshes are not built is not tested, with a warning). See
 [Datasets](datasets.md).
 
 ```text
 $ etendue gt examples/closed_loop_ur5e/scene.json examples/closed_loop_ur5e/scenario.json -o out
-ground truth: 24 capture(s), 48 view(s), 2592 visible point(s) of 54 → out
+ground truth: 24 capture(s), 48 view(s), 2592 visible point(s) of 54; 0 hidden by the scene's 7 mesh(es) → out
 ```
 
 ## `render`
@@ -428,7 +430,7 @@ Import tool poses…** does the same.
 ## `scenario sphere`
 
 ```text
-etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates candidates.json] [--dt 0.01]
+etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates candidates.json] [--dt 0.01] [--no-occlusion]
 ```
 
 Calibration viewpoints on spheres around a target, for a sensor the robot carries
@@ -465,7 +467,9 @@ The sensor is placed at every radius, polar angle and azimuth, its +Z at the cen
 upright, then rolled by each roll angle. Eye-to-hand, the placements are relative to the target:
 the robot puts the target where the fixed sensor sees it from there
 (`examples/eye_to_hand_ur5e/sphere.json` is such a spec). A placement is kept when the robot reaches it within the
-joint margin and away from singularities, and every required camera sees enough of the target.
+joint margin and away from singularities, and every required camera sees enough of the target,
+counting only the points the robot's own links and the scene's parts do not hide
+([self-occlusion](models/closed_loop.md#self-occlusion); `--no-occlusion` skips that test).
 The kept poses are ordered into a short tour and written as `ptp_pose` moves, each with its joint
 configuration stored, and captures. `--candidates` writes every placement and why it was kept or
 not.
@@ -482,7 +486,7 @@ in [Pose generation](models/poses.md).
 ## `scenario plan`
 
 ```text
-etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5] [--dt 0.01]
+etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5] [--dt 0.01] [--no-occlusion]
 ```
 
 Chooses, from the sphere generator's feasible poses, the `N` that calibrate the cell best. It
@@ -506,6 +510,9 @@ $ etendue scenario plan examples/closed_loop_ur5e/scene.json \
   from), the evenly thinned grid's σ for comparison (`grid_sigma_mm`, and `grid_sigma_curve_mm`
   for every smaller number), and every parameter's predicted σ. The picks for a budget are the
   first picks of any larger one.
+- **Self-occlusion.** A point the robot's links or a part hide from a camera is not a sighting:
+  it adds nothing to the information or to the average, so a pose whose view the arm blocks is
+  worth only what it still sees (`--no-occlusion` counts every point, as before P22a).
 - **The studio's Suggest poses** (Motion → Generate poses) runs the same planner.
 - **Eye-to-hand** cells are planned too: the hand-eye is then `rig_se3_base` and the target's
   pose `gripper_se3_target`, and the same check holds (planned 8 poses: 0.0407 mm predicted,

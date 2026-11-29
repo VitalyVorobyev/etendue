@@ -121,6 +121,25 @@ export class EtendueScene {
     return this.#raw.projectTarget(cameraId, wire(worldSe3Camera), targetId, wire(worldSe3Target));
   }
 
+  setOccluder(frame, glb) {
+    this.#raw.setOccluder(frame, glb);
+  }
+
+  occluderFrames() {
+    return this.#raw.occluderFrames();
+  }
+
+  blockedTarget(cameraId, worldSe3Camera, targetId, worldSe3Target, worldSe3Frames) {
+    const wire = ({ rotation: q, translation: t }) => [q[0], q[1], q[2], q[3], t[0], t[1], t[2]];
+    return this.#raw.blockedTarget(
+      cameraId,
+      new Float64Array(wire(worldSe3Camera)),
+      targetId,
+      new Float64Array(wire(worldSe3Target)),
+      new Float64Array(worldSe3Frames.flatMap(wire)),
+    );
+  }
+
   laserStripe(cameraId, worldSe3Camera, laserId, worldSe3Laser, targetId, worldSe3Target) {
     const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
     return this.#raw.laserStripe(

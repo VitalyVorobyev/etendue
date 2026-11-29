@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { type Page, expect, test } from "@playwright/test";
 
@@ -408,6 +408,25 @@ test("Suggest poses picks a budget by the predicted system σ, below the grid's"
   await suggest.getByRole("button", { name: "Apply 8 suggested poses" }).click();
   await expect(page.getByTestId("step-list").getByRole("listitem")).toHaveCount(2 * 8);
   await expect(page.getByRole("button", { name: "Undo generate poses" })).toBeEnabled();
+});
+
+test("the Images workspace marks the corners the arm hides (P22a)", async ({ page }) => {
+  // The robot meshes are git-ignored (tools/robot-assets/build.py); CI does not build them.
+  test.skip(!existsSync(`${ROOT}/assets/robots/ur5e/meshes/wrist_3_link.glb`), "robot meshes not built");
+  await loaded(page);
+  await page.getByRole("radio", { name: "Images" }).click();
+  const view = page.getByTestId("camera-view-cam_left");
+  // cap_001: the whole board in view; cap_004: the arm hides most of it (`etendue gt`: 40 of 43).
+  await page
+    .getByRole("button", { name: /capture/i })
+    .nth(1)
+    .click();
+  await expect(view).toHaveAttribute("data-blocked", "0");
+  await page
+    .getByRole("button", { name: /capture/i })
+    .nth(4)
+    .click();
+  await expect(view).toHaveAttribute("data-blocked", /^[1-9]\d+$/, { timeout: 15_000 });
 });
 
 test("each camera of a laser ring shows its own laser's stripe", async ({ page }) => {

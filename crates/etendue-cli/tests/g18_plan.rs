@@ -20,6 +20,7 @@ use etendue_kinematics::BakeOptions;
 use etendue_scene::{GeneratorSpec, ProcedurePart, ScenarioSpec, SphereGenerator, Step};
 use etendue_synth::dataset::GroundTruth;
 use etendue_synth::observe::{ObservationNoise, observe};
+use etendue_synth::occlusion::Occluders;
 use etendue_synth::plan::{PlanSpec, plan, subset, system_error};
 use etendue_synth::poses::{CandidateStatus, Generated};
 
@@ -28,8 +29,9 @@ fn root() -> PathBuf {
 }
 
 /// An example's scene, the sphere generator its `spec` file keeps (a generator spec, or a
-/// scenario with a `generator`), and what the generator makes of it.
-fn setup(example: &str, spec: &str) -> (Loaded, SphereGenerator, Generated) {
+/// scenario with a `generator`), what the generator makes of it, and the scene's meshes (P22a:
+/// occlusion on, as `etendue scenario plan` runs; none where the robot meshes are not built).
+fn setup(example: &str, spec: &str) -> (Loaded, SphereGenerator, Generated, Occluders) {
     let dir = root().join("examples").join(example);
     let loaded = load(&dir.join("scene.json")).unwrap();
     let mut json: serde_json::Value =
@@ -42,9 +44,11 @@ fn setup(example: &str, spec: &str) -> (Loaded, SphereGenerator, Generated) {
         json = generator.clone();
     }
     let GeneratorSpec::Sphere(sphere) = serde_json::from_value(json).unwrap();
+    let occluders = etendue_cli::occluders::read(&loaded).unwrap().occluders;
     let generated =
-        etendue_synth::poses::generate(&loaded.scene, &loaded.models, &sphere, dt).unwrap();
-    (loaded, sphere, generated)
+        etendue_synth::poses::generate(&loaded.scene, &loaded.models, &sphere, dt, &occluders)
+            .unwrap();
+    (loaded, sphere, generated, occluders)
 }
 
 /// The planner's model of the calibration: the rig hand-eye with the rig refined and the robot
@@ -83,7 +87,7 @@ fn trials() -> u64 {
 /// calibration-rs's covariance of a calibration of the planned poses.
 fn planned_poses_beat_the_grid_and_the_prediction_holds(example: &str, spec: &str) {
     let trials = trials();
-    let (loaded, sphere, generated) = setup(example, spec);
+    let (loaded, sphere, generated, occluders) = setup(example, spec);
     let budget = 8;
     let planned = plan(
         &loaded.scene,
@@ -94,6 +98,7 @@ fn planned_poses_beat_the_grid_and_the_prediction_holds(example: &str, spec: &st
             budget,
             noise_px: 0.5,
         },
+        &occluders,
     )
     .unwrap();
     let predicted = *planned.sigma_mm.last().unwrap();
@@ -127,6 +132,7 @@ fn planned_poses_beat_the_grid_and_the_prediction_holds(example: &str, spec: &st
                 &generated,
                 &sphere,
                 &cell(&gt, &report).unwrap(),
+                &occluders,
             )
             .unwrap();
             sq += e * e;
@@ -190,7 +196,7 @@ fn g18_2_eye_to_hand_planned_poses_beat_the_grid_and_the_prediction_holds() {
 
 #[test]
 fn g18_2_the_eye_to_hand_example_yields_a_feasible_tour() {
-    let (loaded, sphere, generated) = setup("eye_to_hand_ur5e", "sphere.json");
+    let (loaded, sphere, generated, occluders) = setup("eye_to_hand_ur5e", "sphere.json");
     let feasible = generated
         .candidates
         .iter()
@@ -225,6 +231,7 @@ fn g18_2_the_eye_to_hand_example_yields_a_feasible_tour() {
             budget: 6,
             noise_px: 0.5,
         },
+        &occluders,
     )
     .unwrap();
     assert!(planned.labels.iter().any(|l| l == "rig_se3_base.tz"));
@@ -242,12 +249,20 @@ fn g18_2_the_eye_to_hand_example_yields_a_feasible_tour() {
 
 #[test]
 fn the_planner_picks_its_budget_lowering_the_system_sigma_each_time() {
-    let (loaded, sphere, generated) = setup("closed_loop_ur5e", "scenario.json");
+    let (loaded, sphere, generated, occluders) = setup("closed_loop_ur5e", "scenario.json");
     let spec = PlanSpec {
         budget: 5,
         noise_px: 0.5,
     };
-    let planned = plan(&loaded.scene, &loaded.models, &generated, &sphere, &spec).unwrap();
+    let planned = plan(
+        &loaded.scene,
+        &loaded.models,
+        &generated,
+        &sphere,
+        &spec,
+        &occluders,
+    )
+    .unwrap();
     assert_eq!(planned.chosen.len(), 5);
     assert!(
         planned.sigma_mm.windows(2).all(|w| w[1] <= w[0]),
@@ -257,7 +272,15 @@ fn the_planner_picks_its_budget_lowering_the_system_sigma_each_time() {
     assert!(*planned.sigma_mm.last().unwrap() <= planned.grid_sigma_mm);
     assert!(planned.all_sigma_mm <= *planned.sigma_mm.last().unwrap());
     // The same inputs, the same plan (no random numbers).
-    let again = plan(&loaded.scene, &loaded.models, &generated, &sphere, &spec).unwrap();
+    let again = plan(
+        &loaded.scene,
+        &loaded.models,
+        &generated,
+        &sphere,
+        &spec,
+        &occluders,
+    )
+    .unwrap();
     assert_eq!(again.chosen, planned.chosen);
     // The scenario holds the chosen captures only, and compiles.
     let captures = planned
@@ -279,7 +302,8 @@ fn the_planner_picks_its_budget_lowering_the_system_sigma_each_time() {
             &loaded.models,
             &generated,
             &sphere,
-            &too_many
+            &too_many,
+            &occluders
         )
         .is_err()
     );

@@ -21,8 +21,31 @@ within numerical noise. With noise, it measures what your design can achieve.
   is visible.
 
 Pixels come from the camera model itself, never from images. A point is visible when it is in
-front of the camera, at least 2 px inside the image, and on the side of the target facing the
-camera.
+front of the camera, at least 2 px inside the image, on the side of the target facing the
+camera, and not hidden by a mesh of the scene (below).
+
+### Self-occlusion
+
+A robot can hide its own target: the forearm passes between a fixed camera and the board it
+holds, or a camera on the wrist looks past the wrist at the board. The ground truth tests every
+point that passes the geometric tests against the meshes the renderer draws, each at its pose in
+that capture: the robot's link meshes (posed by forward kinematics) and the scene's parts.
+
+- **The test.** The segment from the camera's centre of projection (its entrance pupil) to the
+  point must cross no triangle. Crossings within 1 µm of either end do not count, so a board held
+  flat against a flange is not hidden by the flange's face. Both faces of a triangle block. For a
+  laser-stripe point, the segment from the laser to the point must be clear too.
+- **The geometry.** The very triangles Blender renders (the robot's visual meshes), not
+  collision hulls or capsules: simpler shapes are cheaper but wrong by their padding, centimetres
+  on a UR5e. Each mesh gets a bounding-volume hierarchy once; a test transforms the segment into
+  the mesh's frame. A UR5e (about 122 000 triangles) loads in about 30 ms, and a test
+  costs microseconds.
+- **Agreement with the renders.** On the `eye_in_hand_ur5e` and `eye_to_hand_ur5e` examples, the
+  arm hides 244 of 1 889 sightings, and the ground truth's labels match Blender's object-index
+  pass at every one of them (gate G22a).
+- **The planner and the generator** use the same test: a candidate pose must see
+  `min_visible_fraction` of the board unhidden, and the planner counts only unhidden points
+  (see [Pose generation](poses.md)).
 
 **The calibration problem** follows from where things hang in the [frame tree](frames.md):
 

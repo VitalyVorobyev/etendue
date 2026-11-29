@@ -9,6 +9,7 @@ use etendue_synth::PixelCentre;
 use etendue_synth::dataset::{EmitOptions, GroundTruth, emit};
 use etendue_synth::gt::VisibilitySpec;
 use etendue_synth::observe::{ObservationNoise, observe};
+use etendue_synth::occlusion::Occluders;
 
 fn read(path: &str) -> String {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -34,9 +35,16 @@ fn laser_gt() -> GroundTruth {
         pixel_centre: PixelCentre::Integer,
         laser_spacing_m: 1e-3,
     };
-    emit(&scene, &baked, &[manifest], &points, &options)
-        .unwrap()
-        .gt
+    emit(
+        &scene,
+        &baked,
+        &[manifest],
+        &points,
+        &options,
+        &Occluders::none(),
+    )
+    .unwrap()
+    .gt
 }
 
 #[test]

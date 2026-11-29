@@ -116,6 +116,9 @@ enum Command {
         /// Output directory.
         #[arg(short, long)]
         output: PathBuf,
+        /// Leave the robot's and the parts' meshes out: no point is hidden by them.
+        #[arg(long)]
+        no_occlusion: bool,
     },
     /// Detect the target (any calib-targets kind) in a rendered dataset
     /// (`etendue gt` plus `etendue render` in one directory) and write
@@ -303,6 +306,9 @@ enum ScenarioCommand {
         /// Baking sample period, seconds.
         #[arg(long, default_value_t = 0.01)]
         dt: f64,
+        /// Leave the robot's and the parts' meshes out: no point is hidden by them.
+        #[arg(long)]
+        no_occlusion: bool,
     },
     /// Plan calibration poses: from the sphere generator's feasible candidates, the `budget`
     /// that minimise the predicted system σ (how far, in mm, the calibrated cell would misplace
@@ -328,6 +334,9 @@ enum ScenarioCommand {
         /// Baking sample period, seconds.
         #[arg(long, default_value_t = 0.01)]
         dt: f64,
+        /// Leave the robot's and the parts' meshes out: no point is hidden by them.
+        #[arg(long)]
+        no_occlusion: bool,
     },
 }
 
@@ -502,10 +511,14 @@ fn run(cli: Cli) -> Result<()> {
             scene,
             scenario,
             output,
+            no_occlusion,
         } => {
             let loaded = load(&scene)?;
             let baked = bake_file(&loaded, &scenario, BakeOptions::default())?;
-            let summary = gt::write(&loaded, &baked, &output)?;
+            let summary = gt::write_with(&loaded, &baked, &output, !no_occlusion)?;
+            if let Some(w) = summary.warning() {
+                eprintln!("warning: {w}");
+            }
             println!("{summary} → {}", output.display());
             Ok(())
         }
@@ -578,9 +591,12 @@ fn run(cli: Cli) -> Result<()> {
                     output,
                     candidates,
                     dt,
+                    no_occlusion,
                 },
         } => {
-            let (scene_spec, models) = load_scene(&scene)?;
+            let loaded = load(&scene)?;
+            let occluders = etendue_cli::occluders::read_if(&loaded, !no_occlusion)?;
+            let (scene_spec, models) = (loaded.scene, loaded.models);
             // A generator spec, or a scenario that keeps one (to regenerate it).
             let mut json: serde_json::Value = read_json(&spec, "generator spec")?;
             if let Some(generator) = json.get_mut("generator") {
@@ -588,8 +604,9 @@ fn run(cli: Cli) -> Result<()> {
             }
             let GeneratorSpec::Sphere(sphere) = serde_json::from_value(json)
                 .with_context(|| format!("generator spec {}", spec.display()))?;
-            let generated = etendue_synth::poses::generate(&scene_spec, &models, &sphere, dt)
-                .with_context(|| format!("generator {}", spec.display()))?;
+            let generated =
+                etendue_synth::poses::generate(&scene_spec, &models, &sphere, dt, &occluders)
+                    .with_context(|| format!("generator {}", spec.display()))?;
             let trajectory = compile(&scene_spec, &generated.scenario, &models)
                 .map_err(|e| anyhow!("the generated scenario: {e}"))?;
             let kept = generated
@@ -627,23 +644,28 @@ fn run(cli: Cli) -> Result<()> {
                     output,
                     report,
                     dt,
+                    no_occlusion,
                 },
         } => {
-            let (scene_spec, models) = load_scene(&scene)?;
+            let loaded = load(&scene)?;
+            let occluders = etendue_cli::occluders::read_if(&loaded, !no_occlusion)?;
+            let (scene_spec, models) = (loaded.scene, loaded.models);
             let mut json: serde_json::Value = read_json(&spec, "generator spec")?;
             if let Some(generator) = json.get_mut("generator") {
                 json = generator.take();
             }
             let GeneratorSpec::Sphere(sphere) = serde_json::from_value(json)
                 .with_context(|| format!("generator spec {}", spec.display()))?;
-            let generated = etendue_synth::poses::generate(&scene_spec, &models, &sphere, dt)
-                .with_context(|| format!("generator {}", spec.display()))?;
+            let generated =
+                etendue_synth::poses::generate(&scene_spec, &models, &sphere, dt, &occluders)
+                    .with_context(|| format!("generator {}", spec.display()))?;
             let planned = etendue_synth::plan::plan(
                 &scene_spec,
                 &models,
                 &generated,
                 &sphere,
                 &etendue_synth::plan::PlanSpec { budget, noise_px },
+                &occluders,
             )
             .context("planning")?;
             compile(&scene_spec, &planned.scenario, &models)

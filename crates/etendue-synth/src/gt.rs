@@ -74,6 +74,9 @@ pub enum Occlusion {
     OutsideImage,
     /// The target faces away from the camera at this point.
     BackFacing,
+    /// A mesh of the scene (a robot link, a part) is in the line of sight; for a laser-stripe
+    /// point, or in the laser's path to it ([`crate::occlusion`], P22a).
+    Blocked,
 }
 
 /// One target point in one view.

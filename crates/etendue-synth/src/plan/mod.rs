@@ -20,6 +20,10 @@
 //!   `w · jᵀ j` with `j` a pixel row's derivative with respect to everything but the target, and
 //!   `w = (depth / f)²` turning pixels into millimetres.
 //!
+//! **Self-occlusion** (P22a): a point a mesh of `occluders` hides from a camera (the robot's
+//! links, a part) is not a sighting. It adds no information and no weight, so a candidate whose
+//! views the arm blocks is worth what it still sees.
+//!
 //! The planner adds, one at a time, the candidate that lowers the system σ most (greedy), up to
 //! the budget, and keeps the generator's tour order for the motion. Deterministic.
 //!
@@ -41,6 +45,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::layout;
 use crate::gt::{VisibilitySpec, project_points};
+use crate::occlusion::Occluders;
 use crate::poses::{CandidateStatus, Generated, Mounting, Posed, mounting};
 use crate::{Error, PixelCentre, Result};
 pub use information::RobotPrior;
@@ -103,7 +108,7 @@ pub struct Planned {
 }
 
 /// Plan `spec.budget` poses from `generated` (made by [`crate::poses::generate`] with `sphere`
-/// for `scene`).
+/// for `scene`), the points `occluders` hide left out.
 ///
 /// # Errors
 ///
@@ -116,6 +121,7 @@ pub fn plan(
     generated: &Generated,
     sphere: &SphereGenerator,
     spec: &PlanSpec,
+    occluders: &Occluders,
 ) -> Result<Planned> {
     if !(spec.noise_px.is_finite() && spec.noise_px > 0.0) {
         return Err(bad("noise_px must be positive"));
@@ -182,6 +188,10 @@ pub fn plan(
         margin_px: sphere.require.margin_px,
     };
     let edge = PixelCentre::Integer.edge();
+    let occluder_frames = occluders
+        .frames()
+        .map(|f| posed.index(f))
+        .collect::<Result<Vec<_>>>()?;
     let var = spec.noise_px * spec.noise_px;
     let mut infos: Vec<DMatrix<f64>> = Vec::with_capacity(feasible.len());
     let mut a = DMatrix::<f64>::zeros(n, n);
@@ -191,6 +201,7 @@ pub fn plan(
         let f = posed.at(r, candidate.q.as_deref().expect("feasible"));
         let world_se3_ref = f[frames[0]];
         let base_se3_tcp = f[base_frame].inverse() * f[tcp_frame];
+        let blocking = occluders.posed(|i, _| Ok(f[occluder_frames[i]]))?;
         // The hand-eye and the target's pose, as the calibration estimates them.
         let (handeye, target) = match mounting {
             Mounting::EyeInHand => (
@@ -206,7 +217,7 @@ pub fn plan(
             .iter()
             .zip(frames.iter().zip(&resolutions))
             .map(|(cam, (&frame, &resolution))| {
-                let seen = project_points(
+                let mut seen = project_points(
                     &cam.model,
                     resolution,
                     &f[frame],
@@ -215,6 +226,8 @@ pub fn plan(
                     &visibility,
                     edge,
                 );
+                let eye = Point3::from(f[frame].translation.vector);
+                blocking.mark(&mut seen, &board.points, &f[target_frame], &[eye]);
                 let visible = seen
                     .iter()
                     .zip(&points)

@@ -349,6 +349,53 @@ fn main() -> ExitCode {
         "  observe            {} captures, {pixels} pixel values",
         native.captures.len()
     );
+    // The eye-in-hand example's observations with a slab hiding part of the board (P22a).
+    let occluded = &probe["occluded"];
+    let text = |key: &str| occluded[key].as_str().expect("occluded probe text");
+    let glb: Vec<u8> = occluded["glb"]
+        .as_array()
+        .expect("glb bytes")
+        .iter()
+        .map(|b| u8::try_from(b.as_u64().expect("a byte")).expect("a byte"))
+        .collect();
+    let mut eih = Session::load(
+        &read(&root, "examples/eye_in_hand_ur5e/scene.json"),
+        &robots.to_string(),
+    )
+    .expect("example scene loads");
+    eih.set_occluder("world", &glb).expect("the slab reads");
+    let native = eih
+        .observe(text("scenario"), text("noise"))
+        .expect("native observe");
+    let native_text = serde_json::to_string(&native).expect("observations JSON");
+    if native_text != text("observations") {
+        eprintln!("occluded observe differs");
+        mismatches += 1;
+    }
+    let points: usize = native
+        .captures
+        .iter()
+        .flat_map(|c| &c.views)
+        .map(|v| v.points.len())
+        .sum();
+    total += 2 * points;
+    let unblocked = Session::load(
+        &read(&root, "examples/eye_in_hand_ur5e/scene.json"),
+        &robots.to_string(),
+    )
+    .expect("example scene loads")
+    .observe(text("scenario"), text("noise"))
+    .expect("native observe");
+    let all: usize = unblocked
+        .captures
+        .iter()
+        .flat_map(|c| &c.views)
+        .map(|v| v.points.len())
+        .sum();
+    println!(
+        "  occluded observe   {points} points ({} hidden by the slab)",
+        all - points
+    );
     println!("  output values:     {total}");
     println!("  bit mismatches:    {mismatches}");
     println!("  max |Δ| (px):      {max_abs_diff:e}");

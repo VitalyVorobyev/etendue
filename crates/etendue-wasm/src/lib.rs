@@ -17,11 +17,15 @@
 //! resolves and reads them and passes the contents in as [`RobotSource`]s;
 //! this crate does no I/O.
 
+mod error;
 mod head;
 mod library;
+mod occlusion;
 pub mod rig;
 pub mod stripe;
 
+pub(crate) use error::parse;
+pub use error::{Error, Result};
 pub use head::{
     HEAD_MAP_FIELDS, SearchSpec, SectionOptions, SettingSpec, head_apply, head_map, head_optimise,
     head_scheimpflug, head_section,
@@ -29,7 +33,6 @@ pub use head::{
 pub use library::{procedure_rules_js, validate_library_item};
 
 use std::collections::BTreeMap;
-use std::fmt;
 
 use etendue_core::from_scene::{physical_camera, resolve};
 use etendue_core::optics::CardinalPoints;
@@ -38,13 +41,14 @@ use etendue_kinematics::{
     BakeOptions, ReportOptions, RobotModel, bake_trajectory, compile, report_trajectory,
 };
 use etendue_scene::{
-    BakedScenario, CameraSpec, FrameGraph, GeneratorSpec, Issue, LaserSpec, MotionReport,
-    RigLayout, RobotManifest, ScenarioSpec, SceneSpec, ValidationError, export,
+    BakedScenario, CameraSpec, FrameGraph, GeneratorSpec, LaserSpec, MotionReport, RigLayout,
+    RobotManifest, ScenarioSpec, SceneSpec, export,
 };
 use etendue_synth::dataset::{EmitOptions, emit_scene};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec, project_points};
 use etendue_synth::laser::{StripeSurface, stripe};
 use etendue_synth::observe::{ObservationNoise, Observations, observe};
+use etendue_synth::occlusion::Occluders;
 use etendue_synth::plan::{PlanSpec, Planned, plan};
 use etendue_synth::poses::{Generated, generate};
 use etendue_synth::target_mesh::{TargetMesh, geometry_mesh};
@@ -66,86 +70,6 @@ pub struct RobotSource {
     pub urdf: String,
 }
 
-/// Why a call failed.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Error {
-    /// A document is not valid JSON or does not match its schema.
-    Parse {
-        /// Which document (`"scene"`, `"robots"`, `"scenario"`).
-        what: &'static str,
-        /// The parser's message.
-        message: String,
-    },
-    /// A document parsed but failed validation.
-    Invalid {
-        /// Which document.
-        what: String,
-        /// Every problem found.
-        issues: Vec<Issue>,
-    },
-    /// A robot model, IK, or scenario step failed.
-    Kinematics(String),
-    /// Bad call arguments (unknown camera, ragged point array, …).
-    Input(String),
-}
-
-impl Error {
-    /// The discriminant, as exposed to JS (`error.kind`).
-    #[must_use]
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Parse { .. } => "parse",
-            Self::Invalid { .. } => "invalid",
-            Self::Kinematics(_) => "kinematics",
-            Self::Input(_) => "input",
-        }
-    }
-
-    fn invalid(what: impl Into<String>, e: ValidationError) -> Self {
-        Self::Invalid {
-            what: what.into(),
-            issues: e.issues,
-        }
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Parse { what, message } => write!(f, "{what}: {message}"),
-            Self::Invalid { what, issues } => {
-                write!(f, "{what}: {} problem(s)", issues.len())?;
-                for issue in issues {
-                    write!(f, "\n  {}: {}", issue.path, issue.message)?;
-                }
-                Ok(())
-            }
-            Self::Kinematics(message) | Self::Input(message) => f.write_str(message),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<etendue_kinematics::Error> for Error {
-    fn from(e: etendue_kinematics::Error) -> Self {
-        match e {
-            etendue_kinematics::Error::Validation(v) => Self::invalid("scenario", v),
-            other => Self::Kinematics(other.to_string()),
-        }
-    }
-}
-
-/// Result alias for this crate.
-pub type Result<T> = std::result::Result<T, Error>;
-
-pub(crate) fn parse<T: serde::de::DeserializeOwned>(what: &'static str, json: &str) -> Result<T> {
-    serde_json::from_str(json).map_err(|e| Error::Parse {
-        what,
-        message: e.to_string(),
-    })
-}
-
 /// A loaded, validated scene.
 ///
 /// The session keeps the scene in projection frames (`etendue-core::from_scene::resolve`): a
@@ -159,6 +83,8 @@ pub struct Session {
     /// `robots[i]`'s manifest.
     manifests: Vec<RobotManifest>,
     cameras: Vec<CameraModel>,
+    /// The meshes that hide target points ([`Session::set_occluder`]).
+    occluders: Occluders,
 }
 
 impl Session {
@@ -226,6 +152,7 @@ impl Session {
             robots,
             manifests,
             cameras,
+            occluders: Occluders::none(),
         })
     }
 
@@ -271,7 +198,8 @@ impl Session {
             .iter()
             .map(|&at| self.robots[at].links().to_vec())
             .collect();
-        FrameGraph::build(&scene, &links).map_err(|e| Error::invalid("scene", e))?;
+        let graph = FrameGraph::build(&scene, &links).map_err(|e| Error::invalid("scene", e))?;
+        let frames: Vec<String> = graph.names().map(str::to_owned).collect();
         let cameras = scene
             .cameras
             .iter()
@@ -291,6 +219,7 @@ impl Session {
             .map(|&at| self.manifests[at].clone())
             .collect();
         self.scene = scene;
+        self.retain_occluders(&frames);
         self.mech_se3_projection = mech_se3_projection;
         self.cameras = cameras;
         Ok(())
@@ -356,8 +285,14 @@ impl Session {
             return Err(Error::Input(problems.join("; ")));
         }
         let baked = self.bake(scenario_json)?;
-        let bundle = emit_scene(&self.scene, &baked, &self.manifests, &EmitOptions::STANDARD)
-            .map_err(|e| Error::Input(e.to_string()))?;
+        let bundle = emit_scene(
+            &self.scene,
+            &baked,
+            &self.manifests,
+            &EmitOptions::STANDARD,
+            &self.occluders,
+        )
+        .map_err(|e| Error::Input(e.to_string()))?;
         Ok(observe(&bundle.gt, &noise))
     }
 
@@ -453,7 +388,8 @@ impl Session {
     pub fn generate_poses(&self, spec_json: &str, dt: f64) -> Result<Generated> {
         let spec: GeneratorSpec = parse("generator", spec_json)?;
         let GeneratorSpec::Sphere(sphere) = spec;
-        generate(&self.scene, &self.robots, &sphere, dt).map_err(|e| Error::Input(e.to_string()))
+        generate(&self.scene, &self.robots, &sphere, dt, &self.occluders)
+            .map_err(|e| Error::Input(e.to_string()))
     }
 
     /// Plan calibration poses (P18): run the generator of `spec_json`, then choose from its
@@ -469,10 +405,17 @@ impl Session {
         let spec: GeneratorSpec = parse("generator", spec_json)?;
         let GeneratorSpec::Sphere(sphere) = spec;
         let options: PlanSpec = parse("plan", plan_json)?;
-        let generated = generate(&self.scene, &self.robots, &sphere, dt)
+        let generated = generate(&self.scene, &self.robots, &sphere, dt, &self.occluders)
             .map_err(|e| Error::Input(e.to_string()))?;
-        plan(&self.scene, &self.robots, &generated, &sphere, &options)
-            .map_err(|e| Error::Input(e.to_string()))
+        plan(
+            &self.scene,
+            &self.robots,
+            &generated,
+            &sphere,
+            &options,
+            &self.occluders,
+        )
+        .map_err(|e| Error::Input(e.to_string()))
     }
 
     fn robot(&self, robot_id: &str) -> Result<&RobotModel> {

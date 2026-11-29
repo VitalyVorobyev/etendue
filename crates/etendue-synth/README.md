@@ -3,7 +3,9 @@
 Synthetic calibration data for [etendue](https://github.com/VitalyVorobyev/etendue).
 
 - **Ground truth**: every board corner and laser-stripe point projected into every camera at
-  every capture, with visibility, and emitted as a calibration-rs `DatasetSpec` plus `gt.json`.
+  every capture, with visibility (in the image, facing, and not hidden by the robot's own links
+  or a part: self-occlusion against the renderer's meshes), and emitted as a calibration-rs
+  `DatasetSpec` plus `gt.json`.
 - **Targets** as calib-targets prints them: chessboard, ChArUco, marker boards, PuzzleBoard and
   the PuzzlePole, as cells for the renderer and one mesh for Blender and the web.
 - **Pose generation and planning**: sphere pose sets, the pose planner and its noise model, and

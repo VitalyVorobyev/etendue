@@ -25,7 +25,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g12_robot.md](g12_robot.md) | G12.1–G12.2 jogging | current |
 | | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
 | | [p23_studio_gaps.md](p23_studio_gaps.md) | G23.1–G23.7 re-renders, drafts, kernel errors, units, export and project check, URDF mimic, byte-stable robot build | current |
-| Synthesis | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
+| Synthesis | [g22a_occlusion.md](g22a_occlusion.md) | G22a robot self-occlusion: analytic shadows, ground truth against Blender, the planner | current |
+| | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
 | Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current |
 | | [g4_2_corner_bias.md](g4_2_corner_bias.md) | G4.2 corner bias | characterisation (mis-set) |
 | | [p4_5_determinism.md](p4_5_determinism.md), [p4_6_sensor.md](p4_6_sensor.md) | P4-5, P4-6 | current |
@@ -71,6 +72,7 @@ uv run tools/fixtures/fk_fixture.py                                           # 
 cargo test -p etendue-synth --test g3_2 -- --nocapture                        # G3.2
 cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
 cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
+cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)
 
 # Blender (local; the pinned version is in etendue.toml)
 cargo run --release -p etendue-cli -- measure g4-1 -o target/g4_1             # G4.1, Blender side
@@ -80,6 +82,7 @@ cargo run --release -p etendue-cli -- measure g4-2 -o target/g4_2             # 
 cargo run --release -p etendue-cli -- measure p4-5 -o target/p4_5             # P4-5
 cargo test -p etendue-synth --release --test ptc -- --nocapture               # P4-6
 python3 -m unittest discover -s crates/etendue-cli/blender/tests              # Blender conventions
+cargo test --release -p etendue-cli --test g22a_render -- --ignored --nocapture   # G22a(2), robot meshes built
 
 # Closed loop (G5.1, G5.3, G5.3b gated on exact input; CI runs them)
 etendue gt examples/closed_loop_ur5e/scene.json examples/closed_loop_ur5e/scenario.json -o target/gt
@@ -92,6 +95,7 @@ etendue render examples/closed_loop_ur5e/{scene,scenario}.json -o target/gt --su
 etendue detect target/gt
 uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py target/gt --features target/gt/features.json
 cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocapture   # G18
+cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 
 # Real data (local; ids in the git-ignored local/datasets.toml)
 cargo install vision-calibration-cli --version =1.0.0-rc.1 --locked          # vcal
