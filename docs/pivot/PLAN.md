@@ -18,6 +18,20 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P19 | consolidation; release 0.3.0 (2026-11-13) | — |
 | P20a–P20d | real data (below) | R1, T1 pass; P1 retired |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
+| P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
+
+### P22b — Stripe radiometry and SNR
+
+- *Status (2026-11-29):* done (`p22b/radiometry`, `docs/measurements/g22b_radiometry.md`).
+  `etendue-core` follows a head's laser stripe from the laser's power to electrons in the peak
+  pixel (uniform line, Gaussian beam across it, Lambertian surface square to the central ray,
+  entrance-pupil collection, the pixel's share of the blurred stripe, QE at the laser's
+  wavelength, shot, dark and read noise, full well) over the window, and gives the exposure or
+  power a target SNR needs and those that saturate. Sensor parts gain `qe_curve` and
+  `dark_current_e_per_s`. `@etendue/wasm` `headStripeMap`, `headStripeSummary`; the studio's
+  Optics workspace maps SNR and signal, shows saturation and applies the recommendations. Book:
+  "Stripe radiometry and SNR". G22b: three hand calculations within 6e-11, scaling exact to
+  1.5e-16, recommendations within 2.3e-16, G0.1 0 mismatches, G2.1 856 KB.
 
 ### P20 — Real data: a simulated twin of a real calibration
 
@@ -188,7 +202,7 @@ real-calibration workflow.
    counterpart.
 2. The twin has no laser (P20d2), so the laser rigs cannot be twinned.
 3. The ground truth and the planner ignore the robot's self-occlusion and collisions.
-4. No radiometry, SNR or MTF, which exposure and laser-power planning need.
+4. No MTF (radiometry and SNR landed in P22b).
 5. P19g's UX leftovers: wider re-renders than needed, Optics and Rigs drafts lost on reload,
    several ways to show a kernel error, no units pass.
 6. `export` and `project check` have no studio counterpart. URDF `<mimic>` and other joint types
@@ -210,15 +224,13 @@ real-calibration workflow.
     views. It hands run inspection to calibration-rs's Studio.
 - **P20d2 — The twin's laser**, when asked for (unchanged).
 - **P22 — Physical fidelity for planning.** Robot self-occlusion in the ground truth and the
-  planner first, then radiometry and SNR (from the deferred list).
+  planner. Its radiometry and SNR part is done (P22b).
 
 ### Deferred (not planned; do not scaffold)
 
 Motion blur and rolling shutter (on-the-fly capture), a Mitsuba 3 backend, a telecentric
 projection model (upstream to calibration-rs first), and collision checking. The voxelized
 working volume left this list on 2026-10-19 (P11). After P8–P13:
-- radiometry and SNR (laser power to electrons per pixel, using the sensors' QE, full well
-  and read noise);
 - MTF;
 - occlusion ray casting;
 - a Monte Carlo sweeps UI;

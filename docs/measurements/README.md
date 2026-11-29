@@ -33,6 +33,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | Optics | [g9_1_g9_4_camera_model.md](g9_1_g9_4_camera_model.md) | G9.1, G9.4 physical camera | current |
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
+| | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
 | Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_0) |

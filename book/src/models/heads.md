@@ -119,9 +119,10 @@ angle maps. Press "Optimise" with and without the tilt.
 
 ## Assumptions and limits
 
-- **No light budget.** The optimiser minimises blur only. It knows nothing of exposure, laser
-  power, or speckle, all of which favour or penalise a wide aperture in ways the blur does not
-  show. With the tilt free it will always open the aperture fully.
+- **No light budget in the optimiser.** It minimises blur only. Exposure and laser power are
+  [the stripe radiometry](radiometry.md)'s, which the workspace shows beside the blur; speckle is
+  modelled nowhere. With the tilt free the optimiser always opens the aperture fully, which also
+  collects the most light.
 - **The window is a plane.** Real parts are surfaces in the laser plane's neighbourhood; the map
   says nothing about occlusion by the part itself.
 - **Ideal optics** (see [Physical cameras](../physical_cameras.md) and [Defocus and the blur

@@ -56,6 +56,10 @@ The physics is in [Triangulation heads](models/heads.md), and the
 - **Laser**: its baseline off the camera axis, its height, the point on the axis it aims at, and
   where it is focused. A laser the library does not give a fixed focus is focusable;
   **Focus at the aim** focuses it at the aim point again.
+- **Exposure**: the exposure time, the laser's power, the surface's reflectance and the SNR the
+  stripe's dimmest point must reach. **Exposure for SNR** and **Power for SNR** set the exposure
+  (at this power) or the power (at this exposure) that reaches it ([Stripe radiometry and
+  SNR](models/radiometry.md)).
 - **Window**: its depth along the laser, its width along the line, and the largest blur allowed.
 - **Scheimpflug** tilts the sensor and refocuses so the plane of best focus is the laser plane.
 - **Optimise** searches the tilt (or keeps the sensor square), the focus and the f-number for the
@@ -77,8 +81,9 @@ laser and the window. **Lens** zooms onto the camera; the mouse wheel zooms and 
 
 **Map** (centre, bottom left): the window on the laser plane, face on, coloured by total blur
 (defocus and diffraction), depth per pixel (**dZ/px**), millimetres per pixel along the line
-(**Lateral/px**), the triangulation **Angle**, or the **Stripe** width. Hatched samples are out of
-view; a white contour marks the blur limit.
+(**Lateral/px**), the triangulation **Angle**, the **Stripe** width, the stripe's **SNR** or its
+**Signal** in electrons. Hatched samples are out of view; a white contour marks the blur limit. On
+SNR and Signal, a black contour marks the target SNR and saturated samples are magenta.
 
 **Along the laser** (centre, bottom right), from the window's near end to its far end:
 - **Sensor**: the camera's image with the laser line at seven ranges. Triangulation is the line
@@ -87,8 +92,9 @@ view; a white contour marks the blur limit.
 - **Blur**: the blur and the stripe's width in pixels against range, with the blur limit.
 - **Resolution**: depth and lateral resolution (µm per pixel) against range.
 
-**Figures** (right): the window's coverage and worst values, the stripe's width, the Scheimpflug
-setting, and the camera's derived optics: `fx` and how it changes with focus, magnification,
+**Figures** (right): the window's coverage and worst values, the stripe's width, the stripe's
+radiometry (its dimmest and brightest points, the share that saturates, and the exposure and power
+the target SNR needs and that saturate), the Scheimpflug setting, and the camera's derived optics: `fx` and how it changes with focus, magnification,
 working f-number, Airy disc and pupils.
 
 ## Rigs

@@ -97,7 +97,7 @@ carry:
 
 | Kind | Folder | What it holds |
 |---|---|---|
-| `sensor` | `sensors` | `pixel_pitch_m`, `resolution`; when known, `well_depth_e`, `read_noise_e` and `peak_qe` |
+| `sensor` | `sensors` | `pixel_pitch_m`, `resolution`; when known, `well_depth_e`, `read_noise_e`, `peak_qe`, `qe_curve` (`[[nm, qe], …]`, wavelengths increasing) and `dark_current_e_per_s`, which the [stripe radiometry](models/radiometry.md) uses |
 | `lens` | `lenses` | `focal_length_m`, `min_f_number` (the widest aperture), `mount` (`c_mount`, `cs_mount`, `f_mount`, `m12`, `other`); `principal_gap_m` and `entrance_pupil_m` (0 for a thin lens); `focusing`; when known, `fov_diagonal_deg` and `mtf50_lp_mm` |
 | `laser` | `lasers` | `wavelength_nm`, `fan_half_angle`; when known, `beam_waist_m`, `waist_distance_m` (where it is focused; absent, the laser is focusable and a head design focuses it) and `power_mw` |
 | `target` | `targets` | `geometry`: a target as a scene holds it ([Targets](scenes.md#targets)) |
