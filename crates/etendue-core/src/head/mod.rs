@@ -33,9 +33,11 @@ use crate::optics::camera::{Lens, PhysicalCamera};
 use crate::{Error, Result};
 
 mod optimise;
+mod radiometry;
 mod section;
 
 pub use optimise::{Optimum, Search};
+pub use radiometry::{Exposure, Stripe, StripeSummary, summarise_stripes};
 pub use section::{Line2, P2, Plane3, Ray3, Section, SectionRay, Solid};
 
 /// The line laser of a head.
@@ -51,6 +53,37 @@ pub struct Beam {
     pub waist: Option<f64>,
     /// How far from the laser the waist is, along each ray (m): where it is focused.
     pub waist_distance: f64,
+}
+
+impl Beam {
+    /// The beam's `1/e²` radius across the line (m) at `distance` from the laser along a ray, when
+    /// its waist is known. A Gaussian beam: `w(r) = w₀·√(1 + ((r − r₀)/z_R)²)`, `z_R = π·w₀²/λ`,
+    /// `r` the distance travelled and `r₀` the waist's.
+    #[must_use]
+    pub fn radius_at(&self, distance: f64) -> Option<f64> {
+        self.waist.map(|w0| {
+            let rayleigh = std::f64::consts::PI * w0 * w0 / self.wavelength;
+            let r = (distance - self.waist_distance) / rayleigh;
+            w0 * (1.0 + r * r).sqrt()
+        })
+    }
+}
+
+/// The points `(a, b)` of `window` on `grid`, in [`Head::map`]'s order.
+fn grid_points(window: &Window, grid: [usize; 2]) -> impl Iterator<Item = (f64, f64)> {
+    let [na, nb] = grid;
+    let at = |i: usize, n: usize, lo: f64, hi: f64| {
+        if n <= 1 {
+            0.5 * (lo + hi)
+        } else {
+            lo + (hi - lo) * i as f64 / (n - 1) as f64
+        }
+    };
+    let w = *window;
+    (0..nb).flat_map(move |j| {
+        let b = at(j, nb, w.near, w.far);
+        (0..na).map(move |i| (at(i, na, -0.5 * w.width, 0.5 * w.width), b))
+    })
 }
 
 /// Where a head must work, in its laser plane (m from the laser's origin).
@@ -277,14 +310,12 @@ impl Head {
             (Some(ja), Some(across), Some(jb)) => (1.0 / ja.norm(), 1.0 / across.dot(&jb).abs()),
             _ => (f64::INFINITY, f64::INFINITY),
         };
-        // A Gaussian beam: w(r) = w₀·√(1 + ((r − r₀)/z_R)²), z_R = π·w₀²/λ, r the distance
-        // travelled and r₀ the waist's.
-        let beam_px = match (self.beam.waist, across, d(self.normal)) {
-            (Some(w0), Some(across), Some(jn)) => {
-                let rayleigh = std::f64::consts::PI * w0 * w0 / self.beam.wavelength;
-                let r = ((p - self.origin).norm() - self.beam.waist_distance) / rayleigh;
-                2.0 * w0 * (1.0 + r * r).sqrt() * across.dot(&jn).abs()
-            }
+        let beam_px = match (
+            self.beam.radius_at((p - self.origin).norm()),
+            across,
+            d(self.normal),
+        ) {
+            (Some(w), Some(across), Some(jn)) => 2.0 * w * across.dot(&jn).abs(),
             _ => f64::NAN,
         };
         let pupil = Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
@@ -307,22 +338,9 @@ impl Head {
     /// by row from `near`, each row from `−width/2`.
     #[must_use]
     pub fn map(&self, window: &Window, grid: [usize; 2]) -> Vec<Sample> {
-        let [na, nb] = grid;
-        let at = |i: usize, n: usize, lo: f64, hi: f64| {
-            if n <= 1 {
-                0.5 * (lo + hi)
-            } else {
-                lo + (hi - lo) * i as f64 / (n - 1) as f64
-            }
-        };
-        let mut out = Vec::with_capacity(na * nb);
-        for j in 0..nb {
-            let b = at(j, nb, window.near, window.far);
-            for i in 0..na {
-                out.push(self.sample(at(i, na, -0.5 * window.width, 0.5 * window.width), b));
-            }
-        }
-        out
+        grid_points(window, grid)
+            .map(|(a, b)| self.sample(a, b))
+            .collect()
     }
 
     /// The camera setting that puts the plane of best focus on the laser plane (the Scheimpflug

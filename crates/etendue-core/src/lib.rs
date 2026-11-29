@@ -25,6 +25,8 @@
 //!   projection frames, for everything that projects.
 //! - [`head`]: a laser-triangulation head (a physical camera and a line laser on its body)
 //!   analysed in its laser plane: blur, resolution, the Scheimpflug drawing, the optimiser.
+//! - [`radiometry`]: a laser stripe's radiometric chain, laser power to electrons, noise and SNR
+//!   (a head applies it over its laser plane).
 //! - [`rig`]: a rig layout's coverage and each camera's sharp range.
 //! - [`laser`]: the laser-line model — the fan plane, its Gaussian-beam width, and the stripe
 //!   where it strikes a target ([`scene`]'s posed laser and target entities).
@@ -43,6 +45,7 @@ pub mod head;
 pub mod laser;
 pub mod library;
 pub mod optics;
+pub mod radiometry;
 pub mod rig;
 pub mod scene;
 pub mod solver;
