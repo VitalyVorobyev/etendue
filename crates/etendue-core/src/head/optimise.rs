@@ -52,7 +52,7 @@ impl Head {
     ///
     /// Behind a lens whose pupil magnification is not 1, the sensor tilts only about the axes the
     /// Scheimpflug tilt uses: a tilt about both axes has no skew-free pinhole there
-    /// ([`PhysicalCamera::new`]).
+    /// ([`PhysicalCamera::new`](crate::optics::camera::PhysicalCamera::new)).
     ///
     /// # Errors
     ///
