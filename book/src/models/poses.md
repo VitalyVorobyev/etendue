@@ -45,7 +45,8 @@ Each placement is a candidate. It is kept when:
    (default 0.02);
 3. **every required camera sees the target**: at least `min_visible_fraction` of its points
    (default all of them), each in front of the camera, at least `margin_px` (default 2 px) inside
-   the image, and on a side of the target facing the camera. These are the ground truth's own
+   the image, on a side of the target facing the camera, and not hidden by the robot's own links
+   or a part ([self-occlusion](closed_loop.md#self-occlusion)). These are the ground truth's own
    visibility tests.
 
 A rejected candidate keeps its reason: `unreachable`, `near_limit` (which joint, by how much),
@@ -91,8 +92,9 @@ poses around the board from above and from the side.
   is fixed; both on robots is refused.
 - **No collision checking.** A kept pose can put the robot or the rig through the table or the
   board's stand.
-- **Visibility is geometric.** Occlusion by other objects and lighting are not considered; the
-  renders show them.
+- **Visibility is geometric.** The robot's links and the scene's parts hide points (their
+  meshes must be built: `tools/robot-assets/build.py`; `--no-occlusion` turns the test off).
+  Lighting is not considered; the renders show it.
 - **A good spread is your choice.** The generator keeps what is feasible; it does not choose
   poses to optimise the calibration's conditioning (`etendue scenario plan` does, from the
   feasible ones). Tilted views (larger $\theta$) and rolls are what constrain the intrinsics and

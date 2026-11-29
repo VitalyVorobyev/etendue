@@ -416,7 +416,7 @@ test("the Images workspace marks the corners the arm hides (P22a)", async ({ pag
   await loaded(page);
   await page.getByRole("radio", { name: "Images" }).click();
   const view = page.getByTestId("camera-view-cam_left");
-  // cap_001: the whole board in view; cap_004: the forearm hides most of it (`etendue gt`: 40 of 43).
+  // cap_001: the whole board in view; cap_004: the arm hides most of it (`etendue gt`: 40 of 43).
   await page
     .getByRole("button", { name: /capture/i })
     .nth(1)

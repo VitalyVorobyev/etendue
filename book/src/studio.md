@@ -288,7 +288,11 @@ limits drawn at ±100 %.
 ## Images
 
 What every camera sees at the playhead, side by side, with the targets projected through each
-camera's full model. The expand button on a camera shows it alone. After a dataset has been
+camera's full model. A corner the robot's own arm hides from a camera is drawn as a dot in the
+defect colour instead of a cross ([self-occlusion](models/closed_loop.md#self-occlusion)); the
+studio loads each robot link's mesh for this, and without the built meshes nothing is hidden.
+The observation preview and **Suggest poses** leave hidden corners out, as the command line does.
+The expand button on a camera shows it alone. After a dataset has been
 generated, a camera can show the rendered **dataset image** at a capture instead of the live
 view. The 3-D view stays in a corner; hide it to see the whole grid.
 

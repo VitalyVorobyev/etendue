@@ -61,8 +61,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio** (P23): the Optics head and the Rigs rig are kept per project across reloads;
   playback and design sliders re-render only the panes that show them; kernel errors show one
   way; every figure's unit is formatted in one place (exposures in µs throughout).
+- **Robot self-occlusion** (P22a): the ground truth, the sphere generator and the pose planner
+  test every target point against the meshes the renderer draws (each robot link's visual GLB,
+  each scene part), posed at that capture (`etendue_synth::occlusion`: a BVH per mesh, the
+  segment from the camera's entrance pupil to the point, and from the laser to a stripe point). A
+  hidden point is `blocked` in `gt.json` (version 4, which lists the `occluders` tested) and in no
+  observation; the generator counts only unhidden points, and the planner leaves hidden sightings
+  out of its information. On by default; `--no-occlusion` on `gt`, `scenario sphere` and
+  `scenario plan`; a mesh that is not built is not tested (a warning). `@etendue/wasm`:
+  `setOccluder`, `occluderFrames`, `blockedTarget`; the studio loads the robot meshes into its
+  session and the Images view marks hidden corners. Gate G22a: exact on analytic box shadows,
+  1 889 of 1 889 sightings agree with Blender's object-index pass, the planner's σ holds (0.98)
+  and it picks no blocked view (`docs/measurements/g22a_occlusion.md`).
 
 ### Fixed
+
+- A calibration view whose board points fix no homography (four or more, but no four with no
+  three on a line, as the arm can leave) is left out, instead of failing Zhang's initialisation
+  for the whole camera.
 
 - `tools/robot-assets/build.py` wrote the building machine's absolute cache path into the igus
   ReBeL URDF's mesh URIs; they are `package://` again, and a rebuild leaves the tree unchanged.

@@ -90,11 +90,18 @@ The exact answer, for comparing a calibration with:
 - `captures`: per capture its `id`, time `t`, `base_se3_tcp` and `world_se3_target`, the laser
   stripes on the target (`laser_stripes`: points and the beam's width at each), and per camera a
   view: the `image` path, `world_se3_camera`, and every target `point` with its `pixel`, or why
-  it is not seen (`occluded`: `behind_camera`, `outside_image`, `back_facing`). Laser views add
-  the `laser_image` path and the stripe's projected points (`laser_points`).
+  it is not seen (`occluded`: `behind_camera`, `outside_image`, `back_facing`, `blocked`). Laser
+  views add the `laser_image` path and the stripe's projected points (`laser_points`);
+- `occluders`: the frames of the meshes points were tested against (below).
 
-Visibility is geometric: a point is visible when it projects into the image, at least 2 px from
-the edge, from the target's front side. Occlusion by the robot's own links is not modelled.
+A point is visible when it projects into the image, at least 2 px from the edge, from the target's
+front side, and no mesh of the scene is in the way. The meshes are the ones `etendue render`
+draws: every robot link's visual mesh and every scene part. A point a mesh hides from the camera
+(the robot's arm in front of its own board, say) is `blocked`; a laser-stripe point also when a
+mesh is between the laser and it. A blocked point is in no observation and no calibration, as in
+the render. Occlusion is on by default; `etendue gt --no-occlusion` turns it off. Robot meshes are
+built by `tools/robot-assets/build.py`: a mesh that is not on disk is not tested, `etendue gt`
+warns, and `occluders` leaves it out. See [Ground truth](models/closed_loop.md#self-occlusion).
 
 **Rig frames.** The rig frame in `gt.json` is etendue's (the scene's rig). calibration-rs reports
 rig quantities in its reference camera's frame (the first camera's). Compare through

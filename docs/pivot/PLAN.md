@@ -18,8 +18,30 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P19 | consolidation; release 0.3.0 (2026-11-13) | — |
 | P20a–P20d | real data (below) | R1, T1 pass; P1 retired |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
+| P22a | robot self-occlusion in the ground truth, the generator and the planner (below) | G22a pass |
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
+
+### P22a — Robot self-occlusion
+
+- *Status (2026-11-29):* done (`p22a/self-occlusion`, `docs/measurements/g22a_occlusion.md`).
+  `etendue_synth::occlusion` tests each target point against the meshes the renderer draws (every
+  robot link's visual GLB, every scene part), posed at the capture: a BVH per mesh, the segment
+  from the camera's entrance pupil to the point (and from the laser to a stripe point). A hidden
+  point is `blocked` in `gt.json` (v4, with the `occluders` tested) and in no observation; the
+  sphere generator counts only unhidden points; the planner and `system_error` leave hidden
+  sightings out. On by default (`--no-occlusion`); a mesh not built is not tested, with a warning.
+  `@etendue/wasm` `setOccluder`, `occluderFrames`, `blockedTarget`; the studio loads the robot
+  meshes into its session, and the Images view marks hidden corners. A calibration view with no
+  four board points in general position is left out (the arm can leave three in a row).
+  - **G22a(1):** analytic box shadows, 5 043 points, all as the closed form.
+  - **G22a(2):** 1 889 sightings of `eye_in_hand_ur5e` and `eye_to_hand_ur5e`, 244 blocked, all
+    agreeing with Blender's object-index pass. **Finding:** those two examples and
+    `rig3_laser_ur5e` were already partly blocked; their ground truth disagreed with their renders.
+  - **G22a(3):** G18.1/G18.2 unchanged (1.04, 1.05). From `rig3_laser_ur5e`'s candidates without
+    occlusion (three blocked), 16 planned poses with occlusion: no blocked view, measured /
+    predicted 0.98; the planner without occlusion picks a pose one camera sees 37 % of.
+  - G0.1 0 mismatches (with an occluder probe), G2.1 904 KB.
 
 ### P23 — Studio gaps
 
@@ -227,7 +249,8 @@ real-calibration workflow.
 1. Real data is CLI-only: `real calibrate`, `real twin` and `real split-half` have no studio
    counterpart.
 2. The twin has no laser (P20d2), so the laser rigs cannot be twinned.
-3. The ground truth and the planner ignore the robot's self-occlusion and collisions.
+3. ~~The ground truth and the planner ignore the robot's self-occlusion~~ (P22a). Collisions are
+   still not checked.
 4. No MTF (radiometry and SNR landed in P22b).
 5. ~~P19g's UX leftovers~~ and ~~`export` and `project check` in the studio, URDF `<mimic>`~~:
    done in P23. Floating, planar and spherical URDF joints are still refused.
@@ -247,8 +270,8 @@ real-calibration workflow.
   - The studio shows twin against real (residual maps, σ ratios, verdicts) and the planner's next
     views. It hands run inspection to calibration-rs's Studio.
 - **P20d2 — The twin's laser**, when asked for (unchanged).
-- **P22 — Physical fidelity for planning.** Robot self-occlusion in the ground truth and the
-  planner. Its radiometry and SNR part is done (P22b).
+- **P22 — Physical fidelity for planning.** Done: self-occlusion (P22a) and radiometry and SNR
+  (P22b).
 
 ### Deferred (not planned; do not scaffold)
 
@@ -256,7 +279,6 @@ Motion blur and rolling shutter (on-the-fly capture), a Mitsuba 3 backend, a tel
 projection model (upstream to calibration-rs first), and collision checking. The voxelized
 working volume left this list on 2026-10-19 (P11). After P8–P13:
 - MTF;
-- occlusion ray casting;
 - a Monte Carlo sweeps UI;
 - OPW branches in wasm and the reach envelope;
 - calibration in the browser (calibration-rs optim without `getrandom` and `rayon`);
