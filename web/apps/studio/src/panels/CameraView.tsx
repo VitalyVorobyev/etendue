@@ -16,6 +16,7 @@ import { type Playhead, usePlayhead } from "@vitavision/workbench";
 import { useMemo, useState } from "react";
 import { Vector3 } from "three";
 
+import { blockedPoints } from "../kernel/occluders";
 import type { PoseSource } from "../kernel/posed";
 import { targetOutline } from "../scene/targets";
 import { countRender } from "../state/renders";
@@ -34,8 +35,9 @@ function polyline(uv: Float64Array): number[] {
 /**
  * What the camera sees of every target at sample `k`: the outline of a planar target, the
  * corners it sees (behind-the-camera, out-of-image and back-facing ones are left out, by the
- * kernel's ground-truth visibility), and the stripe of every laser it images (its own, or a laser
- * linked to no camera). The projection is the kernel's; this only strings points together.
+ * kernel's ground-truth visibility; those the robot hides are drawn in the defect tone, P22a),
+ * and the stripe of every laser it images (its own, or a laser linked to no camera). The
+ * projection is the kernel's; this only strings points together.
  */
 function project(
   session: EtendueScene,
@@ -44,12 +46,13 @@ function project(
   targets: readonly TargetSpec[],
   lasers: readonly LaserSpec[],
   k: number,
-): { primitives: MeasurePrimitive[]; visible: number; stripes: number } {
+): { primitives: MeasurePrimitive[]; visible: number; stripes: number; blocked: number } {
   const worldSe3Camera = runtime.pose(camera.id, k);
-  if (!worldSe3Camera) return { primitives: [], visible: 0, stripes: 0 };
+  if (!worldSe3Camera) return { primitives: [], visible: 0, stripes: 0, blocked: 0 };
   const primitives: MeasurePrimitive[] = [];
   let visible = 0;
   let stripes = 0;
+  let blocked = 0;
   const p = new Vector3();
   for (const target of targets) {
     const pose = runtime.pose(target.id, k);
@@ -79,10 +82,16 @@ function project(
     } catch {
       continue;
     }
+    const hidden = blockedPoints(session, (f) => runtime.pose(f, k), camera.id, worldSe3Camera, target.id, pose);
     let seen = 0;
     for (let j = 0; j < corners.length; j += 2) {
       const [u, v] = [corners[j]!, corners[j + 1]!];
       if (!Number.isFinite(u)) continue;
+      if (hidden?.[j / 2]) {
+        blocked++;
+        primitives.push({ kind: "point", x: u, y: v, radius: 3, tone: "defect" });
+        continue;
+      }
       seen++;
       primitives.push({ kind: "point", x: u, y: v, cross: true, tone: "signal" });
     }
@@ -103,7 +112,7 @@ function project(
       }
     }
   }
-  return { primitives, visible, stripes };
+  return { primitives, visible, stripes, blocked };
 }
 
 /**
@@ -192,7 +201,7 @@ export function CameraView({
     } as const;
   }, [session, camera]);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
-  const { primitives, visible, stripes } = useMemo(
+  const { primitives, visible, stripes, blocked } = useMemo(
     () => project(session, poses, camera, targets, lasers, k),
     [session, poses, camera, targets, lasers, k],
   );
@@ -209,6 +218,7 @@ export function CameraView({
       data-testid={`camera-view-${camera.id}`}
       data-visible={visible}
       data-stripes={stripes}
+      data-blocked={blocked}
       data-observed={observed ? observed.points.length : undefined}
       data-residuals={residuals ? residuals.points : undefined}
     >

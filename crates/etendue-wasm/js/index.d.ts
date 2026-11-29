@@ -905,6 +905,33 @@ export class EtendueScene {
   projectTarget(cameraId: string, worldSe3Camera: Iso3, targetId: string, worldSe3Target: Iso3): Float64Array;
 
   /**
+   * Attach the mesh `glb` (a binary glTF's bytes, metres in the frame) to `frame` (`<robot>/<link>`
+   * or a part's id), replacing that frame's mesh. `observe`, `generatePoses` and `planPoses` then
+   * leave out the target points it hides from a camera (P22a self-occlusion), as the CLI does.
+   *
+   * @throws {@link EtendueError} `kind: "input"` if the bytes are not a GLB the kernel reads.
+   */
+  setOccluder(frame: string, glb: Uint8Array): void;
+
+  /** The frames of the attached meshes, in the order `blockedTarget` takes their poses. */
+  occluderFrames(): string[];
+
+  /**
+   * One flag per target point: `1` where an attached mesh hides a point camera `cameraId` would
+   * otherwise see (as `projectTarget`), each mesh's frame at `worldSe3Frames` (in
+   * `occluderFrames()` order).
+   *
+   * @throws {@link EtendueError} `kind: "input"` for an unknown camera or target, or a pose per mesh missing.
+   */
+  blockedTarget(
+    cameraId: string,
+    worldSe3Camera: Iso3,
+    targetId: string,
+    worldSe3Target: Iso3,
+    worldSe3Frames: readonly Iso3[],
+  ): Uint8Array;
+
+  /**
    * Laser `laserId`'s stripe on target `targetId` as camera `cameraId` sees it, all placed in the
    * world: flat `[u0, v0, …]` along the stripe (1 mm apart on the target), `NaN, NaN` where the
    * camera does not see it or the stripe breaks. Empty if the laser misses the target.

@@ -16,6 +16,7 @@ import init, {
 export { expandRig } from "@etendue/wasm";
 
 import type { LoadedScene } from "../io/load";
+import { attachOccluders } from "./occluders";
 import { sceneEffect } from "../scene/effect";
 
 let ready: Promise<unknown> | undefined;
@@ -67,6 +68,7 @@ export async function bakeScene(loaded: LoadedScene): Promise<Baked> {
   const session = new EtendueScene(loaded.scene, robots);
   try {
     const baked = bake(session, loaded);
+    await attachOccluders(session, loaded.robots);
     return { loaded, session, baked };
   } catch (e) {
     session.free();
@@ -91,6 +93,8 @@ export function rebake(prev: Baked, loaded: LoadedScene): Baked {
     try {
       const baked = bake(session, loaded);
       prev.session.free();
+      // The meshes arrive after this bake (from the cache when the robots were seen before).
+      void attachOccluders(session, loaded.robots);
       return { loaded, session, baked };
     } catch (e) {
       session.free();

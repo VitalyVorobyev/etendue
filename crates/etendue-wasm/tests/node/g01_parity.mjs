@@ -165,6 +165,53 @@ const observeNoise = JSON.stringify({
 });
 const observations = new wasm.EtendueScene(observeScene, robots).observe(observeScenario, observeNoise);
 
+// P22a: the same observations of the eye-in-hand example with a slab in the world hiding part of
+// the board (a GLB built here: the robot meshes are not in CI).
+function boxGlb([x0, y0, z0], [x1, y1, z1]) {
+  const c = (i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
+  const quads = [
+    [0, 1, 3, 2],
+    [4, 6, 7, 5],
+    [0, 4, 5, 1],
+    [2, 3, 7, 6],
+    [0, 2, 6, 4],
+    [1, 5, 7, 3],
+  ];
+  const positions = new Float32Array(quads.flatMap(([a, b, d, e]) => [a, b, d, a, d, e].flatMap(c)));
+  const json = new TextEncoder().encode(
+    JSON.stringify({
+      asset: { version: "2.0" },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: positions.length / 3, type: "VEC3" }],
+      bufferViews: [{ buffer: 0, byteLength: positions.byteLength }],
+      buffers: [{ byteLength: positions.byteLength }],
+    }),
+  );
+  const pad = (n) => 4 * Math.ceil(n / 4);
+  const jl = pad(json.length);
+  const out = new Uint8Array(12 + 8 + jl + 8 + positions.byteLength);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, out.length, true);
+  dv.setUint32(12, jl, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  out.fill(0x20, 20, 20 + jl);
+  out.set(json, 20);
+  dv.setUint32(20 + jl, positions.byteLength, true);
+  dv.setUint32(24 + jl, 0x004e4942, true);
+  out.set(new Uint8Array(positions.buffer), 28 + jl);
+  return out;
+}
+const slab = boxGlb([0.45, 0.0, 0.05], [0.6, 0.3, 0.06]);
+const occludedScenario = read("examples/eye_in_hand_ur5e/scenario.json");
+const occludedSession = new wasm.EtendueScene(scene, robots);
+occludedSession.setOccluder("world", slab);
+const occludedObservations = occludedSession.observe(occludedScenario, observeNoise);
+occludedSession.free();
+
 process.stdout.write(
   JSON.stringify({
     gate: "G0.1",
@@ -200,5 +247,11 @@ process.stdout.write(
       ik: ikAnswer,
     },
     observe: { scene: observeScene, scenario: observeScenario, noise: observeNoise, observations },
+    occluded: {
+      scenario: occludedScenario,
+      noise: observeNoise,
+      glb: Array.from(slab),
+      observations: occludedObservations,
+    },
   }) + "\n",
 );
