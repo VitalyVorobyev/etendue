@@ -4,7 +4,8 @@
 //! candidates are not blocked at all (the generator, occlusion on, asks every camera to see the
 //! whole board). Here the planner meets blocked candidates: `rig3_laser_ur5e`'s generator run
 //! **without** occlusion keeps 70 candidates, three of which the arm blocks for one camera
-//! (with occlusion it keeps 67). From those 70, plan 8 poses:
+//! (with occlusion it keeps 67). From those 70, plan 16 poses (the smallest budget, of 8, 12
+//! and 16, at which the planner without occlusion picks a blocked pose):
 //! - **with occlusion** in the planner, the planned views' ground truth (occlusion on) hides at
 //!   most [`MAX_BLOCKED`] of any view's in-image points, and the measured system error over noisy
 //!   calibrations is within G18's band (0.85–1.15) of the prediction;
@@ -14,7 +15,7 @@
 //! cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture
 //! ```
 //!
-//! `ETENDUE_G18_TRIALS` sets the trials (default 100).
+//! `ETENDUE_G18_TRIALS` sets the trials (default 100), `ETENDUE_G22A_BUDGET` the budget.
 
 use std::path::{Path, PathBuf};
 
