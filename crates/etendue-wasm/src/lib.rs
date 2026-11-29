@@ -19,14 +19,14 @@
 
 mod head;
 mod library;
-mod rig;
+pub mod rig;
+pub mod stripe;
 
 pub use head::{
     HEAD_MAP_FIELDS, SearchSpec, SectionOptions, SettingSpec, head_apply, head_map, head_optimise,
     head_scheimpflug, head_section,
 };
 pub use library::{procedure_rules_js, validate_library_item};
-pub use rig::{rig_coverage, rig_sharpness};
 
 use std::collections::BTreeMap;
 use std::fmt;

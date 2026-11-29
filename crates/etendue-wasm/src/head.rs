@@ -11,6 +11,19 @@ fn head_of(
     design_json: &str,
     window_json: Option<&str>,
 ) -> Result<(etendue_core::head::Head, Option<etendue_core::head::Window>)> {
+    let (_, head, window) = design_of(design_json, window_json)?;
+    Ok((head, window))
+}
+
+/// As [`head_of`], with the design it was parsed from.
+pub(crate) fn design_of(
+    design_json: &str,
+    window_json: Option<&str>,
+) -> Result<(
+    etendue_scene::HeadDesign,
+    etendue_core::head::Head,
+    Option<etendue_core::head::Window>,
+)> {
     let design: etendue_scene::HeadDesign = parse("head design", design_json)?;
     let head =
         etendue_core::head::Head::from_design(&design).map_err(|e| Error::Input(e.to_string()))?;
@@ -18,7 +31,7 @@ fn head_of(
         Some(w) => Some((&parse::<etendue_scene::HeadWindow>("window", w)?).into()),
         None => design.window.as_ref().map(Into::into),
     };
-    Ok((head, window))
+    Ok((design, head, window))
 }
 
 /// The values [`head_map`] gives per sample, in order.

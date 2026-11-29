@@ -12,6 +12,9 @@ geometry and physics for camera, laser-triangulation and rig design.
   mesh.
 - **Triangulation heads**: per-point samples, maps and sections of a camera–laser head, the
   Scheimpflug hinge rule and a head optimiser.
+- **Radiometry**: a stripe's laser power to electrons in the peak pixel (Lambertian surface,
+  entrance-pupil collection, QE, full well, read noise and dark current), its SNR and saturation
+  over a head's window, and the exposure or power a target SNR needs.
 - **Rigs**: per-voxel camera views and laser–camera pairs of a ring of cameras, and each camera's
   sharp range.
 

@@ -11,6 +11,8 @@ import init, {
   headOptimise as rawHeadOptimise,
   headScheimpflug as rawHeadScheimpflug,
   headSection as rawHeadSection,
+  headStripeMap as rawHeadStripeMap,
+  headStripeSummary as rawHeadStripeSummary,
   initSync,
   poleCircumferences as rawPoleCircumferences,
   rigCoverage as rawRigCoverage,
@@ -189,6 +191,44 @@ export function headMap(design, window, across, along) {
     pixel_u: field(8),
     pixel_v: field(9),
   };
+}
+
+const STRIPE_MAP_FIELDS = 9;
+
+export function headStripeMap(design, window, across, along, exposure) {
+  const raw = rawHeadStripeMap(text(design), window == null ? undefined : text(window), across, along, text(exposure));
+  const n = across * along;
+  const field = (k) => {
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) out[i] = raw[i * STRIPE_MAP_FIELDS + k];
+    return out;
+  };
+  return {
+    across,
+    along,
+    visible: Uint8Array.from(field(0)),
+    irradiance_w_m2: field(1),
+    pixel_fraction: field(2),
+    pixel_power_w: field(3),
+    signal_e: field(4),
+    dark_e: field(5),
+    noise_e: field(6),
+    snr: field(7),
+    saturated: Uint8Array.from(field(8)),
+  };
+}
+
+export function headStripeSummary(design, window, across, along, exposure, targetSnr) {
+  return JSON.parse(
+    rawHeadStripeSummary(
+      text(design),
+      window == null ? undefined : text(window),
+      across,
+      along,
+      text(exposure),
+      targetSnr,
+    ),
+  );
 }
 
 export function rigCoverage(layout, grid, criteria = {}) {
