@@ -25,12 +25,18 @@ pub enum RealCommand {
         /// calibration-rs's export as result.json, with the detection cache in `.detections`.
         #[arg(short, long)]
         output: PathBuf,
+        /// Read the calibration from calibration-rs's export of it (`vcal run`'s
+        /// `calibration.json`, calibration-rs 1.0) instead of calibrating: the dataset is
+        /// detected, not solved. The export must be of the manifest's topology and views.
+        #[arg(long)]
+        export: Option<PathBuf>,
     },
     /// Build the twin of a real run (`real calibrate`'s output): its result as the truth, its
     /// robot poses, and in each view the points its detector found (with a laser, its planes and
     /// the stripes where the extractor found them), observed with the noise the real residuals
     /// imply. Calibrate it with the real run's workflow and configuration over seeded trials, keep
-    /// the run, and set the real run against it.
+    /// the run, and set the real run against it: the report, `twin_report.json` in the twin's
+    /// folder, is what the studio's Real workspace shows.
     Twin {
         /// The real run's folder (with its `.detections`; the dataset's images must still be
         /// where it found them).
@@ -73,15 +79,26 @@ pub enum RealCommand {
 
 pub fn run(command: RealCommand) -> Result<()> {
     match command {
-        RealCommand::Calibrate { dataset, output } => {
+        RealCommand::Calibrate {
+            dataset,
+            output,
+            export,
+        } => {
             let source = real::resolve(&dataset, &std::env::current_dir()?)?;
             match &source.id {
                 Some(id) => println!("{id}: {}", source.manifest),
                 None => println!("{}", source.manifest),
             }
-            let run = real::calibrate(&source, &output)?;
+            let quiet = Control::new(&|_| {}, None);
+            let run = match &export {
+                Some(export) => {
+                    println!("calibration read from {}", export.display());
+                    real::import(&source, export, &output, &quiet)?
+                }
+                None => real::calibrate(&source, &output, &quiet)?,
+            };
             print(&run.reports[0]);
-            calibrate::write_real_run(&output, &source, &run)?;
+            calibrate::write_imported_run(&output, &source, export.as_deref(), &run)?;
             println!("run → {}", output.display());
             Ok(())
         }
@@ -186,49 +203,20 @@ fn print_split_half(dataset: &str, s: &real::SplitHalf) {
 }
 
 fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Result<()> {
-    let twin = real::twin(run)?;
-    let noise = if exact {
-        ObservationNoise::default()
-    } else {
-        ObservationNoise { seed, ..twin.noise }
-    };
-    let views = || twin.gt.captures.iter().flat_map(|c| &c.views);
-    let stripe: usize = views()
-        .flat_map(|v| &v.laser_points)
-        .map(|s| s.points.len())
-        .sum();
-    println!(
-        "twin of {} ({}): {} views, {} points{}; noise σ {:.4} px{}, robot {:.3e} rad, {:.3e} m",
-        run.display(),
-        twin.source.name(),
-        twin.gt.captures.len(),
-        views().map(|v| v.points.len()).sum::<usize>(),
-        if stripe > 0 {
-            format!(", {stripe} laser pixels")
-        } else {
-            String::new()
-        },
-        noise.pixel_sigma_px,
-        if stripe > 0 {
-            format!(", laser {:.4} px", noise.laser_sigma_px)
-        } else {
-            String::new()
-        },
-        noise.robot_rot_sigma_rad,
-        noise.robot_trans_sigma_m,
-    );
-    let options = RunOptions {
-        noise,
-        trials: trials.max(1),
-        ..RunOptions::default()
-    };
-    let doc = calibrate::run_trials(&twin.gt, None, &options, &Control::new(&|_| {}, None))?;
-    let first = &doc.reports[0];
-    println!("{}:", first.workflow);
-    print!("{}", first.table());
-    calibrate::write_twin_run(output, run, &twin, &options, &doc)?;
-    println!("run → {}", output.display());
+    let quiet = Control::new(&|_| {}, None);
     if exact {
+        let twin = real::twin(run)?;
+        print_twin(run, &twin, &ObservationNoise::default());
+        let options = RunOptions {
+            noise: ObservationNoise::default(),
+            ..RunOptions::default()
+        };
+        let doc = calibrate::run_trials(&twin.gt, None, &options, &quiet)?;
+        let first = &doc.reports[0];
+        println!("{}:", first.workflow);
+        print!("{}", first.table());
+        calibrate::write_twin_run(output, run, &twin, &options, &doc)?;
+        println!("run → {}", output.display());
         return if first.pass {
             Ok(())
         } else {
@@ -238,7 +226,13 @@ fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Resul
             ))
         };
     }
-    let v = real::versus(&twin.real, &twin.gt, &doc);
+    let (twin, doc, report) = real::twin_report(run, trials, seed, output, &quiet)?;
+    print_twin(run, &twin, &report.noise);
+    let first = &doc.reports[0];
+    println!("{}:", first.workflow);
+    print!("{}", first.table());
+    println!("run → {}", output.display());
+    let v = &report.versus;
     println!("real against twin, per camera (whiteness: 1 when white):");
     for c in &v.cameras {
         println!(
@@ -289,7 +283,37 @@ fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Resul
             );
         }
     }
+    println!("report → {}", output.join(real::TWIN_REPORT).display());
     Ok(())
+}
+
+/// The twin's size and the noise its observations get.
+fn print_twin(run: &Path, twin: &real::Twin, noise: &ObservationNoise) {
+    let views = || twin.gt.captures.iter().flat_map(|c| &c.views);
+    let stripe: usize = views()
+        .flat_map(|v| &v.laser_points)
+        .map(|s| s.points.len())
+        .sum();
+    println!(
+        "twin of {} ({}): {} views, {} points{}; noise σ {:.4} px{}, robot {:.3e} rad, {:.3e} m",
+        run.display(),
+        twin.source.name(),
+        twin.gt.captures.len(),
+        views().map(|v| v.points.len()).sum::<usize>(),
+        if stripe > 0 {
+            format!(", {stripe} laser pixels")
+        } else {
+            String::new()
+        },
+        noise.pixel_sigma_px,
+        if stripe > 0 {
+            format!(", laser {:.4} px", noise.laser_sigma_px)
+        } else {
+            String::new()
+        },
+        noise.robot_rot_sigma_rad,
+        noise.robot_trans_sigma_m,
+    );
 }
 
 /// A JSON enum's name (`warn`, `view_outliers`).

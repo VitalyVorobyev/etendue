@@ -9,6 +9,7 @@ import type {
   CalibrationReport,
   CalibrationWorkflow,
   QualityCheck,
+  QualityReport,
   QualityVerdict,
   StageSummary,
 } from "../kernel/native";
@@ -85,6 +86,39 @@ function Check({ check, cameras }: { check: QualityCheck; cameras: readonly stri
   );
 }
 
+/** calibration-rs's verdict on a result, with the checks behind it (open unless it passed). */
+export function QualityView({
+  quality,
+  cameras,
+  note = null,
+}: {
+  quality: QualityReport;
+  /** The cameras by index, as the checks name them. */
+  cameras: readonly string[];
+  /** A line beside the verdict. */
+  note?: string | null;
+}) {
+  return (
+    <div className="flex flex-col gap-2" data-testid="quality">
+      <div className="flex flex-wrap items-center gap-2">
+        <VerdictBadge verdict={quality.verdict} />
+        {note && <span className="text-fg-muted">{note}</span>}
+      </div>
+      <Disclosure
+        summary="calibration-rs's checks of the result"
+        count={quality.checks.length}
+        defaultOpen={quality.verdict !== "pass"}
+      >
+        <ul className="flex flex-col" data-testid="quality-checks">
+          {quality.checks.map((c) => (
+            <Check key={`${c.kind}-${c.camera ?? "all"}`} check={c} cameras={cameras} />
+          ))}
+        </ul>
+      </Disclosure>
+    </div>
+  );
+}
+
 export function SolverView({ reports }: { reports: readonly CalibrationReport[] }) {
   const first = reports[0];
   if (!first) return null;
@@ -123,27 +157,11 @@ export function SolverView({ reports }: { reports: readonly CalibrationReport[] 
         )}
       </div>
       {quality ? (
-        <div className="flex flex-col gap-2" data-testid="quality">
-          <div className="flex flex-wrap items-center gap-2">
-            <VerdictBadge verdict={quality.verdict} />
-            {reports.length > 1 && (
-              <span className="text-fg-muted">
-                first trial; over {reports.length} trials: {verdictCounts(reports)}
-              </span>
-            )}
-          </div>
-          <Disclosure
-            summary="calibration-rs's checks of the result"
-            count={quality.checks.length}
-            defaultOpen={quality.verdict !== "pass"}
-          >
-            <ul className="flex flex-col" data-testid="quality-checks">
-              {quality.checks.map((c) => (
-                <Check key={`${c.kind}-${c.camera ?? "all"}`} check={c} cameras={first.cameras} />
-              ))}
-            </ul>
-          </Disclosure>
-        </div>
+        <QualityView
+          quality={quality}
+          cameras={first.cameras}
+          note={reports.length > 1 ? `first trial; over ${reports.length} trials: ${verdictCounts(reports)}` : null}
+        />
       ) : (
         <p className="text-fg-muted">calibration-rs gave no quality verdict for this run.</p>
       )}

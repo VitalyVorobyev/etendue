@@ -14,7 +14,7 @@ etendue render    <scene> <scenario> -o <dir> [options]
 etendue detect    <dir>
 etendue calibrate <dir> [--noise <noise.json>] [--trials N] [--camera <id>] [--procedure <id | file>]
                   [--features <features.json>] [--laser-features <file>] [-o <report.json>] [--run <dir>]
-etendue real calibrate <id | dataset.toml> -o <dir>
+etendue real calibrate <id | dataset.toml> [--export <calibration.json>] -o <dir>
 etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
@@ -229,7 +229,7 @@ a full example.
 ## `real calibrate`
 
 ```text
-etendue real calibrate <id | dataset.toml | folder> -o <folder>
+etendue real calibrate <id | dataset.toml | folder> [--export <calibration.json>] -o <folder>
 ```
 
 Calibrates a **real** dataset: images and robot poses described by a calibration-rs
@@ -269,6 +269,20 @@ The output folder is kept as a run, like `calibrate --run`: `config.json` (the m
 `report.json` and `result.json` (calibration-rs's export, identical to `vcal run`'s
 `calibration.json`), with the detection cache in `.detections/`, so a second run into the same
 folder detects nothing again. Nothing is written to the dataset's folder.
+
+**A calibration calibration-rs ran.** With `--export`, the calibration is not run again: it is
+read from calibration-rs's export of it, such as `vcal run`'s `calibration.json` (calibration-rs
+1.0). The dataset is still detected (into `.detections/`), since the report's views left out and
+the twin's views come from the detections, but nothing is solved. The export must be of the
+manifest's topology and of the views the runner keeps; its residuals name them, and an export of
+another dataset or another topology is refused. `config.json` records the export's path. An export
+of the same manifest with calibration-rs's defaults reads back as the calibration etendue would
+have run, byte for byte.
+
+```bash
+vcal run /path/to/kuka_1/dataset.toml -o runs/vcal
+etendue real calibrate kuka_1 --export runs/vcal/calibration.json -o runs/real
+```
 
 There is no truth, so there are no compared rows and no closed-loop check. The report has the
 residuals of every feature and every view, calibration-rs's σ of each parameter and the noise the
@@ -325,7 +339,13 @@ It then sets the real run against its twin, per camera:
   solve minimises, and the distance from the plane in µm), real over twin;
 
 and, with several trials, per parameter: the real σ, the twin's predicted σ and its scatter over
-the trials, and how far the real estimate is from the twin's mean, in the twin's σ. A laser plane's
+the trials, and how far the real estimate is from the twin's mean, in the twin's σ.
+
+All of it is written as `twin_report.json` in the output folder (without `--exact`): the real
+estimate with its σ, both runs' residuals and calibration-rs's verdicts, the noise the twin was
+observed with, the comparison above, each camera's mean residual on the 8 × 6 grid (real and
+twin), and each view's residuals. It is the document the studio's
+[Real workspace](studio.md#real) shows; its schema is `schemas/real_twin.schema.json`. A laser plane's
 parameters are its normal's components `nx ny nz` and its distance `d` (mm), in its camera's
 frame, the sign taken to the truth's. Of the normal, the two components across it carry its
 scatter; the third, the one along it, moves only to second order.

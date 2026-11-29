@@ -1,0 +1,181 @@
+/**
+ * The Real workspace's native commands (`src-tauri/src/real.rs`, on `etendue real`'s library code,
+ * P20e): a real dataset calibrated by etendue or read from calibration-rs's export of it, its twin
+ * against it, and the planner's split-half check on its poses. Desktop only.
+ *
+ * The twin report's types are generated from `schemas/real_twin.schema.json` (the Rust
+ * `etendue_cli::real::TwinReport`, the file `etendue real twin` writes); the others mirror the
+ * shell's and `etendue_cli::real::SplitHalf`.
+ */
+
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+import type { Progress } from "./native";
+import type {
+  CameraVersus,
+  Calibration,
+  Estimated,
+  MapBin,
+  ParamVersus,
+  ResidualMap,
+  TwinReport,
+  ViewStat,
+  ViewVersus,
+  Whiteness,
+} from "./types/real-twin";
+
+export type {
+  CameraVersus,
+  Calibration,
+  Estimated,
+  MapBin,
+  ParamVersus,
+  ResidualMap,
+  TwinReport,
+  ViewStat,
+  ViewVersus,
+  Whiteness,
+};
+
+/** The file of a twin's report in its run folder (`etendue_cli::real::TWIN_REPORT`). */
+export const TWIN_REPORT = "twin_report.json";
+
+/** A dataset `local/datasets.toml` names, or a public one it does not (`found` false). */
+export interface LocalDataset {
+  id: string;
+  found: boolean;
+}
+
+/** A real dataset's calibration, kept (`RealCalibrated`). */
+export interface RealCalibrated {
+  /** The real run's folder. */
+  run: string;
+  dataset: string;
+  topology: string;
+  usable_views: number;
+  total_views: number;
+  /** Read from calibration-rs's export rather than calibrated. */
+  imported: boolean;
+}
+
+/** The planner's noise model (`etendue_synth::plan::NoiseModel`). */
+export interface NoiseModel {
+  pixel_sigma_px: number;
+  robot?: { rot_sigma_rad: number; trans_sigma_m: number };
+  /** The per-view error term `k` (absent: 1, white views). */
+  view_scatter?: number;
+}
+
+/** One split's halves (`SplitRow`). */
+export interface SplitRow {
+  split: string;
+  views: [number, number];
+  measured_mm: number;
+  predicted_mm: number;
+}
+
+/** A parameter group's σ (`GroupRow`). */
+export interface GroupRow {
+  group: string;
+  unit: string;
+  parameters: number;
+  planner: number | null;
+  real: number | null;
+  split_half: number | null;
+  real_ratio: number | null;
+  split_ratio: number;
+}
+
+/** `etendue real split-half`'s report, with its parameter groups and the planner's ratio. */
+export interface SplitHalfView {
+  procedure: string;
+  views: number;
+  model: NoiseModel;
+  white_model?: NoiseModel;
+  planner_mm: number;
+  planner_white_mm?: number;
+  planner_exact_robot_mm: number;
+  real_mm: number | null;
+  view_scatter: number | null;
+  split_half_mm: number;
+  splits: SplitRow[];
+  failed: string[];
+  groups: GroupRow[];
+  /** The planner's system σ over the split-half σ. */
+  ratio: number;
+}
+
+/** A dataset's runs kept in the datasets folder. */
+export interface KeptReal {
+  name: string;
+  folder: string;
+  real: boolean;
+  twin: boolean;
+  split_half: boolean;
+}
+
+/** How a native run ended. */
+export type RealOutcome<T> = ({ kind: "ok" } & T) | { kind: "cancelled" } | { kind: "failed"; message: string };
+
+/** The datasets `local/datasets.toml` names. */
+export function realDatasets(): Promise<LocalDataset[]> {
+  return invoke<LocalDataset[]>("real_datasets");
+}
+
+/** Pick a dataset folder, or (`export`) calibration-rs's export of a calibration; `null` if cancelled. */
+export function pickReal(title: string, exportFile: boolean): Promise<string | null> {
+  return invoke<string | null>("pick_real", { title, export: exportFile });
+}
+
+function channel(onProgress: (p: Progress) => void): Channel<Progress> {
+  const c = new Channel<Progress>();
+  c.onmessage = onProgress;
+  return c;
+}
+
+/** Calibrate `dataset` (an id or a picked folder), or read `exportPath`, its calibration-rs export. */
+export function realCalibrate(
+  runId: string,
+  dataset: string,
+  exportPath: string | null,
+  onProgress: (p: Progress) => void,
+): Promise<RealOutcome<RealCalibrated>> {
+  return invoke("real_calibrate", { runId, dataset, export: exportPath, onProgress: channel(onProgress) });
+}
+
+/** The twin of the real run in `run`, over `trials` seeded trials. */
+export function realTwin(
+  runId: string,
+  run: string,
+  trials: number,
+  seed: number,
+  onProgress: (p: Progress) => void,
+): Promise<RealOutcome<TwinReport>> {
+  return invoke("real_twin", { runId, run, trials, seed, onProgress: channel(onProgress) });
+}
+
+/** The planner's split-half check of the real run in `run`. */
+export function realSplitHalf(
+  runId: string,
+  run: string,
+  random: number,
+  seed: number,
+  onProgress: (p: Progress) => void,
+): Promise<RealOutcome<SplitHalfView>> {
+  return invoke("real_split_half", { runId, run, random, seed, onProgress: channel(onProgress) });
+}
+
+/** The real runs kept in the datasets folder. */
+export function realKept(): Promise<KeptReal[]> {
+  return invoke<KeptReal[]>("real_kept");
+}
+
+/** The split-half check kept in the dataset folder `folder`, if any. */
+export function realKeptSplitHalf(folder: string): Promise<SplitHalfView | null> {
+  return invoke<SplitHalfView | null>("real_kept_split_half", { folder });
+}
+
+/** A text file the studio may read (a kept run's, in the datasets folder). */
+export function readText(path: string): Promise<string> {
+  return invoke<string>("read_text", { path });
+}

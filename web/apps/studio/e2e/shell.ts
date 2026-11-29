@@ -24,6 +24,11 @@ export async function installShell(page: Page): Promise<void> {
       if (id !== undefined) callbacks.get(id)?.({ event, id: 0, payload: null });
     };
     w.__cancelled = false;
+    // The Real workspace (P20e): what its commands were asked; a test sets `__twinReports` (by
+    // dataset id), `__splitHalf` and `__files` (text files by path), and lets a twin finish with
+    // `__finishTwin`.
+    w.__real = [];
+    w.__files = {};
     // What `export_motion` and `check_project` were asked; a test may set `__projectCheck`.
     w.__exports = [];
     w.__checks = [];
@@ -82,6 +87,8 @@ export async function installShell(page: Page): Promise<void> {
             if (inProject(args.path as string)) return (args.path as string) in disk();
             return (await fetch(args.path as string, { method: "HEAD" })).ok;
           case "read_text": {
+            const kept = (w.__files as Record<string, string>)[args.path as string];
+            if (kept !== undefined) return kept;
             if (inProject(args.path as string)) {
               const text = disk()[args.path as string];
               if (text === undefined) throw new Error(`${args.path as string}: not found`);
@@ -106,7 +113,55 @@ export async function installShell(page: Page): Promise<void> {
             return { found: true, exe: "/Applications/Blender.app", version: "5.2.2", pin: "5.2", message: null };
           case "cancel_run":
             w.__cancelled = true;
+            (w.__cancelTwin as (() => void) | undefined)?.();
             return true;
+          case "real_datasets":
+            return [
+              { id: "DS8", found: true },
+              { id: "kuka_1", found: true },
+              { id: "private_rig", found: false },
+            ];
+          case "real_kept":
+            return w.__keptReal ?? [];
+          case "real_kept_split_half":
+            return w.__splitHalf ?? null;
+          case "pick_real":
+            return args.export ? "/data/kuka_1/vcal/calibration.json" : "/data/my_cell";
+          case "real_calibrate": {
+            (w.__real as unknown[]).push({ cmd, dataset: args.dataset, export: args.export });
+            const channel = (args.onProgress as { id: number }).id;
+            callbacks.get(channel)?.({ index: 0, message: { kind: "step", stage: "detect", done: 3, total: 30 } });
+            const id = (args.dataset as string).split("/").at(-1);
+            return {
+              kind: "ok",
+              run: `/repo/target/studio/real/${id}/real`,
+              dataset: id,
+              topology: "single_cam_handeye",
+              usable_views: 30,
+              total_views: 30,
+              imported: args.export != null,
+            };
+          }
+          case "real_twin": {
+            (w.__real as unknown[]).push({ cmd, run: args.run, trials: args.trials, seed: args.seed });
+            const channel = (args.onProgress as { id: number }).id;
+            callbacks.get(channel)?.({ index: 0, message: { kind: "step", stage: "calibrate", done: 4, total: 20 } });
+            // The twin lasts until the test finishes it (`__finishTwin`) or cancels it.
+            const finished = await new Promise<boolean>((resolve) => {
+              w.__finishTwin = () => resolve(true);
+              w.__cancelTwin = () => resolve(false);
+            });
+            if (!finished) return { kind: "cancelled" };
+            const id = (args.run as string).split("/").at(-2)!;
+            const report = (w.__twinReports as Record<string, object> | undefined)?.[id];
+            return report ? { kind: "ok", ...report } : { kind: "failed", message: `no twin of ${id}` };
+          }
+          case "real_split_half": {
+            (w.__real as unknown[]).push({ cmd, run: args.run, random: args.random, seed: args.seed });
+            const channel = (args.onProgress as { id: number }).id;
+            callbacks.get(channel)?.({ index: 0, message: { kind: "step", stage: "calibrate", done: 2, total: 21 } });
+            return { kind: "ok", ...(w.__splitHalf as object) };
+          }
           case "calibrate_dataset": {
             (w.__calibrations as unknown[]).push({ dir: args.dir, options: args.options, keep: args.keep });
             const channel = (args.onProgress as { id: number }).id;

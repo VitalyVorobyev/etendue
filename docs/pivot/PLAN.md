@@ -19,6 +19,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20a–P20d2 | real data (below) | R1, T1 pass; P1 retired; T1-laser pass on the frozen-rig stage, joint open |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
+| P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
 
 ### P23 — Studio gaps
@@ -230,6 +231,24 @@ manifests:
     and `book/src/cli.md`.
 - **P20e — Studio.** Open a dataset by id, calibrate it, and show the real report beside its
   twin's: residual maps, σ, verdicts.
+  - *Scope (2026-11-29):* what calibration-rs 1.0.0-rc.1 supports. Its project format and its
+    run-comparison and residual-map APIs are on its unreleased main only, so the reframed P20e's
+    "calibration-rs project as input" and P21 wait for its next release (see "Next").
+  - **Gate G20e** (set before measuring): on `kuka_1` and `DS8`, the numbers the studio shows are
+    `etendue real twin`'s report bit for bit: a Rust test of the studio's commands against the
+    CLI (local data), and a studio e2e on the CLI's reports with a mocked native layer (CI); the
+    studio e2e green with the new specs; a manual desktop smoke described in the record.
+  - *Status (2026-11-29):* done (`p20e/studio-real`, `docs/measurements/g20e_studio_real.md`).
+    G20e **passes**. The studio's Real workspace (desktop only) picks a dataset by id or folder,
+    calibrates it or reads calibration-rs's export of it (`etendue real calibrate --export`, new:
+    `vcal run`'s `calibration.json` reads back as etendue's calibration byte for byte), twins it
+    with progress and Cancel, and shows the twin report: noise model, per-camera residuals and
+    whiteness, per-parameter estimate and σ against the twin's σ and scatter, verdicts, per-view
+    residuals and residual maps. The planner panel runs `real split-half` on the dataset's poses.
+    `etendue real twin` now writes the report it shows (`twin_report.json`,
+    `etendue_cli::real::TwinReport`, `schemas/real_twin.schema.json`). Planning *new* poses for a
+    real cell is not offered: it needs the cell's robot model and candidates, which a dataset does
+    not carry.
 
 **Not in P20:** real-image import into a scene (the twin needs none), and robot models for
 real cells.
@@ -246,8 +265,9 @@ that side: it reads calibration-rs's runs as input, and it does not grow a secon
 real-calibration workflow.
 
 **Feature gaps, by value to a user.**
-1. Real data is CLI-only: `real calibrate`, `real twin` and `real split-half` have no studio
-   counterpart.
+1. ~~Real data is CLI-only~~: the studio's Real workspace (P20e) twins a dataset or calibration-rs's
+   export of its calibration. A calibration-rs *project* as input waits for calibration-rs's next
+   release.
 2. The private laser rigs' twins are not re-run (their paths are lost); the joint laser solve's
    σ is understated upstream (P20d2).
 3. The ground truth and the planner ignore the robot's self-occlusion and collisions.
@@ -256,7 +276,9 @@ real-calibration workflow.
    done in P23. Floating, planar and spherical URDF joints are still refused.
 
 **Proposed phases.**
-- **P21 — Adopt calibration-rs 1.0's analysis, delete etendue's copies.**
+- **P21 — Adopt calibration-rs 1.0's analysis, delete etendue's copies.** *Waits for
+  calibration-rs's next release:* `compare_runs`, `residual_map` and `discount_view_scatter` are
+  not in 1.0.0-rc.1 (crates.io), only on its unreleased main.
   - `discount_view_scatter` replaces etendue's robot-prior correction (`etendue-synth`
     `plan/robot_sigma.rs`, `Prediction::robot_prior_under_view_scatter`).
   - `analysis::residual_map` replaces T2's whiteness score (`etendue-cli` `real/versus.rs`).
@@ -264,11 +286,12 @@ real-calibration workflow.
   - `compare_camera_models` and `ParameterCovariance::variance_factor` back split-half.
   - Gate: the P20 tables are unchanged, or each change is explained, while code is deleted. It
     may settle DS8's open P1 reading with upstream's own estimator.
-- **P20e, reframed — the twin of a calibration-rs project.**
+- **P20e, reframed — the twin of a calibration-rs project.** What rc.1 allows is done (P20e
+  above: a dataset, or a calibration-rs run export, twinned in the studio). Left, waiting for
+  calibration-rs's next release (its project format is not in 1.0.0-rc.1):
   - The input is a calibration-rs project or run folder, not a dataset id that etendue
     calibrates itself. `real/resolve.rs` and the kept-real-run path shrink.
-  - The studio shows twin against real (residual maps, σ ratios, verdicts) and the planner's next
-    views. It hands run inspection to calibration-rs's Studio.
+  - Run inspection is handed to calibration-rs's Studio.
 - **P22 — Physical fidelity for planning.** Robot self-occlusion in the ground truth and the
   planner. Its radiometry and SNR part is done (P22b).
 

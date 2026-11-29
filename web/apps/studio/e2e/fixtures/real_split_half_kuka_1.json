@@ -1,0 +1,241 @@
+{
+  "procedure": "auto_single",
+  "views": 30,
+  "model": {
+    "pixel_sigma_px": 0.10798337220024726,
+    "robot": {
+      "rot_sigma_rad": 0.0007503166080493002,
+      "trans_sigma_m": 0.00039729187660141177
+    },
+    "view_scatter": 2.7912577907997536
+  },
+  "white_model": {
+    "pixel_sigma_px": 0.10798337220024726,
+    "robot": {
+      "rot_sigma_rad": 0.0007585020181786803,
+      "trans_sigma_m": 0.0004466440298694206
+    }
+  },
+  "planner_mm": 0.7176920621292899,
+  "planner_white_mm": 0.46107512638197173,
+  "planner_exact_robot_mm": 0.0031793152798800855,
+  "real_mm": 0.7705265799776225,
+  "view_scatter": 2.7912577907997536,
+  "split_half_mm": 0.8899317831150703,
+  "splits": [
+    {
+      "split": "interleaved",
+      "views": [15, 15],
+      "measured_mm": 1.1205567417556654,
+      "predicted_mm": 1.4618582695387925
+    },
+    {
+      "split": "halves",
+      "views": [15, 15],
+      "measured_mm": 2.64940121021562,
+      "predicted_mm": 2.3318778039759613
+    },
+    {
+      "split": "random 0",
+      "views": [15, 15],
+      "measured_mm": 1.4508966570695863,
+      "predicted_mm": 1.481411976264387
+    },
+    {
+      "split": "random 1",
+      "views": [15, 15],
+      "measured_mm": 1.9717050893379109,
+      "predicted_mm": 1.4673774048536325
+    },
+    {
+      "split": "random 2",
+      "views": [15, 15],
+      "measured_mm": 1.7793706195653574,
+      "predicted_mm": 1.5156648369859496
+    },
+    {
+      "split": "random 3",
+      "views": [15, 15],
+      "measured_mm": 1.6050396736533699,
+      "predicted_mm": 1.50039981267327
+    },
+    {
+      "split": "random 4",
+      "views": [15, 15],
+      "measured_mm": 1.7832430795180894,
+      "predicted_mm": 1.565505151215399
+    },
+    {
+      "split": "random 5",
+      "views": [15, 15],
+      "measured_mm": 1.8506750190393024,
+      "predicted_mm": 1.50415914361676
+    },
+    {
+      "split": "random 6",
+      "views": [15, 15],
+      "measured_mm": 3.185719219366996,
+      "predicted_mm": 1.5908640617795426
+    },
+    {
+      "split": "random 7",
+      "views": [15, 15],
+      "measured_mm": 1.8459806862086099,
+      "predicted_mm": 1.552859701042543
+    }
+  ],
+  "failed": [],
+  "params": [
+    {
+      "label": "cam0 fx",
+      "unit": "px",
+      "planner": 0.48209374768801905,
+      "real": 0.48967253609018635,
+      "split_half": 0.5390878691759061
+    },
+    {
+      "label": "cam0 fy",
+      "unit": "px",
+      "planner": 0.4782169232945792,
+      "real": 0.4855192787098163,
+      "split_half": 0.5625302246173408
+    },
+    {
+      "label": "cam0 cx",
+      "unit": "px",
+      "planner": 0.3906000970814266,
+      "real": 0.39058144845744636,
+      "split_half": 0.49032959145650057
+    },
+    {
+      "label": "cam0 cy",
+      "unit": "px",
+      "planner": 0.32929616439391013,
+      "real": 0.3302898599626886,
+      "split_half": 0.26994273428726206
+    },
+    {
+      "label": "cam0 k1",
+      "unit": "",
+      "planner": 0.00034566342504028624,
+      "real": 0.0003493670859361884,
+      "split_half": 0.0005332028121164847
+    },
+    {
+      "label": "cam0 k2",
+      "unit": "",
+      "planner": 0.0014754367002726356,
+      "real": 0.00148330222855043,
+      "split_half": 0.0023397840144966735
+    },
+    {
+      "label": "cam0 p1",
+      "unit": "",
+      "planner": 0.00003216220451754979,
+      "real": 0.00003234256347776116,
+      "split_half": 0.00002727024781104873
+    },
+    {
+      "label": "cam0 p2",
+      "unit": "",
+      "planner": 0.000041135399998280577,
+      "real": 0.00004125251066745317,
+      "split_half": 0.00004032375125823582
+    },
+    {
+      "label": "hand-eye rx",
+      "unit": "deg",
+      "planner": 0.029895835262308466,
+      "real": 0.03130142338303205,
+      "split_half": 0.04384260568209322
+    },
+    {
+      "label": "hand-eye ry",
+      "unit": "deg",
+      "planner": 0.028206350157774594,
+      "real": 0.029894547602723826,
+      "split_half": 0.024719933486519557
+    },
+    {
+      "label": "hand-eye rz",
+      "unit": "deg",
+      "planner": 0.020996789579242506,
+      "real": 0.02221216574059501,
+      "split_half": 0.00934497603499583
+    },
+    {
+      "label": "hand-eye tx",
+      "unit": "mm",
+      "planner": 0.4781317611608351,
+      "real": 0.5231415504862482,
+      "split_half": 0.5689211599768061
+    },
+    {
+      "label": "hand-eye ty",
+      "unit": "mm",
+      "planner": 0.52650290552768,
+      "real": 0.5792750328037972,
+      "split_half": 0.35771553436230374
+    },
+    {
+      "label": "hand-eye tz",
+      "unit": "mm",
+      "planner": 0.5506812431695771,
+      "real": 0.5930516506826758,
+      "split_half": 0.6969316163683102
+    }
+  ],
+  "groups": [
+    {
+      "group": "focal length (fx, fy)",
+      "unit": "px",
+      "parameters": 2,
+      "planner": 0.48015924821105593,
+      "real": 0.4876003294707127,
+      "split_half": 0.5509337456993603,
+      "real_ratio": 1.0154952921065556,
+      "split_ratio": 1.147632407507426
+    },
+    {
+      "group": "principal point (cx, cy)",
+      "unit": "px",
+      "parameters": 2,
+      "planner": 0.36125088216124884,
+      "real": 0.36169411072983293,
+      "split_half": 0.3957854141150114,
+      "real_ratio": 1.0014861184706765,
+      "split_ratio": 1.0601506575223674
+    },
+    {
+      "group": "distortion (k1, k2, p1, p2)",
+      "unit": "",
+      "parameters": 4,
+      "planner": null,
+      "real": null,
+      "split_half": null,
+      "real_ratio": 1.0061291577331841,
+      "split_ratio": 1.2820057336287918
+    },
+    {
+      "group": "hand-eye rotation",
+      "unit": "deg",
+      "parameters": 3,
+      "planner": 0.02664722829794914,
+      "real": 0.028088214545505318,
+      "split_half": 0.029555471922404434,
+      "real_ratio": 1.0549323565290105,
+      "split_ratio": 1.0192828275403398
+    },
+    {
+      "group": "hand-eye translation",
+      "unit": "mm",
+      "parameters": 3,
+      "planner": 0.5193152934838469,
+      "real": 0.5659643410005153,
+      "split_half": 0.5589708900253539,
+      "real_ratio": 1.090481256465371,
+      "split_ratio": 1.07689780525977
+    }
+  ],
+  "ratio": 0.8064573889215626
+}

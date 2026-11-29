@@ -13,10 +13,17 @@
 //! twin, against the real calibration's σ and the scatter between calibrations of halves of the
 //! real views.
 //!
+//! [`import`] reads a calibration calibration-rs ran elsewhere (`vcal run`'s export) as a real
+//! run, so it is twinned like one etendue calibrated. [`twin_report`] twins a real run and sets
+//! it against the real one in one document ([`TwinReport`]), which the CLI writes and the studio
+//! shows (P20e).
+//!
 //! A dataset is named by a manifest path or an id ([`resolve`]): the git-ignored
 //! `local/datasets.toml` maps ids to manifests, so a private dataset's path never leaves the
 //! machine.
 
+mod control;
+mod import;
 mod laser;
 mod report;
 mod resolve;
@@ -24,11 +31,13 @@ mod run;
 mod split_half;
 mod splits;
 mod twin;
+mod twin_report;
 mod versus;
 
+pub use import::import;
 pub use laser::{LaserResiduals, laser_residuals};
 pub use report::{RealSummary, RejectedView, ViewResiduals, report};
-pub use resolve::{DatasetSource, LOCAL_DATASETS, PUBLIC, resolve};
+pub use resolve::{DatasetSource, LOCAL_DATASETS, LocalDataset, PUBLIC, local_datasets, resolve};
 pub use run::{DETECTIONS, calibrate};
 pub use split_half::{
     GroupRow, P1, ParamRow, SplitCalibrations, SplitHalf, SplitHalfOptions, SplitRow,
@@ -36,6 +45,10 @@ pub use split_half::{
 };
 pub use splits::{Split, splits};
 pub use twin::{TakenView, Twin, taken_views, twin, twin_of};
+pub use twin_report::{
+    Calibration, Estimated, MapBin, ResidualMap, TWIN_REPORT, TWIN_REPORT_VERSION, TwinReport,
+    ViewStat, ViewVersus, twin_report,
+};
 pub use versus::{
     CameraVersus, LaserVersus, MIN_BIN, ParamVersus, Versus, Whiteness, versus, whiteness,
 };

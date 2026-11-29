@@ -115,7 +115,7 @@ fn print(id: &str, s: &SplitHalf) {
 fn dataset(id: &str, seeds: u64) -> Vec<String> {
     let source = real::resolve(id, &root()).unwrap();
     let real_run = root().join("target/p1").join(id).join("real");
-    let run = real::calibrate(&source, &real_run).unwrap();
+    let run = real::calibrate(&source, &real_run, &Control::new(&|_| {}, None)).unwrap();
     calibrate::write_real_run(&real_run, &source, &run).unwrap();
     let ctl = Control::new(&|_| {}, None);
     println!("## {id}\n");
