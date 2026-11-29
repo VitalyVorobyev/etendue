@@ -1,0 +1,177 @@
+/**
+ * A mocked Tauri shell for the e2e suite: `window.__TAURI_INTERNALS__` is injected before the app
+ * loads, so `invoke` reaches canned commands instead of Rust. The "filesystem" is the preview
+ * server: the mocked `data_root` is `/repo`, and files under it are fetched from the served
+ * repository, so absolute paths and URLs coincide. A picked project (`/proj`) and the bank
+ * (`/bank`) live in sessionStorage, so they survive a reload.
+ */
+
+import type { Page } from "@playwright/test";
+
+export async function installShell(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const callbacks = new Map<number, (data: unknown) => void>();
+    let next = 1;
+    const w = window as unknown as Record<string, unknown>;
+    w.__requests = [];
+    w.__calibrations = [];
+    // Event listeners the studio registers (`tauri://close-requested`), and whether the window
+    // was destroyed: a test fires the event and checks.
+    w.__listeners = {};
+    w.__destroyed = false;
+    w.__fire = (event: string) => {
+      const id = (w.__listeners as Record<string, number>)[event];
+      if (id !== undefined) callbacks.get(id)?.({ event, id: 0, payload: null });
+    };
+    w.__cancelled = false;
+    // A project folder the user "picks", and the user's bank, kept in sessionStorage so they
+    // survive a reload.
+    const PROJECT = "/proj";
+    const BANK = "/bank";
+    const disk = (): Record<string, string> =>
+      JSON.parse(sessionStorage.getItem("fake-disk") ?? "{}") as Record<string, string>;
+    const store = (files: Record<string, string>) => sessionStorage.setItem("fake-disk", JSON.stringify(files));
+    const inProject = (path: string) => [PROJECT, BANK].some((dir) => path === dir || path.startsWith(`${dir}/`));
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
+    w.__TAURI_INTERNALS__ = {
+      transformCallback: (cb: (data: unknown) => void) => {
+        const id = next++;
+        callbacks.set(id, cb);
+        return id;
+      },
+      unregisterCallback: (id: number) => callbacks.delete(id),
+      convertFileSrc: (path: string) => path,
+      metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+      invoke: async (cmd: string, args: Record<string, unknown>) => {
+        switch (cmd) {
+          case "data_root":
+            return { root: "/repo", datasets: "/repo/target/studio" };
+          case "pick":
+            return args.directory ? [PROJECT] : [];
+          case "write_text": {
+            const files = disk();
+            files[args.path as string] = args.text as string;
+            store(files);
+            return null;
+          }
+          case "remove_file": {
+            const files = disk();
+            const path = args.path as string;
+            if (!inProject(path)) throw new Error(`${path}: not in a folder chosen in the studio`);
+            if (!(path in files)) throw new Error(`${path}: not a file`);
+            delete files[path];
+            store(files);
+            return null;
+          }
+          case "open_bank": {
+            const files = disk();
+            const path = `${BANK}/etendue-bank.json`;
+            files[path] ??= `${JSON.stringify({ version: 1, name: "My bank" }, null, 2)}\n`;
+            store(files);
+            return [BANK, JSON.parse(files[path]) as unknown];
+          }
+          case "open_project": {
+            const text = disk()[`${args.dir as string}/etendue-project.json`];
+            if (text === undefined) throw new Error(`${args.dir as string}: no etendue-project.json`);
+            return JSON.parse(text) as unknown;
+          }
+          case "path_exists":
+            if (inProject(args.path as string)) return (args.path as string) in disk();
+            return (await fetch(args.path as string, { method: "HEAD" })).ok;
+          case "read_text": {
+            if (inProject(args.path as string)) {
+              const text = disk()[args.path as string];
+              if (text === undefined) throw new Error(`${args.path as string}: not found`);
+              return text;
+            }
+            const res = await fetch(args.path as string);
+            if (!res.ok) throw new Error(`${args.path as string}: not found`);
+            return res.text();
+          }
+          case "list_dir": {
+            if (inProject(args.path as string)) {
+              const dir = `${args.path as string}/`;
+              return Object.keys(disk())
+                .filter((p) => p.startsWith(dir) && !p.slice(dir.length).includes("/"))
+                .map((p) => p.slice(dir.length))
+                .sort();
+            }
+            const res = await fetch(`${args.path as string}/.index.json`);
+            return res.ok ? ((await res.json()) as string[]) : [];
+          }
+          case "blender_status":
+            return { found: true, exe: "/Applications/Blender.app", version: "5.2.2", pin: "5.2", message: null };
+          case "cancel_run":
+            w.__cancelled = true;
+            return true;
+          case "calibrate_dataset": {
+            (w.__calibrations as unknown[]).push({ dir: args.dir, options: args.options, keep: args.keep });
+            const channel = (args.onProgress as { id: number }).id;
+            callbacks.get(channel)?.({ index: 0, message: { kind: "step", stage: "calibrate", done: 0, total: 1 } });
+            // The native report on closed_loop_ur5e's exact observations (global setup), or,
+            // over several trials, a real run with noise (NOISY_RUN).
+            const trials = (args.options as { trials?: number }).trials ?? 1;
+            return { kind: "ok", ...((trials > 1 ? w.__noisyRun : w.__calibrationRun) as object) };
+          }
+          case "calibration_runs": {
+            // Every run calibrated so far, kept where the studio asked.
+            const kept = (w.__calibrations as { dir: string; options: object; keep: string }[]).filter((c) =>
+              c.keep.startsWith(`${args.folder as string}/`),
+            );
+            const runs = kept
+              .map((c) => ({
+                name: c.keep.split("/").at(-1),
+                config: { version: 1, dataset: c.dir, options: c.options },
+                run: w.__calibrationRun,
+              }))
+              .sort((a, b) => (a.name! < b.name! ? -1 : 1));
+            return { runs, unreadable: [] };
+          }
+          case "generate_dataset": {
+            (w.__requests as unknown[]).push(args.request);
+            const channel = (args.onProgress as { id: number }).id;
+            const send = (index: number, message: unknown) => callbacks.get(channel)?.({ index, message });
+            send(0, { kind: "step", stage: "render", done: 1, total: 2 });
+            send(1, { kind: "log", line: "etendue: rendered exr/cam_left/cap_000.exr" });
+            // The run lasts until the test lets it finish (`__finishRun`), not for a set time.
+            await new Promise((resolve) => {
+              w.__finishRun = resolve;
+            });
+            const request = args.request as { output: string };
+            return {
+              kind: "ok",
+              output: request.output,
+              gt: { captures: 20, views: 40, visible: 2160, points: 54 },
+              render: { images: 40, cameras: ["cam_left", "cam_right"] },
+              detection: [
+                {
+                  camera: "cam_left",
+                  views: 20,
+                  ok: 20,
+                  no_board: 0,
+                  partial: 0,
+                  ambiguous: 0,
+                  undecoded: 0,
+                  points: 1080,
+                  mislabelled: 0,
+                  unmatched: 0,
+                  off_board: 0,
+                  rms_px: 0.0505,
+                  max_px: 0.1417,
+                },
+              ],
+            };
+          }
+          case "plugin:event|listen":
+            (w.__listeners as Record<string, number>)[args.event as string] = args.handler as number;
+            return args.handler;
+          case "plugin:window|destroy":
+            w.__destroyed = true;
+            return null;
+          default:
+            return null;
+        }
+      },
+    };
+  });
+}
