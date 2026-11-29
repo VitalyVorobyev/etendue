@@ -1,5 +1,5 @@
 import { LineChart, type Series } from "@vitavision/charts";
-import { Button, Callout, Input, SegmentedControl, Select, Switch } from "@vitavision/ui";
+import { Button, Input, SegmentedControl, Select, Switch } from "@vitavision/ui";
 import { PackagePlus } from "lucide-react";
 import { useDeferredValue, useMemo } from "react";
 
@@ -11,6 +11,8 @@ import { type Live, SliderRow } from "../panels/controls/SliderRow";
 import { type RigAnalysis, tiltSweep } from "./analysis";
 import { type RigParams, fromItem, tiltOf, unitOfHead, unitOfItem, withWorkingDistance } from "./design";
 import type { VoxelShow } from "./RigView";
+import { countRender } from "../state/renders";
+import { KernelError } from "../panels/KernelError";
 
 const DEG = 180 / Math.PI;
 const OPTICS_HEAD = "__optics";
@@ -44,6 +46,7 @@ export function RigForm({
   onSave: ((p: RigParams) => Promise<boolean>) | null;
   onPlace: ((p: RigParams) => void) | null;
 }) {
+  countRender("RigForm");
   const p = params;
   const stereo = p.arrangement === "stereo";
   const tilt = tiltOf(p);
@@ -310,12 +313,11 @@ export function RigReadouts({
   show: VoxelShow;
   onShow: (s: VoxelShow) => void;
 }) {
+  countRender("RigReadouts");
   if (typeof analysis === "string") {
     return (
       <div className="p-3">
-        <Callout tone="warning" title="The kernel refused this rig">
-          <p>{analysis}</p>
-        </Callout>
+        <KernelError title="The kernel refused this rig" failure={analysis} />
       </div>
     );
   }

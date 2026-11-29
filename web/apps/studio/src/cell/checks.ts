@@ -7,7 +7,7 @@
 import type { BakedScenario, IkAnswer, RobotSource, SceneSpec } from "@etendue/wasm";
 import { type Iso3, composeIso3, invertIso3 } from "@vitavision/three";
 
-import { describeFailure, withScene } from "../kernel/etendue";
+import { describeFailure, failureLine, withScene } from "../kernel/etendue";
 
 /** What one camera sees of the target at the start pose. */
 export interface View {
@@ -34,9 +34,7 @@ function poseOf(baked: BakedScenario, frame: string): Iso3 | null {
 }
 
 function failure(e: unknown): string {
-  const f = describeFailure(e);
-  const issue = f.issues[0];
-  return issue ? `${issue.path}: ${issue.message}` : f.message;
+  return failureLine(describeFailure(e, "The kernel refused this cell"));
 }
 
 /** The checks of `scene` (the target `target`) with `robots`. */

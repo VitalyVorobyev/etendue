@@ -1,5 +1,5 @@
 import { type FrameTreeRuntime, type Iso3, invertIso3 } from "@vitavision/three";
-import { Button, Callout, ConfirmDialog, Empty } from "@vitavision/ui";
+import { Button, ConfirmDialog, Empty } from "@vitavision/ui";
 import {
   AppShell,
   PlaybackBar,
@@ -36,6 +36,8 @@ import { DatasetRunner } from "./state/datasetRun";
 import { useUnsavedGuard } from "./state/guard";
 import { useEditShortcuts } from "./state/shortcuts";
 import { Studio, initialExample, useStudio } from "./state/studio";
+import { countRender } from "./state/renders";
+import { KernelError } from "./panels/KernelError";
 
 /** A value that belongs to one opened document: it resets when another one opens. */
 interface Scoped<T> {
@@ -64,6 +66,7 @@ function storedMode(modes: Mode[]): Mode {
 const SCENE_MODES: readonly Mode[] = ["setup", "motion", "images", "dataset"];
 
 export function App() {
+  countRender("App");
   const [studio] = useState(() => new Studio(createPlayhead(1, 0.01)));
   const [runner] = useState(() => new DatasetRunner(studio));
   const [calibration] = useState(() => new CalibrationRunner());
@@ -336,9 +339,7 @@ export function App() {
   ) : (
     <div className="grid h-full place-items-center p-6">
       {failure ? (
-        <Callout tone="error" title={failure.title}>
-          {failure.message}
-        </Callout>
+        <KernelError failure={failure} />
       ) : (
         <Empty>{loading ? "Loading…" : "Open an example from the File menu, or drop a scene.json."}</Empty>
       )}
@@ -353,16 +354,7 @@ export function App() {
     setSelected(id);
   };
   const optics = useOpticsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
-  const rigs = useRigsWorkspace({
-    studio,
-    project,
-    head: optics.edited,
-    shownHead: optics.params,
-    current,
-    loading,
-    parent: placeParent,
-    onPlaced,
-  });
+  const rigs = useRigsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
 
   const left = mode === "setup" ? setup.left : null;
   const right = mode === "setup" ? setup.right : mode === "motion" ? motion.right : null;

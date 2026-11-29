@@ -26,6 +26,7 @@ import { ObservationPreview } from "./ObservationPreview";
 import { useObservations } from "./observations";
 import type { ViewChoice } from "./ResidualViews";
 import { useResiduals } from "./useResiduals";
+import { KernelError } from "../panels/KernelError";
 
 export interface CalibrateWorkspace {
   /** The dataset and the calibration, beside the 3-D view. */
@@ -203,10 +204,14 @@ export function useCalibrateWorkspace({
             ? `The calibration's residuals${trials > 1 ? " (first trial)" : ""} at each capture: a dot is an observed point (green within the RMS, amber up to twice it, red beyond), a cross its reprojection, the line the residual ×${residualScale}.`
             : form.source === "detected"
               ? "The detector's observations are in the dataset's images."
-              : (observeError ??
-                "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped.")}
+              : observeError === null
+                ? "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped."
+                : null}
         </span>
       </div>
+      {observeError !== null && !showResiduals && form.source !== "detected" && (
+        <KernelError title="The kernel could not observe the captures" failure={observeError} />
+      )}
       {shownCamera && runtime && (
         <div className="min-h-0 flex-1">
           <CameraView

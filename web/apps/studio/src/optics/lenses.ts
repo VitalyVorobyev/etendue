@@ -8,6 +8,7 @@ import { type LensPart, headOptimise } from "@etendue/wasm";
 
 import { analyse } from "./analysis";
 import { type HeadParams, toDesign, withLens, withSetting } from "./design";
+import { describeFailure, failureLine } from "../kernel/etendue";
 
 export interface LensCandidate {
   /** The lens's library reference and name. */
@@ -29,7 +30,7 @@ export interface LensMiss {
   reason: string;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message.split("\n")[0]! : String(e));
+const message = (e: unknown) => failureLine(describeFailure(e, "The kernel refused this lens"));
 
 export function searchLenses(
   p: HeadParams,

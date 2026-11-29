@@ -3,6 +3,7 @@ import { SegmentedControl } from "@vitavision/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { stripeWidth } from "./analysis";
+import { countRender } from "../state/renders";
 
 /** What the map shows. */
 export type Metric = "blur" | "stripe" | "depth" | "lateral" | "triangulation" | "snr" | "signal";
@@ -75,6 +76,7 @@ export function PlaneMap({
   width: number;
   blurLimitPx: number;
 }) {
+  countRender("PlaneMap");
   const [metric, setMetric] = useState<Metric>("blur");
   const [hover, setHover] = useState<{ a: number; b: number; value: number | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

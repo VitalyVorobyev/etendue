@@ -4,9 +4,8 @@ import { Button, Callout, Input, NumberInput, ReadoutStrip, Select, Switch } fro
 import { Check, Sparkles } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
 
-import { toast } from "@vitavision/workbench";
-
-import { describeFailure } from "../kernel/etendue";
+import { type KernelFailure, describeFailure } from "../kernel/etendue";
+import { KernelError, toastFailure } from "./KernelError";
 
 const DEG = 180 / Math.PI;
 
@@ -167,12 +166,12 @@ function SuggestPoses({
   const cap = Math.min(kept, CURVE_POSES);
   const shown = Math.max(1, Math.min(budget, cap));
   const input = useDeferredValue({ spec, noise, cap });
-  const curve = useMemo((): { ok: PlannedPoses } | { error: string } | null => {
+  const curve = useMemo((): { ok: PlannedPoses } | { error: KernelFailure } | null => {
     if (input.cap === 0) return null;
     try {
       return { ok: session.planPoses(input.spec, { budget: input.cap, noise_px: input.noise }) };
     } catch (e) {
-      return { error: describeFailure(e).message };
+      return { error: describeFailure(e, "Cannot suggest poses") };
     }
   }, [session, input]);
   const plan = curve && "ok" in curve ? curve.ok : null;
@@ -188,11 +187,7 @@ function SuggestPoses({
   }, [plan]);
   if (kept === 0) return null;
   if (curve && "error" in curve) {
-    return (
-      <Callout tone="warning" title="Cannot suggest poses">
-        {curve.error}
-      </Callout>
-    );
+    return <KernelError title="Cannot suggest poses" failure={curve.error} />;
   }
   const planned = plan?.sigma_mm[shown - 1];
   const grid = plan?.grid_sigma_curve_mm[shown - 1];
@@ -201,7 +196,7 @@ function SuggestPoses({
       const chosen = session.planPoses(spec, { budget: shown, noise_px: noise });
       onApply({ candidates: generated.candidates, scenario: chosen.scenario });
     } catch (e) {
-      toast({ title: "Cannot suggest poses", description: describeFailure(e).message, tone: "error" });
+      toastFailure("Cannot suggest poses", e);
     }
   };
   return (
@@ -295,13 +290,12 @@ export function GeneratorPanel({
   onApply: (generated: GeneratedPoses) => void;
 }) {
   const [spec, setSpec] = useState<GeneratorSpec | null>(() => initial ?? defaultSpec(scene));
-  const result = useMemo((): { ok: GeneratedPoses } | { error: string } | null => {
+  const result = useMemo((): { ok: GeneratedPoses } | { error: KernelFailure } | null => {
     if (!spec) return null;
     try {
       return { ok: session.generatePoses(spec) };
     } catch (e) {
-      const f = describeFailure(e);
-      return { error: f.message };
+      return { error: describeFailure(e, "Cannot generate") };
     }
   }, [session, spec]);
   useEffect(() => {
@@ -396,11 +390,7 @@ export function GeneratorPanel({
         onCheckedChange={(return_home) => set({ return_home })}
         label="Return home at the end"
       />
-      {result && "error" in result && (
-        <Callout tone="error" title="Cannot generate">
-          {result.error}
-        </Callout>
-      )}
+      {result && "error" in result && <KernelError title="Cannot generate" failure={result.error} />}
       {generated && (
         <div className="space-y-2" data-testid="generator-summary">
           <ReadoutStrip

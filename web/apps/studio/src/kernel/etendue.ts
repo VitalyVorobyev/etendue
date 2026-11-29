@@ -135,8 +135,11 @@ export function withScene<T>(
   }
 }
 
-/** Describe any error thrown while loading or baking. */
-export function describeFailure(error: unknown): KernelFailure {
+/**
+ * Describe any error thrown while loading or baking, or by the kernel. An error that is not the
+ * kernel's (a file that does not read) is titled `fallback`.
+ */
+export function describeFailure(error: unknown, fallback = "Loading failed"): KernelFailure {
   if (isEtendueError(error)) {
     const e: EtendueError = error;
     const title =
@@ -149,5 +152,11 @@ export function describeFailure(error: unknown): KernelFailure {
             : "Bad input";
     return { title, message: e.message.split("\n")[0] ?? e.message, issues: e.issues ?? [] };
   }
-  return { title: "Loading failed", message: error instanceof Error ? error.message : String(error), issues: [] };
+  return { title: fallback, message: error instanceof Error ? error.message : String(error), issues: [] };
+}
+
+/** One line for `failure`: its message, and the first document path it names. */
+export function failureLine(failure: KernelFailure): string {
+  const issue = failure.issues[0];
+  return issue ? `${failure.message} (${issue.path}: ${issue.message})` : failure.message;
 }

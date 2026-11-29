@@ -11,6 +11,7 @@ import { type ReactNode, useMemo, useState } from "react";
 
 import { profile } from "./profile";
 import { SensorStripes } from "./SensorStripes";
+import { countRender } from "../state/renders";
 
 type View = "sensor" | "blur" | "resolution";
 
@@ -53,6 +54,7 @@ export function RangeViews({
   /** Where the laser is focused, along it (m), when its waist is known. */
   focus: number | null;
 }) {
+  countRender("RangeViews");
   const [view, setView] = useState<View>("sensor");
   const p = useMemo(() => profile(map, range), [map, range]);
   const stripe = p.stripe_px.some(Number.isFinite);

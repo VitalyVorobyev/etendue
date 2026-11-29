@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Camera, Clock, MoveRight, Pin, Splin
 import { useMemo } from "react";
 
 import { useThrottledPlayhead } from "../kernel/useThrottled";
+import { countRender } from "../state/renders";
 
 const ICON = {
   ptp_joints: MoveRight,
@@ -77,6 +78,7 @@ export function StepList({
   playhead: Playhead;
   onSteps?: ((steps: Step[], label: string) => void) | undefined;
 }) {
+  countRender("StepList");
   const k = useThrottledPlayhead(playhead, 100);
   const captures = useMemo(
     () => baked.samples.flatMap((s, index) => (s.capture ? [{ id: s.capture.id, index }] : [])),

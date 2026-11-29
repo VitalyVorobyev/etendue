@@ -4,12 +4,11 @@
  * chosen; a failure (a scenario that does not compile) is shown.
  */
 
-import { toast } from "@vitavision/workbench";
-
 import { exportFile, jsonText } from "../io/export";
 import { parentDir } from "../io/tauri";
-import { type Baked, describeFailure } from "../kernel/etendue";
+import type { Baked } from "../kernel/etendue";
 import type { ExportItem } from "./Header";
+import { toastFailure } from "./KernelError";
 
 export function exportsOf(current: Baked | null, robot: string | null): ExportItem[] {
   const scenario = current?.loaded.scenario ?? null;
@@ -20,8 +19,7 @@ export function exportsOf(current: Baked | null, robot: string | null): ExportIt
     try {
       body = text();
     } catch (e) {
-      const failure = describeFailure(e);
-      toast({ title: `Could not export: ${failure.title}`, description: failure.message, tone: "error" });
+      toastFailure(`Could not export ${name}`, e);
       return;
     }
     void exportFile(title, { name, text: body, type }, dir);

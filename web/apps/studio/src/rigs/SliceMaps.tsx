@@ -13,6 +13,7 @@ import { Quaternion, Vector3 } from "three";
 
 import type { RigAnalysis } from "./analysis";
 import { type RigParams, tiltOf, withWorkingDistance } from "./design";
+import { countRender } from "../state/renders";
 
 /** One colour per count, 1 to 8 views, cool to warm (viridis into plasma), as RGB. */
 const VIEW_RGB: [number, number, number][] = [
@@ -228,6 +229,7 @@ export function SliceMaps({
   params: RigParams;
   onChange?: ((p: RigParams) => void) | undefined;
 }) {
+  countRender("SliceMaps");
   const { grid, coverage, layout } = analysis;
   const [nx, ny, nz] = grid.n;
   const [gx0, gy0, gz0] = grid.min;

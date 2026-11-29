@@ -1,5 +1,5 @@
 import { type HeadOptimum, headOptimise } from "@etendue/wasm";
-import { Button, Callout, Input, Switch } from "@vitavision/ui";
+import { Button, Input, Switch } from "@vitavision/ui";
 import { Crosshair, PackagePlus, Sparkles } from "lucide-react";
 import { useState } from "react";
 
@@ -12,6 +12,9 @@ import { type HeadParams, aimDistance, fromItem, laserParams, toDesign, withLens
 import { LensSearch } from "./LensSearch";
 import { noiseOf } from "./stripe";
 import { ExposureFold, StripeFold } from "./StripePanels";
+import { countRender } from "../state/renders";
+import { KernelError } from "../panels/KernelError";
+import { describeFailure, failureLine } from "../kernel/etendue";
 
 const DEG = 180 / Math.PI;
 
@@ -45,6 +48,7 @@ export function OpticsForm({
   /** Put the head into the open cell; `null` when no cell is open. */
   onPlace: ((p: HeadParams) => void) | null;
 }) {
+  countRender("OpticsForm");
   const [tiltFree, setTiltFree] = useState(true);
   const [optimum, setOptimum] = useState<{ for: HeadParams; result: HeadOptimum } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +67,7 @@ export function OpticsForm({
       setOptimum({ for: p, result });
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message.split("\n")[0]! : String(e));
+      setError(failureLine(describeFailure(e, "The optimiser failed")));
     }
   };
   const result = optimum?.for === p ? optimum.result : null;
@@ -393,7 +397,7 @@ export function OpticsForm({
             </div>
           </div>
         )}
-        {error && <p className="text-xs text-defect">{error}</p>}
+        {error && <KernelError title="The optimiser failed" failure={error} />}
         <LensSearch params={p} project={project} tiltFree={tiltFree} onApply={onChange} />
       </Fold>
       <Fold title="Library" summary={project?.manifest.name ?? ""}>
@@ -431,12 +435,11 @@ const um = (m: number) => `${(m * 1e6).toFixed(1)} µm`;
 
 /** What the design gives: the camera's derived optics and the window's worst figures. */
 export function OpticsReadouts({ params, analysis }: { params: HeadParams; analysis: HeadAnalysis | string }) {
+  countRender("OpticsReadouts");
   if (typeof analysis === "string") {
     return (
       <div className="p-3">
-        <Callout tone="warning" title="The kernel refused this head">
-          <p>{analysis}</p>
-        </Callout>
+        <KernelError title="The kernel refused this head" failure={analysis} />
       </div>
     );
   }

@@ -29,6 +29,7 @@ import type { Cell } from "../io/project";
 
 import { isTauri } from "../io/tauri";
 import { pickJsonFiles } from "../kernel/native";
+import { countRender } from "../state/renders";
 
 /** The studio's workspaces. Each keeps the 3D view or the camera images as its main surface. */
 export type Mode = "library" | "optics" | "rigs" | "setup" | "motion" | "images" | "dataset";
@@ -128,6 +129,7 @@ export function Header({
   /** Check the open project as `etendue project check` does (the desktop app); `null` where it cannot. */
   onCheckProject: (() => void) | null;
 }) {
+  countRender("Header");
   const native = isTauri();
   const input = useRef<HTMLInputElement>(null);
   const lastUndo = undo?.at(-1);

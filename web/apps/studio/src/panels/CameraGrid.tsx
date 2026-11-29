@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import type { PoseSource } from "../kernel/posed";
 import { CameraView } from "./CameraView";
+import { countRender } from "../state/renders";
 
 /** Grid columns for `n` tiles: one row up to three cameras, then two rows. */
 function columns(n: number): number {
@@ -43,6 +44,7 @@ export function CameraGrid({
   focus: string | null;
   onFocus: (camera: string | null) => void;
 }) {
+  countRender("CameraGrid");
   const [hover, setHover] = useState<string | null>(null);
   if (cameras.length === 0) return <Empty>The scene has no cameras.</Empty>;
   if (!runtime) return null;

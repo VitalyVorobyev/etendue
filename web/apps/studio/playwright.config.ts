@@ -6,7 +6,15 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "e2e",
-  testMatch: ["studio.spec.ts", "tauri.spec.ts", "tauri_tools.spec.ts", "cell_builder.spec.ts", "optics_snr.spec.ts"],
+  testMatch: [
+    "studio.spec.ts",
+    "tauri.spec.ts",
+    "tauri_tools.spec.ts",
+    "renders.spec.ts",
+    "drafts.spec.ts",
+    "cell_builder.spec.ts",
+    "optics_snr.spec.ts",
+  ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,
   fullyParallel: true,

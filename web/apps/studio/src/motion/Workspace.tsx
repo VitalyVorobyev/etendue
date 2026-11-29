@@ -6,14 +6,14 @@
 
 import type { FrameTreeRuntime } from "@vitavision/three";
 import { Button, Empty, Panel, SegmentedControl, Select } from "@vitavision/ui";
-import { type Playhead, toast } from "@vitavision/workbench";
+import type { Playhead } from "@vitavision/workbench";
 import type { GeneratedPoses } from "@etendue/wasm";
 import { ChevronDown, ChevronUp, Pin } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 
-import { type Baked, describeFailure } from "../kernel/etendue";
+import type { Baked } from "../kernel/etendue";
 import type { PoseOverride } from "../kernel/posed";
-import { useThrottledPlayhead } from "../kernel/useThrottled";
+import { usePlayheadSelect } from "../kernel/useThrottled";
 import { GeneratorPanel } from "../panels/GeneratorPanel";
 import { JointChart, type JointQuantity } from "../panels/JointChart";
 import { StepList } from "../panels/StepList";
@@ -22,6 +22,7 @@ import { type Jog, bakedQ, jogOverrides, motionSteps, reteach, robotFrames, teac
 import { JogPanel } from "../robot/JogPanel";
 import { stepAt, tcpPath } from "../scene/TcpPath";
 import type { Studio } from "../state/studio";
+import { toastFailure } from "../panels/KernelError";
 
 const NO_OVERRIDES: readonly PoseOverride[] = [];
 
@@ -77,8 +78,9 @@ export function useMotionWorkspace({
   const [chartOpen, setChartOpen] = useState(true);
   const [quantity, setQuantity] = useState<JointQuantity>("position");
 
-  const k = useThrottledPlayhead(playhead, 50);
   const jogging = current !== null && active && panel === "jog" && !playing;
+  // The playhead only while jogging: following it always would re-render the studio as it plays.
+  const k = usePlayheadSelect(playhead, 50, jogging ? (i) => i : null) ?? 0;
   const jogFrames = useMemo(() => {
     const robot = jogRobot ?? current?.loaded.scene.robots?.[0]?.id;
     return robot && current ? { robot, frames: robotFrames(current.loaded.robots, robot) } : null;
@@ -130,8 +132,7 @@ export function useMotionWorkspace({
     try {
       studio.setScenario(current.session.resolveScenario(scenario), "resolve IK");
     } catch (e) {
-      const failure = describeFailure(e);
-      toast({ title: failure.title, description: failure.message, tone: "error" });
+      toastFailure("Could not resolve IK", e);
     }
   };
 
@@ -147,7 +148,12 @@ export function useMotionWorkspace({
         : [],
     [current],
   );
-  const pathStep = active && current ? stepAt(report, current.baked.samples[k]?.t ?? 0, true) : -1;
+  const pathStep =
+    usePlayheadSelect(
+      playhead,
+      50,
+      active && current ? (i) => stepAt(report, current.baked.samples[i]?.t ?? 0, true) : null,
+    ) ?? -1;
   const paths = useMemo(
     () => ({ data: tcpPaths, report, current: pathStep, onSeek: (i: number) => playhead.set(i) }),
     [tcpPaths, report, pathStep, playhead],

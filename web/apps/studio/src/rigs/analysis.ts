@@ -21,6 +21,7 @@ import {
 import { imageBorderPixels } from "@vitavision/three";
 import { Matrix4, Quaternion, Vector3 } from "three";
 
+import { describeFailure, failureLine } from "../kernel/etendue";
 import { IDENTITY } from "../scene/edit";
 import { type RigParams, tiltOf, toLayout } from "./design";
 
@@ -100,7 +101,7 @@ export function volumesOf(coverage: RigCoverage, cameras: number): RigVolumes {
   };
 }
 
-/** Analyse `p`; a string says why the kernel refused it. */
+/** Analyse `p`; a string says why the kernel refused it (`failureLine`). */
 export function analyse(p: RigParams): RigAnalysis | string {
   try {
     const layout = toLayout(p);
@@ -158,7 +159,7 @@ export function analyse(p: RigParams): RigAnalysis | string {
       neighbour_m: c0 && c1 ? at(c0).distanceTo(at(c1)) : 0,
     };
   } catch (e) {
-    return e instanceof Error ? e.message.split("\n")[0]! : String(e);
+    return failureLine(describeFailure(e, "The kernel refused it"));
   }
 }
 

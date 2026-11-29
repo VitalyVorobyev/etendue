@@ -7,6 +7,7 @@ import type { HeadAnalysis } from "./analysis";
 import { Anatomy3D } from "./Anatomy3D";
 import type { HeadParams } from "./design";
 import { SectionView } from "./SectionView";
+import { countRender } from "../state/renders";
 
 type View = "section" | "3d";
 
@@ -24,6 +25,7 @@ export function HeadView({
   params: HeadParams;
   onChange: (p: HeadParams) => void;
 }) {
+  countRender("HeadView");
   const [view, setView] = useState<View>("section");
   return (
     <div className="relative h-full min-h-0">

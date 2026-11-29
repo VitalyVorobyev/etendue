@@ -46,6 +46,7 @@ import {
   targetCoverage,
 } from "./assemble";
 import { type CellChecks, type View, aimRobot, checkCell } from "./checks";
+import { KernelError } from "../panels/KernelError";
 
 const DEG = 180 / Math.PI;
 /** The edit's label: what Undo names. */
@@ -189,11 +190,7 @@ function ItemSelect({
 function Views({ checks }: { checks: CellChecks | null }) {
   if (!checks) return null;
   if (checks.problem) {
-    return (
-      <Callout tone="error" title="The kernel refuses this cell">
-        {checks.problem}
-      </Callout>
-    );
+    return <KernelError title="The kernel refused this cell" failure={checks.problem} />;
   }
   return (
     <div className="space-y-1" data-testid="cell-views">

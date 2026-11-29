@@ -40,6 +40,7 @@ import {
   tauriProject,
 } from "./sources";
 import type { Doc, Question, SavePaths, StudioState } from "./types";
+import { toastFailure } from "../panels/KernelError";
 
 export type { Doc, Preview, Question, SavePaths, Store, StudioState } from "./types";
 export { scenarioPathFor };
@@ -441,8 +442,7 @@ export class Studio {
       if (quiet) {
         this.#set({ failure });
       } else {
-        const detail = failure.issues.map((i) => `${i.path}: ${i.message}`).join("\n");
-        toast({ title: `Not applied: ${failure.title}`, description: detail || failure.message, tone: "error" });
+        toastFailure(`Not applied: ${failure.title}`, e);
       }
       return false;
     }
@@ -752,7 +752,7 @@ export class Studio {
       if (generation !== this.#generation) return;
       const failure = describeFailure(e);
       this.#set({ failure, loading: false });
-      toast({ title: failure.title, description: failure.message, tone: "error" });
+      toastFailure(failure.title, e);
     }
   }
 }

@@ -1,5 +1,5 @@
 import type { CameraSpec, Iso3Schema, LaserSpec, LightSpec, SceneSpec } from "@etendue/wasm";
-import { Badge, Callout, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
+import { Badge, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useState } from "react";
 
@@ -12,6 +12,8 @@ import { Fold, RowLabel, Rows } from "./controls/Fold";
 import { type Live, NumberRow, PoseReadout, PoseRows, SliderRow, poseSummary } from "./controls/SliderRow";
 import { RigBuilder } from "./RigBuilder";
 import { TargetEditor } from "./TargetEditor";
+import { countRender } from "../state/renders";
+import { KernelError } from "./KernelError";
 
 const DEG = 180 / Math.PI;
 
@@ -412,6 +414,7 @@ export function Inspector({
   /** The selection was renamed. */
   onRenamed: (id: string) => void;
 }) {
+  countRender("Inspector");
   const k = useThrottledPlayhead(playhead, 100);
   const [span, setSpan] = useState<(typeof SPANS)[number]>(100);
   const scene = preview?.doc.scene ?? current.loaded.scene;
@@ -515,18 +518,7 @@ export function Inspector({
     <div className="pb-3" data-testid="inspector">
       {failure && (
         <div className="p-3">
-          <Callout tone="error" title={failure.title}>
-            <p>{failure.message}</p>
-            {failure.issues.length > 0 && (
-              <ul className="mt-1 list-disc pl-4 font-mono text-xs">
-                {failure.issues.map((i) => (
-                  <li key={i.path + i.message}>
-                    {i.path}: {i.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Callout>
+          <KernelError failure={failure} />
         </div>
       )}
       {selected === null ? (
