@@ -83,15 +83,28 @@ fn g22a_3_the_planner_avoids_views_the_arm_blocks() {
     let Some(GeneratorSpec::Sphere(sphere)) = scenario.generator else {
         panic!("{EXAMPLE}'s scenario keeps its generator");
     };
-    let generated =
-        generate(&loaded.scene, &loaded.models, &sphere, 0.01, &Occluders::none()).unwrap();
+    let generated = generate(
+        &loaded.scene,
+        &loaded.models,
+        &sphere,
+        0.01,
+        &Occluders::none(),
+    )
+    .unwrap();
     let feasible = |g: &etendue_synth::poses::Generated| {
         g.candidates
             .iter()
             .filter(|c| c.status == CandidateStatus::Ok)
             .count()
     };
-    let with = generate(&loaded.scene, &loaded.models, &sphere, 0.01, &meshes.occluders).unwrap();
+    let with = generate(
+        &loaded.scene,
+        &loaded.models,
+        &sphere,
+        0.01,
+        &meshes.occluders,
+    )
+    .unwrap();
     println!(
         "{EXAMPLE}: {} feasible candidates without occlusion, {} with",
         feasible(&generated),
@@ -107,8 +120,10 @@ fn g22a_3_the_planner_avoids_views_the_arm_blocks() {
         ..Options::default()
     };
     let mut on = None;
-    for (name, planner_meshes) in [("occlusion", &meshes.occluders), ("none", &Occluders::none())]
-    {
+    for (name, planner_meshes) in [
+        ("occlusion", &meshes.occluders),
+        ("none", &Occluders::none()),
+    ] {
         let planned = plan(
             &loaded.scene,
             &loaded.models,

@@ -110,8 +110,12 @@ pub fn from_features(
     })
 }
 
+/// A view's correspondences, if they can fix a homography: at least four points, and on a planar
+/// target four of them with no three on a line. The robot hiding most of a board can leave a few
+/// points in a row (P22a), from which calibration-rs's initialisation finds no camera.
 pub(super) fn correspondences(view: &ObservedView) -> Option<CorrespondenceView> {
-    if view.points.len() < 4 {
+    let xyz: Vec<[f64; 3]> = view.points.iter().map(|p| p.target_xyz).collect();
+    if xyz.len() < 4 || (xyz.iter().all(|p| p[2] == 0.0) && !four_in_general_position(&xyz)) {
         return None;
     }
     let p3 = view
@@ -120,6 +124,38 @@ pub(super) fn correspondences(view: &ObservedView) -> Option<CorrespondenceView>
         .map(|p| Pt3::new(p.target_xyz[0], p.target_xyz[1], p.target_xyz[2]));
     let p2 = view.points.iter().map(|p| Pt2::new(p.pixel[0], p.pixel[1]));
     CorrespondenceView::new(p3.collect(), p2.collect()).ok()
+}
+
+/// How far (m) a point must be from the line through two others to count as off it.
+const OFF_LINE_M: f64 = 1e-6;
+
+/// Whether four of `points` (in a plane `z = 0`) have no three on a line: the farthest point from
+/// the first, the farthest from the line through those two, then a point off all three lines.
+fn four_in_general_position(points: &[[f64; 3]]) -> bool {
+    let d = |a: &[f64; 3], b: &[f64; 3]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    // Distance of `p` from the line through `a` and `b`.
+    let off = |p: &[f64; 3], a: &[f64; 3], b: &[f64; 3]| {
+        ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])).abs() / d(a, b)
+    };
+    let farthest = |score: &dyn Fn(&[f64; 3]) -> f64| {
+        points
+            .iter()
+            .map(|p| (score(p), p))
+            .fold((f64::NEG_INFINITY, &points[0]), |m, x| {
+                if x.0 > m.0 { x } else { m }
+            })
+    };
+    let a = &points[0];
+    let (ab, b) = farthest(&|p| d(p, a));
+    if ab <= OFF_LINE_M {
+        return false;
+    }
+    let (abc, c) = farthest(&|p| off(p, a, b));
+    if abc <= OFF_LINE_M {
+        return false;
+    }
+    let (fourth, _) = farthest(&|p| off(p, a, b).min(off(p, a, c)).min(off(p, b, c)));
+    fourth > OFF_LINE_M
 }
 
 pub(super) fn laser_pixels(view: &ObservedView) -> Option<Vec<[f64; 2]>> {
@@ -169,4 +205,41 @@ pub(crate) fn robot_poses(obs: &Observations) -> Result<Vec<Isometry3<f64>>> {
         .iter()
         .map(|c| c.base_se3_tcp.context("a capture has no robot pose"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::four_in_general_position;
+
+    #[test]
+    fn four_points_in_general_position_fix_a_homography() {
+        let grid =
+            |v: &[[f64; 2]]| -> Vec<[f64; 3]> { v.iter().map(|p| [p[0], p[1], 0.0]).collect() };
+        // Three on a column and one beside: a degenerate homography.
+        assert!(!four_in_general_position(&grid(&[
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [0.0, 2.0]
+        ])));
+        assert!(!four_in_general_position(&grid(&[
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 0.0],
+            [3.0, 0.0]
+        ])));
+        assert!(four_in_general_position(&grid(&[
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [1.0, 1.0]
+        ])));
+        assert!(four_in_general_position(&grid(&[
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [0.0, 2.0],
+            [1.0, 2.0]
+        ])));
+    }
 }

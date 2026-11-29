@@ -392,7 +392,10 @@ fn main() -> ExitCode {
         .flat_map(|c| &c.views)
         .map(|v| v.points.len())
         .sum();
-    println!("  occluded observe   {points} points ({} hidden by the slab)", all - points);
+    println!(
+        "  occluded observe   {points} points ({} hidden by the slab)",
+        all - points
+    );
     println!("  output values:     {total}");
     println!("  bit mismatches:    {mismatches}");
     println!("  max |Δ| (px):      {max_abs_diff:e}");
