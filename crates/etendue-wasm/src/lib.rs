@@ -17,11 +17,14 @@
 //! resolves and reads them and passes the contents in as [`RobotSource`]s;
 //! this crate does no I/O.
 
+mod error;
 mod head;
 mod library;
 pub mod rig;
 pub mod stripe;
 
+pub(crate) use error::parse;
+pub use error::{Error, Result};
 pub use head::{
     HEAD_MAP_FIELDS, SearchSpec, SectionOptions, SettingSpec, head_apply, head_map, head_optimise,
     head_scheimpflug, head_section,
@@ -29,7 +32,6 @@ pub use head::{
 pub use library::{procedure_rules_js, validate_library_item};
 
 use std::collections::BTreeMap;
-use std::fmt;
 
 use etendue_core::from_scene::{physical_camera, resolve};
 use etendue_core::optics::CardinalPoints;
@@ -38,8 +40,8 @@ use etendue_kinematics::{
     BakeOptions, ReportOptions, RobotModel, bake_trajectory, compile, report_trajectory,
 };
 use etendue_scene::{
-    BakedScenario, CameraSpec, FrameGraph, GeneratorSpec, Issue, LaserSpec, MotionReport,
-    RigLayout, RobotManifest, ScenarioSpec, SceneSpec, ValidationError, export,
+    BakedScenario, CameraSpec, FrameGraph, GeneratorSpec, LaserSpec, MotionReport, RigLayout,
+    RobotManifest, ScenarioSpec, SceneSpec, export,
 };
 use etendue_synth::dataset::{EmitOptions, emit_scene};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec, project_points};
@@ -64,86 +66,6 @@ pub struct RobotSource {
     pub manifest: RobotManifest,
     /// The URDF text the manifest points to.
     pub urdf: String,
-}
-
-/// Why a call failed.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Error {
-    /// A document is not valid JSON or does not match its schema.
-    Parse {
-        /// Which document (`"scene"`, `"robots"`, `"scenario"`).
-        what: &'static str,
-        /// The parser's message.
-        message: String,
-    },
-    /// A document parsed but failed validation.
-    Invalid {
-        /// Which document.
-        what: String,
-        /// Every problem found.
-        issues: Vec<Issue>,
-    },
-    /// A robot model, IK, or scenario step failed.
-    Kinematics(String),
-    /// Bad call arguments (unknown camera, ragged point array, …).
-    Input(String),
-}
-
-impl Error {
-    /// The discriminant, as exposed to JS (`error.kind`).
-    #[must_use]
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Parse { .. } => "parse",
-            Self::Invalid { .. } => "invalid",
-            Self::Kinematics(_) => "kinematics",
-            Self::Input(_) => "input",
-        }
-    }
-
-    fn invalid(what: impl Into<String>, e: ValidationError) -> Self {
-        Self::Invalid {
-            what: what.into(),
-            issues: e.issues,
-        }
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Parse { what, message } => write!(f, "{what}: {message}"),
-            Self::Invalid { what, issues } => {
-                write!(f, "{what}: {} problem(s)", issues.len())?;
-                for issue in issues {
-                    write!(f, "\n  {}: {}", issue.path, issue.message)?;
-                }
-                Ok(())
-            }
-            Self::Kinematics(message) | Self::Input(message) => f.write_str(message),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<etendue_kinematics::Error> for Error {
-    fn from(e: etendue_kinematics::Error) -> Self {
-        match e {
-            etendue_kinematics::Error::Validation(v) => Self::invalid("scenario", v),
-            other => Self::Kinematics(other.to_string()),
-        }
-    }
-}
-
-/// Result alias for this crate.
-pub type Result<T> = std::result::Result<T, Error>;
-
-pub(crate) fn parse<T: serde::de::DeserializeOwned>(what: &'static str, json: &str) -> Result<T> {
-    serde_json::from_str(json).map_err(|e| Error::Parse {
-        what,
-        message: e.to_string(),
-    })
 }
 
 /// A loaded, validated scene.
