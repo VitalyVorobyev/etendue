@@ -14,8 +14,8 @@ in a browser, with [some limits](#in-a-browser).
 - **The header** shows the open cell (a ● after its name marks unsaved changes), the
   **workspace** switch, **Undo** and **Redo** (⌘Z and ⇧⌘Z; Ctrl+Z and Ctrl+⇧Z on Windows and
   Linux), the **File** menu and the light/dark theme.
-- **The workspaces** are Library, Optics, Rigs, Setup, Motion, Images and Calibrate. Each has its
-  own panels around a main view. Library is described in
+- **The workspaces** are Library, Optics, Rigs, Setup, Motion, Images and Calibrate, and in the
+  desktop app [Real](#real). Each has its own panels around a main view. Library is described in
   [Projects and the library](library.md#in-the-studio).
 - **The playback bar** along the bottom plays, pauses, scrubs and loops the scenario at a chosen
   speed. Captures are marked on the timeline.
@@ -393,6 +393,50 @@ capture, the shown run's residuals (see **Per view** above) or, with **Observati
 calibration with the form's settings observes: a dot for each observed point (an outlier larger,
 in red) and a cross for the truth, so a cross without a dot was dropped.
 
+## Real
+
+A real calibration against its **twin**: the same cell, robot poses and seen points, simulated
+(see [`etendue real twin`](cli.md#real-twin)). Where the two differ, the models do not describe
+the cell. This needs the desktop app, and no open cell.
+
+**The dataset** is a calibration-rs dataset (its `dataset.toml`: images, robot poses, the
+target). Choose it by its id in `local/datasets.toml` beside the app's data (calibration-rs's
+public `kuka_1` and `DS8` once fetched, see [`real calibrate`](cli.md#real-calibrate)), or pick
+its folder with **Folder…**. Then:
+- **Calibrate**: etendue calibrates it with calibration-rs's dataset runner, as
+  `etendue real calibrate` does; or
+- **calibration-rs export**: **Choose export…** picks calibration-rs's export of a calibration of
+  it, such as `vcal run`'s `calibration.json`; the dataset is detected but not calibrated again
+  (`real calibrate --export`).
+
+**Twin** runs it, then twins it over the **Twin trials** (seeds from **Seed**), with the progress
+of each step (images detected, then trials); **Cancel** stops it. The runs are kept in the
+datasets folder under `real/<dataset>/`: the real run in `real/`, the twin in `twin/` with its
+`twin_report.json`, the file `etendue real twin` writes, which the workspace shows. **Twinned
+before** lists the datasets kept there; choosing one shows its report again.
+
+The report shows the dataset, the workflow, the views used (and the detections left out, with
+why), and four tabs:
+- **Summary**: the noise the twin was observed with (the level the real residuals imply: pixel σ,
+  the laser σ, the robot's rotation and translation σ, and calibration-rs's view scatter), each
+  camera's residuals real against twin (RMS and its ratio, whiteness across the image and within
+  views, the mean radial residual in four rings), and both calibration-rs verdicts with their
+  checks.
+- **Parameters**: each parameter's real estimate and σ (or "held fixed"), the twin's σ and its
+  scatter over the trials, real σ / twin σ, std / σ, and the real estimate's distance from the
+  twin's mean in the twin's std. A ratio outside 0.8–1.25 is tinted. The real σ carry
+  calibration-rs's view scatter, so with a view scatter `k` the first ratio is about √k.
+- **Per view**: a camera's residual RMS per view, real against twin, as two lines and a table.
+- **Residual maps**: each camera's mean residual on an 8 × 6 grid, real beside twin, drawn to one
+  scale. Arrows that line up across the image are structure the models miss.
+
+**The planner on these poses** (the right panel) runs the pose planner's check on the dataset's
+own poses, as [`etendue real split-half`](cli.md#real-split-half) does: the planner's system σ
+(on the twin, with the noise learnt from the real run) against the real σ and a split-half
+estimate, overall and per parameter group, with progress and **Cancel**. It is kept as
+`real/<dataset>/split_half.json`. Planning new poses for a real cell needs its robot model and
+candidate poses, which a dataset does not have.
+
 ## In a browser
 
 A build from source runs in a browser ([Installation](installation.md#in-a-browser)). There:
@@ -404,4 +448,5 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
 - **Check _project_…** and **Motion to a folder** are the desktop app's; the per-file exports
-  of the File menu work in a browser too.
+  of the File menu work in a browser too;
+- the Real workspace is the desktop app's alone.

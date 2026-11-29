@@ -41,6 +41,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14) |
 | | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
 | | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
+| | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current |
 
 ## How to re-run
 
@@ -99,6 +100,7 @@ VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2
 cargo test --release -p etendue-cli --test twin_laser -- --include-ignored --nocapture   # T1-laser (no real data)
 cargo test --release -p etendue-cli --test p1 -- --ignored --nocapture       # P1 (characterisation); ETENDUE_P1_SEEDS
+VCAL=$(which vcal) cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml g20e -- --ignored --nocapture   # G20e (Rust part)
 ```
 
 Private datasets are named by id only; anything committed gives aggregate numbers only.

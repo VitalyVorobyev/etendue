@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The studio's Real workspace** (desktop, P20e): a real dataset (an id of `local/datasets.toml`
+  or a picked folder) calibrated by etendue or read from calibration-rs's export of it, twinned
+  with progress and Cancel, and shown against its twin: the noise the twin was observed with,
+  each camera's residuals and whiteness real against twin, each parameter's estimate and σ beside
+  the twin's σ and scatter, both verdicts, residuals per view and residual maps; and the planner's
+  split-half check on the dataset's poses. Its numbers are `etendue real twin`'s report bit for
+  bit (gate G20e).
+- **`etendue real calibrate --export <calibration.json>`**: reads a calibration calibration-rs ran
+  (`vcal run`'s export) instead of calibrating; the dataset is detected, not solved, and the run is
+  twinned like one etendue calibrated. `vcal run`'s export of `kuka_1` and `DS8` reads back as
+  etendue's own calibration byte for byte.
+- **`etendue real twin` writes `twin_report.json`** (`etendue_cli::real::TwinReport`, schema
+  `schemas/real_twin.schema.json`): the real run against its twin in one document, which the
+  studio shows.
 - **`etendue real calibrate <id | dataset.toml> -o <folder>`** (P20a): calibrates a real dataset
   (a calibration-rs `dataset.toml` of images and robot poses) with calibration-rs's dataset runner
   and keeps the run: residuals per feature and per view, σ, the quality verdict and the views left
