@@ -251,6 +251,7 @@ pub(super) mod tests {
             ),
             resolution: [1280, 960],
             cam_se3_rig: Isometry3::identity(),
+            laser_plane: None,
         };
         let handeye = GtHandeye::EyeInHand {
             robot: "real".into(),
@@ -273,15 +274,23 @@ pub(super) mod tests {
                 let r = if k < 8 { 0.3 } else { 0.15 };
                 let tilt = Vector3::new(r * a.cos(), r * a.sin(), 0.2 * f64::from(k % 3));
                 TwinView {
-                    base_se3_tcp: Isometry3::from_parts(
+                    base_se3_tcp: Some(Isometry3::from_parts(
                         Translation3::new(0.1 * a.sin(), -0.1 * a.cos(), -0.7),
                         UnitQuaternion::from_scaled_axis(tilt),
-                    ),
+                    )),
+                    rig_se3_target: None,
                     points: vec![Some(board.clone())],
+                    laser: Vec::new(),
                 }
             })
             .collect();
-        twin(ProblemKind::SingleCamHandeye, &[camera], handeye, &views).unwrap()
+        twin(
+            ProblemKind::SingleCamHandeye,
+            &[camera],
+            Some(handeye),
+            &views,
+        )
+        .unwrap()
     }
 
     fn robot_at(robot: RobotPrior) -> NoiseModel {

@@ -1,6 +1,7 @@
 //! A real calibration against its twin (P20b, characterisation T2): per camera, the residuals'
-//! level and whiteness; per parameter, the real σ against the twin's scatter, and the real
-//! estimate's distance from the twin's mean.
+//! level and whiteness, and with a laser its stripe residuals' level (P20d2); per parameter (a
+//! laser plane's too), the real σ against the twin's scatter, and the real estimate's distance
+//! from the twin's mean.
 //!
 //! Whiteness is measured three ways, each with `σ` the camera's own RMS per axis, so that white
 //! residuals score about 1 whatever their level:
@@ -20,7 +21,10 @@ use std::collections::BTreeMap;
 
 use etendue_synth::dataset::GroundTruth;
 use serde::Serialize;
+use serde_json::Value;
+use vision_calibration_pipeline::common::ExportDiagnostics;
 
+use super::{LaserResiduals, laser_residuals};
 use crate::calibrate::{FeatureResidual, Report, Run, param_stats};
 
 /// The fewest points a bin or a view needs to be scored.
@@ -57,6 +61,17 @@ pub struct CameraVersus {
     pub twin: Whiteness,
     /// `real.rms_axis_px / twin.rms_axis_px`.
     pub rms_ratio: f64,
+    /// The stripe residuals, for a camera with laser pixels in both.
+    pub laser: Option<LaserVersus>,
+}
+
+/// One camera's laser stripe residuals, real against twin.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LaserVersus {
+    pub real: LaserResiduals,
+    pub twin: LaserResiduals,
+    /// `real.rms_px / twin.rms_px`: the line distance, the residual the laser solve minimises.
+    pub rms_ratio: f64,
 }
 
 /// One parameter, real against twin.
@@ -90,6 +105,8 @@ pub struct Versus {
 #[must_use]
 pub fn versus(real: &Report, gt: &GroundTruth, twin: &Run) -> Versus {
     let first = twin.reports.first();
+    let real_lasers = lasers(real);
+    let twin_lasers = first.map(lasers).unwrap_or_default();
     let cameras = gt
         .cameras
         .iter()
@@ -100,11 +117,20 @@ pub fn versus(real: &Report, gt: &GroundTruth, twin: &Run) -> Versus {
             };
             let real = at(&real.residuals.features);
             let twin = at(first.map_or(&[][..], |r| &r.residuals.features));
+            let mine = |l: &[LaserResiduals]| l.iter().find(|l| l.camera == c.id).cloned();
+            let laser = mine(&real_lasers)
+                .zip(mine(&twin_lasers))
+                .map(|(real, twin)| LaserVersus {
+                    rms_ratio: real.rms_px / twin.rms_px,
+                    real,
+                    twin,
+                });
             CameraVersus {
                 camera: c.id.clone(),
                 rms_ratio: real.rms_axis_px / twin.rms_axis_px,
                 real,
                 twin,
+                laser,
             }
         })
         .collect();
@@ -130,6 +156,33 @@ pub fn versus(real: &Report, gt: &GroundTruth, twin: &Run) -> Versus {
         })
         .collect();
     Versus { cameras, params }
+}
+
+/// A report's laser residuals, per camera: a real run's summary has them; otherwise they are read
+/// from calibration-rs's export (its own diagnostics, or the one stage's of a procedure's).
+fn lasers(report: &Report) -> Vec<LaserResiduals> {
+    if let Some(real) = report.real.as_ref().filter(|r| !r.lasers.is_empty()) {
+        return real.lasers.clone();
+    }
+    let diagnostics = |v: &Value| -> Option<ExportDiagnostics> {
+        serde_json::from_value(v.get("diagnostics")?.clone()).ok()
+    };
+    let found = diagnostics(&report.export).or_else(|| {
+        report
+            .export
+            .as_object()?
+            .values()
+            .filter_map(diagnostics)
+            .find(|d| !d.per_feature_residuals.laser.is_empty())
+    });
+    let id = |i: usize| {
+        report
+            .cameras
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| format!("camera{i}"))
+    };
+    found.map_or_else(Vec::new, |d| laser_residuals(&d, report.cameras.len(), &id))
 }
 
 /// Running sums of residuals: count, Σ du, Σ dv.
