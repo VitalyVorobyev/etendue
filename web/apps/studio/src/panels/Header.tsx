@@ -11,7 +11,9 @@ import { FileDrop } from "@vitavision/workbench";
 import {
   Aperture,
   Check,
+  ClipboardCheck,
   Download,
+  FolderDown,
   FileInput,
   FolderOpen,
   FolderPlus,
@@ -80,6 +82,8 @@ export function Header({
   onPoses,
   onSave,
   exports,
+  onExportFolder,
+  onCheckProject,
 }: {
   label: string | null;
   description: string | null;
@@ -119,6 +123,10 @@ export function Header({
   /** Save (`as`: ask where); `null` while nothing is loaded. */
   onSave: ((as: boolean) => void) | null;
   exports: ExportItem[];
+  /** Export the motion into a folder as `etendue export` does (the desktop app); `null` where it cannot. */
+  onExportFolder: (() => void) | null;
+  /** Check the open project as `etendue project check` does (the desktop app); `null` where it cannot. */
+  onCheckProject: (() => void) | null;
 }) {
   const native = isTauri();
   const input = useRef<HTMLInputElement>(null);
@@ -198,6 +206,11 @@ export function Header({
                   {bank === null ? "Choose bank folder…" : `Bank: ${bank} (choose another…)`}
                 </MenuItem>
               )}
+              {onCheckProject && project && (
+                <MenuItem icon={<ClipboardCheck className="size-4" />} onSelect={onCheckProject}>
+                  Check {project.name}…
+                </MenuItem>
+              )}
               <MenuSeparator />
             </>
           )}
@@ -245,6 +258,11 @@ export function Header({
             <>
               <MenuSeparator />
               <MenuLabel>Export</MenuLabel>
+              {onExportFolder && (
+                <MenuItem icon={<FolderDown className="size-4" />} onSelect={onExportFolder}>
+                  Motion to a folder (as etendue export)…
+                </MenuItem>
+              )}
               {exports.map((e) => (
                 <MenuItem key={e.label} icon={<Download className="size-4" />} onSelect={e.run}>
                   {e.label}

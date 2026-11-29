@@ -15,11 +15,14 @@
 //!   webview writes only under the folders the user chose in a dialog (to
 //!   save or to pick) and the datasets folder ([`Access`]) — never into the
 //!   data root, so an example is saved elsewhere;
-//! - [`blender_status`] and [`scenario_from_poses`].
+//! - [`blender_status`] and [`scenario_from_poses`];
+//! - `etendue export` and `etendue project check`: [`export_motion`] into a
+//!   writable folder, [`check_project`] on a readable project folder.
 
 mod access;
 mod docs;
 mod pipeline;
+mod tools;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -32,6 +35,7 @@ use tauri::{AppHandle, Manager, State};
 
 use access::{Access, manifest_dirs, resolve};
 use pipeline::{BlenderStatus, DatasetRequest, Outcome};
+use tools::{ExportRequest, ProjectCheck};
 
 /// Cancellation flags of the runs in flight, by caller-chosen run id.
 #[derive(Default)]
@@ -482,6 +486,33 @@ fn calibration_runs(
     etendue_cli::calibrate::read_runs(&folder).map_err(|e| format!("{e:#}"))
 }
 
+/// Export the open cell's motion into `request.folder`, a writable folder, as
+/// `etendue export` does (`tools::EXPORT_FILES`). One line per file written.
+#[tauri::command]
+async fn export_motion(
+    request: ExportRequest,
+    access: State<'_, Access>,
+    root: State<'_, Option<DataRoot>>,
+) -> Result<Vec<String>, String> {
+    let folder = access.writable(&request.folder)?;
+    let request = ExportRequest { folder, ..request };
+    let library = root.inner().as_ref().map(|r| r.root.clone());
+    tools::export_motion(&request, library.as_deref()).map_err(|e| format!("{e:#}"))
+}
+
+/// Check the project folder `dir` (readable) as `etendue project check` does,
+/// noting copies from the user's bank whose source has changed.
+#[tauri::command]
+async fn check_project(
+    dir: PathBuf,
+    access: State<'_, Access>,
+    root: State<'_, Option<DataRoot>>,
+) -> Result<ProjectCheck, String> {
+    let dir = access.readable(&dir)?;
+    let bank = root.inner().as_ref().map(|r| r.bank.clone());
+    tools::check_project(&dir, bank.as_deref()).map_err(|e| format!("{e:#}"))
+}
+
 /// Ask a run to stop. `true` if it was still running.
 #[tauri::command]
 fn cancel_run(run_id: String, runs: State<'_, Runs>) -> bool {
@@ -533,6 +564,8 @@ pub fn run() {
             calibrate_dataset,
             calibration_runs,
             cancel_run,
+            export_motion,
+            check_project,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the etendue studio");

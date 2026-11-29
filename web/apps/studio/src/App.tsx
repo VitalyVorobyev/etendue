@@ -27,6 +27,7 @@ import { CameraGrid } from "./panels/CameraGrid";
 import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
 import { exportsOf } from "./panels/exports";
+import { type CheckResult, ProjectCheckDialog, exportMotionToFolder, runProjectCheck } from "./panels/NativeTools";
 import { Header, type Mode } from "./panels/Header";
 import { Viewport } from "./panels/Viewport";
 import { CalibrationRunner } from "./state/calibrationRun";
@@ -88,6 +89,7 @@ export function App() {
   // The Library workspace: every item the project sees, to browse and edit.
   const libraryPanels = useLibraryWorkspace(studio, studioState);
   const [cellDialog, setCellDialog] = useState(false);
+  const [projectCheck, setProjectCheck] = useState<CheckResult | null>(null);
   const { playhead } = studio;
   const [mode, setModeState] = useState<Mode>(() => storedMode(MODES));
   const [selection, setSelection] = useState<Scoped<string | null>>({ opened: 0, value: null });
@@ -226,6 +228,13 @@ export function App() {
   };
 
   const exports = useMemo(() => exportsOf(current, shownRobot), [current, shownRobot]);
+  // The desktop app's `etendue export` and `etendue project check` (absent in a browser).
+  const native = isTauri();
+  const onExportFolder =
+    native && current?.loaded.scenario ? () => void exportMotionToFolder(current, shownRobot) : null;
+  const projectDir = native && project ? (project.source.absolute?.(project.root) ?? null) : null;
+  const onCheckProject =
+    projectDir !== null ? () => void runProjectCheck(projectDir.replace(/\/+$/, "")).then(setProjectCheck) : null;
   // The Setup workspace (the frame tree, the Inspector, the selection's handle).
   const setup = useSetupWorkspace({
     active: mode === "setup",
@@ -396,6 +405,8 @@ export function App() {
             onPoses={current ? importPoses : null}
             onSave={current ? (as) => void studio.save(as) : null}
             exports={exports}
+            onExportFolder={onExportFolder}
+            onCheckProject={onCheckProject}
           />
         }
         left={guarded(
@@ -465,6 +476,7 @@ export function App() {
           onSave={studio.saveAsCell}
         />
       )}
+      <ProjectCheckDialog result={projectCheck} onClose={() => setProjectCheck(null)} />
       {setup.dialog}
       <ConfirmDialog
         open={question !== null}

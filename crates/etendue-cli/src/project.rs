@@ -12,7 +12,8 @@ use etendue_scene::{
 use crate::library;
 use crate::load::{load, read_json};
 
-#[derive(Clone, Debug, Default)]
+/// What a project holds, as checked.
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct ProjectSummary {
     /// The project's name.
     pub name: String,
@@ -41,6 +42,25 @@ pub struct ProjectSummary {
 ///
 /// Every problem found, one per line.
 pub fn check(dir: &Path, bank: Option<&Path>) -> Result<ProjectSummary> {
+    let (summary, problems) = inspect(dir, bank)?;
+    if !problems.is_empty() {
+        bail!(
+            "project {}: {} problem(s)\n  {}",
+            dir.display(),
+            problems.len(),
+            problems.join("\n  ")
+        );
+    }
+    Ok(summary)
+}
+
+/// [`check`]'s findings without failing on them: what the project holds and every problem
+/// found, one per entry (the studio lists them).
+///
+/// # Errors
+///
+/// If the project manifest does not read.
+pub fn inspect(dir: &Path, bank: Option<&Path>) -> Result<(ProjectSummary, Vec<String>)> {
     let manifest: ProjectManifest = read_json(&dir.join(PROJECT_FILE), "project manifest")?;
     let mut problems: Vec<String> = Vec::new();
     if let Err(e) = manifest.validate() {
@@ -128,13 +148,5 @@ pub fn check(dir: &Path, bank: Option<&Path>) -> Result<ProjectSummary> {
         }
     }
 
-    if !problems.is_empty() {
-        bail!(
-            "project {}: {} problem(s)\n  {}",
-            dir.display(),
-            problems.len(),
-            problems.join("\n  ")
-        );
-    }
-    Ok(summary)
+    Ok((summary, problems))
 }

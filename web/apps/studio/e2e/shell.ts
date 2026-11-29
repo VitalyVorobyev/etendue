@@ -24,6 +24,9 @@ export async function installShell(page: Page): Promise<void> {
       if (id !== undefined) callbacks.get(id)?.({ event, id: 0, payload: null });
     };
     w.__cancelled = false;
+    // What `export_motion` and `check_project` were asked; a test may set `__projectCheck`.
+    w.__exports = [];
+    w.__checks = [];
     // A project folder the user "picks", and the user's bank, kept in sessionStorage so they
     // survive a reload.
     const PROJECT = "/proj";
@@ -162,6 +165,31 @@ export async function installShell(page: Page): Promise<void> {
               ],
             };
           }
+          case "export_motion": {
+            const request = args.request as { folder: string; robot: string | null };
+            (w.__exports as unknown[]).push(request);
+            const robot = request.robot ?? "ur5e";
+            return [
+              `48 capture(s) of \`${robot}\` → ${request.folder}/captures.csv`,
+              `5000 sample(s) of \`${robot}\` → ${request.folder}/trajectory.csv`,
+              `motion report (50.00 s, 0 warning(s)) → ${request.folder}/motion_report.json`,
+              `resolved scenario → ${request.folder}/scenario_resolved.json`,
+            ];
+          }
+          case "check_project":
+            (w.__checks as unknown[]).push(args.dir);
+            return (
+              w.__projectCheck ?? {
+                summary: {
+                  name: "etendue examples",
+                  cells: 9,
+                  library: { cameras: 3, lenses: 4 },
+                  robots: 0,
+                  notes: [],
+                },
+                problems: [],
+              }
+            );
           case "plugin:event|listen":
             (w.__listeners as Record<string, number>)[args.event as string] = args.handler as number;
             return args.handler;

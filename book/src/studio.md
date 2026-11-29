@@ -38,7 +38,9 @@ Everything that opens, saves or exports is in the **File** menu.
 | **Import tool poses…** | Replace the scenario with a stop-and-shoot one built from a file of tool poses, as [`etendue scenario from-poses`](cli.md#scenario-from-poses) does. |
 | **Save**, **Save as…** | Write the scene, and its scenario as `scenario.json` next to it. Robot paths are rewritten relative to where it is saved. A built-in example is never overwritten: saving it asks where. In a browser, **Download scene** downloads both files. |
 | **Save as a cell of _project_…** | Add the scene and scenario to the open project as a new cell folder, listed in its manifest. |
+| **Check _project_…** | (Desktop app) Check the open project as [`etendue project check`](cli.md#project-check) does, on the same code: every cell loads and its scenario compiles, every library item, the defaults and the robots. The dialog lists each problem, and notes the copies whose source in your bank has changed. |
 | **Export** | The capture poses of a robot (CSV or JSON), its joint trajectory (CSV), the motion report (JSON), the scenario, or the baked motion. The formats are those of [`etendue export`](cli.md#export). |
+| **Export ▸ Motion to a folder (as etendue export)…** | (Desktop app) Pick a folder and write what `etendue export --captures captures.csv --trajectory trajectory.csv --report motion_report.json --resolved scenario_resolved.json` writes, from the cell as edited, byte for byte the CLI's files. |
 | The cells | The open project's cells (at start, the built-in examples). Choose one to open it. |
 
 A scene that does not validate leaves the previous one open and lists its problems.
@@ -392,3 +394,5 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   noise, and step through the captures. It totals the captures, views, points, outliers and
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
+- **Check _project_…** and **Motion to a folder** are the desktop app's; the per-file exports
+  of the File menu work in a browser too.
