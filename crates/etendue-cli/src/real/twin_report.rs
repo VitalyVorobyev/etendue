@@ -198,10 +198,7 @@ pub fn twin_report(
 ) -> Result<(Twin, Run, TwinReport)> {
     let twin = twin(run)?;
     let options = RunOptions {
-        noise: ObservationNoise {
-            seed,
-            ..twin.noise
-        },
+        noise: ObservationNoise { seed, ..twin.noise },
         trials: trials.max(1),
         ..RunOptions::default()
     };
