@@ -81,7 +81,7 @@ fn fk_matches_the_closed_form() {
             worst = worst.max(dt).max(dr);
         }
     }
-    println!("G23.3 mimic FK worst error {worst:e}");
+    println!("G23.6 mimic FK worst error {worst:e}");
     assert!(worst <= TOL, "worst FK error {worst:e}");
 }
 
