@@ -2,6 +2,6 @@
 # Each number only goes down: split the file, then lower it (`--update`). Do not add lines.
 871 crates/etendue-cli/src/detect/mod.rs
 1148 crates/etendue-core/src/laser/intersect.rs
-1835 crates/etendue-wasm/src/lib.rs
+1778 crates/etendue-wasm/src/lib.rs
 871 tools/robot-assets/build.py
 905 web/apps/studio/src/library/Workspace.tsx

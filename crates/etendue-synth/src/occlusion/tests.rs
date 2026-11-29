@@ -49,8 +49,11 @@ fn through_box(
     a <= b
 }
 
-/// Every case: occluder boxes in their frame, the frame's pose, and eyes.
-fn cases() -> Vec<(Vec<([f64; 3], [f64; 3])>, Isometry3<f64>, Point3<f64>)> {
+/// An axis-aligned box: its low and high corners.
+type Cuboid = ([f64; 3], [f64; 3]);
+
+/// Every case: occluder boxes in their frame, the frame's pose, and the eye.
+fn cases() -> Vec<(Vec<Cuboid>, Isometry3<f64>, Point3<f64>)> {
     let turned = Isometry3::from_parts(
         Translation3::new(0.03, -0.02, 0.1),
         UnitQuaternion::from_scaled_axis(Vector3::new(0.3, -0.2, 0.5)),
