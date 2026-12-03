@@ -36,13 +36,13 @@ nalgebra = { version = "0.34", features = ["serde-serialize"] }
 # exact while calibration-rs is a release candidate. To try an unreleased
 # calibration-rs locally, pass a `[patch.crates-io]` table with
 # `cargo --config <file>` (CONTRIBUTING.md); never commit one.
-vision-calibration-core = "=1.0.0-rc.1"
-vision-calibration-dataset = "=1.0.0-rc.1"
+vision-calibration-core = "=1.0.0-rc.3"
+vision-calibration-dataset = "=1.0.0-rc.3"
 # The calibration workflows (P13, `etendue calibrate`): native only. It pulls the
 # solvers (faer, rayon) and calibration-rs's detectors; none of it reaches wasm.
-vision-calibration-pipeline = "=1.0.0-rc.1"
+vision-calibration-pipeline = "=1.0.0-rc.3"
 # The dataset runner's detection cache (etendue-cli, P20a).
-vision-calibration-detect = "=1.0.0-rc.1"
+vision-calibration-detect = "=1.0.0-rc.3"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # Float-comparison assertions for kernel unit tests. 0.5 matches the version

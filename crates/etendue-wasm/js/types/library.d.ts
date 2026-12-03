@@ -368,11 +368,13 @@ export interface CameraParams {
       }
     | {
         /**
-         * Tilt around X axis in radians (alias: tau_x).
+         * Tilt around X axis in radians. OpenCV's spelling of the tilt
+         * parameters, `tau_x`, is accepted on input.
          */
         tilt_x: number;
         /**
-         * Tilt around Y axis in radians (alias: tau_y).
+         * Tilt around Y axis in radians. OpenCV's spelling of the tilt
+         * parameters, `tau_y`, is accepted on input.
          */
         tilt_y: number;
         type: "scheimpflug";
@@ -927,12 +929,6 @@ export interface TargetPart {
               layout: string;
             }
           | {
-              /**
-               * How each marker's centre is estimated. Omitted keeps the
-               * ellipse-based centre; `"photometric"` fits the blurred marker
-               * pattern instead, for blurred or low-contrast images.
-               */
-              center_method?: "ellipse" | "photometric";
               /**
                * How the markers are told apart. Omitted keeps `"coded"`.
                */

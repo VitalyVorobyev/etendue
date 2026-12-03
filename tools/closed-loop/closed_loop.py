@@ -335,20 +335,38 @@ def nominal_seed(cameras: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def run_laserline(
-    input: vc.RigHandeyeLaserlineInput, config: vc.RigHandeyeLaserlineConfig, seed: dict[str, Any] | None
+    input: vc.RigHandeyeLaserlineInput,
+    handeye_input: vc.RigHandeyeInput,
+    config: vc.RigHandeyeLaserlineConfig,
+    seed: dict[str, Any] | None,
 ) -> vc.RigHandeyeLaserlineExport:
-    """The joint rig hand-eye laserline problem, with `handeye.manual_init` set to `seed`.
+    """The joint rig hand-eye laserline problem, its warm-start rig hand-eye's intrinsics started
+    from `seed` (`RigIntrinsicsManualInit`) when there is one.
 
-    The wheel's config does not expose `manual_init`, but the Rust config its payload is read into
-    does, so the seed goes into the payload the session is given.
+    calibration-rs seeds a rig's intrinsics only in a run, not in its config (1.0.0-rc.3), so a
+    seeded warm start is run here on `handeye_input` (the same views without the laser) and the
+    joint solve starts from its result, as calibration-rs's own seeded warm start does.
     """
-    payload = config.to_payload()
-    if seed is not None:
-        payload["handeye"]["manual_init"] = seed
     session = vc.RigHandeyeLaserlineSession()
     session.set_input(input)
-    session.set_config(payload)
-    session.run_calibration()
+    session.set_config(config)
+    if seed is None:
+        session.run_calibration()
+    else:
+        warm = vc.RigHandeyeSession()
+        warm.set_input(handeye_input)
+        warm.set_config(config.handeye)
+        warm.step_intrinsics_init_all_with_seed(seed)
+        warm.step_intrinsics_optimize_all()
+        warm.step_rig_init()
+        warm.step_rig_optimize()
+        warm.step_handeye_init()
+        warm.step_handeye_optimize()
+        warm.export()
+        # The export as calibration-rs wrote it: the wheel's `RigHandeyeExport.to_payload()`
+        # drops keys the joint seed requires (`kind`, `schema_version`, `uncertainty`, …).
+        export = json.loads(warm.to_json())["exports"][-1]["export"]
+        session.run_calibration_with_seed({"rig_handeye": export})
     return session.export()
 
 
@@ -376,6 +394,7 @@ def laser_loop(
         return laser
 
     views = []
+    handeye_views = []
     for capture, lasers_seen, base_se3_gripper in zip(captures, stripes, poses):
         obs = [observation(gt, v) for v in capture["views"]]
         if any(o is not None for o in obs):
@@ -386,6 +405,7 @@ def laser_loop(
                     base_se3_gripper=base_se3_gripper.to_pose(),
                 )
             )
+            handeye_views.append(vc.RigHandeyeView(cameras=obs, base_se3_gripper=base_se3_gripper.to_pose()))
     config = vc.RigHandeyeLaserlineConfig()
     config.handeye.handeye_init.handeye_mode = "eye_in_hand"
     seed = None
@@ -395,7 +415,12 @@ def laser_loop(
         config.handeye.camera.model.sensor = "scheimpflug"
         config.handeye.rig.refine_intrinsics = True
         config.handeye.rig.refine_sensor = True
-    result = run_laserline(vc.RigHandeyeLaserlineInput(num_cameras=len(cameras), views=views), config, seed)
+    result = run_laserline(
+        vc.RigHandeyeLaserlineInput(num_cameras=len(cameras), views=views),
+        vc.RigHandeyeInput(num_cameras=len(cameras), views=handeye_views),
+        config,
+        seed,
+    )
     def per_camera(i: int, camera: dict[str, Any]) -> list[tuple[str, float, float | None]]:
         rows = tilt_rows(result.cameras[i].sensor, camera, camera["id"]) if scheimpflug(cameras) else []
         plane = next(p for p in laser_of(camera["id"])["camera_planes"] if p["frame"] == camera["id"])

@@ -433,8 +433,12 @@ fn a_single_camera_with_its_laser_is_a_laserline_device() {
     assert_eq!(dataset.topology, ProblemKind::LaserlineDevice);
     validate(&dataset).expect("calibration-rs accepts it");
     assert!(
-        dataset.robot_poses.is_some(),
-        "the robot's poses ride along"
+        dataset.robot_poses.is_none() && dataset.pose_convention.is_none(),
+        "a laserline device's dataset takes no robot poses"
+    );
+    assert!(
+        bundle.robot_poses.is_some(),
+        "the robot's poses ride along in robot_poses.json"
     );
     let gt = bundle.gt;
     assert_eq!(gt.cameras.len(), 1);

@@ -1441,21 +1441,6 @@
         "parent_se3_self"
       ]
     },
-    "RinggridCenterSpec": {
-      "description": "The ring-grid centre estimator: the manifest's own copy of the detector's\ncentre method, which has the same JSON spelling.",
-      "oneOf": [
-        {
-          "description": "The projective centre recovered from the fitted inner and outer\nellipses. Fast and accurate on sharp images; the default.",
-          "type": "string",
-          "const": "ellipse"
-        },
-        {
-          "description": "A per-marker photometric fit of the blurred marker pattern. Use it\non blurred or low-contrast images; it costs about 2.5x the detection\ntime, and markers it cannot refine are dropped.",
-          "type": "string",
-          "const": "photometric"
-        }
-      ]
-    },
     "RinggridCodingSpec": {
       "description": "How ring-grid markers are told apart: the manifest's own copy of the\ndetector's coding, which has the same JSON spelling.\n\nIn JSON: `\"coded\"`, or `{\"plain\": {\"origin_dots\": true}}`; in TOML,\n`coding = { plain = { origin_dots = true } }`.",
       "oneOf": [
@@ -1613,12 +1598,12 @@
           "type": "object",
           "properties": {
             "tilt_x": {
-              "description": "Tilt around X axis in radians (alias: tau_x).",
+              "description": "Tilt around X axis in radians. OpenCV's spelling of the tilt\nparameters, `tau_x`, is accepted on input.",
               "type": "number",
               "format": "double"
             },
             "tilt_y": {
-              "description": "Tilt around Y axis in radians (alias: tau_y).",
+              "description": "Tilt around Y axis in radians. OpenCV's spelling of the tilt\nparameters, `tau_y`, is accepted on input.",
               "type": "number",
               "format": "double"
             },
@@ -1734,7 +1719,7 @@
       ]
     },
     "TargetSpec2": {
-      "description": "Calibration-target metadata. Tagged on `kind`.",
+      "description": "Calibration-target metadata: the board's geometry, tagged on `kind`.\nHow its features are detected is [`DetectorSpec`].\n\nAn unknown key is an error; a detection setting written here\n(`center_method`, `min_confidence`, `measure_blur`) is one, with a\nmessage naming its place under `detector`.",
       "oneOf": [
         {
           "description": "Standard checkerboard. Counts are interior corners\n(i.e. `9x6` ⇒ a 10×7 black-and-white square grid).\n\nA plain chessboard has no markers: each view is labelled from the\ndetection's own top-left corner. Where views share one target frame\n(single-camera hand-eye and every rig topology) the runner therefore\nkeeps a view only when its corners reach every edge of the board.\nIn a rig, each camera's labels are turned to agree with the other\ncameras of the view, so a board seen turned is kept. Where the target\nis fixed through the views (hand-eye), the board must appear the same\nway up in every image of camera 0 (`cols` across and `rows` down);\na board seen turned by 90° is dropped, and one seen upside down, or a\nsquare board seen turned by 90°, cannot be told apart. Use a ChArUco\nor PuzzleBoard target to calibrate a shared frame from partial views.",
@@ -1762,6 +1747,7 @@
               "format": "double"
             }
           },
+          "additionalProperties": false,
           "required": [
             "kind",
             "rows",
@@ -1804,6 +1790,7 @@
               "format": "double"
             }
           },
+          "additionalProperties": false,
           "required": [
             "kind",
             "rows",
@@ -1831,6 +1818,7 @@
               "type": "string"
             }
           },
+          "additionalProperties": false,
           "required": [
             "kind",
             "layout",
@@ -1841,10 +1829,6 @@
           "description": "Ring-grid target (the `ringgrid` crate): ring markers on a hexagonal\nor rectangular lattice, either coded (self-identifying) or plain with\na triad of origin dots. Its geometry mirrors the `ringgrid` target\nlayout, so the manifest fully determines detection.",
           "type": "object",
           "properties": {
-            "center_method": {
-              "description": "How each marker's centre is estimated. Omitted keeps the\nellipse-based centre; `\"photometric\"` fits the blurred marker\npattern instead, for blurred or low-contrast images.",
-              "$ref": "#/$defs/RinggridCenterSpec"
-            },
             "coding": {
               "description": "How the markers are told apart. Omitted keeps `\"coded\"`.",
               "$ref": "#/$defs/RinggridCodingSpec"
@@ -1891,6 +1875,7 @@
               "minimum": 0
             }
           },
+          "additionalProperties": false,
           "required": [
             "kind",
             "pitch_m",
