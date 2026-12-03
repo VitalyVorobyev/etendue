@@ -41,6 +41,7 @@ const CHECK: Record<QualityCheck["kind"], string> = {
   view_outliers: "Outlier views",
   parameter_correlation: "Parameter correlation",
   covariance_linearity: "Covariance linearity",
+  parameter_conditioning: "Parameter conditioning",
 };
 
 /** calibration-rs's verdict as a chip. */

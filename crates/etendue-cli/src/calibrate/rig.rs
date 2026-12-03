@@ -124,8 +124,7 @@ pub(crate) fn rig(
     session.set_input(RigDataset::new(views, n)?)?;
     session.set_config(config(&run.patch)?)?;
     let s = &run.seeds;
-    if s.cam_se3_rig.is_none() && s.handeye.is_none() {
-        // Intrinsics seeds, if any, are in the config's `manual_init`.
+    if s.none() {
         rig_handeye::run_calibration(&mut session)?;
     } else {
         let manual = strict(
@@ -229,11 +228,21 @@ pub(crate) fn rig_laser(
     let count = views.len();
     let input: rig_handeye_laserline::RigHandeyeLaserlineInput =
         strict(json!({"views": views, "num_cameras": n}), "laserline input")?;
+    let cfg: rig_handeye_laserline::RigHandeyeLaserlineConfig = config(&run.patch)?;
+    let mut seeds = run.seeds.clone();
+    if seeds.rig_handeye.is_none()
+        && let Some(manual) = seeds.rig_manual_init(&all)
+    {
+        // calibration-rs seeds a rig's intrinsics only in a run, not in its config: the
+        // warm-start rig hand-eye is run here, seeded, and the joint solve starts from it.
+        let warm = warm_start(obs, poses, n, cfg.handeye.clone(), manual)?;
+        seeds.rig_handeye = Some(serde_json::to_value(warm)?);
+    }
     let mut session =
         CalibrationSession::<rig_handeye_laserline::RigHandeyeLaserlineProblem>::new();
     session.set_input(input)?;
-    session.set_config(config(&run.patch)?)?;
-    match run.seeds.joint_init(&all)? {
+    session.set_config(cfg)?;
+    match seeds.joint_init(&all)? {
         Some(seed) => rig_handeye_laserline::run_calibration_with_seed(
             &mut session,
             strict(seed, "joint seed")?,
@@ -289,6 +298,34 @@ pub(crate) fn rig_laser(
             rig_se3_target: export.rig_se3_target.clone(),
         },
     ))
+}
+
+/// The joint laser solve's warm start, calibration-rs's rig hand-eye, its intrinsics stage
+/// started from `manual` (`RigIntrinsicsManualInit`) and every other stage as in its
+/// `run_calibration`.
+fn warm_start(
+    obs: &Observations,
+    poses: &[Isometry3<f64>],
+    n: usize,
+    config: rig_handeye::RigHandeyeConfig,
+    manual: Value,
+) -> Result<rig_handeye::RigHandeyeExport> {
+    let views: Vec<_> = rig_captures(obs)
+        .0
+        .into_iter()
+        .map(|(k, cameras)| RigView::new(RigViewObs::new(cameras), RobotPoseMeta::new(poses[k])))
+        .collect();
+    let mut session = CalibrationSession::<rig_handeye::RigHandeyeProblem>::new();
+    session.set_input(RigDataset::new(views, n)?)?;
+    session.set_config(config)?;
+    let manual = strict(manual, "intrinsics seed")?;
+    rig_handeye::step_intrinsics_init_all_with_seed(&mut session, manual, None)?;
+    rig_handeye::step_intrinsics_optimize_all(&mut session, None)?;
+    rig_handeye::step_rig_init(&mut session, None)?;
+    rig_handeye::step_rig_optimize(&mut session, None)?;
+    rig_handeye::step_handeye_init(&mut session, None)?;
+    rig_handeye::step_handeye_optimize(&mut session, None)?;
+    Ok(session.export()?)
 }
 
 /// A rig's cameras and extrinsics from planar views, no robot (`rig_extrinsics`).

@@ -18,6 +18,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P19 | consolidation; release 0.3.0 (2026-11-13) | — |
 | P20a–P20d2 | real data (below) | R1, T1 pass; P1 retired; T1-laser pass on the frozen-rig stage, joint open |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
+| — | calibration-rs 1.0.0-rc.3 (2026-12-03) | CI gates, G0.1, G2.1 pass; results move within their limits ([record](../measurements/calibration_rs_1_0_rc3.md)) |
 | P22a | robot self-occlusion in the ground truth, the generator and the planner (below) | G22a pass |
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |

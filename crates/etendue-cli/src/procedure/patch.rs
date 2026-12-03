@@ -7,7 +7,7 @@
 use etendue_scene::{Loss, Problem, Stage};
 use serde_json::{Value, json};
 
-use crate::calibrate::{SeedValues, handeye_mode};
+use crate::calibrate::handeye_mode;
 
 fn loss_json(l: Loss) -> Value {
     match l {
@@ -33,13 +33,7 @@ fn put(v: &mut Value, path: &[&str], value: Option<Value>) {
 }
 
 /// calibration-rs's config patch for `s` (see [`Freedoms`] for where each option goes).
-pub(super) fn patch(
-    s: &Stage,
-    eye_in_hand: bool,
-    scheimpflug: bool,
-    seeds: &SeedValues,
-    n: usize,
-) -> Value {
+pub(super) fn patch(s: &Stage, eye_in_hand: bool, scheimpflug: bool) -> Value {
     let mut camera = json!({});
     if scheimpflug {
         camera["model"] = json!({"sensor": "scheimpflug"});
@@ -96,7 +90,6 @@ pub(super) fn patch(
         &["min_motion_angle_deg"],
         f.min_motion_angle_deg.map(Value::from),
     );
-    let all: Vec<usize> = (0..n).collect();
     let rig_handeye = |v: &mut Value| {
         put(v, &["handeye_init"], Some(handeye_init.clone()));
         put(v, &["camera"], camera.clone());
@@ -120,7 +113,6 @@ pub(super) fn patch(
         put(v, &["handeye_optimize", "robot_poses"], robot.clone());
         put(v, &["solver"], solver.clone());
         losses(v, &["intrinsics_optimize", "rig", "handeye_optimize"]);
-        put(v, &["manual_init"], seeds.rig_manual_init(&all));
     };
     let mut v = json!({});
     match s.problem {
@@ -143,7 +135,7 @@ pub(super) fn patch(
             );
             put(
                 &mut v,
-                &["joint_optimize", "fix_target_ref"],
+                &["joint_optimize", "fix_target_pose"],
                 f.fix_target.map(Value::from),
             );
             put(&mut v, &["joint_optimize", "robot_poses"], robot);
@@ -213,12 +205,12 @@ mod tests {
         };
         for problem in Problem::ALL {
             let bare = stage("s", problem);
-            let base = patch(&bare, true, true, &SeedValues::default(), 2);
+            let base = patch(&bare, true, true);
             crate::calibrate::check_config(problem, &base).unwrap();
             for key in etendue_scene::FREEDOM_KEYS {
                 let mut s = bare.clone();
                 s.free = serde_json::from_value(json!({ key: value(key) })).unwrap();
-                let with = patch(&s, true, true, &SeedValues::default(), 2);
+                let with = patch(&s, true, true);
                 if problem.takes(key) {
                     assert_ne!(with, base, "{key} does not reach {problem:?}'s config");
                     crate::calibrate::check_config(problem, &with)
@@ -244,7 +236,7 @@ mod tests {
                     max_iters: Some(7),
                     robust_loss: Some(loss),
                 });
-                let v = patch(&s, false, false, &SeedValues::default(), 2);
+                let v = patch(&s, false, false);
                 let text = v.to_string();
                 assert!(text.contains(r#""max_iters":7"#), "{problem:?}: {text}");
                 assert!(

@@ -227,7 +227,8 @@ export interface QualityCheck {
     | "feature_coverage"
     | "view_outliers"
     | "parameter_correlation"
-    | "covariance_linearity";
+    | "covariance_linearity"
+    | "parameter_conditioning";
   /**
    * The measured value; absent for a check not applicable, and for the
    * observability and convergence checks, which read a status.

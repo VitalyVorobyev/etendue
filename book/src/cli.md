@@ -262,7 +262,7 @@ calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its 
 downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
 
 ```bash
-cargo install vision-calibration-cli --version =1.0.0-rc.1 --locked   # `vcal`
+cargo install vision-calibration-cli --version =1.0.0-rc.3 --locked   # `vcal`
 vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
 vcal sample fetch ds8         # prints …/ds8/dataset.toml
 ```

@@ -6,9 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
-use vision_calibration_pipeline::dataset_runner::{
-    CalibrateDatasetError, Detection, calibrate_dataset,
-};
+use vision_calibration_pipeline::dataset_runner::{CalibrateDatasetError, DatasetRun};
 
 use super::control::with_upstream;
 use super::{DatasetSource, report};
@@ -36,14 +34,11 @@ pub fn calibrate(source: &DatasetSource, out: &Path, ctl: &Control) -> Result<Ru
     let base = source.base_dir();
     let cache = FsDetectionCache::new(out.join(DETECTIONS));
     let run = with_upstream(ctl, |rc| {
-        calibrate_dataset(
-            &spec,
-            &base,
-            None,
-            Detection::Cached(&cache),
-            Some(&StripeExtractor),
-            rc,
-        )
+        DatasetRun::new(spec.clone(), &base)
+            .cache(&cache)
+            .laser_extractor(&StripeExtractor)
+            .control(rc)
+            .calibrate()
     });
     let run = match run {
         Err(CalibrateDatasetError::Cancelled) => return Err(Cancelled.into()),

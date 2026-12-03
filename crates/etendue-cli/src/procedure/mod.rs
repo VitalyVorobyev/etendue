@@ -17,8 +17,7 @@ use etendue_synth::observe::{ObservationNoise, Observations};
 use serde_json::Value;
 
 use crate::calibrate::{
-    Options, Report, SeedValues, StageRun, StageSummary, Truth, check_observations, robot_poses,
-    with_planes,
+    Options, Report, StageRun, StageSummary, Truth, check_observations, robot_poses, with_planes,
 };
 
 mod builtin;
@@ -164,7 +163,7 @@ pub fn check(gt: &GroundTruth, procedure: &ProcedurePart) -> Result<()> {
             Ok(cams) => {
                 let eye_in_hand = !matches!(gt.handeye, Some(GtHandeye::EyeToHand { .. }));
                 let tilt = tilted(&truth, s, &cams);
-                let config = patch(s, eye_in_hand, tilt, &SeedValues::default(), cams.len());
+                let config = patch(s, eye_in_hand, tilt);
                 if let Err(e) = crate::calibrate::check_config(s.problem, &config) {
                     problems.push(format!("stage `{}`: {e:#}", s.id));
                 }
@@ -188,7 +187,6 @@ fn run_stage(
     gated: bool,
 ) -> Result<Vec<Report>> {
     let cams = cameras_of(truth, s)?;
-    let n = truth.gt.cameras.len();
     let scheimpflug = |cams: &[usize]| tilted(truth, s, cams);
     let eye_in_hand = if s.problem.handeye() {
         truth.eye_in_hand()?
@@ -204,7 +202,7 @@ fn run_stage(
         let sch = scheimpflug(cams);
         let seeds = seeds(truth, s, cams, done, sch)?;
         Ok(StageRun {
-            patch: patch(s, eye_in_hand, sch, &seeds, n),
+            patch: patch(s, eye_in_hand, sch),
             seeds,
             scheimpflug: sch,
         })

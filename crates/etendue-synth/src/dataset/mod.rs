@@ -215,7 +215,8 @@ pub fn emit(
     };
     let topology = match (&robot, n) {
         // One camera with its laser: the device (intrinsics and plane); the robot's poses ride
-        // along for a hand-eye solve on the same views.
+        // along in `robot_poses.json` for a hand-eye solve on the same views (not in
+        // `dataset.json`, whose laserline device takes none).
         (_, 1) if extent.is_some() => ProblemKind::LaserlineDevice,
         _ if extent.is_some() => ProblemKind::RigHandeyeLaserline,
         // A Scheimpflug camera is planar intrinsics too: its sensor is part of the camera
@@ -456,7 +457,8 @@ pub fn emit(
         "topology": topology,
     });
     let with_dataset = board.is_some();
-    if robot.is_some() {
+    // calibration-rs refuses robot poses on a topology that has no robot.
+    if robot.is_some() && topology != ProblemKind::LaserlineDevice {
         let obj = dataset.as_object_mut().expect("an object");
         obj.insert(
             "robot_poses".into(),

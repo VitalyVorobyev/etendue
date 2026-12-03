@@ -58,7 +58,7 @@ of **stages**. Each stage names the following.
   names:
   - the target poses (`fix_poses`);
   - the hand-eye (`fix_handeye`);
-  - the target reference (`fix_target_ref`);
+  - the target reference (`fix_target_pose`);
   - the plane (`fix_plane`);
   - `rig.refine_intrinsics`, `rig.refine_sensor`;
   - `handeye_optimize.refine_*`;

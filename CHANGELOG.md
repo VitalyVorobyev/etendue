@@ -99,6 +99,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **calibration-rs 1.0.0-rc.3** (was 1.0.0-rc.1; the `vision-calibration` wheel of
+  `tools/closed-loop` likewise). Its results move: a Levenberg–Marquardt solve now stops within
+  0.01σ of its minimum, and the rig hand-eye refines the camera extrinsics by default
+  (`handeye_optimize.refine_cam_se3_rig`), so the examples' exact reports land closer to the truth
+  and every verdict is unchanged ([record](docs/measurements/calibration_rs_1_0_rc3.md)). A
+  rig's intrinsics seed now goes to a seeded run rather than the config (`manual_init` is gone);
+  the joint laser stage's `fix_target` is calibration-rs's `fix_target_pose`. A scene's or
+  library's ring-grid target no longer takes `center_method` (a detection setting, now under
+  calibration-rs's `[detector]`), and every target kind refuses unknown keys. A synthetic
+  laserline-device dataset no longer lists robot poses in `dataset.json` (calibration-rs refuses
+  them on that topology); `robot_poses.json` still carries them. The studio names the new quality
+  check, parameter conditioning.
+
 - `detect/laser.rs` is split by responsibility (`detect/laser/{mod,stripe,chain,extractor}.rs`);
   `extract_along` takes the stripe's direction, and `analytic_stripe` (the ground truth's stripe as
   polylines) is public. `Workflow` gains `rig_laserline_device` (the report schemas and the
