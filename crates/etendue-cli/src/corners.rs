@@ -513,6 +513,7 @@ pub fn g4_2(args: &ProbeArgs) -> Result<()> {
                 device: Device::Gpu,
                 ambient: 1.0,
                 clip: [0.01, 10.0],
+                photometric: false,
             },
             meshes: vec![],
             targets: vec![JobTarget::from_mesh(

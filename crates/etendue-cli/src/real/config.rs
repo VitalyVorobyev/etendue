@@ -67,9 +67,9 @@ pub fn calibration_config(topology: ProblemKind, patch: &Value) -> Result<Calibr
         ProblemKind::RigLaserlineDevice => {
             CalibrationConfig::RigLaserlineDevice(config::<rd::RigLaserlineDeviceConfig>(patch)?)
         }
-        ProblemKind::RigHandeyeLaserline => CalibrationConfig::RigHandeyeLaserline(config::<
-            rl::RigHandeyeLaserlineConfig,
-        >(patch)?),
+        ProblemKind::RigHandeyeLaserline => {
+            CalibrationConfig::RigHandeyeLaserline(config::<rl::RigHandeyeLaserlineConfig>(patch)?)
+        }
         other => bail!("a {other:?} dataset, which etendue does not calibrate"),
     })
     .with_context(what)
@@ -107,7 +107,11 @@ mod tests {
         let toml = dir.join("c.toml");
         std::fs::write(&toml, "[handeye_init]\nhandeye_mode = \"eye_to_hand\"\n").unwrap();
         let json = dir.join("c.json");
-        std::fs::write(&json, r#"{"handeye_init": {"handeye_mode": "eye_to_hand"}}"#).unwrap();
+        std::fs::write(
+            &json,
+            r#"{"handeye_init": {"handeye_mode": "eye_to_hand"}}"#,
+        )
+        .unwrap();
         assert_eq!(read_config(&toml).unwrap(), read_config(&json).unwrap());
         std::fs::write(&json, "[1]").unwrap();
         assert!(read_config(&json).is_err());

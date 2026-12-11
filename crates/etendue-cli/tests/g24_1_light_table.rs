@@ -96,6 +96,7 @@ fn g24_1_the_light_tables_irradiance() {
             device: Device::Gpu,
             ambient: 0.0,
             clip: [0.001, 10.0],
+            photometric: false,
         },
         vec![target],
         vec![table_light("table", a, b, power)],

@@ -67,6 +67,12 @@ pub struct RenderSettings {
     pub ambient: f64,
     /// Near and far clip distances in metres.
     pub clip: [f64; 2],
+    /// An absolute photometric render (P24d): the script renders it with its photometric
+    /// settings (every sample taken, no clamping, caustics) even without version-5 content, so a
+    /// plain scene's radiance is measured like a lit one's. Absent (false), a job without that
+    /// content renders as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub photometric: bool,
 }
 
 impl Default for RenderSettings {
@@ -77,6 +83,7 @@ impl Default for RenderSettings {
             device: Device::Gpu,
             ambient: 1.0,
             clip: [0.01, 50.0],
+            photometric: false,
         }
     }
 }
@@ -486,6 +493,20 @@ pub fn refuse_laser_under_cover(scene: &SceneSpec) -> Result<()> {
 mod tests {
     use super::*;
     use nalgebra::{Translation3, UnitQuaternion, Vector3};
+
+    #[test]
+    fn only_a_photometric_render_says_so_in_its_job() {
+        let legacy = serde_json::to_value(RenderSettings::default()).unwrap();
+        assert!(legacy.get("photometric").is_none(), "{legacy}");
+        let photometric = RenderSettings {
+            photometric: true,
+            ..RenderSettings::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&photometric).unwrap()["photometric"],
+            true
+        );
+    }
 
     #[test]
     fn row_major_layout() {

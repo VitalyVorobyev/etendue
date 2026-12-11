@@ -174,6 +174,7 @@ fn render(spp: u32, seed: u32, print: &RingPrint) -> (std::path::PathBuf, Vec<(S
             device: Device::Gpu,
             ambient: 0.0,
             clip: [0.001, 10.0],
+            photometric: false,
         },
         targets,
         vec![table_light("table", TABLE.0, TABLE.1, power)],
