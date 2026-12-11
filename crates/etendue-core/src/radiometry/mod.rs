@@ -13,6 +13,13 @@
 //! [`exposure_for_snr`], [`signal_for_snr`] and the saturation limits invert step 6 for a target.
 //! `etendue_core::head` applies the chain at each point of a head's laser plane. Everything is
 //! SI: watts, metres, seconds, electrons.
+//!
+//! The light table and the target's surface optics (P24) have their closed forms in [`annulus`]
+//! (a Lambertian annulus's radiance and irradiance) and [`lobe`] (Fresnel `F0`, the GGX roughness
+//! of a specular lobe).
+
+pub mod annulus;
+pub mod lobe;
 
 use serde::{Deserialize, Serialize};
 
