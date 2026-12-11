@@ -31,15 +31,17 @@ use etendue_scene::{
 };
 use nalgebra::{Isometry3, Point3};
 use serde_json::json;
+use vision_calibration_core::TargetCover;
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
 pub use document::*;
 pub use frames::dataset_target;
 use frames::{Anchor, Poses, anchor, mounted_on};
 
-use crate::gt::{BoardPoint, VisibilitySpec, project_points};
+use crate::gt::{BoardPoint, VisibilitySpec, project_points, seen_through};
 use crate::laser::{StripeSurface, beam_widths, plane_in, stripe};
 use crate::occlusion::Occluders;
+use crate::ringgrid::TargetPrints;
 use crate::{Error, PixelCentre, Result};
 
 /// Options of [`emit`].
@@ -64,9 +66,9 @@ impl EmitOptions {
     };
 }
 
-/// [`emit`] for a scene's own target: the scene must have exactly one, a printed one
-/// (calib-targets), whose feature points [`crate::board::layout`] gives. `occluders` hide points
-/// as in [`emit`].
+/// [`emit`] for a scene's own target: the scene must have exactly one, a printed one, whose
+/// feature points [`crate::board::layout`] gives (calib-targets' targets) or its entry in `prints`
+/// does (a ring grid, [`crate::ringgrid`]). `occluders` hide points as in [`emit`].
 ///
 /// # Errors
 ///
@@ -76,6 +78,7 @@ pub fn emit_scene(
     scene: &SceneSpec,
     baked: &BakedScenario,
     manifests: &[RobotManifest],
+    prints: &TargetPrints,
     options: &EmitOptions,
     occluders: &Occluders,
 ) -> Result<Bundle> {
@@ -85,11 +88,15 @@ pub fn emit_scene(
             scene.targets.len()
         )));
     };
-    let points = crate::board::layout(&target.geometry)
-        .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", target.id)))?
+    let layout = match prints.get(&target.id) {
+        Some(print) => Some(print.layout()),
+        None => crate::board::layout(&target.geometry)
+            .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", target.id)))?,
+    };
+    let points = layout
         .ok_or_else(|| {
             Error::InvalidInput(format!(
-                "target `{}`: ground truth needs a printed target (calib-targets)",
+                "target `{}`: ground truth needs a printed target",
                 target.id
             ))
         })?
@@ -113,7 +120,12 @@ pub fn emit_scene(
 /// problem calibration-rs can take: no camera, cameras not sharing one rig,
 /// not exactly one board target, cameras and target both on robots, a laser
 /// anywhere but on a hand-eye rig of two or more cameras (or more than one
-/// laser), a scenario without captures, or a frame missing from `baked`.
+/// laser), a scenario without captures, a frame missing from `baked`, or a cover on a target that
+/// is not planar.
+///
+/// A target whose surface has a cover is seen through it: each view's pixel of a point is the
+/// projection of where its refracted ray leaves the cover ([`crate::gt::seen_through`]), and
+/// occluders test that ray in air. Laser stripes are not refracted.
 pub fn emit(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -328,6 +340,13 @@ pub fn emit(
         .iter()
         .map(|c| c.params.build())
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    let cover = cover_of(target)?;
+    if cover.is_some() && points.iter().any(|p| p.xyz().z != 0.0) {
+        return bad(format!(
+            "target `{}`: a cover needs a planar target",
+            target.id
+        ));
+    }
     let image = |camera: &str, capture: &str| format!("images/{camera}/{capture}.png");
     let laser_image = |camera: &str, capture: &str| format!("images/{camera}/{capture}_laser.png");
     let mut gt_captures = Vec::with_capacity(captures.len());
@@ -392,11 +411,19 @@ pub fn emit(
                         })
                     })
                     .collect::<Result<Vec<_>>>()?;
+                // Under a cover, each pattern point is seen where its ray leaves the glass.
+                let points = match &cover {
+                    Some(cover) => {
+                        let eye_in_target = world_se3_target.inverse() * eye;
+                        project(&seen_through(cover, &eye_in_target, points), &[eye])
+                    }
+                    None => project(points, &[eye]),
+                };
                 Ok(GtView {
                     camera: c.id.clone(),
                     image: image(&c.id, &id),
                     world_se3_camera,
-                    points: project(points, &[eye]),
+                    points,
                     laser_image: extent.is_some().then(|| laser_image(&c.id, &id)),
                     laser_points,
                 })
@@ -497,10 +524,21 @@ pub fn emit(
             target: GtTarget {
                 id: target.id.clone(),
                 geometry: Some(target.geometry.clone()),
+                cover,
                 points: points.to_vec(),
             },
             lasers,
             captures: gt_captures,
         },
     })
+}
+
+/// The cover of `target`'s surface as calibration-rs models it, if it has one.
+fn cover_of(target: &etendue_scene::TargetSpec) -> Result<Option<TargetCover>> {
+    let Some(c) = target.surface.as_ref().and_then(|s| s.cover.as_ref()) else {
+        return Ok(None);
+    };
+    TargetCover::new(c.thickness_m, c.refractive_index)
+        .map(Some)
+        .map_err(|e| Error::InvalidInput(format!("target `{}`: cover: {e}", target.id)))
 }

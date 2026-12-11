@@ -51,6 +51,7 @@ use etendue_synth::observe::{ObservationNoise, Observations, observe};
 use etendue_synth::occlusion::Occluders;
 use etendue_synth::plan::{PlanSpec, Planned, plan};
 use etendue_synth::poses::{Generated, generate};
+use etendue_synth::ringgrid::TargetPrints;
 use etendue_synth::target_mesh::{TargetMesh, geometry_mesh};
 use etendue_synth::{CanonicalCamera, CanonicalSpec, PixelCentre, RemapLut, remap_lut};
 use nalgebra::{Isometry3, Point2, Point3, Quaternion, Translation3, UnitQuaternion};
@@ -289,6 +290,9 @@ impl Session {
             &self.scene,
             &baked,
             &self.manifests,
+            // Ring grids are drawn from ringgrid's print, which only the CLI reads: the studio
+            // previews observations of calib-targets' targets.
+            &TargetPrints::new(),
             &EmitOptions::STANDARD,
             &self.occluders,
         )

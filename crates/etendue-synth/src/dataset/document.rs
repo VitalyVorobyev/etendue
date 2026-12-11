@@ -3,7 +3,7 @@
 use etendue_scene::TargetGeometry;
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
-use vision_calibration_core::CameraParams;
+use vision_calibration_core::{CameraParams, TargetCover};
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
 use crate::PixelCentre;
@@ -12,8 +12,9 @@ use crate::laser::GtPlane;
 
 /// The `gt.json` format version. Version 2 adds the laser fields; version 3
 /// the target's geometry and 3-D points, laser images and stripe widths; version 4 self-occlusion
-/// (P22a): the `blocked` reason and [`GroundTruth::occluders`].
-pub const GT_VERSION: u32 = 4;
+/// (P22a): the `blocked` reason and [`GroundTruth::occluders`]; version 5 the target's cover
+/// ([`GtTarget::cover`], P24c).
+pub const GT_VERSION: u32 = 5;
 
 /// Everything a synthetic dataset needs besides the renders.
 #[derive(Clone, Debug)]
@@ -163,6 +164,11 @@ pub struct GtTarget {
     /// know which detector to run even when there is no `dataset.json`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geometry: Option<TargetGeometry>,
+    /// The transparent cover over the pattern, as calibration-rs models it: the views' pixels
+    /// are where each point's ray leaves it (`TargetCover::exit_point`, the camera centre the
+    /// entrance pupil). The points stay the pattern's, on `z = 0` under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<TargetCover>,
     /// Feature points in the target frame; [`GtPoint::point`] indexes this.
     pub points: Vec<BoardPoint>,
 }

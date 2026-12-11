@@ -200,6 +200,8 @@ pub fn twin(
         target: GtTarget {
             id: "target".into(),
             geometry: None,
+            // A real calibration's cover is not carried into its twin yet.
+            cover: None,
             points,
         },
         lasers,

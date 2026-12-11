@@ -450,3 +450,71 @@ fn a_single_camera_with_its_laser_is_a_laserline_device() {
         .count();
     assert!(stripes > 10, "{stripes} captures see the stripe");
 }
+
+#[test]
+fn a_covered_target_is_seen_through_its_cover() {
+    let (mut scene, baked, manifests) = example("eye_to_hand_ur5e");
+    let bare = emit(
+        &scene,
+        &baked,
+        &manifests,
+        &chessboard_points(),
+        &OPTIONS,
+        &NONE,
+    )
+    .unwrap();
+    scene.targets[0].surface = Some(etendue_scene::SurfaceSpec {
+        white_reflectance: 0.8,
+        black_reflectance: 0.05,
+        specular: None,
+        cover: Some(etendue_scene::CoverSpec {
+            thickness_m: 0.002,
+            refractive_index: 1.5,
+            finish: etendue_scene::CoverFinish::Clear,
+        }),
+    });
+    let covered = emit(
+        &scene,
+        &baked,
+        &manifests,
+        &chessboard_points(),
+        &OPTIONS,
+        &NONE,
+    )
+    .unwrap();
+    let cover = covered.gt.target.cover.expect("the cover is recorded");
+    assert_eq!(cover.thickness_m(), 0.002);
+    // The points stay the pattern's.
+    assert_eq!(covered.gt.target.points, bare.gt.target.points);
+    let json = serde_json::to_value(&covered.gt.target).unwrap();
+    assert_eq!(
+        json["cover"],
+        serde_json::json!({ "thickness_m": 0.002, "refractive_index": 1.5 })
+    );
+    let mut shifted = 0;
+    for (c, b) in covered.gt.captures.iter().zip(&bare.gt.captures) {
+        let target = c.world_se3_target;
+        for (v, w) in c.views.iter().zip(&b.views) {
+            let camera = scene.cameras.iter().find(|c| c.id == v.camera).unwrap();
+            let model = camera.params.build().unwrap();
+            let eye = target.inverse() * Point3::from(v.world_se3_camera.translation.vector);
+            for (p, q) in v.points.iter().zip(&w.points) {
+                let (Some(px), Some(bare_px)) = (p.pixel, q.pixel) else {
+                    continue;
+                };
+                // Each pixel is the projection of where the point's ray leaves the cover.
+                let point = covered.gt.target.points[p.point].xyz();
+                let exit = target * cover.exit_point(&eye, &point);
+                let want = model
+                    .project_point_c(&(v.world_se3_camera.inverse() * exit).coords)
+                    .unwrap();
+                assert!((px[0] - want.x).abs() < 1e-9 && (px[1] - want.y).abs() < 1e-9);
+                if (px[0] - bare_px[0]).hypot(px[1] - bare_px[1]) > 0.1 {
+                    shifted += 1;
+                }
+            }
+        }
+    }
+    // A 2 mm cover moves the corners by pixels, not by nothing.
+    assert!(shifted > 0);
+}
