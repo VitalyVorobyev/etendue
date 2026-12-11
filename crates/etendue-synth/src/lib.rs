@@ -33,6 +33,10 @@
 //!   seeded noise: pixel noise, outliers, dropouts, laser and robot-pose noise
 //!   (P13).
 //!
+//! - [`photometry`] — a sensor part behind a camera's lens as the
+//!   [`sensor`] model: the camera equation's rate, the relative illumination,
+//!   and the exposure, fixed or automatic (P24c).
+//!
 //! - [`twin`] — the ground truth of a real calibration's twin: its result as
 //!   the truth, its robot poses, and the points its detector found (P20b).
 //!
@@ -54,6 +58,7 @@ pub mod laser;
 pub mod laser_render;
 pub mod observe;
 pub mod occlusion;
+pub mod photometry;
 pub mod plan;
 pub mod poses;
 pub mod remap;
