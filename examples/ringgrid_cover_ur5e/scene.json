@@ -180,8 +180,8 @@
       ],
       "shape": {
         "type": "annulus",
-        "inner_radius_m": 0.03,
-        "outer_radius_m": 0.08
+        "inner_radius_m": 0.125,
+        "outer_radius_m": 0.35
       }
     }
   ]
