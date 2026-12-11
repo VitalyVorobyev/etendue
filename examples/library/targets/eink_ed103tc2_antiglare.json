@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "id": "eink_ed103tc2_antiglare",
+  "name": "E-Ink ED103TC2 with anti-glare film, ring grid",
+  "description": "A ring grid shown on a 10.3-inch E-Ink ED103TC2 panel (active area 209.6 × 157.2 mm) under its anti-glare film. The surface values are assumptions taken from the calib-light study, at 405 nm: white 0.20, black 0.025, specular index 1.57, lobe FWHM 15°.",
+  "target": {
+    "geometry": {
+      "type": "board",
+      "board": {
+        "kind": "ringgrid",
+        "pitch_m": 0.01,
+        "rows": 17,
+        "long_row_cols": 20,
+        "marker_outer_radius_m": 0.003,
+        "marker_inner_radius_m": 0.0015,
+        "marker_ring_width_m": 0.0005
+      }
+    },
+    "surface": {
+      "white_reflectance": 0.2,
+      "black_reflectance": 0.025,
+      "specular": {
+        "refractive_index": 1.57,
+        "lobe_fwhm_rad": 0.2617993877991494
+      }
+    }
+  }
+}

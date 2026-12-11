@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "id": "ringgrid_matte_laminate",
+  "name": "Ring grid, matte laminated print",
+  "description": "A ring grid printed on paper under a matte laminate. The surface values are assumptions taken from the calib-light study, at 405 nm: white 0.72, black 0.05, specular index 1.50, lobe FWHM 30°.",
+  "target": {
+    "geometry": {
+      "type": "board",
+      "board": {
+        "kind": "ringgrid",
+        "pitch_m": 0.01,
+        "rows": 17,
+        "long_row_cols": 20,
+        "marker_outer_radius_m": 0.003,
+        "marker_inner_radius_m": 0.0015,
+        "marker_ring_width_m": 0.0005
+      }
+    },
+    "surface": {
+      "white_reflectance": 0.72,
+      "black_reflectance": 0.05,
+      "specular": {
+        "refractive_index": 1.5,
+        "lobe_fwhm_rad": 0.5235987755982988
+      }
+    }
+  }
+}
