@@ -16,6 +16,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
+| `radiometry::{annulus, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
 
@@ -96,6 +97,22 @@ the readout inverted, no distortion). Blur: `coc_m`, `coc_px`, `airy_diameter_m(
 
 Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
 (`g22b_radiometry.md`).
+
+- The light table and surfaces (P24c), closed forms only, `libm` for every transcendental:
+  - `radiometry::annulus`: `annulus_radiance(P, a, b) = P / (π · π(b² − a²))` (a Lambertian
+    one-sided emitter); `disc_irradiance(L, R, h, ρ) = ½πL (1 − (h² + ρ² − R²) /
+    √((h² + ρ² + R²)² − 4R²ρ²))` on a plane parallel to the disc at height `h`, `ρ` off its axis
+    (0 at `h = 0`); `annulus_irradiance` the difference of two discs; `annulus_irradiance_on_axis`
+    `πL (b²/(h² + b²) − a²/(h² + a²))`. Tests: the on-axis reduction, the light table on its axis,
+    a numerical quadrature of `L ∫ cos θ cos θ′ / d² dA`, the power round trip.
+  - `radiometry::lobe`: `fresnel_f0(n) = ((n − 1)/(n + 1))²`; `ggx_alpha(fwhm)` with `α² = s² /
+    (√2 − 1 + s²)`, `s = sin(fwhm/4)`: GGX's facet distribution is at half its peak at
+    `fwhm/4`, so the reflected lobe (twice the facet angle) at `fwhm/2`; `principled_roughness =
+    √α` (Blender's Principled BSDF squares its roughness). The mapping matches the facet
+    distribution's half width, not the reflected radiance's, which at normal incidence also
+    carries `1/cos 2θ` (3.5 % at the half width of a 30° lobe). Tests: the distribution at half
+    its peak at a quarter of the FWHM, `F0(1.5) = 0.04`, narrow lobes linear in their width.
+  - G24.1 and G24.3 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`) render them.
 
 ## The camera equation (`photometry`, P24c)
 

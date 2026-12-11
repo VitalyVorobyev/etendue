@@ -1,7 +1,7 @@
 //! Gate G24.3 (P24c): the target cover, rendered.
 //!
 //! - **(i)**: dots under a 1.6 mm, n = 1.5 clear cover at normal, 30° and 50° incidence. Each
-//!   dot's centroid is measured in a render with the cover and one without; the shift against the
+//!   dot's edge is located in a render with the cover and one without; the shift against the
 //!   ground truth's cover model (`etendue_synth::gt::seen_through`, calibration-rs's
 //!   `TargetCover`): within [`SHIFT_PX`].
 //! - **(ii)**: a covered target whose pattern is black, at normal incidence, mirrors a ring

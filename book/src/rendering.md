@@ -98,6 +98,36 @@ Its JSON Schema is `schemas/photometric_report.schema.json`; the document's is
 The render's radiance is absolute when the scene's lights are: with `--ambient A` and no other
 lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
 
+## Light tables, surfaces and covers
+
+A scene's photometry ([Surface optics](scenes.md#surface-optics)) goes into the render as follows.
+A scene without annular lights or target surfaces renders exactly as before.
+
+- **An annular light** (a light table) is a flat ring that emits only from its front, with
+  radiance `power_w / (π A)`. The camera sees it, and it shows in reflections; its back is black.
+  Ring edges are 256-segment polygons scaled so the ring's area is exact.
+- **A target surface** is a glossy-diffuse material: the light and dark cells reflect diffusely
+  with `white_reflectance` and `black_reflectance`. A `specular` front adds a Fresnel reflection
+  of that refractive index, with a roughness matching `lobe_fwhm_rad`. Under a specular interface
+  the diffuse part is the light that crosses it twice: at `n = 1.5` the cells look about 4 %
+  darker than their reflectance.
+- **A cover** is a glass slab of `thickness_m` and `refractive_index` over the whole pattern, in
+  optical contact with it: light refracts at its top face, which is the only glass–air interface.
+  A `clear` top is a mirror; an `anti_glare` one spreads the reflection into a lobe of
+  `lobe_fwhm_rad`. A surface with its own `specular` front under a cover reflects at the
+  glass–pattern interface. A cover needs a planar target.
+
+When either is present, the render traces refractive caustics, keeps glossy reflections sharp,
+follows up to 32 bounces and does not clamp bright paths, so the radiance is unbiased.
+Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
+by chance: covered targets lit by small lights need many samples (a ring light 0.6 m away needs
+thousands per pixel), while a uniform environment (`--ambient`) lights them cleanly.
+
+The light table and the cover were checked against their closed forms: the irradiance of the
+ring on a plane within 0.11 % on and off its axis, the reflectance of a clear cover within
+0.01 % of `F0`, and the image shift a 1.6 mm cover causes at up to 50° within 0.05 px of the
+ground truth's prediction.
+
 ## Sensor model
 
 `--sensor sensor.json` sets the sensor model directly, with the exposure folded into one number by
