@@ -105,13 +105,25 @@ pub fn load(path: &Path) -> Result<Loaded> {
     })
 }
 
-/// Read the scenario at `path` and bake it against `loaded`.
+/// Read the scenario at `path` and bake it against `loaded`. A baked scenario (ADR 0003, a
+/// document with `samples`, as `etendue real replay` writes) is taken as it is: its frames must
+/// be the scene's.
 ///
 /// # Errors
 ///
-/// If the scenario does not read, parse or compile.
+/// If the scenario does not read, parse or compile, or a baked one does not validate.
 pub fn bake_file(loaded: &Loaded, path: &Path, options: BakeOptions) -> Result<BakedScenario> {
-    let scenario: ScenarioSpec = read_json(path, "scenario")?;
+    let document: serde_json::Value = read_json(path, "scenario")?;
+    if document.get("samples").is_some() {
+        let baked: BakedScenario = serde_json::from_value(document)
+            .with_context(|| format!("baked scenario {}", path.display()))?;
+        baked
+            .validate()
+            .map_err(|e| anyhow!("baked scenario {}: {e}", path.display()))?;
+        return Ok(baked);
+    }
+    let scenario: ScenarioSpec =
+        serde_json::from_value(document).with_context(|| format!("scenario {}", path.display()))?;
     bake_with(&loaded.scene, &scenario, &loaded.models, options)
         .map_err(|e| anyhow!("scenario {}: {e}", path.display()))
 }

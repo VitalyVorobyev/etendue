@@ -187,7 +187,7 @@ enum Command {
     Render {
         /// Scene file.
         scene: PathBuf,
-        /// Scenario file.
+        /// Scenario file, or a baked scenario (`etendue real replay`'s `baked.json`).
         scenario: PathBuf,
         /// Output directory (job.json, exr/, images/).
         #[arg(short, long)]
