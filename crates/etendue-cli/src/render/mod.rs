@@ -155,7 +155,7 @@ fn imaged_by<'a>(scene: &'a SceneSpec, camera: &str) -> Vec<&'a LaserSpec> {
 /// # Errors
 ///
 /// If no camera is selected, a mesh is missing, Blender fails, a file cannot
-/// be read or written, or the run is cancelled ([`Cancelled`]).
+/// be read or written, or the run is cancelled ([`Cancelled`](crate::progress::Cancelled)).
 pub fn run(
     loaded: &Loaded,
     baked: &BakedScenario,
