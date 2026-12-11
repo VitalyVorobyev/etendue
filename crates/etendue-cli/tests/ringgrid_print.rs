@@ -250,7 +250,7 @@ fn the_points_are_the_drawn_rings_centres() {
             }
         }
         let n = seen.len() as f64;
-        assert!(seen.len() % 16 == 0, "{} outer vertices", seen.len());
+        assert!(seen.len().is_multiple_of(16), "{} outer vertices", seen.len());
         assert!((sx / n).abs() < 1e-15 && (sy / n).abs() < 1e-15);
     }
 }

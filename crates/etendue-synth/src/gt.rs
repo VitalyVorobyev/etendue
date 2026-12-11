@@ -300,5 +300,10 @@ mod tests {
         let (inside, outside) = (q - points[1].xyz(), eye - q);
         let sin = |v: Vector3<f64>| v.xy().norm() / v.norm();
         assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
+        // And far off the normal (60°).
+        let eye = Point3::new(0.3 * 3f64.sqrt(), 0.0, 0.3);
+        let q = seen_through(&cover, &eye, &points)[0].xyz();
+        let (inside, outside) = (q - points[0].xyz(), eye - q);
+        assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
     }
 }
