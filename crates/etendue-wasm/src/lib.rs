@@ -31,6 +31,7 @@ pub use head::{
     head_scheimpflug, head_section,
 };
 pub use library::{procedure_rules_js, validate_library_item};
+pub use rig::{ExpandedRig, expand_rig};
 
 use std::collections::BTreeMap;
 
@@ -41,8 +42,8 @@ use etendue_kinematics::{
     BakeOptions, ReportOptions, RobotModel, bake_trajectory, compile, report_trajectory,
 };
 use etendue_scene::{
-    BakedScenario, CameraSpec, FrameGraph, GeneratorSpec, LaserSpec, MotionReport, RigLayout,
-    RobotManifest, ScenarioSpec, SceneSpec, export,
+    BakedScenario, FrameGraph, GeneratorSpec, MotionReport, RobotManifest, ScenarioSpec, SceneSpec,
+    export,
 };
 use etendue_synth::dataset::{EmitOptions, emit_scene};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec, project_points};
@@ -806,31 +807,6 @@ pub fn derive_optics(optics_json: &str, params_json: &str) -> Result<DerivedOpti
     })
 }
 
-/// A rig layout's cameras and lasers.
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct ExpandedRig {
-    /// `<rig>_cam<i>`.
-    pub cameras: Vec<CameraSpec>,
-    /// `<rig>_laser<i>`, each linked to its camera.
-    pub lasers: Vec<LaserSpec>,
-}
-
-/// The cameras and lasers of a rig layout for rig `rig`
-/// (`etendue-scene` `RigLayout::expand`).
-///
-/// # Errors
-///
-/// [`Error::Parse`] for a malformed layout; [`Error::Invalid`] if it fails
-/// validation.
-pub fn expand_rig(layout_json: &str, rig: &str) -> Result<ExpandedRig> {
-    let layout: RigLayout = parse("layout", layout_json)?;
-    layout
-        .validate()
-        .map_err(|e| Error::invalid("rig layout", e))?;
-    let (cameras, lasers) = layout.expand(rig);
-    Ok(ExpandedRig { cameras, lasers })
-}
-
 /// An SE(3) from its flat wire order `[qx, qy, qz, qw, tx, ty, tz]` — the
 /// `{rotation, translation}` JSON form flattened. The quaternion is taken as
 /// given (as nalgebra's serde does); scene validation guarantees unit
@@ -875,18 +851,6 @@ pub(crate) fn js_error(e: &Error) -> JsValue {
         let _ = js_sys::Reflect::set(obj, &"issues".into(), &list);
     }
     err.into()
-}
-
-/// The cameras and lasers of a rig layout, as JSON text `{cameras,
-/// lasers}`. See [`expand_rig`].
-///
-/// # Errors
-///
-/// Throws an `Error` with `kind` (and `issues` for validation errors).
-#[wasm_bindgen(js_name = expandRig)]
-pub fn expand_rig_js(layout_json: &str, rig: &str) -> std::result::Result<String, JsValue> {
-    let expanded = expand_rig(layout_json, rig).map_err(|e| js_error(&e))?;
-    serde_json::to_string(&expanded).map_err(|e| js_error(&Error::Input(e.to_string())))
 }
 
 /// How far outside its limits a jogged joint may be (rad or m): a slider at its end.
