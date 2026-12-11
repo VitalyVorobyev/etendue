@@ -13,8 +13,26 @@ use serde::Serialize;
 
 use crate::progress::{Cancelled, Control, Stage};
 
-const SCRIPT: &str = include_str!("../../blender/etendue_blender/render.py");
-const CONVERT: &str = include_str!("../../blender/etendue_blender/convert.py");
+/// The embedded Blender scripts (`blender/etendue_blender/`), written next to the job: the entry
+/// point first.
+const SCRIPTS: [(&str, &str); 4] = [
+    (
+        "render.py",
+        include_str!("../../blender/etendue_blender/render.py"),
+    ),
+    (
+        "convert.py",
+        include_str!("../../blender/etendue_blender/convert.py"),
+    ),
+    (
+        "materials.py",
+        include_str!("../../blender/etendue_blender/materials.py"),
+    ),
+    (
+        "emitters.py",
+        include_str!("../../blender/etendue_blender/emitters.py"),
+    ),
+];
 
 /// A Blender to render with.
 #[derive(Clone, Debug, Serialize)]
@@ -182,8 +200,9 @@ pub fn run_blender(exe: &Path, job: &RenderJob, out: &Path, ctl: &Control) -> Re
     std::fs::write(&job_path, serde_json::to_string_pretty(job)? + "\n")?;
     let scripts = out.join(".etendue_blender");
     std::fs::create_dir_all(&scripts)?;
-    std::fs::write(scripts.join("render.py"), SCRIPT)?;
-    std::fs::write(scripts.join("convert.py"), CONVERT)?;
+    for (name, text) in SCRIPTS {
+        std::fs::write(scripts.join(name), text)?;
+    }
     let mut child = Command::new(exe)
         .args([
             "-b",
