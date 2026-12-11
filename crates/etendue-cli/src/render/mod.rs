@@ -17,6 +17,7 @@ use etendue_synth::job::{
     build_job,
 };
 use etendue_synth::laser_render::{Beam, ShadowView, laser_image, laser_radiance, laser_views};
+use etendue_synth::photometry::Photometric;
 use etendue_synth::sensor::SensorModel;
 use etendue_synth::{CanonicalCamera, CanonicalSpec, PixelCentre, RemapLut, remap_lut};
 use serde::Serialize;
@@ -25,6 +26,7 @@ use crate::load::Loaded;
 use crate::progress::{Control, Stage};
 
 mod blender;
+pub mod photometric;
 
 pub use blender::{Blender, blender_path, run_blender};
 
@@ -57,6 +59,9 @@ pub struct RenderOptions {
     /// Sensor model: images become raw mono PNGs at its bit depth. Without
     /// one, `exposure` and sRGB PNGs.
     pub sensor: Option<SensorModel>,
+    /// A photometric sensor instead (P24c): the camera equation, the falloff
+    /// and an exposure; it writes `photometric_report.json`.
+    pub photometric: Option<Photometric>,
     /// Laser images: the fraction of the scene's light left on while the
     /// laser is ([`DEFAULT_LASER_AMBIENT`]).
     pub laser_ambient: f32,
@@ -167,6 +172,9 @@ pub fn run(
     if selected.is_empty() {
         bail!("no camera to render");
     }
+    if args.sensor.is_some() && args.photometric.is_some() {
+        bail!("a sensor model and a photometric sensor exclude each other");
+    }
     let spec = CanonicalSpec {
         supersample: args.supersample,
         ..CanonicalSpec::default()
@@ -222,6 +230,28 @@ pub fn run(
         .iter()
         .map(|s| s.outputs.iter().filter(images).count())
         .sum();
+    // The photometric sensors before the render: a bad document should not cost one.
+    let mut photo = match &args.photometric {
+        Some(settings) => {
+            let per_camera: Vec<usize> = selected
+                .iter()
+                .map(|c| {
+                    let mine = |o: &&etendue_synth::job::JobOutput| images(o) && o.camera == c.id;
+                    job.shots
+                        .iter()
+                        .map(|s| s.outputs.iter().filter(mine).count())
+                        .sum()
+                })
+                .collect();
+            Some(photometric::Cameras::new(
+                loaded,
+                &selected,
+                &per_camera,
+                settings,
+            )?)
+        }
+        None => None,
+    };
     ctl.log(format!(
         "rendering {n} image(s) with Blender {}: {} shot(s) × {} camera(s), {} samples{}",
         blender.version,
@@ -235,6 +265,31 @@ pub fn run(
         }
     ));
     run_blender(&blender.exe, &job, out, ctl)?;
+    let taps = args.supersample.ceil() as u32;
+    let lut_of = |camera: &str| {
+        canonical
+            .iter()
+            .find(|(id, _, _)| id == camera)
+            .map(|(_, cam, lut)| (cam, lut))
+            .expect("outputs name job cameras")
+    };
+    // An automatic exposure reads every image of its camera first.
+    if let Some(photo) = photo.as_mut().filter(|p| p.needs_survey()) {
+        ctl.log("surveying the images for the automatic exposures".to_owned());
+        for o in job
+            .shots
+            .iter()
+            .flat_map(|s| s.outputs.iter().filter(images))
+        {
+            ctl.check()?;
+            let render = read_exr_combined(&out.join(&o.path))?;
+            photo.survey(
+                &o.camera,
+                remap_image_box(&render, lut_of(&o.camera).1, taps),
+            )?;
+        }
+        photo.resolve();
+    }
 
     let frame_of = |name: &str| {
         baked
@@ -244,17 +299,17 @@ pub fn run(
             .ok_or_else(|| anyhow!("frame `{name}` is not in the baked scenario"))
     };
     let sensor = args.sensor.as_ref();
-    let taps = args.supersample.ceil() as u32;
-    let write = |image: &LinearImage, png: &Path, frame: u64| -> Result<()> {
-        match sensor {
-            // Temporal noise per image: the frame counter is unique within the job.
-            Some(model) => {
+    let mut write = |image: LinearImage, camera: &str, laser: bool, png: &Path, frame: u64| {
+        // Temporal noise per image: the frame counter is unique within the job.
+        match (&mut photo, sensor) {
+            (Some(photo), _) => write_png_raw(&photo.expose(camera, image, laser, frame)?, png)?,
+            (None, Some(model)) => {
                 let raw = model.expose(&image.rgb, image.width, image.height, frame)?;
                 write_png_raw(&raw, png)?;
             }
-            None => write_png_srgb(image, args.exposure, png)?,
+            (None, None) => write_png_srgb(&image, args.exposure, png)?,
         }
-        Ok(())
+        anyhow::Ok(())
     };
     let (mut frame, mut done, mut laser_images) = (0u64, 0usize, 0usize);
     for shot in &job.shots {
@@ -278,16 +333,15 @@ pub fn run(
         }
         for o in shot.outputs.iter().filter(images) {
             ctl.check()?;
-            let (_, cam, lut) = canonical
-                .iter()
-                .find(|(id, _, _)| *id == o.camera)
-                .expect("outputs name job cameras");
+            let (cam, lut) = lut_of(&o.camera);
             let exr = out.join(&o.path);
             let render = read_exr_combined(&exr)?;
             // Box-filter the supersampled render over each pixel (validated by G4.1).
             let image = remap_image_box(&render, lut, taps);
             write(
-                &image,
+                image,
+                &o.camera,
+                false,
                 &out.join(format!("images/{}/{}.png", o.camera, shot.capture)),
                 frame,
             )?;
@@ -311,7 +365,9 @@ pub fn run(
                     taps,
                 );
                 write(
-                    &image,
+                    image,
+                    &o.camera,
+                    true,
                     &out.join(format!("images/{}/{}_laser.png", o.camera, shot.capture)),
                     frame,
                 )?;
@@ -321,6 +377,10 @@ pub fn run(
             done += 1;
             ctl.step(Stage::Resample, done, n);
         }
+    }
+    if let Some(photo) = &photo {
+        photo.write_report(out)?;
+        ctl.log(format!("wrote {}", out.join(photometric::REPORT).display()));
     }
     ctl.log(format!(
         "wrote {n} image(s){} under {}",

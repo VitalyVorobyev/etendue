@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use etendue_core::from_scene::resolve;
 use etendue_kinematics::{BakeOptions, RobotModel, bake_with};
-use etendue_scene::{BakedScenario, FrameGraph, RobotManifest, ScenarioSpec, SceneSpec};
+use etendue_scene::{
+    BakedScenario, FrameGraph, OpticsSpec, RobotManifest, ScenarioSpec, SceneSpec,
+};
 use nalgebra::Isometry3;
 
 /// A scene with its robot models and manifests, read from disk.
@@ -20,6 +22,9 @@ pub struct Loaded {
     pub scene: SceneSpec,
     /// For each camera with optics: its projection frame in its body's frame.
     pub mech_se3_projection: BTreeMap<String, Isometry3<f64>>,
+    /// For each camera with optics: the optics (`scene` holds the derived pinhole instead), for
+    /// what needs the physical camera itself (a photometric render's camera equation).
+    pub optics: BTreeMap<String, OpticsSpec>,
     /// One model per scene robot.
     pub models: Vec<RobotModel>,
     /// Per scene robot: the manifest and the directory it was read from.
@@ -51,6 +56,11 @@ pub fn load(path: &Path) -> Result<Loaded> {
         .validate()
         .map_err(|e| anyhow!("scene {}: {e}", path.display()))?;
     let resolved = resolve(&scene).map_err(|e| anyhow!("scene {}: {e}", path.display()))?;
+    let optics = scene
+        .cameras
+        .iter()
+        .filter_map(|c| Some((c.id.clone(), c.optics.clone()?)))
+        .collect();
     let (scene, mech_se3_projection) = (resolved.scene, resolved.mech_se3_projection);
     let dir = path.parent().unwrap_or(Path::new("."));
     let mut models = Vec::with_capacity(scene.robots.len());
@@ -82,6 +92,7 @@ pub fn load(path: &Path) -> Result<Loaded> {
     Ok(Loaded {
         scene,
         mech_se3_projection,
+        optics,
         models,
         manifests,
         dir: dir.to_owned(),

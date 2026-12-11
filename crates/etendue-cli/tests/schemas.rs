@@ -1,6 +1,7 @@
 //! The JSON Schemas of the documents `etendue calibrate` writes and the studio reads: a run's
-//! report (`calibration_run`), a kept run as the studio lists it (`stored_run`), and a real run's
-//! twin against it (`real_twin`, `etendue real twin`'s `twin_report.json`). They sit with
+//! report (`calibration_run`), a kept run as the studio lists it (`stored_run`), a real run's
+//! twin against it (`real_twin`, `etendue real twin`'s `twin_report.json`), and `etendue render
+//! --photometric`'s document (`photometric`) and report (`photometric_report`). They sit with
 //! the scene documents' schemas in `schemas/`, and the studio's types are generated from them
 //! (`bun run generate:types`).
 //!
@@ -12,6 +13,7 @@ use std::path::PathBuf;
 
 use etendue_cli::calibrate::{KeptRuns, Run};
 use etendue_cli::real::TwinReport;
+use etendue_cli::render::photometric::{PhotometricDocument, PhotometricReport};
 use schemars::{JsonSchema, schema_for};
 
 fn render<T: JsonSchema>() -> String {
@@ -28,6 +30,8 @@ fn the_report_schemas_are_current() {
         ("calibration_run", render::<Run>()),
         ("kept_runs", render::<KeptRuns>()),
         ("real_twin", render::<TwinReport>()),
+        ("photometric", render::<PhotometricDocument>()),
+        ("photometric_report", render::<PhotometricReport>()),
     ] {
         let path = dir.join(format!("{name}.schema.json"));
         if write {
