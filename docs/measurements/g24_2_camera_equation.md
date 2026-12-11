@@ -1,10 +1,10 @@
 # G24.2 — the camera equation: radiance to electrons
 
-- Ticket: **P24c-2** (P24, renders as an absolute photometric simulation). Criterion, fixed before measuring: on a scene of
-  known radiance, the electrons the render path produces are within **3 %** of the camera
-  equation's closed form, at the principal point and at the corners (with the falloff), for an
-  untilted and a Scheimpflug-tilted camera; with noise on, P4-6's photon-transfer check still
-  passes (gain within 2 %).
+- Ticket: **P24c-2** (P24, renders as an absolute photometric simulation). Criterion, fixed
+  before measuring: on a scene of known radiance, the electrons the render path produces are
+  within **3 %** of the camera equation's closed form, at the principal point and at the corners
+  (with the falloff), for an untilted and a Scheimpflug-tilted camera; with noise on, P4-6's
+  photon-transfer check still passes (gain within 2 %).
 - Result: **PASS.** Worst deviation 0.023 % on Blender renders, 0.081 % in the pure-Rust run;
   photon transfer −0.12 % on the part's model, P4-6 itself unchanged (K̂ = 0.25107).
 - Measured: 2026-12-11, on etendue commit `c8b78dd` (branch `p24c/photometric-sensor`), Blender
