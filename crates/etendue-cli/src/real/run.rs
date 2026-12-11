@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use serde_json::Value;
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::{
@@ -31,16 +32,37 @@ pub const DETECTIONS: &str = ".detections";
 /// An unreadable manifest or upstream calibration, or a failed detection, extraction, pairing or
 /// solve; [`Cancelled`] once `ctl` is.
 pub fn calibrate(source: &DatasetSource, out: &Path, ctl: &Control) -> Result<Run> {
+    calibrate_with(source, None, out, ctl)
+}
+
+/// [`calibrate`] with changes to the workflow's default configuration (`config`, calibration-rs's
+/// keys: [`super::calibration_config`]); `None` is [`calibrate`].
+///
+/// # Errors
+///
+/// As [`calibrate`], and a configuration calibration-rs does not read or refuses.
+pub fn calibrate_with(
+    source: &DatasetSource,
+    config: Option<&Value>,
+    out: &Path,
+    ctl: &Control,
+) -> Result<Run> {
     let spec = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
+    let config = config
+        .map(|patch| super::calibration_config(spec.topology, patch))
+        .transpose()?;
     let base = source.base_dir();
     let cache = FsDetectionCache::new(out.join(DETECTIONS));
     let run = with_upstream(ctl, |rc| {
-        DatasetRun::new(spec.clone(), &base)
+        let mut run = DatasetRun::new(spec.clone(), &base)
             .cache(&cache)
             .laser_extractor(&StripeExtractor)
-            .control(rc)
-            .calibrate()
+            .control(rc);
+        if let Some(config) = config.clone() {
+            run = run.config(config);
+        }
+        run.calibrate()
     });
     let mut run = match run {
         Err(CalibrateDatasetError::Cancelled) => return Err(Cancelled.into()),

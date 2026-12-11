@@ -42,13 +42,13 @@ pub(crate) use rig::{rig, rig_extrinsics, rig_laser};
 pub use runs::{
     KeptRuns, RUN_CONFIG, RUN_REPORT, RUN_RESULT, RUN_VERSION, Run, RunConfig, RunOptions,
     RunProcedure, StoredRun, TWIN_GT, UnreadableRun, read_detected, read_runs, run_dir, run_trials,
-    write_imported_run, write_real_run, write_run, write_twin_run,
+    write_configured_run, write_imported_run, write_real_run, write_run, write_twin_run,
 };
 pub(crate) use stats::values;
 pub use stats::{ParamStats, RowStats, param_stats, row_stats};
 pub(crate) use truth::{Truth, distortion_of, nominal_values, tilt_of};
 pub(crate) use upstream::{
-    SeedValues, StageRun, camera_of, check_config, exported, handeye_mode, plane_of, predicted,
+    SeedValues, StageRun, camera_of, check_config, config, exported, handeye_mode, plane_of, predicted,
     residuals,
 };
 pub(crate) use workflows::{head, intrinsics, single};

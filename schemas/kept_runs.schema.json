@@ -1282,6 +1282,9 @@
       "description": "What a kept run calibrated, and how.",
       "type": "object",
       "properties": {
+        "config": {
+          "description": "For a real run calibrated with changes to calibration-rs's default configuration of its\nworkflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys."
+        },
         "dataset": {
           "description": "The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).",
           "type": "string"

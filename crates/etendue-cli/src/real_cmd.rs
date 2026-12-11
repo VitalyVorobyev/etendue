@@ -30,6 +30,13 @@ pub enum RealCommand {
         /// detected, not solved. The export must be of the manifest's topology and views.
         #[arg(long)]
         export: Option<PathBuf>,
+        /// Changes to calibration-rs's default configuration of the manifest's workflow, a TOML
+        /// (or `.json`) file as `vcal run --config` reads (`handeye_init.handeye_mode`,
+        /// `camera.model`, `target.cover`, …). Give only what differs from the default: a key
+        /// calibration-rs does not read is refused, and so is one set to a default it does not
+        /// write back. Kept in the run's config.json; `real replay` calibrates with it too.
+        #[arg(long, conflicts_with = "export")]
+        config: Option<PathBuf>,
     },
     /// Build the twin of a real run (`real calibrate`'s output): its result as the truth, its
     /// robot poses, and in each view the points its detector found (with a laser, its planes and
@@ -83,8 +90,10 @@ pub fn run(command: RealCommand) -> Result<()> {
             dataset,
             output,
             export,
+            config,
         } => {
             let source = real::resolve(&dataset, &std::env::current_dir()?)?;
+            let config = config.as_deref().map(real::read_config).transpose()?;
             match &source.id {
                 Some(id) => println!("{id}: {}", source.manifest),
                 None => println!("{}", source.manifest),
@@ -95,10 +104,16 @@ pub fn run(command: RealCommand) -> Result<()> {
                     println!("calibration read from {}", export.display());
                     real::import(&source, export, &output, &quiet)?
                 }
-                None => real::calibrate(&source, &output, &quiet)?,
+                None => real::calibrate_with(&source, config.as_ref(), &output, &quiet)?,
             };
             print(&run.reports[0]);
-            calibrate::write_imported_run(&output, &source, export.as_deref(), &run)?;
+            calibrate::write_configured_run(
+                &output,
+                &source,
+                export.as_deref(),
+                config.as_ref(),
+                &run,
+            )?;
             println!("run → {}", output.display());
             Ok(())
         }

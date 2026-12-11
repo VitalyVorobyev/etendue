@@ -173,9 +173,10 @@ pub fn run_trials(
 
 /// A kept run's version: the newest this etendue reads. A run is written with the oldest version
 /// that reads it: 1 for a synthetic dataset's, 2 for a real one's ([`RunConfig::real`], P20a), 3
-/// for a real run's twin ([`RunConfig::twin`], P20b), so an older etendue lists a run it cannot
-/// read as unreadable and still reads the others.
-pub const RUN_VERSION: u32 = 3;
+/// for a real run's twin ([`RunConfig::twin`], P20b), 4 for a real one calibrated with changes to
+/// calibration-rs's default configuration ([`RunConfig::config`], P24d), so an older etendue lists
+/// a run it cannot read as unreadable and still reads the others.
+pub const RUN_VERSION: u32 = 4;
 
 /// A kept run's files ([ADR 0009](https://github.com/VitalyVorobyev/etendue/blob/main/docs/adrs/0009-project-folder.md),
 /// `runs/<name>/`): what was calibrated and how; the report ([`Run`]); calibration-rs's own
@@ -206,6 +207,10 @@ pub struct RunConfig {
     /// ([`crate::real::import`], P20e): the export's path, as given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub export: Option<String>,
+    /// For a real run calibrated with changes to calibration-rs's default configuration of its
+    /// workflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<Value>,
 }
 
 /// Keep `run` of `dataset` in `folder` (created): [`RUN_CONFIG`], [`RUN_REPORT`] and
@@ -227,6 +232,7 @@ pub fn write_run(
         real: None,
         twin: None,
         export: None,
+        config: None,
     };
     keep(folder, &config, run)
 }
@@ -258,13 +264,31 @@ pub fn write_imported_run(
     export: Option<&std::path::Path>,
     run: &Run,
 ) -> Result<()> {
+    write_configured_run(folder, source, export, None, run)
+}
+
+/// [`write_imported_run`] of a run calibrated with `config`, the changes to calibration-rs's
+/// default configuration ([`crate::real::calibrate_with`]), kept in the config ([`RUN_VERSION`]
+/// 4 when there are some).
+///
+/// # Errors
+///
+/// When a file cannot be written.
+pub fn write_configured_run(
+    folder: &std::path::Path,
+    source: &crate::real::DatasetSource,
+    export: Option<&std::path::Path>,
+    config: Option<&Value>,
+    run: &Run,
+) -> Result<()> {
     let config = RunConfig {
-        version: 2,
+        version: if config.is_some() { 4 } else { 2 },
         dataset: source.base_dir().to_string_lossy().into_owned(),
         options: RunOptions::default(),
         real: Some(source.clone()),
         twin: None,
         export: export.map(|e| e.to_string_lossy().into_owned()),
+        config: config.cloned(),
     };
     keep(folder, &config, run)
 }
@@ -289,6 +313,7 @@ pub fn write_twin_run(
         real: Some(twin.source.clone()),
         twin: Some(real_run.to_string_lossy().into_owned()),
         export: None,
+        config: None,
     };
     keep(folder, &config, run)?;
     let path = folder.join(TWIN_GT);
