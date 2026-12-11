@@ -1507,6 +1507,7 @@ dependencies = [
  "etendue-scene",
  "etendue-synth",
  "nalgebra 0.34.2",
+ "ringgrid",
  "schemars 1.2.2",
  "serde",
  "serde_json",
