@@ -99,6 +99,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **calibration-rs 1.1.0** (was 1.0.0-rc.3; the `vision-calibration` wheel of `tools/closed-loop`
+  likewise). It is additive: the examples' reports are byte-identical, and the schemas are
+  unchanged ([record](docs/measurements/calibration_rs_1_1_0.md)). Its ring-grid detection moves to
+  ringgrid 0.19 (calibration-rs 1.0.0-rc.4), which keeps more markers on blurred captures.
 - **calibration-rs 1.0.0-rc.3** (was 1.0.0-rc.1; the `vision-calibration` wheel of
   `tools/closed-loop` likewise). Its results move: a Levenberg–Marquardt solve now stops within
   0.01σ of its minimum, and the rig hand-eye refines the camera extrinsics by default
