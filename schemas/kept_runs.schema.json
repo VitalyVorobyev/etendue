@@ -1289,6 +1289,13 @@
           "description": "The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).",
           "type": "string"
         },
+        "device_spec": {
+          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`, P24d): the spec's path, as given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "export": {
           "description": "For a real run read from calibration-rs's export instead of calibrated\n([`crate::real::import`], P20e): the export's path, as given.",
           "type": [

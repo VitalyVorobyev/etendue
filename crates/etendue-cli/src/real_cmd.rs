@@ -37,6 +37,12 @@ pub enum RealCommand {
         /// write back. Kept in the run's config.json; `real replay` calibrates with it too.
         #[arg(long, conflicts_with = "export")]
         config: Option<PathBuf>,
+        /// Start the calibration from a device spec's nominal values (calibration-rs's
+        /// `spec.json`, as `vcal run --device-spec` reads it: each camera's lens, pixel pitch and
+        /// tilt, the rig's layout, the hand-eye mount) instead of calibration-rs's own
+        /// initialisation. Kept in the run's config.json; `real replay` calibrates with it too.
+        #[arg(long, conflicts_with = "export")]
+        device_spec: Option<PathBuf>,
     },
     /// Build the twin of a real run (`real calibrate`'s output): its result as the truth, its
     /// robot poses, and in each view the points its detector found (with a laser, its planes and
@@ -91,6 +97,7 @@ pub fn run(command: RealCommand) -> Result<()> {
             output,
             export,
             config,
+            device_spec,
         } => {
             let source = real::resolve(&dataset, &std::env::current_dir()?)?;
             let config = config.as_deref().map(real::read_config).transpose()?;
@@ -104,7 +111,13 @@ pub fn run(command: RealCommand) -> Result<()> {
                     println!("calibration read from {}", export.display());
                     real::import(&source, export, &output, &quiet)?
                 }
-                None => real::calibrate_with(&source, config.as_ref(), &output, &quiet)?,
+                None => real::calibrate_with(
+                    &source,
+                    config.as_ref(),
+                    device_spec.as_deref(),
+                    &output,
+                    &quiet,
+                )?,
             };
             print(&run.reports[0]);
             calibrate::write_configured_run(
@@ -112,6 +125,7 @@ pub fn run(command: RealCommand) -> Result<()> {
                 &source,
                 export.as_deref(),
                 config.as_ref(),
+                device_spec.as_deref(),
                 &run,
             )?;
             println!("run → {}", output.display());

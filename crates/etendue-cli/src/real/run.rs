@@ -5,11 +5,12 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
-use vision_calibration_dataset::DatasetSpec;
+use vision_calibration_dataset::{DatasetSpec, DeviceSpec};
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::{
     CalibrateDatasetError, CalibrationExport, DatasetRun,
 };
+use vision_calibration_pipeline::device_seed::DeviceSeed;
 
 use super::control::with_upstream;
 use super::{DatasetSource, report};
@@ -32,18 +33,23 @@ pub const DETECTIONS: &str = ".detections";
 /// An unreadable manifest or upstream calibration, or a failed detection, extraction, pairing or
 /// solve; [`Cancelled`] once `ctl` is.
 pub fn calibrate(source: &DatasetSource, out: &Path, ctl: &Control) -> Result<Run> {
-    calibrate_with(source, None, out, ctl)
+    calibrate_with(source, None, None, out, ctl)
 }
 
 /// [`calibrate`] with changes to the workflow's default configuration (`config`, calibration-rs's
-/// keys: [`super::calibration_config`]); `None` is [`calibrate`].
+/// keys: [`super::calibration_config`]) and the initial values a device spec gives
+/// (`device_spec`, calibration-rs's `spec.json`, as `vcal run --device-spec` reads it: the
+/// cameras' nominal lenses and tilts, the rig's layout, the hand-eye mount); `None, None` is
+/// [`calibrate`].
 ///
 /// # Errors
 ///
-/// As [`calibrate`], and a configuration calibration-rs does not read or refuses.
+/// As [`calibrate`], a configuration calibration-rs does not read or refuses, and a device spec
+/// that does not read or does not fit the dataset.
 pub fn calibrate_with(
     source: &DatasetSource,
     config: Option<&Value>,
+    device_spec: Option<&Path>,
     out: &Path,
     ctl: &Control,
 ) -> Result<Run> {
@@ -52,6 +58,7 @@ pub fn calibrate_with(
     let config = config
         .map(|patch| super::calibration_config(spec.topology, patch))
         .transpose()?;
+    let seed = device_spec.map(read_seed).transpose()?;
     let base = source.base_dir();
     let cache = FsDetectionCache::new(out.join(DETECTIONS));
     let run = with_upstream(ctl, |rc| {
@@ -61,6 +68,9 @@ pub fn calibrate_with(
             .control(rc);
         if let Some(config) = config.clone() {
             run = run.config(config);
+        }
+        if let Some(seed) = &seed {
+            run = run.seed(seed);
         }
         run.calibrate()
     });
@@ -74,6 +84,13 @@ pub fn calibrate_with(
         row_stats: None,
         param_stats: None,
     })
+}
+
+/// The initial values the device spec at `path` gives.
+fn read_seed(path: &Path) -> Result<DeviceSeed> {
+    let spec = DeviceSpec::from_path(path)
+        .with_context(|| format!("reading the device spec {}", path.display()))?;
+    DeviceSeed::from_spec(&spec).with_context(|| format!("the device spec {}", path.display()))
 }
 
 /// Restate the root of `export`'s image manifest, read relative to `from`, for the export kept in

@@ -211,6 +211,10 @@ pub struct RunConfig {
     /// workflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<Value>,
+    /// For a real run calibrated from a device spec's initial values (`etendue real calibrate
+    /// --device-spec`, P24d): the spec's path, as given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_spec: Option<String>,
 }
 
 /// Keep `run` of `dataset` in `folder` (created): [`RUN_CONFIG`], [`RUN_REPORT`] and
@@ -233,6 +237,7 @@ pub fn write_run(
         twin: None,
         export: None,
         config: None,
+        device_spec: None,
     };
     keep(folder, &config, run)
 }
@@ -264,12 +269,12 @@ pub fn write_imported_run(
     export: Option<&std::path::Path>,
     run: &Run,
 ) -> Result<()> {
-    write_configured_run(folder, source, export, None, run)
+    write_configured_run(folder, source, export, None, None, run)
 }
 
 /// [`write_imported_run`] of a run calibrated with `config`, the changes to calibration-rs's
-/// default configuration ([`crate::real::calibrate_with`]), kept in the config ([`RUN_VERSION`]
-/// 4 when there are some).
+/// default configuration, and from `device_spec` ([`crate::real::calibrate_with`]), both kept in
+/// the config ([`RUN_VERSION`] 4 when there is either).
 ///
 /// # Errors
 ///
@@ -279,16 +284,22 @@ pub fn write_configured_run(
     source: &crate::real::DatasetSource,
     export: Option<&std::path::Path>,
     config: Option<&Value>,
+    device_spec: Option<&std::path::Path>,
     run: &Run,
 ) -> Result<()> {
     let config = RunConfig {
-        version: if config.is_some() { 4 } else { 2 },
+        version: if config.is_some() || device_spec.is_some() {
+            4
+        } else {
+            2
+        },
         dataset: source.base_dir().to_string_lossy().into_owned(),
         options: RunOptions::default(),
         real: Some(source.clone()),
         twin: None,
         export: export.map(|e| e.to_string_lossy().into_owned()),
         config: config.cloned(),
+        device_spec: device_spec.map(|d| d.to_string_lossy().into_owned()),
     };
     keep(folder, &config, run)
 }
@@ -314,6 +325,7 @@ pub fn write_twin_run(
         twin: Some(real_run.to_string_lossy().into_owned()),
         export: None,
         config: None,
+        device_spec: None,
     };
     keep(folder, &config, run)?;
     let path = folder.join(TWIN_GT);

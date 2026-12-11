@@ -92,6 +92,11 @@ export interface RunConfig {
    */
   dataset: string;
   /**
+   * For a real run calibrated from a device spec's initial values (`etendue real calibrate
+   * --device-spec`, P24d): the spec's path, as given.
+   */
+  device_spec?: string | null;
+  /**
    * For a real run read from calibration-rs's export instead of calibrated
    * ([`crate::real::import`], P20e): the export's path, as given.
    */
