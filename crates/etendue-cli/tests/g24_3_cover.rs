@@ -337,8 +337,15 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         layout.points.len()
     );
     println!(
-        "  {:>5} {:>13} {:>13} {:>10} {:>10}",
-        "θ °", "mean shift px", "max shift px", "RMS err", "max err"
+        "  {:>5} {:>13} {:>13} {:>10} {:>10} {:>10} {:>10} {:>17}",
+        "θ °",
+        "mean shift px",
+        "max shift px",
+        "RMS err",
+        "max err",
+        "RMS cover",
+        "RMS bare",
+        "mean cover"
     );
     let mut worst = 0.0_f64;
     for &deg in &angles_deg {
@@ -367,6 +374,8 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
                 .collect()
         };
         let (mut sum_shift, mut max_shift, mut sum2, mut max_err) = (0.0, 0.0_f64, 0.0, 0.0_f64);
+        // Each image's own offset from its prediction: which of the two the error comes from.
+        let (mut sum_a2, mut sum_b2, mut mean_a) = (0.0, 0.0, [0.0, 0.0]);
         for (p, s) in layout.points.iter().zip(&seen) {
             let (at, at_seen) = (px(p.xyz()), px(s.xyz()));
             let predicted = [at_seen[0] - at[0], at_seen[1] - at[1]];
@@ -380,6 +389,9 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             );
             let b = offset(&bare, at, &edge(p.position_m, &|q| q));
             let measured = [predicted[0] + a[0] - b[0], predicted[1] + a[1] - b[1]];
+            sum_a2 += a[0] * a[0] + a[1] * a[1];
+            sum_b2 += b[0] * b[0] + b[1] * b[1];
+            mean_a = [mean_a[0] + a[0], mean_a[1] + a[1]];
             let err = (measured[0] - predicted[0]).hypot(measured[1] - predicted[1]);
             let shift = predicted[0].hypot(predicted[1]);
             sum_shift += shift;
@@ -390,11 +402,14 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         let n = layout.points.len() as f64;
         worst = worst.max(max_err);
         println!(
-            "  {deg:>5.0} {:>13.3} {:>13.3} {:>10.4} {:>10.4}",
+            "  {deg:>5.0} {:>13.3} {:>13.3} {:>10.4} {:>10.4} {:>10.4} {:>10.4} {:>17}",
             sum_shift / n,
             max_shift,
             (sum2 / n).sqrt(),
-            max_err
+            max_err,
+            (sum_a2 / n).sqrt(),
+            (sum_b2 / n).sqrt(),
+            format!("({:+.4}, {:+.4})", mean_a[0] / n, mean_a[1] / n)
         );
     }
     println!(
