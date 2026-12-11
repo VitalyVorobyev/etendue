@@ -38,6 +38,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
+| | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
 | Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_1_0) |
@@ -83,6 +84,8 @@ cargo run --release -p etendue-cli -- measure g4-2 -o target/g4_2             # 
 (cd web/apps/studio && bun x vitest run --project browser src/probe/g4_3.browser.test.ts)   # G4.3 (after g4-2)
 cargo run --release -p etendue-cli -- measure p4-5 -o target/p4_5             # P4-5
 cargo test -p etendue-synth --release --test ptc -- --nocapture               # P4-6
+cargo test --release -p etendue-cli --test g24_2_render -- --ignored --nocapture   # G24.2 (Blender half; the Rust half:
+cargo test -p etendue-synth --features images --release --test g24_2 -- --nocapture  #   this, which CI runs too)
 python3 -m unittest discover -s crates/etendue-cli/blender/tests              # Blender conventions
 cargo test --release -p etendue-cli --test g22a_render -- --ignored --nocapture   # G22a(2), robot meshes built
 

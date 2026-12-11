@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Photometric",
+  "description": "A photometric sensor: a sensor part, the light's wavelength, the lens's transmission, the\nexposure, and the readout that the part does not give. `S` is the sensor: a [`SensorPart`], or\nwhat a document names it by (the CLI reads a library file).",
+  "type": "object",
+  "properties": {
+    "bits": {
+      "description": "ADC bit depth, 1 … 16 ([`DEFAULT_BITS`]).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0
+    },
+    "black_level_dn": {
+      "description": "Black level, DN (0 by default).",
+      "type": "number",
+      "format": "double",
+      "default": 0.0
+    },
+    "exposure": {
+      "description": "The exposure.",
+      "$ref": "#/$defs/Exposure"
+    },
+    "gain_dn_per_electron": {
+      "description": "Conversion gain, DN per electron. By default the full well reaches the top code:\n`(2^bits − 1 − black_level_dn) / well_depth_e`.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "lens_transmission": {
+      "description": "The lens's transmission, in `(0, 1]` (1 by default).",
+      "type": "number",
+      "format": "double",
+      "default": 1.0
+    },
+    "prnu": {
+      "description": "Photo-response non-uniformity, as [`SensorModel::prnu`] (0 by default).",
+      "type": "number",
+      "format": "double",
+      "default": 0.0
+    },
+    "rgb_weights": {
+      "description": "The mono response to the render's linear RGB, as [`SensorModel::rgb_weights`] (Rec. 709\nluminance by default; a grey radiance passes unchanged).",
+      "type": "array",
+      "default": [
+        0.2126,
+        0.7152,
+        0.0722
+      ],
+      "items": {
+        "type": "number",
+        "format": "double"
+      },
+      "maxItems": 3,
+      "minItems": 3
+    },
+    "seed": {
+      "description": "Seed of the fixed pattern and of the temporal noise, as [`SensorModel::seed`].",
+      "type": "integer",
+      "format": "uint64",
+      "default": 0,
+      "minimum": 0
+    },
+    "sensor": {
+      "description": "The sensor: pitch, full well, read noise, QE, dark current.",
+      "$ref": "#/$defs/SensorSource"
+    },
+    "wavelength_nm": {
+      "description": "The wavelength the scene is lit at, nanometres: the QE and the photon energy (the model is\nmonochromatic).",
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "sensor",
+    "wavelength_nm",
+    "exposure"
+  ],
+  "$defs": {
+    "Exposure": {
+      "description": "How long the sensor integrates.",
+      "oneOf": [
+        {
+          "description": "One exposure time.",
+          "type": "object",
+          "properties": {
+            "exposure_s": {
+              "description": "Seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "exposure_s"
+          ]
+        },
+        {
+          "description": "The exposure at which the [`AUTO_PERCENTILE`] of a camera's pixels, over every image of the\nrun, reaches `fill` of the full well; clamped to `[min_s, max_s]`.",
+          "type": "object",
+          "properties": {
+            "fill": {
+              "description": "Share of the full well, in `(0, 1]` ([`DEFAULT_FILL`]).",
+              "type": "number",
+              "format": "double",
+              "default": 0.7
+            },
+            "max_s": {
+              "description": "The longest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "min_s": {
+              "description": "The shortest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "min_s",
+            "max_s"
+          ]
+        }
+      ]
+    },
+    "SensorPart": {
+      "description": "An image sensor.",
+      "type": "object",
+      "properties": {
+        "dark_current_e_per_s": {
+          "description": "Dark current, electrons per pixel per second.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "peak_qe": {
+          "description": "Peak quantum efficiency, in `[0, 1]`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pixel_pitch_m": {
+          "description": "Pixel pitch, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "qe_curve": {
+          "description": "Quantum efficiency against wavelength, `[[nm, qe], …]` with the wavelengths increasing:\nthe radiometry interpolates it linearly at the laser's wavelength (and holds the end\nvalues beyond the ends). Absent, it uses `peak_qe` at every wavelength.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          }
+        },
+        "read_noise_e": {
+          "description": "Read noise (RMS), electrons.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "resolution": {
+          "description": "Active pixels, `[width, height]`.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "well_depth_e": {
+          "description": "Full-well capacity, electrons.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pixel_pitch_m",
+        "resolution"
+      ]
+    },
+    "SensorSource": {
+      "description": "Where a photometric document finds its sensor.",
+      "anyOf": [
+        {
+          "description": "A library item file that holds a sensor (`library/sensors/<id>.json`), relative to the\ndocument.",
+          "type": "string"
+        },
+        {
+          "description": "The sensor itself.",
+          "$ref": "#/$defs/SensorPart"
+        }
+      ]
+    }
+  }
+}

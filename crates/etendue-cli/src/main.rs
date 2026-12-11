@@ -228,6 +228,10 @@ enum Command {
         /// quantisation; images become raw mono PNGs. Without it, `--exposure` and sRGB PNGs.
         #[arg(long)]
         sensor: Option<PathBuf>,
+        /// A photometric sensor JSON file instead of `--sensor` (the book's Rendering page): the
+        /// camera equation, a library sensor and an exposure; writes photometric_report.json.
+        #[arg(long, conflicts_with = "sensor")]
+        photometric: Option<PathBuf>,
     },
     /// Measure a gate that needs Blender (development only; results go to
     /// docs/measurements/).
@@ -707,12 +711,17 @@ fn run(cli: Cli) -> Result<()> {
             allow_blender_version,
             cameras,
             sensor,
+            photometric,
         } => {
             // The sensor model first: a bad file should not cost a render.
             let sensor: Option<SensorModel> = match &sensor {
                 Some(p) => Some(read_json(p, "sensor model")?),
                 None => None,
             };
+            let photometric = photometric
+                .as_deref()
+                .map(render::photometric::read)
+                .transpose()?;
             let loaded = load(&scene)?;
             let baked = bake_file(&loaded, &scenario, BakeOptions::default())?;
             let blender = checked_blender(blender.as_deref(), allow_blender_version, &loaded.dir)?;
@@ -730,6 +739,7 @@ fn run(cli: Cli) -> Result<()> {
                     ambient,
                     cameras,
                     sensor,
+                    photometric,
                     laser_ambient,
                 },
                 &console(),

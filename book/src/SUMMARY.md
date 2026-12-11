@@ -40,6 +40,7 @@
 - [Laser line and stripe](laser.md)
 - [Triangulation heads](models/heads.md)
 - [Stripe radiometry and SNR](models/radiometry.md)
+- [The camera equation](models/photometry.md)
 - [Working volume and rig coverage](models/coverage.md)
 - [Robot kinematics](models/kinematics.md)
 - [Motion](models/motion.md)

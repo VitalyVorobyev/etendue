@@ -20,15 +20,15 @@ The model behind each step is in [Synthetic images](models/synthetic_images.md).
    render, through the full camera model (distortion, Scheimpflug tilt), and resamples the EXR
    there, averaging over the pixel's footprint. Distortion is applied here, exactly, with the
    same model as the ground truth.
-4. **The sensor.** Without `--sensor`, the linear image is scaled by `--exposure` and written as an
-   8-bit sRGB PNG. With a sensor model, it becomes a raw mono image (8- or 16-bit PNG) with
-   noise and quantisation.
+4. **The sensor.** Without a sensor, the linear image is scaled by `--exposure` and written as an
+   8-bit sRGB PNG. With a sensor (`--photometric`, or a hand-set `--sensor` model), it becomes a
+   raw mono image (8- or 16-bit PNG) with noise and quantisation.
 
 A camera pixel's centre is at integer coordinates: pixel `i` spans `[i − ½, i + ½]`. This is the
 convention of calibration-rs and chess-corners, and the ground truth uses it too.
 
-The rendered images have no defocus blur and no lens vignetting: the render is as sharp as an
-ideal pinhole. Blur is modelled analytically in the Optics and Rigs workspaces
+The rendered images have no defocus blur: the render is as sharp as an ideal pinhole. They have
+lens falloff only with a photometric sensor. Blur is modelled analytically in the Optics and Rigs workspaces
 ([Defocus and the blur budget](models/blur.md)).
 
 ## Choosing the render settings
@@ -36,7 +36,7 @@ ideal pinhole. Blur is modelled analytically in the Optics and Rigs workspaces
 | Goal | Settings |
 |---|---|
 | A quick look | the defaults: `--supersample 1 --samples 64` |
-| Corner-accurate images for calibration | `--supersample 4 --samples 16 --sensor <file>` |
+| Corner-accurate images for calibration | `--supersample 4 --samples 16 --photometric <file>` (or `--sensor <file>`) |
 | Images that are bit-identical between runs | add `--cpu` |
 
 - **Supersampling** renders `s × s` render pixels per camera pixel at the image centre. At 4,
@@ -53,11 +53,57 @@ ideal pinhole. Blur is modelled analytically in the Optics and Rigs workspaces
 In the studio the same settings are **Samples**, **Supersampling**, **Sensor model**,
 **Cameras** and **Render on the CPU** ([The studio](studio.md#generate-a-dataset)).
 
+## Photometric sensor
+
+With `--photometric photometric.json`, etendue turns the render's radiance into digital numbers the
+way the camera would: through the lens's aperture and transmission, the falloff across the field,
+a library sensor's pixel, quantum efficiency, full well, read noise and dark current, and an
+exposure time. The model is [The camera equation](models/photometry.md). Every rendered camera
+needs physical optics (`optics` in the scene: focal length, f-number, focus distance), and the
+sensor's pixel pitch must be the camera's.
+
+```json
+{
+  "sensor": "library/sensors/imx174.json",
+  "wavelength_nm": 550,
+  "lens_transmission": 0.9,
+  "exposure": { "type": "auto", "fill": 0.7, "min_s": 1e-5, "max_s": 0.1 },
+  "prnu": 0.01,
+  "seed": 1
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `sensor` | — | A library item file holding a sensor, relative to this document, or the sensor itself (`pixel_pitch_m`, `well_depth_e`, `read_noise_e`, `peak_qe` or `qe_curve`, `dark_current_e_per_s`). It needs a full well and a QE; a missing read noise or dark current counts as 0. |
+| `wavelength_nm` | — | The wavelength the scene is lit at: the QE and the photon energy come from it (one wavelength). |
+| `lens_transmission` | 1 | The lens's transmission, in (0, 1]. |
+| `exposure` | — | `{"type": "fixed", "exposure_s": …}`, or `{"type": "auto", "fill": 0.7, "min_s": …, "max_s": …}`: the exposure at which the 99.9th percentile of the camera's pixels over the whole run reaches `fill` of the full well, clamped to the range. |
+| `bits` | 12 | ADC bit depth, 1–16. |
+| `gain_dn_per_electron` | full scale | Conversion gain; by default the full well reaches the top code, `(2^bits − 1 − black_level_dn) / well_depth_e`. |
+| `black_level_dn`, `prnu`, `rgb_weights`, `seed` | 0, 0, Rec. 709, 0 | As in the sensor model below. |
+
+One exposure serves each camera for the whole run, as in a real fixed-exposure capture: with
+`auto`, etendue reads every image of the camera before it exposes any. The images are multiplied
+by the falloff and exposed through the sensor model below, built from the parts. Laser images use
+their camera's exposure.
+
+`photometric_report.json` in the output directory records, per camera, the exposure and whether
+an automatic one was clamped, the radiance it was set from, the QE, the working f-number, the
+electrons per second per unit radiance on the axis, the darkest falloff, the sensor model's
+`electrons_per_unit`, dark electrons and gain, and the share of pixels that fill the well.
+Its JSON Schema is `schemas/photometric_report.schema.json`; the document's is
+`schemas/photometric.schema.json`.
+
+The render's radiance is absolute when the scene's lights are: with `--ambient A` and no other
+lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
+
 ## Sensor model
 
-A sensor model is a JSON file. It models a monochrome sensor the way the EMVA 1288 standard
-describes one: radiance → photo-electrons (with pixel-to-pixel gain variation) → shot, dark and
-read noise → full-well clipping → conversion gain and black level → quantisation.
+`--sensor sensor.json` sets the sensor model directly, with the exposure folded into one number by
+hand. It models a monochrome sensor the way the EMVA 1288 standard describes one: radiance →
+photo-electrons (with pixel-to-pixel gain variation) → shot, dark and read noise → full-well
+clipping → conversion gain and black level → quantisation. It adds no lens falloff.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -79,9 +125,10 @@ linear 8-bit sensor whose electron counts are so high that it is effectively noi
 {"electrons_per_unit": 1e9, "full_well_electrons": 2e9, "gain_dn_per_electron": 2.4e-7, "bits": 8}
 ```
 
-### Choosing the values
+### Choosing the values by hand
 
-Start from the sensor's datasheet (the library's sensor items keep the full well, read noise and
+The photometric sensor above computes `electrons_per_unit` and the gain from the parts. To set
+them by hand, start from the sensor's datasheet (the library's sensor items keep the full well, read noise and
 quantum efficiency when known):
 
 1. **`full_well_electrons`**, **`read_noise_electrons`** and **`bits`**: from the datasheet.

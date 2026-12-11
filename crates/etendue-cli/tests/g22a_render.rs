@@ -71,6 +71,7 @@ fn measure(example: &str, tally: &mut Tally) {
             ambient: DEFAULT_AMBIENT,
             cameras: Vec::new(),
             sensor: None,
+            photometric: None,
             laser_ambient: DEFAULT_LASER_AMBIENT,
         };
         let quiet = |_: etendue_cli::progress::Progress| {};

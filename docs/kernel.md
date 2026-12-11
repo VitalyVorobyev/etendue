@@ -15,7 +15,8 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 |---|---|
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
-| `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR) |
+| `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
+| `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
 
 ### The egui-era kernel, removed in P19f
@@ -49,7 +50,8 @@ derivation's plane-of-best-focus closed form as an independent check of the hing
 `object_distance_m` (`d`), `magnification`, `pupil_magnification`, `working_f_number`,
 `entrance_pupil_diameter_m`, `exit_pupil_diameter_m`, `sensor_plane`, `mech_se3_projection`,
 `pinhole` (the derived `CameraParams`). Geometry: `project`, `backproject`, `image_of`,
-`object_of`, `plane_of_best_focus`. Blur: `coc_m`, `coc_px`, `airy_diameter_m(λ)`,
+`object_of`, `plane_of_best_focus`, `sensor_point` (a pixel's point on the physical sensor, in M:
+the readout inverted, no distortion). Blur: `coc_m`, `coc_px`, `airy_diameter_m(λ)`,
 `depth_of_field(coc_limit_m)`, `object_pixel_m(z)`.
 
 - The tilted-sensor homography is decomposed into calibration-rs's `K · H(τ′)`; with a two-axis
@@ -95,6 +97,25 @@ derivation's plane-of-best-focus closed form as an independent check of the hing
 Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
 (`g22b_radiometry.md`).
 
+## The camera equation (`photometry`, P24c)
+
+- `irradiance_per_radiance(camera, pixel)`: the sensor irradiance per unit scene radiance (sr),
+  in image space: the exit pupil (diameter `m_p·f/N`, at `cardinal_points().exit_pupil`) seen
+  from `sensor_point(pixel)`, `pupil_solid_angle_sr(D′, ρ, cos θ_p) · cos θ_s` (`radiometry`'s
+  solid angle; obliquity at the pupil and at the sensor). On the axis, untilted, it is
+  `π / (4 N_w²)` with `working_f_number`; tilted, times `n_z = cos τ`.
+- `relative_illumination(camera, pixel)`: the ratio to the principal point's. cos⁴ of the
+  image-side angle untilted (`tan θ′ = tan θ / m_p`); tilted, it can exceed 1 slightly near the
+  axis on the side nearer the lens.
+- `electrons_per_radiance_s(camera, &SensorNoise, λ, T)`: one second of `radiometry::signal` at
+  the principal point (no dark current).
+- No transcendentals (only `sqrt`), no entropy: it compiles into the wasm build unchanged, though
+  `@etendue/wasm` does not call it.
+- It agrees with the P22b chain (object space: footprint `(R/f_x)²` under the entrance pupil's
+  solid angle) on the axis to 1e-12 untilted; P22b leaves out a tilted sensor's `cos τ`.
+
+Gate: G24.2 (`g24_2_camera_equation.md`).
+
 ## The laser line (`laser`, `scene`)
 
 - `LaserEntity { pose, fan_half_angle, fan_length, wavelength_nm, beam_waist_m,
@@ -119,5 +140,6 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
 | `crates/etendue-core/tests/resolve_scene.rs` | `from_scene::resolve`: projection frames, attached entities, idempotence |
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |
 | `crates/etendue-core/tests/radiometry.rs` | the stripe radiometry against hand calculations, its scaling, the summary's recommendations (G22b) |
+| `crates/etendue-core/tests/photometry.rs` | the camera equation: paraxial `π/(4N_w²)` on the axis, the P22b chain for a patch on the axis, cos⁴ of the image-side angle untilted, the object-space étendue from the back-projection tilted (`m_p = 1`), sensor points on the image-side chief rays |
 | `crates/etendue-core/tests/rig_coverage.rs` | two-view volume against the analytic frusta (G11.2), sharp ranges |
 | `solver::nelder_mead` unit tests | the minimiser on its test functions |

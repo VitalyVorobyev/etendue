@@ -47,7 +47,7 @@ pub struct SensorModel {
     pub seed: u64,
 }
 
-fn rec709() -> [f64; 3] {
+pub(crate) fn rec709() -> [f64; 3] {
     [0.2126, 0.7152, 0.0722]
 }
 

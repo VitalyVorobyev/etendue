@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PhotometricReport",
+  "description": "`photometric_report.json`: what a photometric render exposed with.",
+  "type": "object",
+  "properties": {
+    "cameras": {
+      "description": "Per rendered camera.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CameraReport"
+      }
+    },
+    "exposure": {
+      "description": "The exposure the document asked for.",
+      "$ref": "#/$defs/Exposure"
+    },
+    "lens_transmission": {
+      "description": "The lens's transmission.",
+      "type": "number",
+      "format": "double"
+    },
+    "wavelength_nm": {
+      "description": "The wavelength the scene was lit at, nanometres.",
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "wavelength_nm",
+    "lens_transmission",
+    "exposure",
+    "cameras"
+  ],
+  "$defs": {
+    "CameraReport": {
+      "description": "One camera of a [`PhotometricReport`].",
+      "type": "object",
+      "properties": {
+        "bits": {
+          "description": "ADC bit depth.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "bright_radiance": {
+          "description": "An automatic exposure's reference: the 99.9th percentile of the camera's radiance times\nits falloff over the run, W/(m²·sr).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "camera": {
+          "description": "The camera's id.",
+          "type": "string"
+        },
+        "dark_electrons": {
+          "description": "Dark electrons per exposure.",
+          "type": "number",
+          "format": "double"
+        },
+        "electrons_per_radiance_s": {
+          "description": "Electrons per second per unit radiance (W/(m²·sr)) at the principal point.",
+          "type": "number",
+          "format": "double"
+        },
+        "electrons_per_unit": {
+          "description": "The sensor model's electrons per unit radiance at the exposure.",
+          "type": "number",
+          "format": "double"
+        },
+        "exposure": {
+          "description": "The exposure every image of the camera was taken at, and whether an automatic one was\nclamped.",
+          "$ref": "#/$defs/ResolvedExposure"
+        },
+        "gain_dn_per_electron": {
+          "description": "Conversion gain, DN per electron.",
+          "type": "number",
+          "format": "double"
+        },
+        "laser_saturated_fraction": {
+          "description": "The same over the laser images (absent without laser images).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min_falloff": {
+          "description": "The smallest relative illumination over the image (the falloff at its darkest pixel).",
+          "type": "number",
+          "format": "double"
+        },
+        "qe": {
+          "description": "The quantum efficiency at the wavelength.",
+          "type": "number",
+          "format": "double"
+        },
+        "saturated_fraction": {
+          "description": "The share of the scene images' pixels whose mean signal fills the well (absent without\nimages).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "working_f_number": {
+          "description": "The working f-number at the focus setting.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "camera",
+        "exposure",
+        "qe",
+        "working_f_number",
+        "electrons_per_radiance_s",
+        "min_falloff",
+        "electrons_per_unit",
+        "dark_electrons",
+        "gain_dn_per_electron",
+        "bits"
+      ]
+    },
+    "Clamp": {
+      "description": "Whether an exposure was clamped to its range.",
+      "oneOf": [
+        {
+          "description": "To `min_s`: the scene is brighter than the shortest exposure can take.",
+          "type": "string",
+          "const": "min"
+        },
+        {
+          "description": "To `max_s`: the scene is darker than the longest exposure fills.",
+          "type": "string",
+          "const": "max"
+        }
+      ]
+    },
+    "Exposure": {
+      "description": "How long the sensor integrates.",
+      "oneOf": [
+        {
+          "description": "One exposure time.",
+          "type": "object",
+          "properties": {
+            "exposure_s": {
+              "description": "Seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "exposure_s"
+          ]
+        },
+        {
+          "description": "The exposure at which the [`AUTO_PERCENTILE`] of a camera's pixels, over every image of the\nrun, reaches `fill` of the full well; clamped to `[min_s, max_s]`.",
+          "type": "object",
+          "properties": {
+            "fill": {
+              "description": "Share of the full well, in `(0, 1]` ([`DEFAULT_FILL`]).",
+              "type": "number",
+              "format": "double",
+              "default": 0.7
+            },
+            "max_s": {
+              "description": "The longest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "min_s": {
+              "description": "The shortest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "min_s",
+            "max_s"
+          ]
+        }
+      ]
+    },
+    "ResolvedExposure": {
+      "description": "The exposure a camera's run used.",
+      "type": "object",
+      "properties": {
+        "clamped": {
+          "description": "An automatic exposure clamped to its range; `None` for a fixed one or one within range.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Clamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exposure_s": {
+          "description": "Seconds.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exposure_s"
+      ]
+    }
+  }
+}

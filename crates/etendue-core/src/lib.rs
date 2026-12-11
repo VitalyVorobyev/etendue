@@ -27,6 +27,8 @@
 //!   analysed in its laser plane: blur, resolution, the Scheimpflug drawing, the optimiser.
 //! - [`radiometry`]: a laser stripe's radiometric chain, laser power to electrons, noise and SNR
 //!   (a head applies it over its laser plane).
+//! - [`photometry`]: the camera equation, scene radiance to sensor irradiance and electrons
+//!   through a physical camera, and its relative illumination.
 //! - [`rig`]: a rig layout's coverage and each camera's sharp range.
 //! - [`laser`]: the laser-line model — the fan plane, its Gaussian-beam width, and the stripe
 //!   where it strikes a target ([`scene`]'s posed laser and target entities).
@@ -45,6 +47,7 @@ pub mod head;
 pub mod laser;
 pub mod library;
 pub mod optics;
+pub mod photometry;
 pub mod radiometry;
 pub mod rig;
 pub mod scene;

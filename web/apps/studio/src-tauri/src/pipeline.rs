@@ -184,6 +184,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             ambient: render::DEFAULT_AMBIENT,
             cameras: request.cameras.clone(),
             sensor,
+            photometric: None,
             laser_ambient: render::DEFAULT_LASER_AMBIENT,
         },
         ctl,
