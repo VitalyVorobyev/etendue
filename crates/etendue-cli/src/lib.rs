@@ -15,6 +15,7 @@ pub mod library;
 pub mod load;
 pub mod occluders;
 pub mod poses;
+pub mod prints;
 pub mod procedure;
 pub mod progress;
 pub mod project;

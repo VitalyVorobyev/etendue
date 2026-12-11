@@ -1,18 +1,24 @@
 """Emitters of the Blender backend (ADR 0005): the scene's lights, and the emissive probe spheres
 of the convention gates (P4-2).
 
-Only ``bpy``; conventions live in ``convert.py``.
+Only ``bpy``; conventions live in ``convert.py``, the meshes in ``shapes.py``.
 """
 
 import bpy
 
+import convert
+import shapes
+
 
 def light(entry):
+    """The light of a job entry, and the function that turns its frame's pose into its
+    ``matrix_world`` (``convert``): ``None`` for a point light, whose orientation does not matter."""
     shape = entry["shape"]
+    if shape["type"] == "annulus":
+        return annulus(entry), convert.mesh_emitter_matrix
     kinds = {"point": "POINT", "spot": "SPOT", "area": "AREA"}
     if shape["type"] not in kinds:
-        # An annulus (the light table) is scene vocabulary the renderer does not draw yet.
-        raise ValueError(f"light {entry['id']!r}: a {shape['type']!r} light is not rendered yet")
+        raise ValueError(f"light {entry['id']!r}: a {shape['type']!r} light is not rendered")
     kind = kinds[shape["type"]]
     data = bpy.data.lights.new(entry["id"], kind)
     data.energy = float(entry["power_w"])
@@ -28,7 +34,45 @@ def light(entry):
         data.size, data.size_y = map(float, shape["size_m"])
     obj = bpy.data.objects.new(entry["id"], data)
     bpy.context.scene.collection.objects.link(obj)
-    return obj, kind != "POINT"
+    return obj, (None if kind == "POINT" else convert.emitter_matrix)
+
+
+def annulus(entry):
+    """The light table (job v5): a flat ring in its light's ``z = 0`` plane, an ideal Lambertian
+    emitter of radiance ``entry["radiance"]`` (W/(m²·sr), times its colour) from its front face
+    only, which faces the light's +Z (``shapes.annulus``). Its back face is black and does not
+    emit; neither face reflects. Camera and reflection rays see it, so a glossy target mirrors it.
+
+    Cycles takes an Emission shader's strength as radiance, so the EXR reads W/(m²·sr), as the
+    laser compositor reads it (etendue-synth ``laser_render``)."""
+    shape = entry["shape"]
+    verts, faces = shapes.annulus(float(shape["inner_radius_m"]), float(shape["outer_radius_m"]))
+    mesh = bpy.data.meshes.new(entry["id"])
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    m = bpy.data.materials.new(entry["id"])
+    m.use_nodes = True
+    nodes = m.node_tree.nodes
+    nodes.clear()
+    links = m.node_tree.links
+    geo = nodes.new("ShaderNodeNewGeometry")
+    front = nodes.new("ShaderNodeEmission")
+    front.inputs["Color"].default_value = (*map(float, entry["color"]), 1.0)
+    front.inputs["Strength"].default_value = float(entry["radiance"])
+    back = nodes.new("ShaderNodeBsdfDiffuse")
+    back.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(geo.outputs["Backfacing"], mix.inputs["Fac"])
+    links.new(front.outputs[0], mix.inputs[1])
+    links.new(back.outputs[0], mix.inputs[2])
+    out = nodes.new("ShaderNodeOutputMaterial")
+    links.new(mix.outputs[0], out.inputs["Surface"])
+    # Light sampling (next-event estimation) draws points on the emitting side only.
+    m.cycles.emission_sampling = "FRONT"
+    mesh.materials.append(m)
+    obj = bpy.data.objects.new(entry["id"], mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
 
 def sphere(entry):

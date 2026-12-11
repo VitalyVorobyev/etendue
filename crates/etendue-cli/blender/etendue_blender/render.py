@@ -13,8 +13,15 @@ views, rendered with one sample: only their Depth is read. Remapping onto the
 calibrated camera, exposure, noise, quantisation and the laser stripes all
 happen in Rust.
 
+Job version 5 adds photometric content: a target's surface optics (its own
+materials, and a glass cover over the pattern) and the annular light table, an
+emissive mesh. A job with any of it renders with the settings of
+``photometric_settings`` (caustics, no glossy blur, no clamping, deeper
+bounces); a job without renders exactly as version 4 did.
+
 Only ``bpy`` and the standard library; no camera-model math. Frame conventions
-live in ``convert.py``.
+live in ``convert.py``, materials in ``materials.py``, lights in
+``emitters.py``, the meshes it builds itself in ``shapes.py``.
 """
 
 import json
@@ -27,11 +34,12 @@ from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import convert  # noqa: E402
+import shapes  # noqa: E402
 from emitters import light, sphere  # noqa: E402
-from materials import material  # noqa: E402
+from materials import glass, material, principled  # noqa: E402
 
 SENSOR_WIDTH_MM = 36.0
-JOB_VERSION = 4
+JOB_VERSION = 5
 
 
 def mat(m):
@@ -91,7 +99,34 @@ def setup_render(job, out_dir):
     bg.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
     bg.inputs["Strength"].default_value = float(r.get("ambient", 0.0))
     sc.world = world
+    if is_photometric(job):
+        photometric_settings(sc.cycles)
     return sc
+
+
+def is_photometric(job):
+    """Whether the job has version-5 content: a target with a surface, or an emissive light."""
+    return any(t.get("surface") for t in job.get("targets", [])) or any(
+        l.get("radiance") is not None for l in job.get("lights", [])
+    )
+
+
+def photometric_settings(cycles):
+    """Light paths an absolute photometric render needs. A covered pattern is lit, and seen,
+    only through glass: a diffuse bounce under a specular refraction is a caustic path, which
+    Cycles traces only with refractive caustics on; next-event estimation cannot see a light
+    through glass. Glossy blur and sample clamping bias such paths, so both are off. The bounce
+    limits leave room for the light's internal reflections in the cover."""
+    cycles.caustics_refractive = True
+    cycles.caustics_reflective = True
+    cycles.blur_glossy = 0.0
+    cycles.sample_clamp_direct = 0.0
+    cycles.sample_clamp_indirect = 0.0
+    cycles.max_bounces = 32
+    cycles.diffuse_bounces = 8
+    cycles.glossy_bounces = 16
+    cycles.transmission_bounces = 32
+    cycles.transparent_max_bounces = 8
 
 
 def import_mesh(entry, robot_material):
@@ -142,6 +177,41 @@ def target(entry, light_mat, dark_mat):
     return obj
 
 
+def cover(entry):
+    """The glass cover of a target's surface (job v5), in the target's frame: a slab from the
+    pattern (``z = 0``) to ``z = thickness_m`` over the target's extent, open below
+    (``shapes.slab``), so the pattern closes it in optical contact. A ray in the glass meets the
+    pattern's own material with no glass–air face in between: one air–glass interface, the top.
+    Its top face takes the finish's roughness; its sides are polished. It carries the target's
+    object index: a camera ray that meets it sees the target."""
+    c = entry["surface"]["cover"]
+    verts, faces = shapes.slab(c["rect_m"], float(c["thickness_m"]))
+    mesh = bpy.data.meshes.new(entry["id"] + "/cover")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    mesh.materials.append(glass(entry["id"] + "/cover_top", c["ior"], c["roughness"]))
+    mesh.materials.append(glass(entry["id"] + "/cover_side", c["ior"], 0.0))
+    for k, poly in enumerate(mesh.polygons):
+        poly.material_index = 0 if k == 0 else 1
+    obj = bpy.data.objects.new(entry["id"] + "/cover", mesh)
+    obj.pass_index = int(entry.get("pass_index", 0))
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def target_materials(entry, light_mat, dark_mat):
+    """The paper and ink of a target: from its surface when the job gives one (job v5), else the
+    fixed board materials."""
+    surface = entry.get("surface")
+    if not surface:
+        return light_mat, dark_mat
+    spec = surface.get("specular")
+    return (
+        principled(entry["id"] + "/paper", surface["white_reflectance"], spec),
+        principled(entry["id"] + "/ink", surface["black_reflectance"], spec),
+    )
+
+
 def camera(entry, clip):
     data = bpy.data.cameras.new(entry["id"])
     data.type = "PERSP"
@@ -170,14 +240,16 @@ def main():
     light_mat = material("board_light", (0.85, 0.85, 0.85), 0.6)
     dark_mat = material("board_dark", (0.03, 0.03, 0.03), 0.6)
 
-    posed = []  # (object, frame, needs_emitter_flip)
+    posed = []  # (object, frame, frame pose → matrix_world, or None for the pose itself)
     for m in job.get("meshes", []):
-        posed.append((import_mesh(m, robot_mat), m["frame"], False))
+        posed.append((import_mesh(m, robot_mat), m["frame"], None))
     for t in job.get("targets", []):
-        posed.append((target(t, light_mat, dark_mat), t["frame"], False))
+        posed.append((target(t, *target_materials(t, light_mat, dark_mat)), t["frame"], None))
+        if t.get("surface", {}).get("cover"):
+            posed.append((cover(t), t["frame"], None))
     for l in job.get("lights", []):
-        obj, flip = light(l)
-        posed.append((obj, l["frame"], flip))
+        obj, to_matrix = light(l)
+        posed.append((obj, l["frame"], to_matrix))
     for s in job.get("spheres", []):
         sphere(s)
     clip = tuple(job["render"].get("clip", (0.01, 50.0)))
@@ -186,8 +258,8 @@ def main():
     samples = sc.cycles.samples
     for shot in job["shots"]:
         poses = {name: convert.from_row_major(m) for name, m in shot["poses"].items()}
-        for obj, frame, flip in posed:
-            pose = convert.emitter_matrix(poses[frame]) if flip else poses[frame]
+        for obj, frame, to_matrix in posed:
+            pose = to_matrix(poses[frame]) if to_matrix else poses[frame]
             obj.matrix_world = mat(pose)
         for out in shot["outputs"]:
             obj, spec = cams[out["camera"]]

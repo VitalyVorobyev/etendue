@@ -57,6 +57,21 @@ pub struct Disc {
     pub dark: bool,
 }
 
+/// A sector of an annulus painted over the cells (a ring grid's rings and code band,
+/// [`crate::ringgrid`]), in planar surface coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RingSector {
+    /// Centre, metres.
+    pub center: [f64; 2],
+    /// Inner and outer radius, metres.
+    pub radii: [f64; 2],
+    /// Start and end angle, radians, counter-clockwise from +X, `start < end ≤ start + 2π`.
+    pub angles: [f64; 2],
+    /// Ink (`true`) or paper.
+    pub dark: bool,
+}
+
 /// The shape a board's surface coordinates lie on.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -106,6 +121,9 @@ pub struct BoardLayout {
     pub cells: Vec<Cell>,
     /// Disks painted over the cells, in paint order.
     pub discs: Vec<Disc>,
+    /// Annular sectors painted over the cells, none overlapping another or a disk (a planar
+    /// board only).
+    pub rings: Vec<RingSector>,
     /// Feature points (inner corners), with calib-targets' grid labels and ids.
     pub points: Vec<BoardPoint>,
 }
@@ -262,6 +280,7 @@ pub fn layout(geometry: &TargetGeometry) -> Result<Option<BoardLayout>> {
             size_m: [w_mm / 1000.0, c_mm / 1000.0],
             cells,
             discs,
+            rings: Vec::new(),
             points,
         }));
     }
@@ -297,6 +316,7 @@ pub fn layout(geometry: &TargetGeometry) -> Result<Option<BoardLayout>> {
         size_m,
         cells,
         discs,
+        rings: Vec::new(),
         points,
     }))
 }

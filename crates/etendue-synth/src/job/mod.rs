@@ -10,23 +10,29 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use etendue_core::radiometry::annulus::annulus_radiance;
 use etendue_scene::{BakedScenario, LightShape, SceneSpec};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 
 use crate::remap::CanonicalCamera;
+use crate::ringgrid::TargetPrints;
+use crate::target_mesh::target_mesh;
 use crate::{Error, Result};
 
 mod target;
 
-pub use target::JobTarget;
+pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
 
 /// The job format version the embedded script reads. Version 3 draws
 /// targets from triangle meshes (any calib-targets target, the PuzzlePole
 /// cylinder included) instead of planar cells. Version 4 adds laser views:
 /// cameras offset from their frame, depth-only outputs, and the Normal and
-/// Diffuse Color passes laser images are composited from.
-pub const JOB_VERSION: u32 = 4;
+/// Diffuse Color passes laser images are composited from. Version 5 (P24) adds
+/// a target's surface optics ([`JobSurface`]: reflectances, a specular
+/// interface, a transparent cover) and the annular light table, an emissive
+/// mesh of radiance [`JobLight::radiance`].
+pub const JOB_VERSION: u32 = 5;
 
 /// Object-index pass value of targets (ADR 0006 occlusion: `IndexOB == this`
 /// means the target is visible at that pixel).
@@ -101,6 +107,11 @@ pub struct JobLight {
     pub color: [f64; 3],
     /// Emitter shape.
     pub shape: LightShape,
+    /// The radiance it emits, W/(m²·sr), for a light the renderer draws as an
+    /// emissive surface (an annulus: `power_w / (π · π(r_out² − r_in²))`,
+    /// `etendue_core::radiometry::annulus`). Its colour scales it per channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radiance: Option<f64>,
 }
 
 /// A small emissive sphere in world coordinates, for convention probes (P4-2). Its
@@ -215,29 +226,25 @@ pub fn row_major(iso: &Isometry3<f64>) -> [f64; 16] {
     std::array::from_fn(|k| m[(k / 4, k % 4)])
 }
 
-/// The scene's lights as the job carries them.
-///
-/// # Errors
-///
-/// [`Error::InvalidInput`] for an annular light, which the renderer does not draw yet.
-fn job_lights(scene: &SceneSpec) -> Result<Vec<JobLight>> {
+/// The scene's lights as the job carries them: an annulus with the radiance
+/// its power gives it.
+fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
     scene
         .lights
         .iter()
-        .map(|l| {
-            if matches!(l.shape, LightShape::Annulus { .. }) {
-                return Err(Error::InvalidInput(format!(
-                    "light `{}`: annular lights are not rendered yet",
-                    l.id
-                )));
-            }
-            Ok(JobLight {
-                id: l.id.clone(),
-                frame: l.id.clone(),
-                power_w: l.power_w,
-                color: l.color,
-                shape: l.shape.clone(),
-            })
+        .map(|l| JobLight {
+            id: l.id.clone(),
+            frame: l.id.clone(),
+            power_w: l.power_w,
+            color: l.color,
+            shape: l.shape.clone(),
+            radiance: match l.shape {
+                LightShape::Annulus {
+                    inner_radius_m,
+                    outer_radius_m,
+                } => Some(annulus_radiance(l.power_w, inner_radius_m, outer_radius_m)),
+                _ => None,
+            },
         })
         .collect()
 }
@@ -245,7 +252,8 @@ fn job_lights(scene: &SceneSpec) -> Result<Vec<JobLight>> {
 /// Build the job for every capture of `baked`.
 ///
 /// `meshes` are the scene's mesh files (robot links as `"<robot>/<link>"`
-/// frames, parts at their own frame) with absolute paths; `cameras` gives each
+/// frames, parts at their own frame) with absolute paths; `prints` the ring grids' prints
+/// ([`crate::ringgrid`]), drawn in place of their targets' plain quads; `cameras` gives each
 /// camera to render its canonical camera. Output paths are
 /// `exr/<camera>/<capture>.exr`.
 ///
@@ -253,11 +261,12 @@ fn job_lights(scene: &SceneSpec) -> Result<Vec<JobLight>> {
 ///
 /// [`Error::InvalidInput`] if the scenario has no capture, a camera or frame
 /// is unknown, a target's surface is undetermined (a `board` puzzleboard
-/// named by layout), or a light is annular (not rendered yet).
+/// named by layout), or a target that is not planar has a cover.
 pub fn build_job(
     scene: &SceneSpec,
     baked: &BakedScenario,
     meshes: Vec<JobMesh>,
+    prints: &TargetPrints,
     cameras: &[(&str, &CanonicalCamera)],
     render: RenderSettings,
 ) -> Result<RenderJob> {
@@ -269,11 +278,22 @@ pub fn build_job(
         .targets
         .iter()
         .map(|t| {
-            JobTarget::new(&t.id, &t.id, &t.geometry)
-                .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", t.id)))
+            match prints.get(&t.id) {
+                Some(print) => Ok(JobTarget::from_mesh(
+                    &t.id,
+                    &t.id,
+                    target_mesh(&print.layout()),
+                )),
+                None => JobTarget::new(&t.id, &t.id, &t.geometry),
+            }
+            .and_then(|target| match &t.surface {
+                Some(surface) => target.with_surface(surface),
+                None => Ok(target),
+            })
+            .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", t.id)))
         })
         .collect::<Result<Vec<_>>>()?;
-    let lights = job_lights(scene)?;
+    let lights = job_lights(scene);
     let job_cameras = cameras
         .iter()
         .map(|(id, canonical)| {
@@ -440,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn an_annular_light_is_refused_until_it_is_rendered() {
+    fn an_annular_light_carries_its_radiance() {
         let mut scene = SceneSpec::new();
         scene.lights.push(etendue_scene::LightSpec {
             id: "table".into(),
@@ -450,15 +470,21 @@ mod tests {
             color: [1.0; 3],
             shape: LightShape::Area { size_m: [0.2, 0.2] },
         });
-        assert_eq!(job_lights(&scene).unwrap().len(), 1);
+        let area = job_lights(&scene);
+        assert_eq!(area[0].radiance, None);
+        assert!(
+            serde_json::to_value(&area[0])
+                .unwrap()
+                .get("radiance")
+                .is_none()
+        );
         scene.lights[0].shape = LightShape::Annulus {
             inner_radius_m: 0.125,
             outer_radius_m: 0.35,
         };
-        let err = job_lights(&scene).unwrap_err().to_string();
-        assert!(
-            err.contains("light `table`") && err.contains("annular"),
-            "{err}"
-        );
+        let table = job_lights(&scene);
+        let l = table[0].radiance.unwrap();
+        let area = std::f64::consts::PI * (0.35 * 0.35 - 0.125 * 0.125);
+        assert!((std::f64::consts::PI * l * area / 50.0 - 1.0).abs() < 1e-15);
     }
 }

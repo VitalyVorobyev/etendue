@@ -1,0 +1,69 @@
+import math
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from etendue_blender import convert as c  # noqa: E402
+from etendue_blender import shapes as s  # noqa: E402
+
+
+def unit(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+
+def close(a, b, tol=1e-12):
+    return all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+class ShapesTest(unittest.TestCase):
+    def test_the_ring_keeps_its_area_exactly(self):
+        for inner, outer, n in [(0.125, 0.35, s.RING_SEGMENTS), (0.125, 0.35, 16), (0.0, 0.2, 32)]:
+            verts, faces = s.annulus(inner, outer, n)
+            want = math.pi * (outer * outer - inner * inner)
+            self.assertAlmostEqual(s.area(verts, faces) / want, 1.0, delta=1e-12)
+
+    def test_the_ring_is_close_to_its_circles(self):
+        # The vertices lie a factor area_scale out; the chords' midpoints as far in.
+        k = s.area_scale(s.RING_SEGMENTS)
+        sag = 1.0 - k * math.cos(math.pi / s.RING_SEGMENTS)
+        self.assertLess(abs(k - 1.0), 6e-5)
+        self.assertLess(abs(sag), 6e-5)
+
+    def test_the_ring_faces_plus_z_and_so_emits_along_the_lights_z(self):
+        verts, faces = s.annulus(0.125, 0.35)
+        for f in faces:
+            self.assertTrue(close(unit(s.normal(verts, f)), [0.0, 0.0, 1.0]))
+        # Posed by a light frame turned to face down (Rx(π)), it emits down: no flip of its own.
+        light = c.matmul([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0.5], [0, 0, 0, 1]], c.rot_x(math.pi))
+        m = c.mesh_emitter_matrix(light)
+        z = [m[i][2] for i in range(3)]
+        self.assertTrue(close(z, [0.0, 0.0, -1.0]))
+        self.assertIsNot(m, light)
+
+    def test_a_disc_is_a_fan(self):
+        verts, faces = s.annulus(0.0, 0.1, 8)
+        self.assertEqual(len(verts), 9)
+        self.assertEqual(len(faces), 8)
+        with self.assertRaises(ValueError):
+            s.annulus(0.2, 0.1)
+
+    def test_the_slab_is_open_below_and_faces_out(self):
+        rect, t = [-0.1, -0.05, 0.1, 0.05], 0.0016
+        verts, faces = s.slab(rect, t)
+        normals = [unit(s.normal(verts, f)) for f in faces]
+        expected = [[0, 0, 1], [0, -1, 0], [1, 0, 0], [0, 1, 0], [-1, 0, 0]]
+        for n, e in zip(normals, expected):
+            self.assertTrue(close(n, e), (n, e))
+        # No face lies in the pattern's plane.
+        for f in faces:
+            self.assertFalse(all(verts[i][2] == 0.0 for i in f))
+        self.assertAlmostEqual(s.area(verts, faces[:1]), 0.2 * 0.1, delta=1e-15)
+        with self.assertRaises(ValueError):
+            s.slab(rect, 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
