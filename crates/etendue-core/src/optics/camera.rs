@@ -470,6 +470,20 @@ impl PhysicalCamera {
         )
     }
 
+    /// Where `pixel` lies on the physical sensor, in the mechanical frame: `pitch` per pixel along
+    /// the sensor's axes from the principal point, which is at S, with the image read out upright.
+    /// This inverts the readout of [`PhysicalCamera::new`]. Distortion does not enter: it bends
+    /// the rays that reach a pixel, but it does not move the pixel.
+    #[must_use]
+    pub fn sensor_point(&self, pixel: &Point2<f64>) -> Point3<f64> {
+        let [cx, cy] = self.principal_point;
+        let (du, dv) = (
+            (pixel.x - cx) * self.pixel_pitch_m,
+            (pixel.y - cy) * self.pixel_pitch_m,
+        );
+        Point3::from(-du * self.sensor.x_axis - dv * self.sensor.y_axis)
+    }
+
     /// The paraxial (Gaussian) image of a point given in the mechanical frame.
     ///
     /// # Errors
