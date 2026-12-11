@@ -27,18 +27,19 @@ pub fn annulus_radiance(power_w: f64, inner_m: f64, outer_m: f64) -> f64 {
 }
 
 /// The irradiance (W/m²) a Lambertian disc of `radius_m` and `radiance` puts on a surface element
-/// parallel to it at `height_m` above its plane and `offset_m` from its axis (module docs). `0` at
-/// zero height (the element in the disc's plane sees it edge on).
+/// parallel to it at `height_m` above its plane and `offset_m` from its axis (module docs). `0`
+/// at `height_m ≤ 0`: in the disc's plane the element sees it edge on, and behind it the disc,
+/// which emits into one side only, sends it nothing.
 #[must_use]
 pub fn disc_irradiance(radiance: f64, radius_m: f64, height_m: f64, offset_m: f64) -> f64 {
+    if height_m <= 0.0 {
+        return 0.0;
+    }
     let (r2, h2, p2) = (
         radius_m * radius_m,
         height_m * height_m,
         offset_m * offset_m,
     );
-    if h2 == 0.0 {
-        return 0.0;
-    }
     let s = h2 + p2 + r2;
     let root = (s * s - 4.0 * r2 * p2).sqrt();
     0.5 * PI * radiance * (1.0 - (h2 + p2 - r2) / root)
@@ -59,9 +60,13 @@ pub fn annulus_irradiance(
         - disc_irradiance(radiance, inner_m, height_m, offset_m)
 }
 
-/// [`annulus_irradiance`] on the axis: `πL·(b²/(b² + h²) − a²/(a² + h²))`.
+/// [`annulus_irradiance`] on the axis: `πL·(b²/(b² + h²) − a²/(a² + h²))`; `0` at
+/// `height_m ≤ 0`.
 #[must_use]
 pub fn annulus_irradiance_on_axis(radiance: f64, inner_m: f64, outer_m: f64, height_m: f64) -> f64 {
+    if height_m <= 0.0 {
+        return 0.0;
+    }
     let h2 = height_m * height_m;
     let (a2, b2) = (inner_m * inner_m, outer_m * outer_m);
     PI * radiance * (b2 / (b2 + h2) - a2 / (a2 + h2))
@@ -102,6 +107,16 @@ mod tests {
         for h in [0.05, 0.175, 0.3] {
             let e = annulus_irradiance(1.0, a, b, h, 0.0);
             assert!((e / annulus_irradiance_on_axis(1.0, a, b, h) - 1.0).abs() < 1e-13);
+        }
+    }
+
+    #[test]
+    fn nothing_reaches_the_plane_of_the_disc_or_behind_it() {
+        for h in [0.0, -0.1] {
+            assert_eq!(disc_irradiance(1.0, 0.35, h, 0.0), 0.0);
+            assert_eq!(disc_irradiance(1.0, 0.35, h, 0.2), 0.0);
+            assert_eq!(annulus_irradiance(1.0, 0.125, 0.35, h, 0.2), 0.0);
+            assert_eq!(annulus_irradiance_on_axis(1.0, 0.125, 0.35, h), 0.0);
         }
     }
 
