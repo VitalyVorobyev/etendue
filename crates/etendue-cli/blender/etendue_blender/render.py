@@ -116,7 +116,11 @@ def photometric_settings(cycles):
     only through glass: a diffuse bounce under a specular refraction is a caustic path, which
     Cycles traces only with refractive caustics on; next-event estimation cannot see a light
     through glass. Glossy blur and sample clamping bias such paths, so both are off. The bounce
-    limits leave room for the light's internal reflections in the cover."""
+    limits leave room for the light's internal reflections in the cover. Adaptive sampling (on
+    by default) stops a pixel once its noise estimate falls below a threshold, so the samples
+    asked for would be a maximum and the noise would stop falling with them: off, every pixel
+    takes them all."""
+    cycles.use_adaptive_sampling = False
     cycles.caustics_refractive = True
     cycles.caustics_reflective = True
     cycles.blur_glossy = 0.0
