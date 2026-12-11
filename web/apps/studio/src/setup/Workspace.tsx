@@ -13,7 +13,7 @@ import { type Project, defaultOf } from "../io/project";
 import type { Baked, KernelFailure } from "../kernel/etendue";
 import type { PoseSource } from "../kernel/posed";
 import { Inspector } from "../panels/Inspector";
-import { Navigator } from "../panels/Navigator";
+import { type AddKind, Navigator } from "../panels/Navigator";
 import type { GizmoTarget } from "../panels/Viewport";
 import { RobotLibrary } from "../robots/RobotLibrary";
 import {
@@ -22,6 +22,7 @@ import {
   addEntity,
   entityOf,
   newEntity,
+  newLightTable,
   removeEntity,
   removeRobot,
   uniqueId,
@@ -75,13 +76,17 @@ export function useSetupWorkspace({
   const isRobot = (id: string | null) => id !== null && (current?.loaded.scene.robots ?? []).some((r) => r.id === id);
   // What is added attaches to the selected frame (a link, an entity), else to the world.
   const parent = selected !== null && current?.baked.frames.includes(selected) ? selected : "world";
-  const add = (list: EntityList) => {
+  const add = (kind: AddKind) => {
     if (!current) return;
-    const entity = newEntity(current.loaded.scene, list, parent, {
-      camera: defaultOf(project, "camera"),
-      laser: defaultOf(project, "laser"),
-      target: defaultOf(project, "target"),
-    });
+    const list: EntityList = kind === "light_table" ? "lights" : kind;
+    const entity =
+      kind === "light_table"
+        ? newLightTable(current.loaded.scene)
+        : newEntity(current.loaded.scene, kind, parent, {
+            camera: defaultOf(project, "camera"),
+            laser: defaultOf(project, "laser"),
+            target: defaultOf(project, "target"),
+          });
     if (studio.edit(`add ${entity.id}`, (d) => ({ ...d, scene: addEntity(d.scene, list, entity) }))) {
       onSelect(entity.id);
     }

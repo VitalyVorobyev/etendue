@@ -105,6 +105,14 @@ describe("assembleCell", () => {
     ]);
   });
 
+  it("copies a target preset's surface into the cell", () => {
+    const item = "targets/eink_ed103tc2_antiglare";
+    const { cell, problems } = assembleCell(draft({ target: { id: "board", item, pose: IDENTITY } }), ctx);
+    expect(problems).toEqual([]);
+    expect(cell?.scene.targets?.[0]?.surface).toEqual(library.get(item)?.target?.surface);
+    expect(cell?.scene.targets?.[0]?.surface?.white_reflectance).toBe(0.2);
+  });
+
   it("recreates the eye-to-hand example from library items", () => {
     const example = read("examples/eye_to_hand_ur5e/scene.json") as {
       description: string;

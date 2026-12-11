@@ -16,6 +16,9 @@ export interface Live<T> {
   cancel: () => void;
 }
 
+/** A live edit of one field of an entity: `with_(v)` is the entity with the new value; `null` when read only. */
+export type FieldLive = <T>(with_: (v: T) => object) => Live<T> | null;
+
 /** The keys that end typing into a field: Enter keeps the value, Escape drops it. */
 function endKeys(live: Live<never> | Live<number>) {
   return (e: KeyboardEvent<HTMLInputElement>) => {
