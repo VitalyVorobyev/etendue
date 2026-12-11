@@ -18,7 +18,7 @@
 //! pixels; the Blender run of the record (`etendue-cli/tests/g24_2_render.rs`) is full size.
 //!
 //! ```bash
-//! cargo test -p etendue-synth --release --test g24_2 -- --nocapture
+//! cargo test -p etendue-synth --features images --release --test g24_2 -- --nocapture
 //! ```
 #![cfg(feature = "images")]
 
