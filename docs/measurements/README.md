@@ -13,7 +13,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the CI gates, G0.1, G2.1 and the six examples' reports on 1.0.0-rc.3 | current |
+| Dependency bumps | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the CI gates, G0.1, G2.1 and the six examples' reports on 1.1.0 (byte-identical to rc.3) | current |
+| | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the same on 1.0.0-rc.3 | superseded by 1.1.0 |
 | | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 did not re-run |
 | | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
 | | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
@@ -99,7 +100,7 @@ cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocap
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 
 # Real data (local; ids in the git-ignored local/datasets.toml)
-cargo install vision-calibration-cli --version =1.0.0-rc.3 --locked          # vcal
+cargo install vision-calibration-cli --version =1.1.0 --locked          # vcal
 vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
 VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2
