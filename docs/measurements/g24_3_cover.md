@@ -11,7 +11,7 @@
   - (i): worst 0.0494 px (50°) at 1024 samples per pixel. This passes by 0.0006 px. At 256 samples
     the same measurement gives 0.0513 px at 50° and fails; see note 3.
   - (ii): 0.04000 ± 0.00001 against 0.04000 (+0.01 %).
-- Measured: 2026-12-11, on etendue commit `830d544` (branch `p24c/light-table-render`), calibration-rs
+- Measured: 2026-12-11, on etendue commit `73bc2b6` (branch `p24c/light-table-render`), calibration-rs
   1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro).
 
 ## Procedure

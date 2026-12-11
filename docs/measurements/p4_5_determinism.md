@@ -14,7 +14,7 @@
   4.48e-9, 540 999 values differ), CPU bit-exact, GPU vs CPU max 1.5e-2 (mean 7.5e-7): the same
   as on 5.1.1.
 - Re-run 2026-12-11 after P24c (job version 5, the Blender scripts split), etendue commit
-  `830d544` (branch `p24c/light-table-render`), Blender 5.2.2, same procedure: GPU run to run max
+  `73bc2b6` (branch `p24c/light-table-render`), Blender 5.2.2, same procedure: GPU run to run max
   |Δ| 2.980e-7 (mean 4.55e-9, 546 936 values differ), CPU bit-exact, GPU vs CPU max 1.9e-2 (mean
   7.5e-7), mean radiance 0.4660. The CPU render of the same job, as version 4, through the
   scripts of `main` (`968e3b9`) is bit-identical to this one: 0 of 4 181 760 values differ.

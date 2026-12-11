@@ -9,7 +9,7 @@
   E/(πL) = 0.118, 0.462 and 0.429 at the three heights.
 - **Result: PASS.** Worst 0.105 % (h = 175 mm, on the axis); every point within one to two
   Monte Carlo standard errors.
-- Measured: 2026-12-11, on etendue commit `830d544` (branch `p24c/light-table-render`), calibration-rs
+- Measured: 2026-12-11, on etendue commit `73bc2b6` (branch `p24c/light-table-render`), calibration-rs
   1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro).
 
 ## Procedure
