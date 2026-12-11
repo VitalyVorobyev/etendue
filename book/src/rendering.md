@@ -98,6 +98,53 @@ Its JSON Schema is `schemas/photometric_report.schema.json`; the document's is
 The render's radiance is absolute when the scene's lights are: with `--ambient A` and no other
 lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
 
+## Light tables, surfaces and covers
+
+A scene's photometry ([Surface optics](scenes.md#surface-optics)) goes into the render as follows.
+A scene without annular lights or target surfaces renders exactly as before.
+
+- **An annular light** (a light table) is a flat ring that emits only from its front, with
+  radiance `power_w / (π A)`. The camera sees it, and it shows in reflections; its back is black.
+  Ring edges are 256-segment polygons scaled so the ring's area is exact.
+- **A target surface** is a glossy-diffuse material: the light and dark cells reflect diffusely
+  with `white_reflectance` and `black_reflectance`. A `specular` front adds a Fresnel reflection
+  of that refractive index, with a roughness matching `lobe_fwhm_rad`. Under a specular interface
+  the diffuse part is the light that crosses it twice: at `n = 1.5` the cells look about 4 %
+  darker than their reflectance.
+- **A cover** is a glass slab of `thickness_m` and `refractive_index` over the whole pattern, in
+  optical contact with it: light refracts at its top face, which is the only glass–air interface.
+  A `clear` top is a mirror; an `anti_glare` one spreads the reflection into a lobe of
+  `lobe_fwhm_rad`. A surface with its own `specular` front under a cover reflects at the
+  glass–pattern interface. A cover needs a planar target. The slab spans the target's paper,
+  which reaches at least three cover thicknesses past the pattern's ink (a frame of paper is
+  added where it does not), so oblique rays under an edge marker do not leave through the slab's
+  sides. Laser stripes through a cover are not modelled: a scene with a laser and a covered
+  target is refused.
+- **Paper and ink heights.** Measured ink (a ring grid's rings) lies exactly on the target's
+  plane, where its ground-truth points are, and the paper under it lies 1 µm below. Either
+  offset moves an edge seen at an angle: ink drawn 10 µm above its points, or paper 10 µm below
+  the ink, shifted edges by a few hundredths of a pixel at 50°; paper 1 µm below, by about
+  0.004 px. Disk marks that are not measured points (codes, orientation dots) are drawn 10 µm
+  above the paper, as before.
+
+When either is present, the render traces refractive caustics, keeps glossy reflections sharp,
+follows up to 32 bounces, does not clamp bright paths and takes every sample asked for (no
+adaptive sampling), so the radiance is unbiased and its noise falls with `--samples`.
+
+Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
+when a sampled ray happens to hit the light. A covered target is therefore much noisier than a
+bare one at the same samples. Over a 125–350 mm light table, 175 mm away, white paper at 1024
+samples per pixel has 0.8 % relative noise bare and about 7 % under a 1.6 mm cover. Ring grids
+are still found at 256 samples. The noise reaches a sensor's own shot noise (about 0.7 %) at
+about 1 500 samples bare, but only at about 10⁵ covered. The smaller and farther the light, the
+worse it gets. A uniform environment (`--ambient`) lights covered targets cleanly. The numbers
+are in `docs/measurements/g24_3_cover.md` in the repository.
+
+The light table and the cover were checked against their closed forms: the irradiance of the
+ring on a plane within 0.08 % on and off its axis, the reflectance of a clear cover within
+0.01 % of `F0`, and the image shift a 1.6 mm cover causes at up to 50° within 0.05 px of the
+ground truth's prediction.
+
 ## Sensor model
 
 `--sensor sensor.json` sets the sensor model directly, with the exposure folded into one number by

@@ -9,6 +9,10 @@ Pure Python (no ``bpy``), so the conversions are unit-tested outside Blender
   its −Z with +Y up: the two differ by Rx(π) — the same relation as three.js.
 - Lights: etendue directional lights emit along local +Z; Blender spot and
   area lights emit along local −Z: Rx(π) again.
+- Emissive meshes (the light table's annulus, job v5) emit from their front faces, along their
+  face normals. ``shapes.annulus`` winds its faces counter-clockwise seen from +Z, so in the
+  light's own frame it faces +Z, etendue's emission axis: it takes the frame's pose unchanged
+  (``mesh_emitter_matrix``), no Rx(π).
 - Robot link meshes are GLBs in raw link-frame coordinates (Z up, no glTF
   Y-up conversion, tools/robot-assets). Blender's glTF importer still applies
   its Y-up → Z-up rotation, Rx(+π/2), baked into the vertices;
@@ -61,6 +65,12 @@ def camera_matrix(world_se3_cv, frame_se3_cv=None):
 def emitter_matrix(world_se3_light):
     """``matrix_world`` of a Blender spot / area light emitting along etendue's local +Z."""
     return matmul(world_se3_light, CV_TO_BLENDER)
+
+
+def mesh_emitter_matrix(world_se3_light):
+    """``matrix_world`` of an emissive mesh built facing its light's local +Z (``shapes.annulus``):
+    the light's pose itself. Blender meshes, unlike Blender lights, need no flip."""
+    return [row[:] for row in world_se3_light]
 
 
 def lens_mm(focal_px, width_px, sensor_width_mm):

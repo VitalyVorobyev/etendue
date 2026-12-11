@@ -274,6 +274,7 @@ pub fn determinism(
         &loaded.scene,
         baked,
         meshes(loaded)?,
+        &loaded.prints,
         &[(camera.id.as_str(), &canonical)],
         RenderSettings {
             samples: args.samples,

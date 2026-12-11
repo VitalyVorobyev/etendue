@@ -45,6 +45,21 @@ centroid of each image: the centroids are within 0.003 px of the analytic projec
 and 0.005 px in the studio's renderer, with a mean bias below 0.001 px. There is no half-pixel
 slip anywhere in the pipeline.
 
+## Ground truth
+
+The ground truth (`gt.json`) is each target point projected through the camera's calibration-rs
+model from its projection centre, the entrance pupil, with the visibility tests of
+[Ground truth and closed-loop calibration](closed_loop.md). A target under a transparent **cover** is seen through it: a
+point of the pattern appears where its ray leaves the cover, refracted at the top face. That
+point is calibration-rs's own (`TargetCover::exit_point`, the model calibration-rs fits a cover
+with), and the pixel is its projection. `gt.json` records the cover (`target.cover`: its
+`thickness_m` and `refractive_index`) and keeps the pattern's points, on the pattern under the
+glass. Hidden points are tested along the ray in air; laser stripes are not refracted.
+
+A 1.6 mm cover of index 1.5 moves a point by about 0.6 mm of the target at 45° incidence, a few
+pixels at typical working distances. Renders of covered dots agree with these pixels within
+0.05 px up to 50° incidence (gate G24.3).
+
 ## The sensor model
 
 Without a sensor model, `etendue render` writes sRGB images scaled by `--exposure`. With
@@ -93,6 +108,9 @@ and stripe](../laser.md#laser-images).
   pixels by up to 1.8 DN of 240 at the closed loop's settings). Do not mix devices in one dataset.
 - **A mono sensor.** Colour is folded into one response; there is no Bayer pattern or
   demosaicking.
+- **Covers.** A cover is one flat, parallel slab in optical contact with the pattern, of one
+  refractive index (no dispersion). Illumination through it is path traced: a pattern under a
+  cover lit by small lights converges slowly (see [Rendering](../rendering.md#light-tables-surfaces-and-covers)).
 
 API: `etendue-synth` `remap` (`CanonicalCamera`, `remap_lut`), `sensor` (`SensorModel`); `etendue
 render`; see [Rendering](../rendering.md) for the commands.

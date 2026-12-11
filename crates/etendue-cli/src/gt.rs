@@ -91,6 +91,7 @@ pub fn write_with(
         &loaded.scene,
         baked,
         &manifests,
+        &loaded.prints,
         &EmitOptions::STANDARD,
         &meshes.occluders,
     )?;

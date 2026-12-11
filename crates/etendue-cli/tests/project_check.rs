@@ -12,7 +12,7 @@ fn root() -> PathBuf {
 #[test]
 fn the_examples_are_a_valid_project() {
     let s = check(&root().join("examples"), None).unwrap();
-    assert_eq!(s.cells, 6);
+    assert_eq!(s.cells, 7);
     assert_eq!(s.library["cameras"], 3);
     assert_eq!(s.library["sensors"], 3);
     assert_eq!(s.library["mounts"], 2);

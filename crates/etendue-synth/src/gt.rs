@@ -8,7 +8,9 @@
 
 use nalgebra::{Isometry3, Point3, Vector3};
 use serde::{Deserialize, Serialize};
-use vision_calibration_core::CameraModel;
+use vision_calibration_core::{CameraModel, TargetCover};
+
+use crate::{Error, Result};
 
 /// A target feature point, in the target frame, metres.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +117,42 @@ impl Default for VisibilitySpec {
     fn default() -> Self {
         Self { margin_px: 2.0 }
     }
+}
+
+/// The points a camera centred at `eye` (target frame) images for the pattern points `points`
+/// under `cover`: where each one's refracted ray leaves the cover's top surface
+/// (calibration-rs's [`TargetCover::exit_point`]; the pattern on `z = 0`, the cover on the
+/// camera's side). Labels and normals are kept, so [`project_points`] of the result gives the
+/// pixels the camera sees, with the visibility tests of the pattern's facing.
+///
+/// For a planar target: a point's own `z` is honoured, but a cover is only defined over a plane.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] for an eye inside the cover's thickness (`0 < z < t`), where no ray
+/// leaves the top surface towards it.
+pub fn seen_through(
+    cover: &TargetCover,
+    eye: &Point3<f64>,
+    points: &[BoardPoint],
+) -> Result<Vec<BoardPoint>> {
+    if eye.z > 0.0 && eye.z < cover.thickness_m() {
+        return Err(Error::InvalidInput(format!(
+            "a camera {} m above the pattern is inside its {} m cover",
+            eye.z,
+            cover.thickness_m()
+        )));
+    }
+    Ok(points
+        .iter()
+        .map(|bp| {
+            let q = cover.exit_point(eye, &bp.xyz());
+            BoardPoint {
+                xyz_m: Some([q.x, q.y, q.z]),
+                ..bp.clone()
+            }
+        })
+        .collect())
 }
 
 /// Project `points` (target frame) into a camera.
@@ -254,5 +292,33 @@ mod tests {
         assert_eq!(gt[0].pixel, None);
         let json = serde_json::to_string(&gt[0]).unwrap();
         assert_eq!(json, r#"{"point":0,"occluded":"behind_camera"}"#);
+    }
+
+    #[test]
+    fn a_cover_shows_each_point_where_its_ray_leaves_the_glass() {
+        let cover = TargetCover::new(0.0016, 1.5).unwrap();
+        let points = [pt(0.0, 0.0), pt(0.05, -0.02)];
+        // Straight above the first point, 0.3 m up: it is seen on its normal, raised by t.
+        let eye = Point3::new(0.0, 0.0, 0.3);
+        let seen = seen_through(&cover, &eye, &points).unwrap();
+        assert_eq!(seen[0].xyz(), Point3::new(0.0, 0.0, 0.0016));
+        assert_eq!(seen[1].position_m, points[1].position_m);
+        // The second is seen off its normal: displaced toward the camera's foot point, less
+        // than the straight line through the cover would put it.
+        let q = seen[1].xyz();
+        assert_eq!(q.z, 0.0016);
+        let straight = 0.05 * (1.0 - 0.0016 / 0.3);
+        assert!(q.x < 0.05 && q.x > straight, "{}", q.x);
+        // Snell at the top face: n · sin(θ_glass) = sin(θ_air).
+        let (inside, outside) = (q - points[1].xyz(), eye - q);
+        let sin = |v: Vector3<f64>| v.xy().norm() / v.norm();
+        assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
+        // And far off the normal (60°).
+        let eye = Point3::new(0.3 * 3f64.sqrt(), 0.0, 0.3);
+        let q = seen_through(&cover, &eye, &points).unwrap()[0].xyz();
+        let (inside, outside) = (q - points[0].xyz(), eye - q);
+        assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
+        // A camera inside the glass sees nothing through it.
+        assert!(seen_through(&cover, &Point3::new(0.0, 0.0, 0.001), &points).is_err());
     }
 }

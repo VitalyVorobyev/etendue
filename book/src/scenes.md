@@ -119,7 +119,11 @@ A PuzzlePole is a PuzzleBoard strip wrapped around a cylinder of circumference
 
 Every `printed` kind is drawn (in the studio and in Blender renders), has exact ground truth and
 is detected by `etendue detect`. A `board` chessboard or ChArUco board is printed, rendered and
-detected as its printed equivalent; a `board` PuzzleBoard named by layout and a ring grid have no
+detected as its printed equivalent. A `board` ring grid is drawn as the `ringgrid` crate prints
+it (calibration-rs's ring-grid detector), code band and origin dots included, centred on its
+markers' outer ink, on paper half a pitch wider on every side (three cover thicknesses under a
+thicker cover), and its ground-truth points are the ring centres; `etendue detect` does not
+detect it (calibration-rs's dataset runner does). A `board` PuzzleBoard named by layout has no
 detector. A calibration-rs dataset (`dataset.json`) is written only for the targets calibration-rs
 takes: a `board`, a printed chessboard (without `inner_square_rel`), and a printed ChArUco board
 in OpenCV's layout with one-bit borders. For the other kinds `etendue gt` writes the ground
@@ -137,9 +141,11 @@ one, renders draw fixed ink and paper.
 | `cover` | Optional: a transparent layer over the pattern, `thickness_m`, `refractive_index` (default 1.5) and a `finish`, `{"type": "clear"}` or `{"type": "anti_glare", "lobe_fwhm_rad": …}`. |
 
 An annular light emits `power_w` in all, as an ideal Lambertian emitter of uniform radiance: its
-area is `A = π (r_out² − r_in²)` and its radiance `power_w / (π A)`. Scenes can describe annular
-lights and target surfaces today; renders do not use them yet, and `etendue render` refuses an
-annular light.
+area is `A = π (r_out² − r_in²)` and its radiance `power_w / (π A)`. `etendue render` draws it as
+a one-sided emissive ring of that radiance, and a target's surface as its materials, with the
+cover as a glass slab over the pattern ([Rendering](rendering.md#light-tables-surfaces-and-covers)).
+The ground truth of a covered target is where each point is seen through the cover
+([Ground truth](models/synthetic_images.md#ground-truth)).
 
 ## Rig layouts
 

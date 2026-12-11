@@ -191,6 +191,7 @@ pub fn run(
         scene,
         baked,
         meshes(loaded)?,
+        &loaded.prints,
         &canonical
             .iter()
             .map(|(id, cam, _)| (id.as_str(), cam))

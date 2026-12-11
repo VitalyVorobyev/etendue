@@ -16,6 +16,10 @@
 - Blender side re-run 2026-10-18 on **Blender 5.2.2** (the pin moved to the 5.2 series), etendue
   commit `51343da` (branch `blender-5.2`): **PASS**, worst 0.0029 px; every row's mean, RMS and
   max within 0.0001 px of the 5.1.1 table below.
+- Blender side re-run 2026-12-11 after P24c's script split (`materials.py`, `emitters.py`,
+  `shapes.py`), etendue commit `73bc2b6` (branch `p24c/light-table-render`), Blender 5.2.2:
+  **PASS**, worst 0.0029 px (brown 0.0029 / 0.0023, offcentre_tilt 0.0026 / 0.0026 px, integer /
+  half), mean ≤ 0.0005 px.
 
 ## Procedure
 

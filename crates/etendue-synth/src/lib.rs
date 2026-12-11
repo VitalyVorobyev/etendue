@@ -14,6 +14,9 @@
 //!   marker board, PuzzleBoard, the PuzzlePole cylinder): the drawn patches
 //!   and disks and the feature points, on the target's surface (P3-3, P7-4).
 //!
+//! - [`ringgrid`] — ring-grid targets as the `ringgrid` crate prints them, from the print
+//!   `etendue-cli` reads there (P24c).
+//!
 //! - [`target_mesh`] — that surface as triangles, the one surface both
 //!   renderers draw (P7-4).
 //!
@@ -62,6 +65,7 @@ pub mod photometry;
 pub mod plan;
 pub mod poses;
 pub mod remap;
+pub mod ringgrid;
 pub mod sensor;
 pub mod target_mesh;
 pub mod twin;

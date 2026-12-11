@@ -95,6 +95,7 @@ fn run(scene: &SceneSpec, name: &str) -> Run {
         &loaded.scene,
         &baked,
         Vec::new(),
+        &loaded.prints,
         &canonical
             .iter()
             .map(|(id, c)| (id.as_str(), c))

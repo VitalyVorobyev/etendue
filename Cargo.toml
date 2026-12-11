@@ -92,6 +92,11 @@ calib-targets-puzzleboard = "0.16.1"
 # `etendue detect` (P7-5): the marker board detector. Already in the tree through
 # calib-targets-print.
 calib-targets-marker = "0.16.1"
+# Ring-grid targets (P24c): the marker positions and codewords, from the crate
+# calibration-rs's ring-grid detector is (already in the tree through
+# vision-calibration-detect). It runs on the detectors' nalgebra 0.35, so only
+# etendue-cli takes it (ADR 0001 amendment); its print reaches etendue-synth as plain data.
+ringgrid = { version = "0.19.2", default-features = false, features = ["std"] }
 # Sensor model noise (etendue-synth). Seeded only: ChaCha is stable across
 # platforms and versions; default features off keep `getrandom` (OS entropy)
 # out, per the determinism rule.

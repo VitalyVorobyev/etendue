@@ -12,6 +12,7 @@ use etendue_kinematics::{BakeOptions, RobotModel, bake_with};
 use etendue_scene::{
     BakedScenario, FrameGraph, OpticsSpec, RobotManifest, ScenarioSpec, SceneSpec,
 };
+use etendue_synth::ringgrid::TargetPrints;
 use nalgebra::Isometry3;
 
 /// A scene with its robot models and manifests, read from disk.
@@ -31,6 +32,8 @@ pub struct Loaded {
     pub manifests: Vec<(RobotManifest, PathBuf)>,
     /// Directory of the scene file.
     pub dir: PathBuf,
+    /// The ring grids' prints, by target id ([`crate::prints`]).
+    pub prints: TargetPrints,
 }
 
 /// Read and parse a JSON document; `what` names it in errors.
@@ -89,6 +92,8 @@ pub fn load(path: &Path) -> Result<Loaded> {
     }
     let links: Vec<Vec<String>> = models.iter().map(|m| m.links().to_vec()).collect();
     FrameGraph::build(&scene, &links).map_err(|e| anyhow!("scene {}: {e}", path.display()))?;
+    let prints =
+        crate::prints::of_scene(&scene).with_context(|| format!("scene {}", path.display()))?;
     Ok(Loaded {
         scene,
         mech_se3_projection,
@@ -96,6 +101,7 @@ pub fn load(path: &Path) -> Result<Loaded> {
         models,
         manifests,
         dir: dir.to_owned(),
+        prints,
     })
 }
 

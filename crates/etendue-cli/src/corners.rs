@@ -20,7 +20,7 @@ use etendue_synth::gt::{VisibilitySpec, project_points};
 use etendue_synth::images::{LinearImage, read_exr_combined, remap_image_box, srgb_encode};
 use etendue_synth::job::{
     Device, JOB_VERSION, JobCamera, JobOutput, JobShot, JobTarget, OutputKind, RenderJob,
-    RenderSettings, TARGET_PASS_INDEX, row_major,
+    RenderSettings, row_major,
 };
 use etendue_synth::{CanonicalCamera, CanonicalSpec, remap_lut};
 use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
@@ -515,17 +515,11 @@ pub fn g4_2(args: &ProbeArgs) -> Result<()> {
                 clip: [0.01, 10.0],
             },
             meshes: vec![],
-            targets: vec![{
-                let mesh = etendue_synth::target_mesh::target_mesh(&board);
-                JobTarget {
-                    id: "board".into(),
-                    frame: "board".into(),
-                    positions: mesh.positions,
-                    triangles: mesh.triangles,
-                    dark: mesh.dark,
-                    pass_index: TARGET_PASS_INDEX,
-                }
-            }],
+            targets: vec![JobTarget::from_mesh(
+                "board",
+                "board",
+                etendue_synth::target_mesh::target_mesh(&board),
+            )],
             lights: vec![],
             spheres: vec![],
             cameras: vec![JobCamera {

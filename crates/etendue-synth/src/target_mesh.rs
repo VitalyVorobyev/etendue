@@ -15,6 +15,19 @@
 //!   so it stays above the cells (which lie at most the chord error below
 //!   the true surface).
 //!
+//! - every ring sector (a ring grid's rings and code band, [`crate::ringgrid`]; a sector from
+//!   radius 0 is a filled disk, a fan) is a strip of quads between its two radii, its arcs cut at
+//!   multiples of 1/16 turn so a code band's sectors meet their rings vertex to vertex. Ring
+//!   sectors are measured ink, whose centres are ground-truth points on `z = 0`: they lie exactly
+//!   on `z = 0`, and the cells of a layout that has them go [`PAPER_DROP_M`] below it instead.
+//!
+//! Both offsets move a measured edge. Ink lifted by δ images displaced by δ·sin θ·f/Z, θ the
+//! viewing angle off the normal, Z the distance and f the focal length in pixels: 0.074 px at 50°
+//! for δ = 10 µm in gate G24.3 (f/Z = 9600 px/m). Paper δ below the ink shows oblique rays
+//! that pass just outside the ink's near edge a band of paper under the ink, which the ink
+//! shades: δ·sin θ·f/Z wide, it moved the edge about half that, 0.048 px at 50° for δ = 10 µm and
+//! 0.004 px for δ = 1 µm (`docs/measurements/g24_3_cover.md`).
+//!
 //! The base cells tile the surface without overlap (no two faces coplanar
 //! over the same area), and a cylinder's seam closes: the vertices at
 //! `θ = 0` and `θ = 2π` coincide. A cylinder is closed by two paper end
@@ -23,16 +36,20 @@
 use etendue_scene::TargetGeometry;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{BoardLayout, Disc, Surface, layout};
+use crate::board::{BoardLayout, Disc, RingSector, Surface, layout};
 use crate::{Error, Result};
 
 /// Largest distance of a chord from the curve it approximates (a disk's rim,
 /// a cylinder's circumference), metres.
 pub const CHORD_ERROR_M: f64 = 1e-6;
 /// How far disks sit above the surface, metres: enough for a disk's
-/// interior to stay above the cell under it, far below what a camera
-/// resolves (disks are codes and orientation marks, not measured points).
+/// interior to stay above the cell under it, even on a cylinder (disks are
+/// codes and orientation marks, not measured points).
 pub const DISC_LIFT_M: f64 = 1e-5;
+/// How far the cells sit below the surface under a layout's ring sectors (measured ink, on
+/// it), metres. Small, because the gap shifts the ink's edges (module docs), but far above
+/// single-precision rounding: 30 ulp of a coordinate 0.25 m from the origin, 4 ulp at 2 m.
+pub const PAPER_DROP_M: f64 = 1e-6;
 
 /// A target surface as triangles, in the target frame (metres).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,7 +64,7 @@ pub struct TargetMesh {
     /// Per triangle: ink (`true`) or paper.
     pub dark: Vec<bool>,
     /// How many of the first triangles are the base layer (the cells); the
-    /// rest are disks, then a cylinder's end caps.
+    /// rest are disks, ring sectors, then a cylinder's end caps.
     pub base_triangles: usize,
 }
 
@@ -134,6 +151,7 @@ pub fn geometry_mesh(geometry: &TargetGeometry) -> Result<TargetMesh> {
             dark: false,
         }],
         discs: Vec::new(),
+        rings: Vec::new(),
         points: Vec::new(),
     }))
 }
@@ -164,6 +182,12 @@ pub fn target_mesh(layout: &BoardLayout) -> TargetMesh {
     } else {
         Vec::new()
     };
+    // Under measured ink (ring sectors, on the surface), the paper goes below it.
+    let base = if layout.rings.is_empty() {
+        0.0
+    } else {
+        -PAPER_DROP_M
+    };
     for cell in &layout.cells {
         let [x0, y0, x1, y1] = cell.rect;
         let mut ys = vec![y0];
@@ -175,10 +199,10 @@ pub fn target_mesh(layout: &BoardLayout) -> TargetMesh {
         );
         ys.push(y1);
         for w in ys.windows(2) {
-            let a = mesh.vertex(surface, [x0, w[0]], 0.0);
-            let b = mesh.vertex(surface, [x1, w[0]], 0.0);
-            let c = mesh.vertex(surface, [x1, w[1]], 0.0);
-            let d = mesh.vertex(surface, [x0, w[1]], 0.0);
+            let a = mesh.vertex(surface, [x0, w[0]], base);
+            let b = mesh.vertex(surface, [x1, w[0]], base);
+            let c = mesh.vertex(surface, [x1, w[1]], base);
+            let d = mesh.vertex(surface, [x0, w[1]], base);
             mesh.triangle(surface, [a, b, c], cell.dark);
             mesh.triangle(surface, [a, c, d], cell.dark);
         }
@@ -186,6 +210,9 @@ pub fn target_mesh(layout: &BoardLayout) -> TargetMesh {
     mesh.base_triangles = mesh.triangles.len();
     for disc in &layout.discs {
         disc_mesh(&mut mesh, surface, disc);
+    }
+    for ring in &layout.rings {
+        ring_mesh(&mut mesh, surface, ring);
     }
     if let Surface::Cylinder { radius_m, .. } = *surface {
         let ends = layout
@@ -259,6 +286,44 @@ fn disc_mesh(mesh: &mut TargetMesh, surface: &Surface, disc: &Disc) {
     }
 }
 
+/// A ring sector as one strip of quads on a planar surface (`z = 0`); from radius 0, a fan.
+fn ring_mesh(mesh: &mut TargetMesh, surface: &Surface, ring: &RingSector) {
+    const TAU: f64 = std::f64::consts::TAU;
+    // A full turn's segments, a multiple of 16 (the code band's sectors).
+    let full = segments(ring.radii[1]).div_ceil(16) * 16;
+    let span = ring.angles[1] - ring.angles[0];
+    let closed = span >= TAU - 1e-12;
+    let n = ((full as f64 * span / TAU).round() as usize).max(1);
+    let [cx, cy] = ring.center;
+    let columns = if closed { n } else { n + 1 };
+    let mut at = |r: f64| -> Vec<u32> {
+        (0..columns)
+            .map(|k| {
+                let a = ring.angles[0] + span * k as f64 / n as f64;
+                mesh.vertex(surface, [cx + r * a.cos(), cy + r * a.sin()], 0.0)
+            })
+            .collect()
+    };
+    let outer = at(ring.radii[1]);
+    if ring.radii[0] == 0.0 {
+        let centre = mesh.vertex(surface, [cx, cy], 0.0);
+        for k in 0..n {
+            mesh.triangle(
+                surface,
+                [centre, outer[k], outer[(k + 1) % columns]],
+                ring.dark,
+            );
+        }
+        return;
+    }
+    let inner = at(ring.radii[0]);
+    for k in 0..n {
+        let k2 = (k + 1) % columns;
+        mesh.triangle(surface, [inner[k], outer[k], outer[k2]], ring.dark);
+        mesh.triangle(surface, [inner[k], outer[k2], inner[k2]], ring.dark);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +342,79 @@ mod tests {
         let step = arc_step(&cyl);
         let sag = 0.05 * (1.0 - (step / 0.05 / 2.0).cos());
         assert!(sag <= CHORD_ERROR_M * (1.0 + 1e-9));
+    }
+
+    #[test]
+    fn ring_sectors_face_up_and_close() {
+        let layout = BoardLayout {
+            surface: Surface::Plane,
+            size_m: [0.02, 0.02],
+            cells: vec![crate::board::Cell {
+                rect: [-0.01, -0.01, 0.01, 0.01],
+                dark: false,
+            }],
+            discs: Vec::new(),
+            rings: vec![
+                RingSector {
+                    center: [0.0, 0.0],
+                    radii: [0.003, 0.006],
+                    angles: [0.0, std::f64::consts::TAU],
+                    dark: true,
+                },
+                RingSector {
+                    center: [0.001, 0.0],
+                    radii: [0.002, 0.004],
+                    angles: [-std::f64::consts::PI, -std::f64::consts::FRAC_PI_2],
+                    dark: true,
+                },
+            ],
+            points: Vec::new(),
+        };
+        let mesh = target_mesh(&layout);
+        let ring: Vec<usize> = (mesh.base_triangles..mesh.triangles.len()).collect();
+        for &t in &ring {
+            let [a, b, c] = mesh.triangles[t].map(|i| mesh.positions[i as usize]);
+            let (u, v) = (sub(b, a), sub(c, a));
+            assert!(u[0] * v[1] - u[1] * v[0] > 0.0, "triangle {t} faces down");
+            // Measured ink on the surface, the paper below it.
+            assert!(a[2] == 0.0 && b[2] == 0.0 && c[2] == 0.0);
+        }
+        for t in 0..mesh.base_triangles {
+            let [a, ..] = mesh.triangles[t].map(|i| mesh.positions[i as usize]);
+            assert!(a[2] == -PAPER_DROP_M);
+        }
+        // Areas within the chord error of the true ones.
+        let full = std::f64::consts::PI * (0.006f64.powi(2) - 0.003f64.powi(2));
+        let quarter = std::f64::consts::PI * (0.004f64.powi(2) - 0.002f64.powi(2)) / 4.0;
+        let total: f64 = ring.iter().map(|&t| mesh.area(t)).sum();
+        assert!(
+            (total - full - quarter).abs() < 2.0 * std::f64::consts::TAU * 0.006 * CHORD_ERROR_M
+        );
+    }
+
+    #[test]
+    fn a_sector_from_radius_zero_is_a_disk() {
+        let layout = BoardLayout {
+            surface: Surface::Plane,
+            size_m: [0.02, 0.02],
+            cells: vec![crate::board::Cell {
+                rect: [-0.01, -0.01, 0.01, 0.01],
+                dark: false,
+            }],
+            discs: Vec::new(),
+            rings: vec![RingSector {
+                center: [0.001, -0.002],
+                radii: [0.0, 0.0025],
+                angles: [0.0, std::f64::consts::TAU],
+                dark: true,
+            }],
+            points: Vec::new(),
+        };
+        let mesh = target_mesh(&layout);
+        let fan: Vec<usize> = (mesh.base_triangles..mesh.triangles.len()).collect();
+        let area: f64 = fan.iter().map(|&t| mesh.area(t)).sum();
+        let disk = std::f64::consts::PI * 0.0025f64.powi(2);
+        assert!(area < disk && disk - area < std::f64::consts::TAU * 0.0025 * CHORD_ERROR_M);
+        assert!(fan.iter().all(|&t| mesh.area(t) > 0.0));
     }
 }

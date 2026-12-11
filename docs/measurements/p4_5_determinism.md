@@ -13,6 +13,12 @@
   `51343da` (branch `blender-5.2`), same procedure: GPU run to run max |Δ| **2.384e-7** (mean
   4.48e-9, 540 999 values differ), CPU bit-exact, GPU vs CPU max 1.5e-2 (mean 7.5e-7): the same
   as on 5.1.1.
+- Re-run 2026-12-11 after P24c (job version 5, the Blender scripts split), etendue commit
+  `73bc2b6` (branch `p24c/light-table-render`), Blender 5.2.2, same procedure: GPU run to run max
+  |Δ| 2.980e-7 (mean 4.55e-9, 546 936 values differ), CPU bit-exact, GPU vs CPU max 1.9e-2 (mean
+  7.5e-7), mean radiance 0.4660. The CPU render of the same job, as version 4, through the
+  scripts of `main` (`968e3b9`) is bit-identical to this one: 0 of 4 181 760 values differ.
+  A job without light tables or surfaces renders as before P24c.
 - **At the dataset settings** (`--supersample 4 --samples 16`, the closed loop's; canonical
   5280 × 4224, 66 908 160 values), the GPU's run-to-run maximum is larger: **7.4e-3**, mean
   9.4e-9, 10 % of values differing. The CPU is still bit-exact. A few pixels with few samples
