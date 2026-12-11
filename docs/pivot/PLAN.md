@@ -19,7 +19,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20a–P20d2 | real data (below) | R1, T1 pass; P1 retired; T1-laser pass on the frozen-rig stage, joint open |
 | — | calibration-rs 1.0.0-rc.1 from crates.io, no sibling checkout (2026-11-28) | every gate re-run, unchanged ([record](../measurements/calibration_rs_1_0.md)) |
 | — | calibration-rs 1.0.0-rc.3 (2026-12-03) | CI gates, G0.1, G2.1 pass; results move within their limits ([record](../measurements/calibration_rs_1_0_rc3.md)) |
-| — | calibration-rs 1.1.0 (2026-12-11) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to rc.3 ([record](../measurements/calibration_rs_1_1_0.md)) |
+| — | calibration-rs 1.1.0 (2026-12-11) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to rc.3; R1, T1, G20e pass once a kept export's image root is rebased (P24a) ([record](../measurements/calibration_rs_1_1_0.md)) |
 | P22a | robot self-occlusion in the ground truth, the generator and the planner (below) | G22a pass |
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
@@ -290,8 +290,8 @@ real-calibration workflow.
 
 **Feature gaps, by value to a user.**
 1. ~~Real data is CLI-only~~: the studio's Real workspace (P20e) twins a dataset or calibration-rs's
-   export of its calibration. A calibration-rs *project* as input waits for calibration-rs's next
-   release.
+   export of its calibration. A calibration-rs *project* as input is not done; the project
+   format is released (crates.io since 1.0.0-rc.3; etendue pins 1.1.0).
 2. The private laser rigs' twins are not re-run (their paths are lost); the joint laser solve's
    σ is understated upstream (P20d2).
 3. ~~The ground truth and the planner ignore the robot's self-occlusion~~ (P22a). Collisions are
@@ -301,9 +301,9 @@ real-calibration workflow.
    done in P23. Floating, planar and spherical URDF joints are still refused.
 
 **Proposed phases.**
-- **P21 — Adopt calibration-rs 1.0's analysis, delete etendue's copies.** *Waits for
-  calibration-rs's next release:* `compare_runs`, `residual_map` and `discount_view_scatter` are
-  not in 1.0.0-rc.1 (crates.io), only on its unreleased main.
+- **P21 — Adopt calibration-rs 1.0's analysis, delete etendue's copies.** *No longer waits on a
+  release:* `compare_runs`, `residual_map` and `discount_view_scatter` were not in 1.0.0-rc.1, and
+  are on crates.io since 1.0.0-rc.3 (etendue pins 1.1.0).
   - `discount_view_scatter` replaces etendue's robot-prior correction (`etendue-synth`
     `plan/robot_sigma.rs`, `Prediction::robot_prior_under_view_scatter`).
   - `analysis::residual_map` replaces T2's whiteness score (`etendue-cli` `real/versus.rs`).
@@ -312,8 +312,9 @@ real-calibration workflow.
   - Gate: the P20 tables are unchanged, or each change is explained, while code is deleted. It
     may settle DS8's open P1 reading with upstream's own estimator.
 - **P20e, reframed — the twin of a calibration-rs project.** What rc.1 allows is done (P20e
-  above: a dataset, or a calibration-rs run export, twinned in the studio). Left, waiting for
-  calibration-rs's next release (its project format is not in 1.0.0-rc.1):
+  above: a dataset, or a calibration-rs run export, twinned in the studio). Left (it waited for
+  calibration-rs's project format, which was not in 1.0.0-rc.1 and is on crates.io since
+  1.0.0-rc.3):
   - The input is a calibration-rs project or run folder, not a dataset id that etendue
     calibrates itself. `real/resolve.rs` and the kept-real-run path shrink.
   - Run inspection is handed to calibration-rs's Studio.

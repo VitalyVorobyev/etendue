@@ -6,7 +6,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
-use vision_calibration_pipeline::dataset_runner::{CalibrateDatasetError, DatasetRun};
+use vision_calibration_pipeline::dataset_runner::{
+    CalibrateDatasetError, CalibrationExport, DatasetRun,
+};
 
 use super::control::with_upstream;
 use super::{DatasetSource, report};
@@ -40,13 +42,24 @@ pub fn calibrate(source: &DatasetSource, out: &Path, ctl: &Control) -> Result<Ru
             .control(rc)
             .calibrate()
     });
-    let run = match run {
+    let mut run = match run {
         Err(CalibrateDatasetError::Cancelled) => return Err(Cancelled.into()),
         run => run.with_context(|| format!("calibrating {}", source.name()))?,
     };
+    rebase_images(&mut run.export, &base, out, &base);
     Ok(Run {
         reports: vec![report(&spec, &base, &run)?],
         row_stats: None,
         param_stats: None,
     })
+}
+
+/// Restate the root of `export`'s image manifest, read relative to `from`, for the export kept in
+/// `out`, as `vcal run -o` does (calibration-rs 1.0.0-rc.2 on): relative when the images and `out`
+/// lie inside the dataset folder `base`, the images' absolute folder otherwise. The runner's root
+/// is `.`, the dataset folder.
+pub(super) fn rebase_images(export: &mut CalibrationExport, from: &Path, out: &Path, base: &Path) {
+    if let Some(images) = export.diagnostics_mut().image_manifest.as_mut() {
+        *images = images.rebased(from, out, base);
+    }
 }

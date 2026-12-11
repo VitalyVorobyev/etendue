@@ -104,7 +104,10 @@ pub fn import(source: &DatasetSource, export: &Path, out: &Path, ctl: &Control) 
             Err(e) if e.is::<Cancelled>() => return Err(e),
             run => run.with_context(|| format!("detecting {}", source.name()))?,
         };
-    let export_doc = parsed.with_context(|| format!("reading {}", export.display()))?;
+    let mut export_doc = parsed.with_context(|| format!("reading {}", export.display()))?;
+    // Its image root is relative to the export's folder; the run keeps it in `out`.
+    let from = export.parent().unwrap_or(Path::new("."));
+    super::run::rebase_images(&mut export_doc, from, out, &base);
     of_the_views(&export_doc, usable_views, spec.cameras.len()).with_context(|| {
         format!(
             "{} is not a calibration of {}",

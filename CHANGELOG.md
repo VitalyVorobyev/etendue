@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tools/robot-assets/build.py` wrote the building machine's absolute cache path into the igus
   ReBeL URDF's mesh URIs; they are `package://` again, and a rebuild leaves the tree unchanged.
 
+- `etendue real calibrate` (and `--export`, and the studio's Real workspace) kept calibration-rs's
+  export with its image manifest's root at `.`, which in the run's folder names the wrong folder.
+  The root is restated for the run's folder, as `vcal run -o` does, so the kept export equals
+  vcal's again (gate R1; [record](docs/measurements/calibration_rs_1_1_0.md)).
+
 ### Changed
 
 - **calibration-rs 1.1.0** (was 1.0.0-rc.3; the `vision-calibration` wheel of `tools/closed-loop`
