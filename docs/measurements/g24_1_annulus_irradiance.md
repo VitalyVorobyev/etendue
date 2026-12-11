@@ -9,7 +9,8 @@
   E/(πL) = 0.118, 0.462 and 0.429 at the three heights.
 - **Result: PASS.** Worst 0.072 % (h = 175 mm, at the corner); every point within one Monte
   Carlo standard error.
-- Measured: 2026-12-11, on etendue commit `SHA_FINAL` (branch `p24c/light-table-render`),
+- Measured: 2026-12-11, on etendue commit `6d1b4d7` (branch `p24c/light-table-render`; measured as `0686492`
+  before the rebase onto `d8dcedf`, which changed no rendering code),
   calibration-rs 1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro). The first run (commit
   `73bc2b6`) had Cycles' adaptive sampling on: worst 0.105 %, with about twice the standard
   errors (note 3).

@@ -12,7 +12,8 @@
     256 the same measurement gives 0.0513 px at 50° and fails. The residual of about 0.03 px at
     50° is not sampling noise (note 3).
   - (ii): 0.04000 ± 0.00001 against 0.04000 (+0.01 %).
-- Measured: 2026-12-11, on etendue commit `SHA_FINAL` (branch `p24c/light-table-render`),
+- Measured: 2026-12-11, on etendue commit `6d1b4d7` (branch `p24c/light-table-render`; measured as `0686492`
+  before the rebase onto `d8dcedf`, which changed no rendering code),
   calibration-rs 1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro), with Cycles' adaptive
   sampling off. The first run (commit `73bc2b6`, adaptive sampling on) gave a worst of 0.0494 px
   and the same reflectance.
@@ -258,3 +259,39 @@ Below these counts the image's noise is the renderer's, not the sensor's.
   would be a disc light minus a disc light of negative strength. Whether MNEE handles a large
   area light and a negative one is unverified, so it is the second option.
 - **Keep the unbiased path.** It stays the reference, for the photometric gates.
+
+## End to end with the photometric sensor (P24c-1 with P24c-2)
+
+One render that uses the light table, the cover and `etendue render --photometric` together.
+Characterisation, no gate. Measured 2026-12-11 on commit `2c3d68c`, after the rebase onto `d8dcedf`.
+
+- **Cell:**
+  - **Table:** the 125–350 mm table at z = 0, 20 W (radiance 18.9 W/(m²·sr)).
+  - **Camera:** the library's IMX174 + Kowa LM25HC (f/4, focused at 0.5 m, 1936 × 1216,
+    5.86 µm), 0.2 m below the table's centre, looking up through its hole.
+  - **Board:** the coded ring grid of the characterisation above, 0.3 m above the table (0.5 m
+    from the camera), facing down. Surface white 0.20 and black 0.025, specular n = 1.57 with a
+    15° lobe, under a clear 1.6 mm cover of n = 1.5.
+  - **Robot:** none; one capture.
+- **Command:** `etendue gt`, then `etendue render --samples 256 --ambient 0 --photometric p.json`.
+  `p.json` holds the library's `imx174.json` sensor, `wavelength_nm` 405, `lens_transmission`
+  0.9, `{"type": "auto", "fill": 0.7, "min_s": 1e-5, "max_s": 0.1}`, `bits` 8, `prnu` 0.01.
+  Then calibration-rs's ring-grid detector on the PNG
+  (`ETENDUE_RINGGRID_DATASET`, `tests/ringgrid_print.rs`).
+
+| Quantity | Value |
+|---|---|
+| exposure chosen (auto, not clamped) | 10.86 ms |
+| radiance it was set from (99.9th percentile) | 1.578 W/(m²·sr): the table's mirror image in the board's corners |
+| QE at 405 nm, working f-number | 0.471, 4.22 |
+| electrons per unit radiance, darkest falloff | 14 196 e⁻, 0.883 |
+| saturated share of the image | 0 % |
+| markers found | 85 / 85 |
+| RMS against the ground truth (worst) | 0.068 px (0.161 px) |
+| wall time, Blender start to PNG | 11.3 s (M4 Pro GPU) |
+
+The automatic exposure is set by the glare: the brightest 0.1 % of the image is the table seen in
+the cover at the board's corners, so the paper sits well below the 70 % fill. Saturation is 0 %.
+At 256 samples the render's noise on the covered paper is far above the sensor's. It was not
+measured in this cell; the characterisation's comparable case reads 15 % per render pixel. The detector still finds every marker, within 0.07 px RMS of
+the ground truth seen through the cover.
