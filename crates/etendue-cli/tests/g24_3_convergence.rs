@@ -120,7 +120,8 @@ fn render(spp: u32, seed: u32, print: &RingPrint) -> (std::path::PathBuf, Vec<(S
         let times = serde_json::from_str(&std::fs::read_to_string(&times_path).unwrap()).unwrap();
         return (dir, times);
     }
-    let layout = print.layout();
+    // The paper of a covered ring grid (`paper_margin_m`), for every cover alike.
+    let layout = print.layout((0.5e-3 * print.pitch_mm).max(3.0 * COVER.0));
     let width = print.size_m()[0];
     let away = Isometry3::translation(0.0, 0.0, -10.0);
     let targets: Vec<JobTarget> = covers()
@@ -301,7 +302,7 @@ fn relative_noise(a: &LinearImage, b: &LinearImage, pixels: &[usize]) -> f64 {
 fn g24_3_a_covered_ring_grid_over_the_table_converges() {
     let board = board();
     let print = ring_print(&board).unwrap().unwrap();
-    let layout = print.layout();
+    let layout = print.layout(0.0);
     let width = print.size_m()[0];
     let cover = TargetCover::new(COVER.0, COVER.1).unwrap();
     println!(
@@ -357,7 +358,7 @@ fn g24_3_a_covered_ring_grid_over_the_table_converges() {
                 .unwrap();
                 let eye = world_se3_target.inverse() * Point3::origin();
                 let points = if covered {
-                    seen_through(&cover, &eye, &layout.points)
+                    seen_through(&cover, &eye, &layout.points).unwrap()
                 } else {
                     layout.points.clone()
                 };

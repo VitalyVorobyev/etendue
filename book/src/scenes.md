@@ -121,7 +121,8 @@ Every `printed` kind is drawn (in the studio and in Blender renders), has exact 
 is detected by `etendue detect`. A `board` chessboard or ChArUco board is printed, rendered and
 detected as its printed equivalent. A `board` ring grid is drawn as the `ringgrid` crate prints
 it (calibration-rs's ring-grid detector), code band and origin dots included, centred on its
-markers' outer ink, and its ground-truth points are the ring centres; `etendue detect` does not
+markers' outer ink, on paper half a pitch wider on every side (three cover thicknesses under a
+thicker cover), and its ground-truth points are the ring centres; `etendue detect` does not
 detect it (calibration-rs's dataset runner does). A `board` PuzzleBoard named by layout has no
 detector. A calibration-rs dataset (`dataset.json`) is written only for the targets calibration-rs
 takes: a `board`, a printed chessboard (without `inner_square_rel`), and a printed ChArUco board

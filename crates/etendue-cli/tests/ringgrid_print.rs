@@ -13,7 +13,7 @@ use std::f64::consts::{PI, TAU};
 use etendue_cli::prints::ring_print;
 use etendue_synth::board::{BoardLayout, RingSector};
 use etendue_synth::ringgrid::RingPrint;
-use etendue_synth::target_mesh::{DISC_LIFT_M, target_mesh};
+use etendue_synth::target_mesh::{PAPER_DROP_M, target_mesh};
 use nalgebra::{Isometry3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 use vision_calibration_dataset::{RinggridLatticeSpec, TargetSpec};
 use vision_calibration_detect::GrayImageView;
@@ -159,7 +159,8 @@ fn point_of(print: &RingPrint, layout: &BoardLayout, world_xyz: [f64; 3]) -> Opt
 /// ([`MAX_ERR_PX`]); the measured errors are printed.
 fn detects(board: &TargetSpec, tilts: &[f64]) {
     let print = ring_print(board).unwrap().unwrap();
-    let layout = print.layout();
+    // Half a pitch of paper, as etendue draws a ring grid.
+    let layout = print.layout(0.5e-3 * print.pitch_mm);
     for &tilt in tilts {
         let pose = camera(0.3, tilt);
         let gray = image(&layout, &pose);
@@ -212,23 +213,30 @@ fn ringgrids_detector_finds_a_plain_print_by_its_dots() {
 fn the_points_are_the_drawn_rings_centres() {
     let board = TargetSpec::ringgrid(0.008, 3, 4, 0.0048, 0.0032, 0.001152);
     let print = ring_print(&board).unwrap().unwrap();
-    let layout = print.layout();
+    let layout = print.layout(0.0);
     // Each marker's sectors share its point as their centre, bit for bit.
     for ring in &layout.rings {
         assert!(layout.points.iter().any(|p| p.position_m == ring.center));
     }
-    // And the mesh Blender draws puts each sector's vertices around it: their centroid over a
-    // marker's full turn is the point, to rounding.
+    // And the mesh Blender draws puts each sector's vertices around it, on the points' plane
+    // (the paper lies below it): their centroid over a marker's full turn is the point, to
+    // rounding.
     let mesh = target_mesh(&layout);
-    let lifted: Vec<[f64; 3]> = mesh.positions[..]
+    assert!(
+        mesh.positions
+            .iter()
+            .all(|p| p[2] == 0.0 || p[2] == -PAPER_DROP_M)
+    );
+    let ink: Vec<[f64; 3]> = mesh
+        .positions
         .iter()
         .copied()
-        .filter(|p| p[2] == DISC_LIFT_M)
+        .filter(|p| p[2] == 0.0)
         .collect();
     let r3 = print.ink_radii_mm[3] / 1000.0;
     for point in &layout.points {
         let c = point.position_m;
-        let around: Vec<&[f64; 3]> = lifted
+        let around: Vec<&[f64; 3]> = ink
             .iter()
             .filter(|p| (p[0] - c[0]).hypot(p[1] - c[1]) <= r3 * (1.0 + 1e-9))
             .collect();
@@ -277,9 +285,15 @@ fn ringgrids_detector_on_a_rendered_dataset() {
         panic!("a board target");
     };
     let print = ring_print(board).unwrap().expect("a ring grid");
-    let layout = print.layout();
+    let layout = print.layout(0.0);
     let offset = gt.pixel_centre.offset();
     let (mut found, mut visible, mut sum2, mut worst, mut n) = (0, 0, 0.0, 0.0_f64, 0);
+    // The outermost markers (centres within a pitch of the print's edge) apart: under a cover,
+    // the slab's sides are nearest them.
+    let [w, h] = print.size_m();
+    let outer =
+        |q: [f64; 2]| (w / 2.0 - q[0].abs()).min(h / 2.0 - q[1].abs()) < print.pitch_mm / 1e3;
+    let (mut outer_sum2, mut outer_worst, mut outer_n) = (0.0, 0.0_f64, 0);
     for capture in &gt.captures {
         for view in &capture.views {
             let image = read_png_luma8(&dir.join(&view.image)).unwrap();
@@ -300,12 +314,18 @@ fn ringgrids_detector_on_a_rendered_dataset() {
                 sum2 += e * e;
                 worst = worst.max(e);
                 n += 1;
+                if outer(layout.points[k].position_m) {
+                    outer_sum2 += e * e;
+                    outer_worst = outer_worst.max(e);
+                    outer_n += 1;
+                }
             }
         }
     }
     println!(
         "{found} markers found of {visible} visible; against the ground truth: RMS {:.3} px, \
-         worst {worst:.3} px",
-        (sum2 / f64::from(n.max(1))).sqrt()
+         worst {worst:.3} px; the {outer_n} outermost: RMS {:.3} px, worst {outer_worst:.3} px",
+        (sum2 / f64::from(n.max(1))).sqrt(),
+        (outer_sum2 / f64::from(outer_n.max(1))).sqrt()
     );
 }

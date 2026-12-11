@@ -317,6 +317,42 @@ fn rejects_laser_topologies_not_emitted_yet() {
 }
 
 #[test]
+fn a_laser_under_a_cover_is_refused() {
+    let (mut scene, baked, manifests) = example("laser_ur5e");
+    let points = laser_board_points(&scene);
+    scene.targets[0].surface = Some(etendue_scene::SurfaceSpec {
+        white_reflectance: 0.8,
+        black_reflectance: 0.05,
+        specular: None,
+        cover: Some(etendue_scene::CoverSpec {
+            thickness_m: 0.002,
+            refractive_index: 1.5,
+            finish: etendue_scene::CoverFinish::Clear,
+        }),
+    });
+    let not_modelled = |e: etendue_synth::Error| {
+        let message = e.to_string();
+        assert!(
+            message.contains("laser stripes through a cover are not modelled"),
+            "{message}"
+        );
+    };
+    not_modelled(emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).unwrap_err());
+    let job = etendue_synth::job::build_job(
+        &scene,
+        &baked,
+        Vec::new(),
+        &etendue_synth::ringgrid::TargetPrints::new(),
+        &[],
+        etendue_synth::job::RenderSettings::default(),
+    );
+    not_modelled(job.unwrap_err());
+    // Without the lasers, the covered target is fine.
+    scene.lasers.clear();
+    assert!(emit(&scene, &baked, &manifests, &points, &OPTIONS, &NONE).is_ok());
+}
+
+#[test]
 fn one_laser_per_camera_gives_each_camera_its_own_plane() {
     let (mut scene, _, _) = example("laser_ur5e");
     scene.lasers[0].camera = Some("cam_left".into());

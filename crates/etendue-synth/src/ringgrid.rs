@@ -21,6 +21,10 @@
 //!
 //! The feature points are the marker centres, with their lattice coordinate as the grid label and
 //! their codebook id (coded markers) as the id: the drawn rings' centres, exactly.
+//!
+//! The paper extends past the drawn content by a margin, so the outer markers' rings border
+//! paper rather than the background (and, under a cover, the slab's sides stay away from them):
+//! [`RingPrint::layout`] takes it, [`crate::job::paper_margin_m`] chooses it.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
@@ -67,6 +71,8 @@ pub struct RingPrint {
     /// The drawn content `[x0, y0, x1, y1]`, millimetres: the markers padded by their outer ink
     /// radius, and the dots.
     pub bounds_mm: [f64; 4],
+    /// The lattice pitch (centre to centre of neighbouring markers), millimetres.
+    pub pitch_mm: f64,
 }
 
 /// Ring prints by scene target id.
@@ -87,10 +93,11 @@ impl RingPrint {
         [(x1 - x0) / 1000.0, (y1 - y0) / 1000.0]
     }
 
-    /// The print as a board layout on paper of its content's size (module docs).
+    /// The print as a board layout, on paper `margin_m` wider than its content on every side
+    /// (module docs).
     #[must_use]
-    pub fn layout(&self) -> BoardLayout {
-        let [w, h] = self.size_m();
+    pub fn layout(&self, margin_m: f64) -> BoardLayout {
+        let [w, h] = self.size_m().map(|d| d + 2.0 * margin_m);
         let [r0, r1, r2, r3] = self.ink_radii_mm.map(|r| r / 1000.0);
         let mut rings = Vec::new();
         let mut points = Vec::with_capacity(self.markers.len());
@@ -197,6 +204,7 @@ mod tests {
             dots_mm: if coded { vec![] } else { vec![[10.0, 5.0]] },
             dot_radius_mm: 1.0,
             bounds_mm: [-6.5, -6.5, 26.5, 21.5],
+            pitch_mm: 20.0,
         }
     }
 
@@ -225,8 +233,14 @@ mod tests {
 
     #[test]
     fn markers_are_centred_and_read_from_the_front() {
-        let l = print(true).layout();
+        let l = print(true).layout(0.0);
         assert_eq!(l.size_m, [0.033, 0.028]);
+        // A margin widens the paper, not the content.
+        let wide = print(true).layout(0.01);
+        let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-15);
+        assert!(near(&wide.size_m, &[0.053, 0.048]));
+        assert!(near(&wide.cells[0].rect, &[-0.0265, -0.024, 0.0265, 0.024]));
+        assert_eq!(wide.points, l.points);
         // The content's centre is board (10, 7.5) mm: the first marker is up and to the left.
         let p = &l.points;
         assert_eq!(p[0].position_m, [-0.01, 0.0075]);
@@ -251,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_plain_board_draws_annuli_and_its_dots() {
-        let l = print(false).layout();
+        let l = print(false).layout(0.0);
         assert_eq!(l.rings.len(), 3);
         assert!(l.rings.iter().all(|r| r.radii == [0.003, 0.006]));
         assert_eq!(l.discs.len(), 1);

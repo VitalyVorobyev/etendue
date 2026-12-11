@@ -19,7 +19,7 @@ mod g24;
 
 use etendue_core::radiometry::lobe::fresnel_f0;
 use etendue_scene::{CoverFinish, CoverSpec, SurfaceSpec, TargetGeometry};
-use etendue_synth::board::{BoardLayout, Cell, Disc, Surface};
+use etendue_synth::board::{BoardLayout, Cell, RingSector, Surface};
 use etendue_synth::gt::{BoardPoint, seen_through};
 use etendue_synth::images::read_exr_combined;
 use etendue_synth::job::{
@@ -146,18 +146,23 @@ const RADIUS_M: f64 = 0.0025;
 
 /// G24.3 (i)'s dots: 7 × 5, 12 mm apart, 2.5 mm radius, in the middle of 200 × 160 mm paper
 /// (light entering the cover's sides grades the paper within a few centimetres of them).
+///
+/// The dots are measured, so they are drawn as ring grids' rings are, on `z = 0` (full-turn ring
+/// sectors from radius 0) with the paper `target_mesh::PAPER_DROP_M` below; a disk mark would be
+/// lifted off the ground-truth plane (`target_mesh::DISC_LIFT_M`).
 fn dots() -> BoardLayout {
     let (cols, rows, pitch, radius) = (7, 5, 0.012, RADIUS_M);
     let (w, h) = (0.2, 0.16);
     let centre = |k: i32, n: i32| (f64::from(k) - f64::from(n - 1) / 2.0) * pitch;
-    let mut discs = Vec::new();
+    let mut dots = Vec::new();
     let mut points = Vec::new();
     for r in 0..rows {
         for c in 0..cols {
             let at = [centre(c, cols), centre(r, rows)];
-            discs.push(Disc {
+            dots.push(RingSector {
                 center: at,
-                radius,
+                radii: [0.0, radius],
+                angles: [0.0, std::f64::consts::TAU],
                 dark: true,
             });
             points.push(BoardPoint::planar(at, Some([c, r]), None));
@@ -170,8 +175,8 @@ fn dots() -> BoardLayout {
             rect: [-w / 2.0, -h / 2.0, w / 2.0, h / 2.0],
             dark: false,
         }],
-        discs,
-        rings: Vec::new(),
+        discs: Vec::new(),
+        rings: dots,
         points,
     }
 }
@@ -312,7 +317,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             });
         }
     }
-    // At 256 the edges keep Monte Carlo noise of a few hundredths of a pixel at 50°.
+    // 256 passes too (0.030 px worst against 0.026 px at 1024).
     let spp = samples(1024);
     let job = job(
         RenderSettings {
@@ -337,7 +342,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         layout.points.len()
     );
     println!(
-        "  {:>5} {:>13} {:>13} {:>10} {:>10} {:>10} {:>10} {:>17}",
+        "  {:>5} {:>13} {:>13} {:>10} {:>10} {:>10} {:>10} {:>17} {:>17}",
         "θ °",
         "mean shift px",
         "max shift px",
@@ -345,13 +350,14 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         "max err",
         "RMS cover",
         "RMS bare",
-        "mean cover"
+        "mean cover",
+        "mean bare"
     );
     let mut worst = 0.0_f64;
     for &deg in &angles_deg {
         let world_se3_target = pose(deg);
         let eye = world_se3_target.inverse() * Point3::origin();
-        let seen = seen_through(&cover, &eye, &layout.points);
+        let seen = seen_through(&cover, &eye, &layout.points).unwrap();
         let px = |p: Point3<f64>| {
             let q = model
                 .project_point_c(&(world_se3_target * p).coords)
@@ -375,7 +381,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         };
         let (mut sum_shift, mut max_shift, mut sum2, mut max_err) = (0.0, 0.0_f64, 0.0, 0.0_f64);
         // Each image's own offset from its prediction: which of the two the error comes from.
-        let (mut sum_a2, mut sum_b2, mut mean_a) = (0.0, 0.0, [0.0, 0.0]);
+        let (mut sum_a2, mut sum_b2, mut mean_a, mut mean_b) = (0.0, 0.0, [0.0, 0.0], [0.0, 0.0]);
         for (p, s) in layout.points.iter().zip(&seen) {
             let (at, at_seen) = (px(p.xyz()), px(s.xyz()));
             let predicted = [at_seen[0] - at[0], at_seen[1] - at[1]];
@@ -392,6 +398,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             sum_a2 += a[0] * a[0] + a[1] * a[1];
             sum_b2 += b[0] * b[0] + b[1] * b[1];
             mean_a = [mean_a[0] + a[0], mean_a[1] + a[1]];
+            mean_b = [mean_b[0] + b[0], mean_b[1] + b[1]];
             let err = (measured[0] - predicted[0]).hypot(measured[1] - predicted[1]);
             let shift = predicted[0].hypot(predicted[1]);
             sum_shift += shift;
@@ -402,14 +409,15 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
         let n = layout.points.len() as f64;
         worst = worst.max(max_err);
         println!(
-            "  {deg:>5.0} {:>13.3} {:>13.3} {:>10.4} {:>10.4} {:>10.4} {:>10.4} {:>17}",
+            "  {deg:>5.0} {:>13.3} {:>13.3} {:>10.4} {:>10.4} {:>10.4} {:>10.4} {:>17} {:>17}",
             sum_shift / n,
             max_shift,
             (sum2 / n).sqrt(),
             max_err,
             (sum_a2 / n).sqrt(),
             (sum_b2 / n).sqrt(),
-            format!("({:+.4}, {:+.4})", mean_a[0] / n, mean_a[1] / n)
+            format!("({:+.4}, {:+.4})", mean_a[0] / n, mean_a[1] / n),
+            format!("({:+.4}, {:+.4})", mean_b[0] / n, mean_b[1] / n)
         );
     }
     println!(

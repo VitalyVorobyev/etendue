@@ -186,7 +186,8 @@ def cover(entry):
     pattern (``z = 0``) to ``z = thickness_m`` over the target's extent, open below
     (``shapes.slab``), so the pattern closes it in optical contact. A ray in the glass meets the
     pattern's own material with no glass–air face in between: one air–glass interface, the top.
-    Its top face takes the finish's roughness; its sides are polished. It carries the target's
+    (Under a ring grid's ink, on ``z = 0``, the paper lies 1 µm lower; the slit it leaves under
+    the slab's sides is three cover thicknesses from any ink.) Its top face takes the finish's roughness; its sides are polished. It carries the target's
     object index: a camera ray that meets it sees the target."""
     c = entry["surface"]["cover"]
     verts, faces = shapes.slab(c["rect_m"], float(c["thickness_m"]))

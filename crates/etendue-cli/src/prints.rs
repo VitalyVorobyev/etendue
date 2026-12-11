@@ -86,11 +86,11 @@ pub fn ring_print(board: &TargetSpec) -> Result<Option<RingPrint>> {
         _ => bail!("a ring grid this version of etendue does not know"),
     }
     .map_err(|e| anyhow!("invalid ring grid: {e}"))?;
-    Ok(Some(print_of(&layout)?))
+    Ok(Some(print_of(&layout, f64::from(pitch))?))
 }
 
-/// The print of a ringgrid layout.
-fn print_of(layout: &TargetLayout) -> Result<RingPrint> {
+/// The print of a ringgrid layout of lattice pitch `pitch_mm`.
+fn print_of(layout: &TargetLayout, pitch_mm: f64) -> Result<RingPrint> {
     let ring = layout.ring();
     let (inner, outer) = (
         f64::from(ring.inner_radius_mm),
@@ -143,6 +143,7 @@ fn print_of(layout: &TargetLayout) -> Result<RingPrint> {
         coded: words.is_some(),
         dots_mm,
         dot_radius_mm,
+        pitch_mm,
     })
 }
 
@@ -220,7 +221,9 @@ mod tests {
         ] {
             let print = ring_print(&board).unwrap().unwrap();
             let extent = TargetGeometry::Board { board }.extent_m().unwrap();
-            for (a, b) in print.size_m().iter().zip(extent) {
+            // The scene's extent is the paper: the content and half a pitch on every side.
+            let paper = print.size_m().map(|d| d + print.pitch_mm / 1000.0);
+            for (a, b) in paper.iter().zip(extent) {
                 // ringgrid's millimetres are f32.
                 assert!((a - b).abs() < 1e-6, "{a} vs {b}");
             }

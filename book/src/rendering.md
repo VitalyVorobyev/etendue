@@ -115,7 +115,17 @@ A scene without annular lights or target surfaces renders exactly as before.
   optical contact with it: light refracts at its top face, which is the only glass–air interface.
   A `clear` top is a mirror; an `anti_glare` one spreads the reflection into a lobe of
   `lobe_fwhm_rad`. A surface with its own `specular` front under a cover reflects at the
-  glass–pattern interface. A cover needs a planar target.
+  glass–pattern interface. A cover needs a planar target. The slab spans the target's paper,
+  which reaches at least three cover thicknesses past the pattern's ink (a frame of paper is
+  added where it does not), so oblique rays under an edge marker do not leave through the slab's
+  sides. Laser stripes through a cover are not modelled: a scene with a laser and a covered
+  target is refused.
+- **Paper and ink heights.** Measured ink (a ring grid's rings) lies exactly on the target's
+  plane, where its ground-truth points are, and the paper under it lies 1 µm below. Either
+  offset moves an edge seen at an angle: ink drawn 10 µm above its points, or paper 10 µm below
+  the ink, shifted edges by a few hundredths of a pixel at 50°; paper 1 µm below, by about
+  0.004 px. Disk marks that are not measured points (codes, orientation dots) are drawn 10 µm
+  above the paper, as before.
 
 When either is present, the render traces refractive caustics, keeps glossy reflections sharp,
 follows up to 32 bounces, does not clamp bright paths and takes every sample asked for (no

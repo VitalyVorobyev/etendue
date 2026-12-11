@@ -89,7 +89,8 @@ pub fn emit_scene(
         )));
     };
     let layout = match prints.get(&target.id) {
-        Some(print) => Some(print.layout()),
+        // The points only: the paper's margin does not move them.
+        Some(print) => Some(print.layout(0.0)),
         None => crate::board::layout(&target.geometry)
             .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", target.id)))?,
     };
@@ -120,12 +121,13 @@ pub fn emit_scene(
 /// problem calibration-rs can take: no camera, cameras not sharing one rig,
 /// not exactly one board target, cameras and target both on robots, a laser
 /// anywhere but on a hand-eye rig of two or more cameras (or more than one
-/// laser), a scenario without captures, a frame missing from `baked`, or a cover on a target that
-/// is not planar.
+/// laser), a scenario without captures, a frame missing from `baked`, a cover on a target that
+/// is not planar, a cover with lasers in the scene (laser stripes through a cover are not
+/// modelled), or a camera inside a cover's thickness.
 ///
 /// A target whose surface has a cover is seen through it: each view's pixel of a point is the
 /// projection of where its refracted ray leaves the cover ([`crate::gt::seen_through`]), and
-/// occluders test that ray in air. Laser stripes are not refracted.
+/// occluders test that ray in air.
 pub fn emit(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -340,6 +342,7 @@ pub fn emit(
         .iter()
         .map(|c| c.params.build())
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    crate::job::refuse_laser_under_cover(scene)?;
     let cover = cover_of(target)?;
     if cover.is_some() && points.iter().any(|p| p.xyz().z != 0.0) {
         return bad(format!(
@@ -415,7 +418,7 @@ pub fn emit(
                 let points = match &cover {
                     Some(cover) => {
                         let eye_in_target = world_se3_target.inverse() * eye;
-                        project(&seen_through(cover, &eye_in_target, points), &[eye])
+                        project(&seen_through(cover, &eye_in_target, points)?, &[eye])
                     }
                     None => project(points, &[eye]),
                 };

@@ -187,7 +187,10 @@ impl TargetGeometry {
     ///   grid, whose rings are stroked on their radii), as the `ringgrid`
     ///   crate lays it out: on a hex lattice the centres are `pitch·√3` apart
     ///   in a row and `1.5·pitch` between rows; on a rect lattice `pitch`
-    ///   apart both ways.
+    ///   apart both ways. The ringgrid crate prints no paper around its
+    ///   markers; etendue draws a ring grid on paper half a pitch wider on
+    ///   every side, so the extent includes that margin (a covered ring grid's
+    ///   paper and cover may be wider still, three cover thicknesses).
     ///
     /// Returns `None` for a `board` puzzleboard, whose size depends on a
     /// named calib-targets layout this crate does not know, and for a
@@ -240,9 +243,10 @@ impl TargetGeometry {
                         Coding::Plain { .. } => *marker_outer_radius_m,
                         _ => return None,
                     };
+                    // Half a pitch of paper on every side.
                     Some([
-                        f64::from(long_row_cols.saturating_sub(1)) * col_step + 2.0 * ink,
-                        f64::from(rows.saturating_sub(1)) * row_step + 2.0 * ink,
+                        f64::from(long_row_cols.saturating_sub(1)) * col_step + 2.0 * ink + pitch_m,
+                        f64::from(rows.saturating_sub(1)) * row_step + 2.0 * ink + pitch_m,
                     ])
                 }
                 // A puzzleboard, or a board kind this crate does not know yet.
@@ -292,17 +296,18 @@ mod tests {
             board(Board::charuco(5, 7, s, 0.018, "DICT_4X4_50")).extent_m(),
             Some([7.0 * s, 5.0 * s])
         );
-        // Coded: the rings are stroked 1 mm wide on their radii, 0.5 mm beyond the outer one.
+        // Coded: the rings are stroked 1 mm wide on their radii, 0.5 mm beyond the outer one;
+        // then half a pitch (5 mm) of paper on every side.
         let [w, h] = board(Board::ringgrid(0.01, 3, 4, 0.004, 0.002, 0.001))
             .extent_m()
             .unwrap();
-        assert!((w - (0.03 * 3f64.sqrt() + 0.009)).abs() < 1e-15);
-        assert!((h - (0.03 + 0.009)).abs() < 1e-15);
+        assert!((w - (0.03 * 3f64.sqrt() + 0.019)).abs() < 1e-15);
+        assert!((h - (0.03 + 0.019)).abs() < 1e-15);
         let [w, h] = board(Board::ringgrid_rect(0.01, 3, 4, 0.004, 0.002, 0.001))
             .extent_m()
             .unwrap();
-        assert!((w - 0.039).abs() < 1e-15);
-        assert!((h - 0.029).abs() < 1e-15);
+        assert!((w - 0.049).abs() < 1e-15);
+        assert!((h - 0.039).abs() < 1e-15);
         let plain = Board::ringgrid_plain(
             vision_calibration_dataset::RinggridLatticeSpec::Rect,
             0.01,
@@ -311,7 +316,8 @@ mod tests {
             0.004,
             0.002,
         );
-        assert_eq!(board(plain).extent_m(), Some([0.038, 0.028]));
+        let [w, h] = board(plain).extent_m().unwrap();
+        assert!((w - 0.048).abs() < 1e-15 && (h - 0.038).abs() < 1e-15);
         assert_eq!(
             board(Board::puzzleboard("puzzle_130x130", 0.01)).extent_m(),
             None

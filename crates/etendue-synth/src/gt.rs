@@ -10,6 +10,8 @@ use nalgebra::{Isometry3, Point3, Vector3};
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::{CameraModel, TargetCover};
 
+use crate::{Error, Result};
+
 /// A target feature point, in the target frame, metres.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -124,13 +126,24 @@ impl Default for VisibilitySpec {
 /// pixels the camera sees, with the visibility tests of the pattern's facing.
 ///
 /// For a planar target: a point's own `z` is honoured, but a cover is only defined over a plane.
-#[must_use]
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] for an eye inside the cover's thickness (`0 < z < t`), where no ray
+/// leaves the top surface towards it.
 pub fn seen_through(
     cover: &TargetCover,
     eye: &Point3<f64>,
     points: &[BoardPoint],
-) -> Vec<BoardPoint> {
-    points
+) -> Result<Vec<BoardPoint>> {
+    if eye.z > 0.0 && eye.z < cover.thickness_m() {
+        return Err(Error::InvalidInput(format!(
+            "a camera {} m above the pattern is inside its {} m cover",
+            eye.z,
+            cover.thickness_m()
+        )));
+    }
+    Ok(points
         .iter()
         .map(|bp| {
             let q = cover.exit_point(eye, &bp.xyz());
@@ -139,7 +152,7 @@ pub fn seen_through(
                 ..bp.clone()
             }
         })
-        .collect()
+        .collect())
 }
 
 /// Project `points` (target frame) into a camera.
@@ -287,7 +300,7 @@ mod tests {
         let points = [pt(0.0, 0.0), pt(0.05, -0.02)];
         // Straight above the first point, 0.3 m up: it is seen on its normal, raised by t.
         let eye = Point3::new(0.0, 0.0, 0.3);
-        let seen = seen_through(&cover, &eye, &points);
+        let seen = seen_through(&cover, &eye, &points).unwrap();
         assert_eq!(seen[0].xyz(), Point3::new(0.0, 0.0, 0.0016));
         assert_eq!(seen[1].position_m, points[1].position_m);
         // The second is seen off its normal: displaced toward the camera's foot point, less
@@ -302,8 +315,10 @@ mod tests {
         assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
         // And far off the normal (60°).
         let eye = Point3::new(0.3 * 3f64.sqrt(), 0.0, 0.3);
-        let q = seen_through(&cover, &eye, &points)[0].xyz();
+        let q = seen_through(&cover, &eye, &points).unwrap()[0].xyz();
         let (inside, outside) = (q - points[0].xyz(), eye - q);
         assert!((1.5 * sin(inside) - sin(outside)).abs() < 1e-12);
+        // A camera inside the glass sees nothing through it.
+        assert!(seen_through(&cover, &Point3::new(0.0, 0.0, 0.001), &points).is_err());
     }
 }

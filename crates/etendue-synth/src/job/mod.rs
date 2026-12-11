@@ -20,8 +20,10 @@ use crate::ringgrid::TargetPrints;
 use crate::target_mesh::target_mesh;
 use crate::{Error, Result};
 
+mod paper;
 mod target;
 
+pub use paper::{framed, paper_margin_m};
 pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
 
 /// The job format version the embedded script reads. Version 3 draws
@@ -261,7 +263,11 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
 ///
 /// [`Error::InvalidInput`] if the scenario has no capture, a camera or frame
 /// is unknown, a target's surface is undetermined (a `board` puzzleboard
-/// named by layout), or a target that is not planar has a cover.
+/// named by layout), a target that is not planar has a cover, or a scene with lasers has a
+/// covered target (laser stripes through a cover are not modelled).
+///
+/// Ring grids, and covered targets, are drawn with paper past their pattern
+/// ([`paper_margin_m`]); a cover spans the paper.
 pub fn build_job(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -274,16 +280,27 @@ pub fn build_job(
     if captures.is_empty() {
         return Err(Error::InvalidInput("the scenario has no capture".into()));
     }
+    refuse_laser_under_cover(scene)?;
     let targets = scene
         .targets
         .iter()
         .map(|t| {
-            match prints.get(&t.id) {
+            let print = prints.get(&t.id);
+            let margin = paper_margin_m(t, print);
+            match print {
                 Some(print) => Ok(JobTarget::from_mesh(
                     &t.id,
                     &t.id,
-                    target_mesh(&print.layout()),
+                    target_mesh(&print.layout(margin)),
                 )),
+                None if margin > 0.0 => match crate::board::layout(&t.geometry)? {
+                    Some(layout) => Ok(JobTarget::from_mesh(
+                        &t.id,
+                        &t.id,
+                        target_mesh(&framed(layout, margin)),
+                    )),
+                    None => JobTarget::new(&t.id, &t.id, &t.geometry),
+                },
                 None => JobTarget::new(&t.id, &t.id, &t.geometry),
             }
             .and_then(|target| match &t.surface {
@@ -439,6 +456,30 @@ pub fn add_laser_views(
         }
     }
     Ok(())
+}
+
+/// Laser stripes are imaged on the pattern as it lies, unrefracted: under a cover the stripe
+/// image would miss the glass's refraction. A scene with lasers and a covered target is refused.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] naming the covered target.
+pub fn refuse_laser_under_cover(scene: &SceneSpec) -> Result<()> {
+    if scene.lasers.is_empty() {
+        return Ok(());
+    }
+    match scene
+        .targets
+        .iter()
+        .find(|t| t.surface.as_ref().is_some_and(|s| s.cover.is_some()))
+    {
+        Some(t) => Err(Error::InvalidInput(format!(
+            "target `{}` has a cover and the scene has lasers: laser stripes through a cover are \
+             not modelled",
+            t.id
+        ))),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]
