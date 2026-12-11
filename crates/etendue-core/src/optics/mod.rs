@@ -4,6 +4,7 @@
 //! pinhole, projection, blur and depth of field.
 //!
 //! - [`camera`] — [`PhysicalCamera`].
+//! - [`equivalent`] — the thin lens of a calibrated camera (P24d).
 //! - [`paraxial`] — a paraxial ray trace through a [`PhysicalCamera`]: the reference its closed
 //!   forms are tested against, and the ray fans for drawing.
 //!
@@ -12,6 +13,8 @@
 //! derivation stays in `docs/derivations/scheimpflug_pobf.md`.
 
 pub mod camera;
+pub mod equivalent;
 pub mod paraxial;
 
 pub use camera::{CardinalPoints, DepthOfField, Focusing, Lens, PhysicalCamera, SensorPlane};
+pub use equivalent::thin_lens_optics;
