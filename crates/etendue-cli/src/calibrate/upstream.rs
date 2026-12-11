@@ -57,7 +57,10 @@ pub(crate) fn check_config(problem: etendue_scene::Problem, patch: &Value) -> Re
 /// `v` as calibration-rs's `T`, refusing any key `T` does not read. calibration-rs's types
 /// ignore unknown fields, so a key renamed upstream (or misspelt here) would otherwise be dropped
 /// silently and the workflow would run on its default. The check: every key of `v` with a
-/// non-empty value survives a round trip through `T`.
+/// non-empty value survives a round trip through `T`. A key whose value calibration-rs leaves out
+/// when it writes it back is refused too: a default it does not write (1.1.0's
+/// `rig.pose_averaging = {"kind": "mean"}`, `intrinsics_init.hold_fixed_k1_k2 = false`), so send
+/// only what differs from the default.
 pub(crate) fn strict<T: Serialize + DeserializeOwned>(v: Value, what: &str) -> Result<T> {
     let typed: T = serde_json::from_value(v.clone()).with_context(|| what.to_owned())?;
     let back = serde_json::to_value(&typed)?;
@@ -464,4 +467,54 @@ pub(super) fn rig_handeye(
         "calibration-rs solved the hand-eye in the other mode"
     );
     Ok((pair.1, pair.2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etendue_scene::Problem;
+
+    /// calibration-rs 1.1.0's opt-in config keys, which etendue does not set yet, pass [`strict`]
+    /// in the workflows that read them and are refused in the others. The joint laser workflow
+    /// reads its warm start's rig hand-eye config under `handeye`.
+    #[test]
+    fn strict_accepts_the_new_keys_only_where_calibration_rs_reads_them() {
+        use Problem as P;
+        let cover = json!({"target": {"cover": {
+            "thickness": {"kind": "stated", "thickness_m": 0.0015},
+            "refractive_index": 1.52,
+        }}});
+        let robust = json!({"rig": {"pose_averaging": {
+            "kind": "robust", "rotation_scale": 0.01, "translation_scale": 0.001,
+        }}});
+        let hold = json!({"intrinsics_init": {"hold_fixed_k1_k2": true}});
+        let typo = json!({"target": {"cover": {"thickness_mm": 1.5}}});
+        for problem in Problem::ALL {
+            let reads = |patch: &Value| check_config(problem, patch).is_ok();
+            let joint = problem == P::RigHandeyeLaserline;
+            let covered = matches!(
+                problem,
+                P::PlanarIntrinsics | P::RigExtrinsics | P::RigHandeye
+            );
+            let rig = matches!(problem, P::RigExtrinsics | P::RigHandeye);
+            assert_eq!(reads(&cover), covered, "target.cover on {problem:?}");
+            assert_eq!(reads(&robust), rig, "rig.pose_averaging on {problem:?}");
+            assert_eq!(
+                reads(&hold),
+                !joint,
+                "intrinsics_init.hold_fixed_k1_k2 on {problem:?}"
+            );
+            if joint {
+                for patch in [&cover, &robust, &hold] {
+                    assert!(reads(&json!({ "handeye": patch })), "handeye.{patch}");
+                }
+            }
+            assert!(!reads(&typo), "a misspelt key on {problem:?}");
+        }
+        // A default calibration-rs does not write back is refused (see `strict`).
+        let mean = json!({"rig": {"pose_averaging": {"kind": "mean"}}});
+        assert!(check_config(P::RigExtrinsics, &mean).is_err());
+        let held_off = json!({"intrinsics_init": {"hold_fixed_k1_k2": false}});
+        assert!(check_config(P::PlanarIntrinsics, &held_off).is_err());
+    }
 }
