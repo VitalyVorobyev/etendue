@@ -95,14 +95,28 @@ impl Cameras {
         settings: &Photometric,
     ) -> Result<Self> {
         let auto = matches!(settings.exposure, Exposure::Auto { .. });
+        if let Some(id) = settings
+            .optics
+            .keys()
+            .find(|id| loaded.optics.contains_key(*id))
+        {
+            bail!(
+                "camera `{id}` has optics in its scene: the photometric document's must not name it"
+            );
+        }
         let mut cameras = Vec::with_capacity(selected.len());
         for (c, &n) in selected.iter().zip(images) {
-            let optics = loaded.optics.get(&c.id).with_context(|| {
-                format!(
-                    "camera `{}` has no optics: a photometric render needs its f-number and focus",
-                    c.id
-                )
-            })?;
+            let optics = loaded
+                .optics
+                .get(&c.id)
+                .or_else(|| settings.optics.get(&c.id))
+                .with_context(|| {
+                    format!(
+                        "camera `{}` has no optics: a photometric render needs its f-number and \
+                         focus (in the scene, or the photometric document's `optics`)",
+                        c.id
+                    )
+                })?;
             let photometry = CameraPhotometry::new(settings, optics, &c.params)
                 .with_context(|| format!("camera `{}`", c.id))?;
             let falloff = photometry.falloff_map(c.resolution, PIXEL_CENTRE);

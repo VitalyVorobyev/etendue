@@ -23,6 +23,7 @@ fn sensor() -> SensorModel {
         black_level_dn: 64.0,
         bits: 12,
         seed: 1288,
+        noiseless: false,
     }
 }
 

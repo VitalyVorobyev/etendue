@@ -45,6 +45,10 @@ pub struct SensorModel {
     /// Seed of the fixed pattern (PRNU); temporal noise mixes in the frame index.
     #[serde(default)]
     pub seed: u64,
+    /// A noise-free linear sensor: no shot, dark-current or read noise (each pixel collects its
+    /// mean electrons exactly). The PRNU, the full well and the quantisation still apply.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noiseless: bool,
 }
 
 pub(crate) fn rec709() -> [f64; 3] {
@@ -132,7 +136,11 @@ impl SensorModel {
             let radiance = wr * f64::from(px[0]) + wg * f64::from(px[1]) + wb * f64::from(px[2]);
             let mean_e =
                 (radiance.max(0.0) * self.electrons_per_unit * prnu[i]) + self.dark_electrons;
-            let electrons = poisson(&mut rng, mean_e) + read.sample(&mut rng);
+            let electrons = if self.noiseless {
+                mean_e
+            } else {
+                poisson(&mut rng, mean_e) + read.sample(&mut rng)
+            };
             let electrons = electrons.clamp(0.0, self.full_well_electrons);
             let value = self.black_level_dn + self.gain_dn_per_electron * electrons;
             // Round to the nearest code: uniform quantisation noise of 1/12 DN².
@@ -173,11 +181,25 @@ mod tests {
             black_level_dn: 16.0,
             bits: 12,
             seed: 7,
+            noiseless: false,
         }
     }
 
     fn flat(level: f32, n: usize) -> Vec<f32> {
         vec![level; 3 * n]
+    }
+
+    #[test]
+    fn a_noiseless_sensor_takes_each_pixels_mean() {
+        let m = SensorModel {
+            prnu: 0.0,
+            noiseless: true,
+            ..model()
+        };
+        // 0.5 · 10 000 + 5 dark electrons, · 0.25 DN/e + 16 = 1267.25 → 1267.
+        let a = m.expose(&flat(0.5, 64), 8, 8, 0).unwrap();
+        assert!(a.dn.iter().all(|&v| v == 1267), "{:?}", &a.dn[..4]);
+        assert_eq!(a, m.expose(&flat(0.5, 64), 8, 8, 1).unwrap());
     }
 
     #[test]
