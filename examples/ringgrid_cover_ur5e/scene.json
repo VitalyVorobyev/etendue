@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "description": "Eye-to-hand with a covered ring grid (P24c): a camera on a stand, inside a ring light, views a coded ring grid under a 1.6 mm clear glass cover held by the UR5e.",
+  "frames": [
+    {
+      "id": "stand",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.45,
+          -0.75,
+          0.0
+        ]
+      }
+    }
+  ],
+  "robots": [
+    {
+      "id": "ur5e",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "manifest": "../../assets/robots/ur5e/robot.json",
+      "initial_q": [
+        0.0,
+        -1.5707963267948966,
+        1.5707963267948966,
+        -1.5707963267948966,
+        -1.5707963267948966,
+        0.0
+      ]
+    }
+  ],
+  "rigs": [
+    {
+      "id": "rig",
+      "parent": "stand",
+      "parent_se3_self": {
+        "rotation": [
+          -0.7938901099512359,
+          0.0,
+          0.0,
+          0.6080612578693158
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.55
+        ]
+      }
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam",
+      "parent": "rig",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "params": {
+        "projection": {
+          "type": "pinhole"
+        },
+        "distortion": {
+          "type": "brown_conrady5",
+          "k1": -0.08,
+          "k2": 0.02,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0,
+          "iters": 8
+        },
+        "sensor": {
+          "type": "identity"
+        },
+        "intrinsics": {
+          "fx": 2318.8,
+          "fy": 2318.8,
+          "cx": 640.0,
+          "cy": 512.0
+        }
+      },
+      "resolution": [
+        1280,
+        1024
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "id": "board",
+      "parent": "ur5e/tool0",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.01
+        ]
+      },
+      "geometry": {
+        "type": "board",
+        "board": {
+          "kind": "ringgrid",
+          "pitch_m": 0.008,
+          "rows": 9,
+          "long_row_cols": 10,
+          "marker_outer_radius_m": 0.0024,
+          "marker_inner_radius_m": 0.0012,
+          "marker_ring_width_m": 0.0004
+        }
+      },
+      "surface": {
+        "white_reflectance": 0.72,
+        "black_reflectance": 0.05,
+        "cover": {
+          "thickness_m": 0.0016,
+          "refractive_index": 1.5,
+          "finish": {
+            "type": "clear"
+          }
+        }
+      }
+    }
+  ],
+  "lights": [
+    {
+      "id": "ring_light",
+      "parent": "rig",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "power_w": 4.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "annulus",
+        "inner_radius_m": 0.03,
+        "outer_radius_m": 0.08
+      }
+    }
+  ]
+}

@@ -5,8 +5,8 @@ where they are the cells of the project the studio opens at start. `examples/` i
 [project](library.md): its manifest is `examples/etendue-project.json`, its component library is
 `examples/library/`, and each example is a cell folder with a `scene.json` and a `scenario.json`.
 
-Every example uses a Universal Robots UR5e, a 9 × 6 inner-corner chessboard and cameras of
-1280 × 1024 pixels.
+Every example uses a Universal Robots UR5e and cameras of 1280 × 1024 pixels, and all but one a
+9 × 6 inner-corner chessboard.
 
 | Example | The cell | Dataset |
 |---|---|---|
@@ -16,6 +16,7 @@ Every example uses a Universal Robots UR5e, a 9 × 6 inner-corner chessboard and
 | `laser_ur5e` | The `closed_loop_ur5e` rig with a red line laser (660 nm, 20° fan half-angle) between the cameras, imaged by both. | rig hand-eye laser-line |
 | `laser_scheimpflug_ur5e` | The laser rig with Scheimpflug sensors, tilted about 3° and 2°. It does not pass the exact-data check: see [Calibration](calibration.md#the-tolerances). | rig hand-eye laser-line |
 | `rig3_laser_ur5e` | A laser triangulation sensor: a ring of three cameras (60 mm radius) on the flange, converging 0.5 m ahead, with one line laser beside each camera. 70 viewpoints on three spheres, from the pose generator. | rig hand-eye laser-line, one laser per camera |
+| `ringgrid_cover_ur5e` | One camera of `eye_to_hand_ur5e`, inside a 4 W ring light (an annulus of 30–80 mm radius), views a coded ring grid (8 mm pitch, 9 rows) under a 1.6 mm clear glass cover, held by the UR5e. The renders show the cover's physics: the ring light's mirror image in the glass, and a pattern lit only through the glass, which needs many samples (render it with `--ambient 0 --samples 1024`; at 64 the pattern is noise). | hand-eye, eye-to-hand, a covered ring grid |
 
 `examples/library/` holds illustrative datasheet parts:
 - sensors: Sony IMX174 and IMX249, ON Semiconductor Python 1300;
@@ -69,5 +70,5 @@ etendue project check examples
 ```
 
 ```text
-project ok: etendue examples: 6 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 2 rigs, 3 sensors, 4 targets, 0 robot(s)
+project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 2 rigs, 3 sensors, 4 targets, 0 robot(s)
 ```

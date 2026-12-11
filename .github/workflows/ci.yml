@@ -87,10 +87,12 @@ jobs:
 
       - name: CLI smoke test (P1-6 examples)
         run: |
-          for ex in eye_in_hand_ur5e eye_to_hand_ur5e closed_loop_ur5e laser_ur5e laser_scheimpflug_ur5e rig3_laser_ur5e; do
+          for ex in eye_in_hand_ur5e eye_to_hand_ur5e closed_loop_ur5e laser_ur5e laser_scheimpflug_ur5e rig3_laser_ur5e ringgrid_cover_ur5e; do
             cargo run -q -p etendue-cli -- validate examples/$ex/scene.json examples/$ex/scenario.json
             cargo run -q -p etendue-cli -- bake examples/$ex/scene.json examples/$ex/scenario.json -o target/$ex.baked.json
           done
+          # A ring grid's ground truth from ringgrid's print, seen through its cover (P24c).
+          cargo run -q -p etendue-cli -- gt examples/ringgrid_cover_ur5e/scene.json examples/ringgrid_cover_ur5e/scenario.json -o target/ringgrid_cover
           # The examples as a project (ADR 0009): manifest, cells, library, defaults.
           cargo run -q -p etendue-cli -- project check examples
 

@@ -250,7 +250,62 @@ fn the_points_are_the_drawn_rings_centres() {
             }
         }
         let n = seen.len() as f64;
-        assert!(seen.len().is_multiple_of(16), "{} outer vertices", seen.len());
+        assert!(
+            seen.len().is_multiple_of(16),
+            "{} outer vertices",
+            seen.len()
+        );
         assert!((sx / n).abs() < 1e-15 && (sy / n).abs() < 1e-15);
     }
+}
+
+/// calibration-rs's ring-grid detector on a rendered dataset (`etendue gt` and `etendue render`
+/// into `ETENDUE_RINGGRID_DATASET`): per view, the markers found and their distance from the
+/// ground truth's pixels.
+#[test]
+#[ignore = "reads a rendered dataset (ETENDUE_RINGGRID_DATASET)"]
+fn ringgrids_detector_on_a_rendered_dataset() {
+    use etendue_scene::TargetGeometry;
+    use etendue_synth::dataset::GroundTruth;
+    use etendue_synth::images::read_png_luma8;
+    let dir = std::path::PathBuf::from(
+        std::env::var("ETENDUE_RINGGRID_DATASET").expect("ETENDUE_RINGGRID_DATASET"),
+    );
+    let gt: GroundTruth =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("gt.json")).unwrap()).unwrap();
+    let Some(TargetGeometry::Board { board }) = &gt.target.geometry else {
+        panic!("a board target");
+    };
+    let print = ring_print(board).unwrap().expect("a ring grid");
+    let layout = print.layout();
+    let offset = gt.pixel_centre.offset();
+    let (mut found, mut visible, mut sum2, mut worst, mut n) = (0, 0, 0.0, 0.0_f64, 0);
+    for capture in &gt.captures {
+        for view in &capture.views {
+            let image = read_png_luma8(&dir.join(&view.image)).unwrap();
+            let features = detect_target(
+                GrayImageView::new(image.width, image.height, &image.data).unwrap(),
+                board,
+                None,
+            )
+            .unwrap();
+            visible += view.points.iter().filter(|p| p.visible()).count();
+            found += features.len();
+            for f in &features {
+                let k = point_of(&print, &layout, f.world_xyz).expect("a printed marker");
+                let Some(px) = view.points[k].pixel else {
+                    continue;
+                };
+                let e = (f.image_xy[0] + offset - px[0]).hypot(f.image_xy[1] + offset - px[1]);
+                sum2 += e * e;
+                worst = worst.max(e);
+                n += 1;
+            }
+        }
+    }
+    println!(
+        "{found} markers found of {visible} visible; against the ground truth: RMS {:.3} px, \
+         worst {worst:.3} px",
+        (sum2 / f64::from(n.max(1))).sqrt()
+    );
 }
