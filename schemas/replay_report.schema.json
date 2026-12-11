@@ -1,0 +1,1808 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReplayReport",
+  "description": "`replay_report.json`.",
+  "type": "object",
+  "properties": {
+    "calibration": {
+      "$ref": "#/$defs/ReplayCalibration"
+    },
+    "cameras": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReplayCamera"
+      }
+    },
+    "cell": {
+      "description": "The cell as given.",
+      "$ref": "#/$defs/PhotometricCell"
+    },
+    "closure": {
+      "description": "Gate G24.4's check; `None` with a cover or sensor noise.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Closure"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cover": {
+      "description": "The cover the replay's calibration modelled.",
+      "$ref": "#/$defs/CoverReport"
+    },
+    "dataset": {
+      "description": "The real dataset's id, or its manifest's file name.",
+      "type": "string"
+    },
+    "focus_distance_m": {
+      "description": "The focus distance the cameras' optics take, metres, and whether it is the cell's\n(otherwise the median target depth plus the image distance).",
+      "type": "number",
+      "format": "double"
+    },
+    "focus_from_cell": {
+      "type": "boolean"
+    },
+    "notes": {
+      "description": "What the replay could not do as the real run did.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "real": {
+      "description": "The real run's own residuals.",
+      "$ref": "#/$defs/ResidualStats"
+    },
+    "real_workflow": {
+      "description": "The real calibration's workflow, and the replay's (a laser workflow is replayed by its\ntarget images: rig hand-eye).",
+      "$ref": "#/$defs/Workflow"
+    },
+    "station": {
+      "description": "The station's geometry (`placement: auto`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StationGeometry"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "views": {
+      "description": "The views the real calibration took, each replayed.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "workflow": {
+      "$ref": "#/$defs/Workflow"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "dataset",
+    "real_workflow",
+    "workflow",
+    "views",
+    "cell",
+    "cover",
+    "focus_distance_m",
+    "focus_from_cell",
+    "cameras",
+    "calibration",
+    "real"
+  ],
+  "$defs": {
+    "AsCaptured": {
+      "description": "The keyword `\"as_captured\"`.",
+      "type": "string",
+      "enum": [
+        "as_captured"
+      ]
+    },
+    "Auto": {
+      "description": "The keyword `\"auto\"`.",
+      "type": "string",
+      "enum": [
+        "auto"
+      ]
+    },
+    "CameraErrors": {
+      "description": "One camera's errors (estimate − truth).",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "distortion": {
+          "description": "`k1, k2, k3, p1, p2` (zero for a model without them).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 5,
+          "minItems": 5
+        },
+        "extrinsics": {
+          "description": "`cam_se3_rig`: degrees, mm.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "intrinsics_px": {
+          "description": "`fx, fy, cx, cy`, px.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "tilt_deg": {
+          "description": "Scheimpflug tilt `x, y`, degrees.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "camera",
+        "intrinsics_px",
+        "distortion",
+        "tilt_deg",
+        "extrinsics"
+      ]
+    },
+    "CellOptics": {
+      "description": "The lens beyond what the calibration gives.",
+      "type": "object",
+      "properties": {
+        "f_number": {
+          "description": "The f-number.",
+          "type": "number",
+          "format": "double"
+        },
+        "focus_distance_m": {
+          "description": "Distance from the image plane to the plane in focus, metres (by default the median\ndistance from the cameras to the target over the views).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pixel_pitch_m": {
+          "description": "The cameras' pixel pitch, metres, when it is not the sensor's.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "f_number"
+      ]
+    },
+    "CellRender": {
+      "description": "How the cell is rendered.",
+      "type": "object",
+      "properties": {
+        "bits": {
+          "description": "The images' bit depth (8 by default).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 8,
+          "minimum": 0
+        },
+        "noise": {
+          "description": "The sensor's temporal noise (shot, dark, read): `on` by default, `off` for a noise-free\nlinear sensor.",
+          "$ref": "#/$defs/Noise",
+          "default": "on"
+        },
+        "samples": {
+          "description": "Cycles samples per pixel (256 by default).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 256,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "CellSurface": {
+      "description": "The target's surface.",
+      "anyOf": [
+        {
+          "description": "A library target file (`library/targets/<id>.json`): its surface.",
+          "type": "string"
+        },
+        {
+          "description": "The surface itself.",
+          "$ref": "#/$defs/SurfaceSpec"
+        }
+      ]
+    },
+    "CellTarget": {
+      "description": "The target's print.",
+      "anyOf": [
+        {
+          "description": "`\"as_captured\"`: the manifest's target.",
+          "$ref": "#/$defs/AsCaptured"
+        },
+        {
+          "description": "Another print, centred where the captured one is.",
+          "$ref": "#/$defs/TargetGeometry"
+        }
+      ]
+    },
+    "CharucoLayout": {
+      "description": "ChArUco marker placement.",
+      "oneOf": [
+        {
+          "description": "OpenCV's modern layout: markers on the white squares, numbered row by\nrow.",
+          "type": "string",
+          "const": "opencv_charuco"
+        }
+      ]
+    },
+    "Clamp": {
+      "description": "Whether an exposure was clamped to its range.",
+      "oneOf": [
+        {
+          "description": "To `min_s`: the scene is brighter than the shortest exposure can take.",
+          "type": "string",
+          "const": "min"
+        },
+        {
+          "description": "To `max_s`: the scene is darker than the longest exposure fills.",
+          "type": "string",
+          "const": "max"
+        }
+      ]
+    },
+    "Closure": {
+      "description": "Gate G24.4: replay closure with no cover and a noise-free linear sensor.",
+      "type": "object",
+      "properties": {
+        "handeye_deg": {
+          "type": "number",
+          "format": "double"
+        },
+        "handeye_mm": {
+          "type": "number",
+          "format": "double"
+        },
+        "pass": {
+          "type": "boolean"
+        },
+        "reprojection_rms_px": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reprojection_rms_px",
+        "handeye_mm",
+        "handeye_deg",
+        "pass"
+      ]
+    },
+    "CoverFinish": {
+      "description": "A cover's top surface, tagged on `type`.",
+      "oneOf": [
+        {
+          "description": "Polished: a mirror-like Fresnel reflection.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "clear"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Textured: the Fresnel reflection spread into a lobe.",
+          "type": "object",
+          "properties": {
+            "lobe_fwhm_rad": {
+              "description": "Full width at half maximum of the reflected lobe, radians, in `(0, π)`.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "anti_glare"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "lobe_fwhm_rad"
+          ]
+        }
+      ]
+    },
+    "CoverModel": {
+      "description": "How the replay models a cover over the target (`--cover-model`).",
+      "oneOf": [
+        {
+          "description": "No cover in the calibration.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "The cell's cover, its thickness given.",
+          "type": "string",
+          "const": "stated"
+        },
+        {
+          "description": "The cell's cover, its thickness estimated (from the cell's as the start).",
+          "type": "string",
+          "const": "estimate"
+        }
+      ]
+    },
+    "CoverReport": {
+      "description": "The cover setting of a replay.",
+      "type": "object",
+      "properties": {
+        "cell_thickness_m": {
+          "description": "The cell's cover thickness, metres (none without one).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "model": {
+          "$ref": "#/$defs/CoverModel"
+        },
+        "run_config": {
+          "description": "The real run's configured cover (its `target.cover`), which the replay's setting replaces."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model"
+      ]
+    },
+    "CoverSpec": {
+      "description": "A transparent plane-parallel cover over the pattern.",
+      "type": "object",
+      "properties": {
+        "finish": {
+          "description": "The cover's top surface.",
+          "$ref": "#/$defs/CoverFinish"
+        },
+        "refractive_index": {
+          "description": "Refractive index, `> 1`; default 1.5 (a typical glass or acrylic).",
+          "type": "number",
+          "format": "double",
+          "default": 1.5
+        },
+        "thickness_m": {
+          "description": "Thickness, metres, `> 0`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "thickness_m",
+        "finish"
+      ]
+    },
+    "Exposure": {
+      "description": "How long the sensor integrates.",
+      "oneOf": [
+        {
+          "description": "One exposure time.",
+          "type": "object",
+          "properties": {
+            "exposure_s": {
+              "description": "Seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "exposure_s"
+          ]
+        },
+        {
+          "description": "The exposure at which the [`AUTO_PERCENTILE`] of a camera's pixels, over every image of the\nrun, reaches `fill` of the full well; clamped to `[min_s, max_s]`.",
+          "type": "object",
+          "properties": {
+            "fill": {
+              "description": "Share of the full well, in `(0, 1]` ([`DEFAULT_FILL`]).",
+              "type": "number",
+              "format": "double",
+              "default": 0.7
+            },
+            "max_s": {
+              "description": "The longest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "min_s": {
+              "description": "The shortest exposure, seconds.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "min_s",
+            "max_s"
+          ]
+        }
+      ]
+    },
+    "Focusing": {
+      "description": "How a lens focuses.",
+      "oneOf": [
+        {
+          "description": "The whole lens moves along its axis; its focal length does not change.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Iso3Schema": {
+      "description": "JSON Schema proxy for [`Iso3`] (`nalgebra::Isometry3<f64>`).\n\n`nalgebra` does not implement [`schemars::JsonSchema`], so `*Export` and\nparameter types that embed [`Iso3`] annotate the field with\n`#[cfg_attr(feature = \"schemars\", schemars(with = \"Iso3Schema\"))]`\n(or `Vec<Iso3Schema>` / `Option<Iso3Schema>`). This proxy mirrors the exact\nserde wire format of `Isometry3`:\n`{ \"rotation\": [qx, qy, qz, qw], \"translation\": [tx, ty, tz] }`.\n\nIt exists only to describe that shape to `schemars`; it is never\nconstructed at runtime.",
+      "type": "object",
+      "properties": {
+        "rotation": {
+          "description": "Unit quaternion `[qx, qy, qz, qw]` (i, j, k, w order).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "translation": {
+          "description": "Translation `[tx, ty, tz]` in meters.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "required": [
+        "rotation",
+        "translation"
+      ]
+    },
+    "LensOptics": {
+      "description": "An ideal thick lens with its entrance pupil.",
+      "type": "object",
+      "properties": {
+        "entrance_pupil_m": {
+          "description": "Signed distance from H to the entrance pupil, metres (positive toward the object).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "f_number": {
+          "description": "f-number: the focal length over the entrance pupil diameter.",
+          "type": "number",
+          "format": "double"
+        },
+        "focal_length_m": {
+          "description": "Effective focal length, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "focusing": {
+          "description": "How the lens focuses.",
+          "$ref": "#/$defs/Focusing",
+          "default": {
+            "type": "unit"
+          }
+        },
+        "name": {
+          "description": "What the lens is, e.g. `Kowa LM25HC`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principal_gap_m": {
+          "description": "Signed distance from the rear principal point H′ to the front one H, metres (positive\nwhen H lies on the object side).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "focal_length_m",
+        "f_number"
+      ]
+    },
+    "LightTable": {
+      "description": "An annular light table, emitting along its +Z.",
+      "type": "object",
+      "properties": {
+        "inner_radius_m": {
+          "description": "Inner radius, metres (0.125 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 0.125
+        },
+        "outer_radius_m": {
+          "description": "Outer radius, metres (0.350 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 0.35
+        },
+        "placement": {
+          "description": "Where the table is (`auto` by default).",
+          "$ref": "#/$defs/Placement",
+          "default": "auto"
+        },
+        "power_w": {
+          "description": "Total radiant power, watts (0: off).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "power_w"
+      ]
+    },
+    "MarkerCircle": {
+      "description": "A marker board circle: on square `(i, j)` (column, row), white or black.",
+      "type": "object",
+      "properties": {
+        "i": {
+          "description": "Square column.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "j": {
+          "description": "Square row.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "polarity": {
+          "description": "Disk colour.",
+          "$ref": "#/$defs/Polarity"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "i",
+        "j",
+        "polarity"
+      ]
+    },
+    "Noise": {
+      "description": "A sensor's temporal noise.",
+      "type": "string",
+      "enum": [
+        "on",
+        "off"
+      ]
+    },
+    "OpticsSpec": {
+      "description": "A camera's physical optics.",
+      "type": "object",
+      "properties": {
+        "focus_distance_m": {
+          "description": "Distance from the image-plane datum to the plane in focus, metres, as a lens's focus scale\nreads it.",
+          "type": "number",
+          "format": "double"
+        },
+        "lens": {
+          "description": "The lens.",
+          "$ref": "#/$defs/LensOptics"
+        },
+        "sensor": {
+          "description": "The sensor.",
+          "$ref": "#/$defs/SensorOptics"
+        },
+        "tilt_rad": {
+          "description": "The sensor's tilt `[τx, τy]` about the image-plane datum, radians, in calibration-rs's\n(OpenCV's) convention.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sensor",
+        "lens",
+        "focus_distance_m"
+      ]
+    },
+    "PhotometricCell": {
+      "description": "A real cell, lit and imaged (`cell.json`).",
+      "type": "object",
+      "properties": {
+        "ambient_radiance": {
+          "description": "Radiance of a uniform white environment around the cell, W/(m²·sr) (0 by default: the\ntable alone lights it).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "exposure": {
+          "description": "The exposure: fixed, or automatic per camera.",
+          "$ref": "#/$defs/Exposure"
+        },
+        "lens_transmission": {
+          "description": "The lens's transmission, in `(0, 1]` (1 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "optics": {
+          "description": "What the calibration does not give about the lens.",
+          "$ref": "#/$defs/CellOptics"
+        },
+        "render": {
+          "description": "The render.",
+          "$ref": "#/$defs/CellRender",
+          "default": {
+            "bits": 8,
+            "noise": "on",
+            "samples": 256
+          }
+        },
+        "sensor": {
+          "description": "The sensor: a library file holding one (relative to the cell file), or the sensor itself.",
+          "$ref": "#/$defs/SensorSource"
+        },
+        "surface": {
+          "description": "The target's surface: its optics and cover, or a library target file whose surface it is\n(relative to the cell file).",
+          "$ref": "#/$defs/CellSurface"
+        },
+        "table": {
+          "description": "The light table: an annular Lambertian emitter.",
+          "$ref": "#/$defs/LightTable"
+        },
+        "target": {
+          "description": "The target's print (`as_captured` by default: the manifest's).",
+          "$ref": "#/$defs/CellTarget",
+          "default": "as_captured"
+        },
+        "version": {
+          "description": "Format version; must be [`CELL_VERSION`].",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "wavelength_nm": {
+          "description": "The wavelength the cell is lit at, nanometres.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "table",
+        "wavelength_nm",
+        "sensor",
+        "optics",
+        "exposure",
+        "surface"
+      ]
+    },
+    "Placement": {
+      "description": "Where the light table is.",
+      "anyOf": [
+        {
+          "description": "`\"auto\"`: in the station frame of an eye-to-hand rig, the rig looking up through the\ntable's hole: the cameras' entrance-pupil centroid at the origin, their mean optical axis\nalong +Z, the table in `z = 0` emitting along +Z.",
+          "$ref": "#/$defs/Auto"
+        },
+        {
+          "description": "A pose in the robot's base frame or the rig's.",
+          "type": "object",
+          "properties": {
+            "frame": {
+              "description": "The frame `pose` is in.",
+              "$ref": "#/$defs/PlacementFrame"
+            },
+            "pose": {
+              "description": "The table in that frame (`frame_se3_table`).",
+              "$ref": "#/$defs/Iso3Schema"
+            }
+          },
+          "required": [
+            "frame",
+            "pose"
+          ]
+        }
+      ]
+    },
+    "PlacementFrame": {
+      "description": "The frame a fixed table placement is given in.",
+      "oneOf": [
+        {
+          "description": "The robot's base.",
+          "type": "string",
+          "const": "base"
+        },
+        {
+          "description": "The camera rig (the reference camera's frame; a single camera's own).",
+          "type": "string",
+          "const": "rig"
+        }
+      ]
+    },
+    "Polarity": {
+      "description": "A disk's colour.",
+      "oneOf": [
+        {
+          "description": "A white disk on a dark square.",
+          "type": "string",
+          "const": "white"
+        },
+        {
+          "description": "A black disk on a light square.",
+          "type": "string",
+          "const": "black"
+        }
+      ]
+    },
+    "PrintedTarget": {
+      "description": "A target as calib-targets prints it, tagged on `kind`. Sizes are in\nmillimetres, as on the print.\n\nPlanar targets lie in the target frame's `z = 0` plane, centred on its\norigin, facing +Z, the print's top edge at +Y. A PuzzlePole is a cylinder:\nits frame is calib-targets' pole object frame (axis +Z, origin on the axis\nin the plane of axial corner 0, the seam at +X).",
+      "oneOf": [
+        {
+          "description": "A chessboard.",
+          "type": "object",
+          "properties": {
+            "inner_cols": {
+              "description": "Inner corner columns.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "inner_rows": {
+              "description": "Inner corner rows.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "inner_square_rel": {
+              "description": "White inset in the black squares, as a fraction of the side.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "chessboard"
+            },
+            "square_size_mm": {
+              "description": "Square side, mm.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "inner_rows",
+            "inner_cols",
+            "square_size_mm"
+          ]
+        },
+        {
+          "description": "A ChArUco board.",
+          "type": "object",
+          "properties": {
+            "border_bits": {
+              "description": "Marker border width in bits.",
+              "type": "integer",
+              "format": "uint",
+              "default": 1,
+              "minimum": 0
+            },
+            "cols": {
+              "description": "Square columns.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "dictionary": {
+              "description": "ArUco dictionary, e.g. `\"DICT_4X4_50\"`.",
+              "type": "string"
+            },
+            "inner_square_rel": {
+              "description": "White inset in the plain black squares, as a fraction of the side.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "charuco"
+            },
+            "marker_layout": {
+              "description": "Marker placement; `opencv_charuco` (OpenCV's modern layout).",
+              "$ref": "#/$defs/CharucoLayout",
+              "default": "opencv_charuco"
+            },
+            "marker_size_rel": {
+              "description": "Marker side as a fraction of the square side.",
+              "type": "number",
+              "format": "double"
+            },
+            "rows": {
+              "description": "Square rows.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "square_size_mm": {
+              "description": "Square side, mm.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rows",
+            "cols",
+            "square_size_mm",
+            "marker_size_rel",
+            "dictionary"
+          ]
+        },
+        {
+          "description": "A chessboard with three circles that fix its origin and orientation.",
+          "type": "object",
+          "properties": {
+            "circle_diameter_rel": {
+              "description": "Circle diameter as a fraction of the square side.",
+              "type": "number",
+              "format": "double",
+              "default": 0.5
+            },
+            "circles": {
+              "description": "The three circles.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MarkerCircle"
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "inner_cols": {
+              "description": "Inner corner columns.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "inner_rows": {
+              "description": "Inner corner rows.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "inner_square_rel": {
+              "description": "White inset in the black squares, as a fraction of the side.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "marker_board"
+            },
+            "square_size_mm": {
+              "description": "Square side, mm.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "inner_rows",
+            "inner_cols",
+            "square_size_mm",
+            "circles"
+          ]
+        },
+        {
+          "description": "A PuzzleBoard: a chessboard whose edge dots make every corner\nself-identifying.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "description": "Square columns.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "dot_diameter_rel": {
+              "description": "Edge-dot diameter as a fraction of the square side.",
+              "type": "number",
+              "format": "double",
+              "default": 0.3333333333333333
+            },
+            "kind": {
+              "type": "string",
+              "const": "puzzle_board"
+            },
+            "origin_col": {
+              "description": "Master column of the board's first square.",
+              "type": "integer",
+              "format": "uint32",
+              "default": 0,
+              "minimum": 0
+            },
+            "origin_row": {
+              "description": "Master row of the board's first square.",
+              "type": "integer",
+              "format": "uint32",
+              "default": 0,
+              "minimum": 0
+            },
+            "rows": {
+              "description": "Square rows.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "square_size_mm": {
+              "description": "Square side, mm.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rows",
+            "cols",
+            "square_size_mm"
+          ]
+        },
+        {
+          "description": "A PuzzlePole: a PuzzleBoard strip wrapped around a cylinder of\ncircumference `circumference_squares × square_size_mm`.",
+          "type": "object",
+          "properties": {
+            "axial_squares": {
+              "description": "Squares along the cylinder axis.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "axial_start_col": {
+              "description": "Master column the strip is cut from.",
+              "type": "integer",
+              "format": "uint32",
+              "default": 0,
+              "minimum": 0
+            },
+            "circumference_squares": {
+              "description": "Squares around the circumference: a supported period (12, 18,\n24, 30, 36 or 42).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "dot_diameter_rel": {
+              "description": "Edge-dot diameter as a fraction of the square side.",
+              "type": "number",
+              "format": "double",
+              "default": 0.3333333333333333
+            },
+            "kind": {
+              "type": "string",
+              "const": "puzzlepole"
+            },
+            "square_size_mm": {
+              "description": "Square side, mm.",
+              "type": "number",
+              "format": "double"
+            },
+            "start_row": {
+              "description": "Master row the strip is cut from (the seam); must match the\nperiod (see calib-targets `PuzzlePolePeriod`).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "circumference_squares",
+            "start_row",
+            "axial_squares",
+            "square_size_mm"
+          ]
+        }
+      ]
+    },
+    "ReplayCalibration": {
+      "description": "The replay's calibration against its truth.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraErrors"
+          }
+        },
+        "cover_thickness_m": {
+          "description": "An estimated cover's thickness, metres, and the cell's.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "handeye": {
+          "description": "Hand-eye error: degrees, mm.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "residuals": {
+          "$ref": "#/$defs/ResidualStats"
+        },
+        "target": {
+          "description": "Target pose error: degrees, mm (as captured only).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "residuals",
+        "cameras",
+        "handeye"
+      ]
+    },
+    "ReplayCamera": {
+      "description": "One camera of a replay.",
+      "type": "object",
+      "properties": {
+        "black_dn": {
+          "type": "number",
+          "format": "double"
+        },
+        "camera": {
+          "type": "string"
+        },
+        "detection_rms_px": {
+          "description": "Detected features against their true pixels, Euclidean RMS (px).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "exposure": {
+          "$ref": "#/$defs/ResolvedExposure"
+        },
+        "features_detected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "features_expected": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "michelson": {
+          "type": "number",
+          "format": "double"
+        },
+        "optics": {
+          "description": "The thin lens the camera equation used (derived from the calibration's √(fx·fy)).",
+          "$ref": "#/$defs/OpticsSpec"
+        },
+        "saturated_fraction": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "white_dn": {
+          "description": "Mean paper and ink levels about the features, DN, and their Michelson contrast.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "camera",
+        "optics",
+        "exposure",
+        "white_dn",
+        "black_dn",
+        "michelson",
+        "features_detected",
+        "features_expected"
+      ]
+    },
+    "ResidualStats": {
+      "description": "Residual statistics of a calibration.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "mean_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "rms_axis_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "rms_px": {
+          "description": "Euclidean RMS, `√(Σ(du² + dv²) / n)`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "mean_px",
+        "rms_px",
+        "rms_axis_px"
+      ]
+    },
+    "ResolvedExposure": {
+      "description": "The exposure a camera's run used.",
+      "type": "object",
+      "properties": {
+        "clamped": {
+          "description": "An automatic exposure clamped to its range; `None` for a fixed one or one within range.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Clamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exposure_s": {
+          "description": "Seconds.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exposure_s"
+      ]
+    },
+    "RinggridCodingSpec": {
+      "description": "How ring-grid markers are told apart: the manifest's own copy of the\ndetector's coding, which has the same JSON spelling.\n\nIn JSON: `\"coded\"`, or `{\"plain\": {\"origin_dots\": true}}`; in TOML,\n`coding = { plain = { origin_dots = true } }`.",
+      "oneOf": [
+        {
+          "description": "Every marker carries a 16-sector code between its two rings and\nidentifies its own board position, so any partial view is labelled.\nThe default.",
+          "type": "string",
+          "const": "coded"
+        },
+        {
+          "description": "Plain rings without a code; the board frame comes from the origin\ndots.",
+          "type": "object",
+          "properties": {
+            "plain": {
+              "type": "object",
+              "properties": {
+                "origin_dots": {
+                  "description": "The board carries the triad of filled origin dots that the\ntarget generator places near its centre. Defaults to `true`.\n\nA view is labelled in the board frame whenever all three dots are\nin it among detected markers, however small a part of the board\nit shows; a view without them, or with only one or two, yields no\nfeatures. `false`, a plain board without dots, is not supported:\nits views have no board coordinates, and a manifest that sets it\nis rejected before detection.",
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "plain"
+          ]
+        }
+      ]
+    },
+    "RinggridLatticeSpec": {
+      "description": "The ring-grid marker lattice: the manifest's own copy of the detector's\nlattice, which has the same JSON spelling.",
+      "oneOf": [
+        {
+          "description": "A hexagonal lattice: rows alternate between `long_row_cols` markers\nand one fewer, offset by half a step. The default.",
+          "type": "string",
+          "const": "hex"
+        },
+        {
+          "description": "A rectangular lattice of `rows × long_row_cols` markers, `pitch_m`\napart along both axes.",
+          "type": "string",
+          "const": "rect"
+        }
+      ]
+    },
+    "SensorOptics": {
+      "description": "The image sensor.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What the sensor is, e.g. `Sony IMX174`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pixel_pitch_m": {
+          "description": "Pixel pitch, metres.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pixel_pitch_m"
+      ]
+    },
+    "SensorPart": {
+      "description": "An image sensor.",
+      "type": "object",
+      "properties": {
+        "dark_current_e_per_s": {
+          "description": "Dark current, electrons per pixel per second.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "peak_qe": {
+          "description": "Peak quantum efficiency, in `[0, 1]`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pixel_pitch_m": {
+          "description": "Pixel pitch, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "qe_curve": {
+          "description": "Quantum efficiency against wavelength, `[[nm, qe], …]` with the wavelengths increasing:\nthe radiometry interpolates it linearly at the laser's wavelength (and holds the end\nvalues beyond the ends). Absent, it uses `peak_qe` at every wavelength.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          }
+        },
+        "read_noise_e": {
+          "description": "Read noise (RMS), electrons.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "resolution": {
+          "description": "Active pixels, `[width, height]`.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "well_depth_e": {
+          "description": "Full-well capacity, electrons.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pixel_pitch_m",
+        "resolution"
+      ]
+    },
+    "SensorSource": {
+      "description": "Where a photometric document finds its sensor.",
+      "anyOf": [
+        {
+          "description": "A library item file that holds a sensor (`library/sensors/<id>.json`), relative to the\ndocument.",
+          "type": "string"
+        },
+        {
+          "description": "The sensor itself.",
+          "$ref": "#/$defs/SensorPart"
+        }
+      ]
+    },
+    "SpecularSpec": {
+      "description": "A specular interface: Fresnel reflection with a rough lobe.",
+      "type": "object",
+      "properties": {
+        "lobe_fwhm_rad": {
+          "description": "Full width at half maximum of the specular lobe, radians, in `(0, π)`.",
+          "type": "number",
+          "format": "double"
+        },
+        "refractive_index": {
+          "description": "Refractive index of the interface, `> 1`. Its normal-incidence reflectance is\n`F0 = ((n − 1) / (n + 1))²`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "refractive_index",
+        "lobe_fwhm_rad"
+      ]
+    },
+    "StationCamera": {
+      "description": "One camera in the station frame.",
+      "type": "object",
+      "properties": {
+        "axis_from_vertical_deg": {
+          "type": "number",
+          "format": "double"
+        },
+        "camera": {
+          "type": "string"
+        },
+        "radius_m": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "camera",
+        "axis_from_vertical_deg",
+        "radius_m"
+      ]
+    },
+    "StationGeometry": {
+      "description": "Where a `placement: auto` table is against the cell (in its station frame).",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "description": "Per camera: its axis's angle from the table's normal (+Z), degrees, and its pupil's\ndistance from the table's axis, metres.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StationCamera"
+          }
+        },
+        "looks_through_hole": {
+          "description": "Every camera looks up (axis within 90° of +Z) from inside the table's hole.",
+          "type": "boolean"
+        },
+        "target_height_m": {
+          "description": "The target centre's height above the table over the views, metres: min, median, max.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "target_lowest_m": {
+          "description": "The lowest point of the target's extent over the views, metres (≤ 0: it meets the table's\nplane).",
+          "type": "number",
+          "format": "double"
+        },
+        "target_max_tilt_deg": {
+          "description": "The largest angle between the target's normal and the table's (−Z), degrees, over the\nviews: how far the target turns from facing straight down at the rig.",
+          "type": "number",
+          "format": "double"
+        },
+        "views_through_table": {
+          "description": "Views whose target reaches the table's plane.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "target_height_m",
+        "target_lowest_m",
+        "views_through_table",
+        "target_max_tilt_deg",
+        "cameras",
+        "looks_through_hole"
+      ]
+    },
+    "SurfaceSpec": {
+      "description": "The optics of a target's surface.",
+      "type": "object",
+      "properties": {
+        "black_reflectance": {
+          "description": "Diffuse (Lambertian) reflectance of the pattern's dark state at the cell's wavelength,\nin `[0, 1]` and at most `white_reflectance`.",
+          "type": "number",
+          "format": "double"
+        },
+        "cover": {
+          "description": "A transparent protective layer over the pattern.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoverSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "specular": {
+          "description": "The surface's own front interface (a film, a laminate, glossy ink); absent, the surface\nis purely diffuse.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecularSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "white_reflectance": {
+          "description": "Diffuse (Lambertian) reflectance of the pattern's light state at the cell's wavelength,\nin `[0, 1]`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "white_reflectance",
+        "black_reflectance"
+      ]
+    },
+    "TargetGeometry": {
+      "description": "Target geometry, tagged on `type`.",
+      "oneOf": [
+        {
+          "description": "A calibration board, described in the calibration-rs dataset\nvocabulary (the same `TargetSpec` a synthetic `DatasetSpec` emits).\nThe board is centred on the local origin in the `z = 0` plane, facing\n+Z. The in-plane mapping from board (feature) coordinates to the\ntarget frame is defined once, by `etendue-synth`: the printed board\nreads correctly from +Z, its top edge at +Y.",
+          "type": "object",
+          "properties": {
+            "board": {
+              "description": "Board layout (`kind`-tagged: chessboard, charuco, puzzleboard,\nringgrid).",
+              "$ref": "#/$defs/TargetSpec"
+            },
+            "type": {
+              "type": "string",
+              "const": "board"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "board"
+          ]
+        },
+        {
+          "description": "A target as calib-targets prints it — chessboard, ChArUco, marker\nboard, PuzzleBoard, or the PuzzlePole cylinder — with its print\nparameters (millimetres). Unlike `board`, every kind is drawn,\nground-truthed and detected; only those calibration-rs takes go into\na calibration dataset.",
+          "type": "object",
+          "properties": {
+            "target": {
+              "description": "The print.",
+              "$ref": "#/$defs/PrintedTarget"
+            },
+            "type": {
+              "type": "string",
+              "const": "printed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ]
+        },
+        {
+          "description": "A plain rectangle centred on the local origin in the `z = 0` plane\n(the `etendue-core` `TargetEntity`).",
+          "type": "object",
+          "properties": {
+            "height": {
+              "description": "Extent along local Y, in metres.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "rectangle"
+            },
+            "width": {
+              "description": "Extent along local X, in metres.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "width",
+            "height"
+          ]
+        }
+      ]
+    },
+    "TargetSpec": {
+      "description": "Calibration-target metadata: the board's geometry, tagged on `kind`.\nHow its features are detected is [`DetectorSpec`].\n\nAn unknown key is an error; a detection setting written here\n(`center_method`, `min_confidence`, `measure_blur`) is one, with a\nmessage naming its place under `detector`.",
+      "oneOf": [
+        {
+          "description": "Standard checkerboard. Counts are interior corners\n(i.e. `9x6` ⇒ a 10×7 black-and-white square grid).\n\nA plain chessboard has no markers: each view is labelled from the\ndetection's own top-left corner. Where views share one target frame\n(single-camera hand-eye and every rig topology) the runner therefore\nkeeps a view only when its corners reach every edge of the board.\nIn a rig, each camera's labels are turned to agree with the other\ncameras of the view, so a board seen turned is kept. Where the target\nis fixed through the views (hand-eye), the board must appear the same\nway up in every image of camera 0 (`cols` across and `rows` down);\na board seen turned by 90° is dropped, and one seen upside down, or a\nsquare board seen turned by 90°, cannot be told apart. Use a ChArUco\nor PuzzleBoard target to calibrate a shared frame from partial views.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "description": "Number of interior corners across the board (the image's\ncolumns axis when the board is seen as declared).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "chessboard"
+            },
+            "rows": {
+              "description": "Number of interior corners down the board (the image's rows\naxis when the board is seen as declared).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "square_size_m": {
+              "description": "Edge length of one square in metres.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rows",
+            "cols",
+            "square_size_m"
+          ]
+        },
+        {
+          "description": "ChArUco board. Marker IDs and dictionary live here so detection\nis fully deterministic from the manifest.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "description": "Number of squares along the cols axis.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "dictionary": {
+              "description": "ArUco dictionary identifier (e.g. `\"DICT_4X4_50\"`). The\ndetector validates this against the supported set.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "charuco"
+            },
+            "marker_size_m": {
+              "description": "Edge length of an embedded marker in metres.",
+              "type": "number",
+              "format": "double"
+            },
+            "rows": {
+              "description": "Number of squares along the rows axis (full grid, not\ninterior corners).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "square_size_m": {
+              "description": "Edge length of one square in metres.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "rows",
+            "cols",
+            "square_size_m",
+            "marker_size_m",
+            "dictionary"
+          ]
+        },
+        {
+          "description": "Puzzleboard target: a self-identifying chessboard. The layout name\ncarries the board's dimensions, so the manifest fully determines\ndetection.",
+          "type": "object",
+          "properties": {
+            "cell_size_m": {
+              "description": "Edge length of one cell in metres.",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "puzzleboard"
+            },
+            "layout": {
+              "description": "Board dimensions as `puzzle_<rows>x<cols>` (e.g.\n`\"puzzle_12x12\"`; the `puzzle_` prefix is optional).",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "layout",
+            "cell_size_m"
+          ]
+        },
+        {
+          "description": "Ring-grid target (the `ringgrid` crate): ring markers on a hexagonal\nor rectangular lattice, either coded (self-identifying) or plain with\na triad of origin dots. Its geometry mirrors the `ringgrid` target\nlayout, so the manifest fully determines detection.",
+          "type": "object",
+          "properties": {
+            "coding": {
+              "description": "How the markers are told apart. Omitted keeps `\"coded\"`.",
+              "$ref": "#/$defs/RinggridCodingSpec"
+            },
+            "kind": {
+              "type": "string",
+              "const": "ringgrid"
+            },
+            "lattice": {
+              "description": "The marker lattice. Omitted keeps `\"hex\"`.",
+              "$ref": "#/$defs/RinggridLatticeSpec"
+            },
+            "long_row_cols": {
+              "description": "Number of columns: on a hexagonal lattice, of the longest\n(even-indexed) rows, the shorter rows being derived by the\nlayout; on a rectangular lattice, of every row.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "marker_inner_radius_m": {
+              "description": "Inner ring radius in metres.",
+              "type": "number",
+              "format": "double"
+            },
+            "marker_outer_radius_m": {
+              "description": "Outer ring radius in metres.",
+              "type": "number",
+              "format": "double"
+            },
+            "marker_ring_width_m": {
+              "description": "Width of each ring band in metres. Coded markers need it, greater\nthan zero; plain markers ignore it, so it may be left out for\nthem.",
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "pitch_m": {
+              "description": "Center-to-center spacing between adjacent markers in metres. On a\nrectangular lattice it is both the row and the column step.",
+              "type": "number",
+              "format": "double"
+            },
+            "rows": {
+              "description": "Number of marker rows.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "pitch_m",
+            "rows",
+            "long_row_cols",
+            "marker_outer_radius_m",
+            "marker_inner_radius_m"
+          ]
+        }
+      ]
+    },
+    "Workflow": {
+      "description": "The calibration-rs workflow a dataset was solved with.",
+      "type": "string",
+      "enum": [
+        "single_cam_handeye",
+        "rig_handeye",
+        "rig_handeye_laserline",
+        "laserline_device",
+        "planar_intrinsics",
+        "rig_extrinsics",
+        "rig_laserline_device"
+      ]
+    }
+  }
+}

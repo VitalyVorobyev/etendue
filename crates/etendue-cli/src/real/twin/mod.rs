@@ -23,6 +23,8 @@
 
 mod export;
 
+pub(crate) use export::{Calibrated, calibrated};
+
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -96,6 +98,15 @@ pub fn twin(run: &Path) -> Result<Twin> {
             run.display()
         );
     };
+    // The twin calibrates with calibration-rs's default configuration (its procedure's); a run
+    // calibrated with changes to it would be set against a differently configured calibration.
+    ensure!(
+        config.config.is_none(),
+        "{} was calibrated with changes to calibration-rs's configuration \
+         (`real calibrate --config`), which a twin does not take yet: twin a run calibrated \
+         without them, or replay this one (`etendue real replay`)",
+        run.display()
+    );
     let kept: Run = crate::read_json(&run.join(RUN_REPORT), "run report")?;
     let real = kept
         .reports
@@ -112,6 +123,25 @@ pub fn twin(run: &Path) -> Result<Twin> {
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
+    let views = run_views(run, &spec, &base)?;
+    ensure!(
+        views.len() == usable,
+        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
+        views.len(),
+    );
+    let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
+    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
+    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
+}
+
+/// The views the real run kept in `run` took, in its order, rebuilt from its detection cache
+/// (`spec` is its manifest, read from `base`): calibration-rs's dataset runner's input, as the
+/// calibration took it.
+///
+/// # Errors
+///
+/// A topology without a twin, or a detection the cache no longer matches.
+pub(crate) fn run_views(run: &Path, spec: &DatasetSpec, base: &Path) -> Result<Vec<TakenView>> {
     let cache = FsDetectionCache::new(run.join(DETECTIONS));
     let detection = Detection::Cached(&cache);
     let control = RunControl::default();
@@ -120,9 +150,9 @@ pub fn twin(run: &Path) -> Result<Twin> {
         cameras: v.cameras,
         laser: v.laser_pixels.into_iter().map(|l| l.map(pixels)).collect(),
     };
-    let views: Vec<TakenView> = match spec.topology {
+    Ok(match spec.topology {
         ProblemKind::SingleCamHandeye => {
-            build_single_cam_handeye_input(&spec, &base, detection, &control)?
+            build_single_cam_handeye_input(spec, base, detection, &control)?
                 .input
                 .views
                 .into_iter()
@@ -133,7 +163,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 })
                 .collect()
         }
-        ProblemKind::RigHandeye => build_rig_handeye_input(&spec, &base, detection, &control)?
+        ProblemKind::RigHandeye => build_rig_handeye_input(spec, base, detection, &control)?
             .input
             .views
             .into_iter()
@@ -144,7 +174,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
             })
             .collect(),
         ProblemKind::RigHandeyeLaserline => {
-            build_rig_handeye_laserline_input(&spec, &base, detection, &StripeExtractor, &control)?
+            build_rig_handeye_laserline_input(spec, base, detection, &StripeExtractor, &control)?
                 .input
                 .views
                 .into_iter()
@@ -152,7 +182,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 .collect()
         }
         ProblemKind::RigLaserlineDevice => {
-            build_rig_laserline_device_input(&spec, &base, detection, &StripeExtractor, &control)?
+            build_rig_laserline_device_input(spec, base, detection, &StripeExtractor, &control)?
                 .input
                 .dataset
                 .views
@@ -165,15 +195,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
              (single_cam_handeye, rig_handeye) or a rig's laser stage (rig_handeye_laserline, \
              rig_laserline_device)"
         ),
-    };
-    ensure!(
-        views.len() == usable,
-        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
-        views.len(),
-    );
-    let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
-    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
-    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
+    })
 }
 
 /// The twin of a `topology` calibration of cameras `ids` (images of `sizes`): `export` is its

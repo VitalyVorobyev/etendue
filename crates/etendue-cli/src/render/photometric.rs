@@ -49,18 +49,24 @@ pub type PhotometricDocument = Photometric<SensorSource>;
 pub fn read(path: &Path) -> Result<Photometric> {
     let doc: PhotometricDocument = read_json(path, "photometric document")?;
     let dir = path.parent().unwrap_or(Path::new("."));
-    doc.try_map_sensor(|source| match source {
+    doc.try_map_sensor(|source| sensor_of(source, dir))
+}
+
+/// The sensor `source` names, a library file read relative to `dir`.
+///
+/// # Errors
+///
+/// If the file does not read or parse, or holds no sensor.
+pub fn sensor_of(source: SensorSource, dir: &Path) -> Result<SensorPart> {
+    match source {
         SensorSource::Part(part) => Ok(part),
         SensorSource::File(file) => {
-            let file = dir.join(file);
-            let text = std::fs::read_to_string(&file)
-                .with_context(|| format!("reading sensor {}", file.display()))?;
-            let item =
-                crate::library::read_item(&text).map_err(|e| anyhow!("{}: {e}", file.display()))?;
-            item.sensor
-                .with_context(|| format!("{}: holds no sensor", file.display()))
+            let item = crate::library::read_item_file(&dir.join(file))?;
+            item.1
+                .sensor
+                .with_context(|| format!("{}: holds no sensor", item.0.display()))
         }
-    })
+    }
 }
 
 /// One camera's photometric sensor over a run.

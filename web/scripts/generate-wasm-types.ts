@@ -37,6 +37,8 @@ const SCHEMAS: { name: string; out: string }[] = [
   ].map((name) => ({ name, out: WASM })),
   { name: "kept_runs", out: STUDIO },
   { name: "real_twin", out: STUDIO },
+  { name: "photometric_cell", out: STUDIO },
+  { name: "replay_report", out: STUDIO },
 ];
 
 const banner = `/**

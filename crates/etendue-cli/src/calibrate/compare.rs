@@ -14,7 +14,7 @@ use super::upstream::params_of;
 /// Rotation angle (deg) and translation distance (mm) between two poses, as the script measures
 /// them: the angle of `truth⁻¹·estimate` from its matrix (atan2, precise near zero), and the
 /// distance between the translations.
-pub(super) fn difference(estimate: &Isometry3<f64>, truth: &Isometry3<f64>) -> (f64, f64) {
+pub(crate) fn difference(estimate: &Isometry3<f64>, truth: &Isometry3<f64>) -> (f64, f64) {
     let d = (truth.inverse() * estimate).rotation.to_rotation_matrix();
     let r = d.matrix();
     let sin = 0.5

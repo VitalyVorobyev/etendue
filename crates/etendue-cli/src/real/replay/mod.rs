@@ -1,0 +1,455 @@
+//! `etendue real replay` (P24d): a real calibration's cell rebuilt, lit, imaged and calibrated.
+//!
+//! [`replay`] takes a run `etendue real calibrate` kept and a [`PhotometricCell`]:
+//! 1. the truth is the run's calibration: cameras, rig, hand-eye and target pose, and the robot
+//!    poses of the views it took ([`super::twin::run_views`], [`super::twin::calibrated`]);
+//! 2. the cell's scene ([`cell`]): those cameras with their calibrated models, the target drawn
+//!    where calibration-rs's target frame puts it ([`target`]), the cell's surface and light
+//!    table; the robot posed by its recorded poses ([`poses`]);
+//! 3. the ground truth (`gt.json`) from that scene, and a photometric render at every recorded
+//!    pose: each camera's optics a thin lens with its calibrated focal length (`etendue-core`
+//!    `optics::equivalent`), automatic exposure per camera, adaptive sampling off;
+//! 4. the images as a calibration-rs dataset ([`dataset`]), calibrated exactly as the real data
+//!    was: calibration-rs's detectors, the dataset runner, the run's configuration changes, with
+//!    the replay's cover setting ([`CoverModel`]) in place of the run's;
+//! 5. `replay_report.json` ([`report`]): the images' levels and detections ([`images`]), the
+//!    calibration against its truth, the real run's residuals, and gate G24.4's closure check.
+//!
+//! Out of the output folder: `scene.json`, `baked.json`, `photometric.json` (which re-render it:
+//! `etendue render scene.json baked.json --photometric photometric.json --ambient <cell's>`),
+//! `gt.json`, `job.json`, `photometric_report.json`, `dataset/` (`dataset.toml`, the poses, the
+//! images), `run/` (the replay's calibration, kept like a real run), `replay_report.json`.
+
+mod cell;
+mod dataset;
+mod document;
+mod images;
+mod poses;
+mod report;
+mod target;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use etendue_core::optics::thin_lens_optics;
+use etendue_scene::TargetGeometry;
+use etendue_synth::dataset::{EmitOptions, RecordedRobot, emit_scene_with};
+use etendue_synth::occlusion::Occluders;
+use etendue_synth::photometry::Photometric;
+use nalgebra::Isometry3;
+use serde_json::Value;
+use vision_calibration_dataset::{DatasetSpec, ProblemKind, TargetCoverSpec};
+use vision_calibration_detect::FsDetectionCache;
+use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
+
+pub use cell::station_se3_rig;
+pub use document::{
+    AsCaptured, Auto, CELL_VERSION, CellOptics, CellRender, CellSurface, CellTarget, LightTable,
+    Noise, PhotometricCell, Placement, PlacementFrame, ReadCell, read_cell,
+};
+pub use poses::{StationCamera, StationGeometry};
+pub use report::{
+    CLOSURE_HANDEYE_DEG, CLOSURE_HANDEYE_MM, CLOSURE_REPROJECTION_RMS_PX, CameraErrors, Closure,
+    CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayCalibration, ReplayCamera,
+    ReplayReport, ResidualStats,
+};
+pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
+
+use super::{DETECTIONS, DatasetSource, calibrate_with, twin};
+use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, write_configured_run};
+use crate::load::{load, read_json};
+use crate::progress::Control;
+use crate::render::photometric::{PhotometricDocument, PhotometricReport, SensorSource};
+use crate::render::{self, Blender, RenderOptions};
+
+/// How [`replay`] runs.
+#[derive(Clone, Debug)]
+pub struct ReplayOptions {
+    /// The output folder.
+    pub output: PathBuf,
+    /// Cycles samples per pixel (the cell's by default).
+    pub samples: Option<u32>,
+    /// Render on the CPU.
+    pub cpu: bool,
+    /// The cover the calibration models (`stated` with a cover in the cell, else `none`).
+    pub cover_model: Option<CoverModel>,
+}
+
+/// The real run a replay replays.
+struct RealRun {
+    source: DatasetSource,
+    spec: DatasetSpec,
+    sizes: Vec<[u32; 2]>,
+    ids: Vec<String>,
+    report: crate::calibrate::Report,
+    poses: Vec<Isometry3<f64>>,
+    truth: twin::Calibrated,
+    config: Option<Value>,
+    device_spec: Option<PathBuf>,
+}
+
+fn read_run(run: &Path) -> Result<RealRun> {
+    let config: RunConfig = read_json(&run.join(RUN_CONFIG), "run config")?;
+    let Some(source) = config.real else {
+        bail!(
+            "{} is not a real dataset's run (`etendue real calibrate` keeps one)",
+            run.display()
+        );
+    };
+    let kept: Run = read_json(&run.join(RUN_REPORT), "run report")?;
+    let report = kept
+        .reports
+        .into_iter()
+        .next()
+        .context("the run has no report")?;
+    let spec = DatasetSpec::from_path(source.manifest())
+        .with_context(|| format!("reading {}", source.manifest))?;
+    let base = source.base_dir();
+    let sizes = camera_image_sizes(&spec, &base)
+        .with_context(|| format!("reading the images of {}", source.name()))?;
+    let views = twin::run_views(run, &spec, &base)?;
+    let poses = views
+        .iter()
+        .map(|v| v.base_se3_tcp.context("a view without a robot pose"))
+        .collect::<Result<Vec<_>>>()?;
+    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
+    let export: Value = read_json(&run.join(RUN_RESULT), "calibration result")?;
+    let truth = twin::calibrated(spec.topology, &ids, &sizes, &export)?;
+    Ok(RealRun {
+        source,
+        spec,
+        sizes,
+        ids,
+        report,
+        poses,
+        truth,
+        device_spec: config.device_spec.map(PathBuf::from),
+        config: config.config,
+    })
+}
+
+/// Replay the real run in `run` in the cell `cell_path` (module docs), rendering with `blender`.
+///
+/// # Errors
+///
+/// A run or cell that does not read, a topology without robot poses (a laser stage on a frozen
+/// rig calibration), a target that cannot be drawn, a cover the workflow refuses, a failed
+/// render, or a failed calibration; cancellation through `ctl`.
+#[allow(clippy::too_many_lines)]
+pub fn replay(
+    run: &Path,
+    cell_path: &Path,
+    options: &ReplayOptions,
+    blender: &Blender,
+    ctl: &Control,
+) -> Result<ReplayReport> {
+    let ReadCell {
+        cell,
+        sensor,
+        surface,
+    } = read_cell(cell_path)?;
+    let real = read_run(run)?;
+    let mut notes = Vec::new();
+    let workflow = match real.spec.topology {
+        t @ (ProblemKind::SingleCamHandeye | ProblemKind::RigHandeye) => t,
+        ProblemKind::RigHandeyeLaserline => {
+            notes.push(
+                "a laser workflow: the replay renders and calibrates the target images only \
+                 (rig hand-eye), not the laser images; the run's configuration is its laser \
+                 workflow's and is not applied"
+                    .to_owned(),
+            );
+            ProblemKind::RigHandeye
+        }
+        other => bail!(
+            "a {other:?} run cannot be replayed: a replay poses the cell by the robot poses of a \
+             hand-eye calibration (single_cam_handeye, rig_handeye, rig_handeye_laserline)"
+        ),
+    };
+
+    // The cover the calibration models.
+    let cell_cover = surface.cover.as_ref();
+    let model = options.cover_model.unwrap_or(if cell_cover.is_some() {
+        CoverModel::Stated
+    } else {
+        CoverModel::None
+    });
+    let manifest_cover = match (model, cell_cover) {
+        (CoverModel::None, _) => None,
+        (_, None) => bail!("`--cover-model {model:?}` needs a cover in the cell's surface"),
+        (_, Some(_)) if workflow == ProblemKind::SingleCamHandeye => bail!(
+            "calibration-rs 1.1.0's single-camera hand-eye workflow models no cover: replay this \
+             run with `--cover-model none`"
+        ),
+        (CoverModel::Stated, Some(c)) => {
+            Some(TargetCoverSpec::stated(c.thickness_m).with_refractive_index(c.refractive_index))
+        }
+        (CoverModel::Estimate, Some(c)) => Some(
+            TargetCoverSpec::estimated(c.thickness_m).with_refractive_index(c.refractive_index),
+        ),
+    };
+    let (patch, run_cover) = match real.config.clone() {
+        Some(_) if workflow != real.spec.topology => (None, None),
+        Some(mut patch) => {
+            let cover = patch
+                .get_mut("target")
+                .and_then(Value::as_object_mut)
+                .and_then(|t| t.remove("cover"));
+            (Some(patch), cover)
+        }
+        None => (None, None),
+    };
+
+    // The scene, its captures and its truth.
+    let captured = replay_target(&real.spec.target)?;
+    let (drawn, same_target) = match &cell.target {
+        CellTarget::AsCaptured(_) => (captured.clone(), true),
+        CellTarget::Geometry(TargetGeometry::Board { board }) => (replay_target(board)?, false),
+        CellTarget::Geometry(_) => {
+            bail!("a cell's own target must be a `board` (calibration-rs's target)")
+        }
+    };
+    let built = cell::replay_scene(
+        &real.truth.cameras,
+        real.truth.handeye.as_ref(),
+        &captured,
+        &drawn,
+        &surface,
+        &cell.table,
+        &real.poses[0],
+    )?;
+    let baked = poses::bake(&built.scene, &real.poses)?;
+    let out = &options.output;
+    std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    write(out, "scene.json", &built.scene)?;
+    write(out, "baked.json", &baked)?;
+    let loaded = load(&out.join("scene.json"))?;
+    let bundle = emit_scene_with(
+        &loaded.scene,
+        &baked,
+        &[],
+        &loaded.prints,
+        &EmitOptions::STANDARD,
+        &Occluders::none(),
+        Some(&RecordedRobot {
+            robot: "real".to_owned(),
+            base: cell::BASE.to_owned(),
+            tcp: cell::TCP.to_owned(),
+        }),
+    )?;
+    write(out, "gt.json", &bundle.gt)?;
+
+    // The photometric sensor: each camera a thin lens with its calibrated focal length.
+    let pitch = cell.optics.pixel_pitch_m.unwrap_or(sensor.pixel_pitch_m);
+    let focus = match cell.optics.focus_distance_m {
+        Some(d) => d,
+        None => {
+            let v0 = real
+                .truth
+                .cameras
+                .iter()
+                .map(|c| (c.params.intrinsics.fx * c.params.intrinsics.fy).sqrt() * pitch)
+                .sum::<f64>()
+                / real.truth.cameras.len() as f64;
+            poses::median_target_depth(&baked, &real.ids)? + v0
+        }
+    };
+    let optics = real
+        .truth
+        .cameras
+        .iter()
+        .map(|c| {
+            let o = thin_lens_optics(&c.params, pitch, cell.optics.f_number, focus)
+                .with_context(|| format!("camera `{}`'s optics", c.id))?;
+            Ok((c.id.clone(), o))
+        })
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut part = sensor.clone();
+    part.pixel_pitch_m = pitch;
+    let photometric = Photometric {
+        sensor: part,
+        wavelength_nm: cell.wavelength_nm,
+        lens_transmission: cell.lens_transmission,
+        exposure: cell.exposure,
+        bits: Some(cell.render.bits),
+        gain_dn_per_electron: None,
+        black_level_dn: 0.0,
+        prnu: 0.0,
+        rgb_weights: [0.2126, 0.7152, 0.0722],
+        seed: 0,
+        noiseless: cell.render.noise == Noise::Off,
+        optics: optics.clone(),
+    };
+    let document: PhotometricDocument = photometric
+        .clone()
+        .try_map_sensor(|s| Ok::<_, std::convert::Infallible>(SensorSource::Part(s)))?;
+    write(out, "photometric.json", &document)?;
+
+    // The render, into the dataset folder.
+    let data = out.join("dataset");
+    render::run(
+        &loaded,
+        &baked,
+        blender,
+        &RenderOptions {
+            output: data.clone(),
+            samples: options.samples.unwrap_or(cell.render.samples),
+            seed: render::DEFAULT_SEED,
+            cpu: options.cpu,
+            supersample: render::DEFAULT_SUPERSAMPLE,
+            exposure: render::DEFAULT_EXPOSURE,
+            ambient: cell.ambient_radiance,
+            cameras: Vec::new(),
+            sensor: None,
+            photometric: Some(photometric),
+            laser_ambient: render::DEFAULT_LASER_AMBIENT,
+        },
+        ctl,
+    )?;
+    for name in [render::photometric::REPORT, "job.json"] {
+        std::fs::rename(data.join(name), out.join(name))
+            .with_context(|| format!("moving {name}"))?;
+    }
+    let exr = data.join("exr");
+    if exr.is_dir() {
+        std::fs::remove_dir_all(&exr).with_context(|| format!("removing {}", exr.display()))?;
+    }
+
+    // The dataset, calibrated as the real one was.
+    let manifest = dataset::write_dataset(
+        &data,
+        &real.spec,
+        workflow,
+        drawn_board(&drawn)?,
+        manifest_cover,
+        &real.poses,
+    )?;
+    let source = DatasetSource {
+        id: None,
+        manifest: manifest.to_string_lossy().into_owned(),
+    };
+    let run_dir = out.join("run");
+    let device_spec = real.device_spec.as_deref();
+    let replayed = calibrate_with(&source, patch.as_ref(), device_spec, &run_dir, ctl)?;
+    write_configured_run(
+        &run_dir,
+        &source,
+        None,
+        patch.as_ref(),
+        device_spec,
+        &replayed,
+    )?;
+    let replay_report = replayed
+        .reports
+        .first()
+        .context("the replay has no report")?;
+    let estimate = twin::calibrated(workflow, &real.ids, &real.sizes, &replay_report.export)?;
+    let cover_thickness_m = match (model, cell_cover) {
+        (CoverModel::Estimate, Some(c)) => replay_report
+            .export
+            .pointer("/target_cover/thickness_m")
+            .and_then(Value::as_f64)
+            .map(|e| [e, c.thickness_m]),
+        _ => None,
+    };
+    let calibration = report::compare(
+        &estimate,
+        &real.truth,
+        same_target,
+        (&replay_report.residuals).into(),
+        cover_thickness_m,
+    );
+
+    // What the images show.
+    let replay_spec = DatasetSpec::from_path(&manifest)?;
+    let cache = FsDetectionCache::new(run_dir.join(DETECTIONS));
+    let photo: PhotometricReport =
+        read_json(&out.join(render::photometric::REPORT), "photometric report")?;
+    let cameras = real
+        .ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let stats = images::camera_stats(&data, &replay_spec, &bundle.gt, &drawn, i, &cache)?;
+            let exposed = photo
+                .cameras
+                .iter()
+                .find(|c| &c.camera == id)
+                .with_context(|| format!("camera `{id}` is not in the photometric report"))?;
+            Ok(ReplayCamera {
+                camera: id.clone(),
+                optics: optics[id].clone(),
+                exposure: exposed.exposure,
+                saturated_fraction: exposed.saturated_fraction,
+                white_dn: stats.white_dn,
+                black_dn: stats.black_dn,
+                michelson: stats.michelson,
+                features_detected: stats.detected,
+                features_expected: stats.expected,
+                detection_rms_px: stats.detection_rms_px,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let station = if built.station {
+        let extent = drawn.geometry.extent_m().unwrap_or([0.0, 0.0]);
+        Some(poses::station_geometry(
+            &baked,
+            &real.ids,
+            extent,
+            cell.table.inner_radius_m,
+        )?)
+    } else {
+        None
+    };
+    let closure = (model == CoverModel::None && cell.render.noise == Noise::Off)
+        .then(|| Closure::of(&calibration));
+    let report = ReplayReport {
+        version: REPLAY_REPORT_VERSION,
+        dataset: real.source.id.clone().unwrap_or_else(|| {
+            real.source
+                .manifest()
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        }),
+        real_workflow: real.report.workflow,
+        workflow: replay_report.workflow,
+        views: real.poses.len(),
+        cell,
+        cover: CoverReport {
+            model,
+            cell_thickness_m: cell_cover.map(|c| c.thickness_m),
+            run_config: run_cover,
+        },
+        station,
+        focus_distance_m: focus,
+        focus_from_cell: false,
+        cameras,
+        calibration,
+        real: (&real.report.residuals).into(),
+        closure,
+        notes,
+    };
+    let report = ReplayReport {
+        focus_from_cell: report.cell.optics.focus_distance_m.is_some(),
+        ..report
+    };
+    write(out, REPLAY_REPORT, &report)?;
+    Ok(report)
+}
+
+/// The board of a drawn target.
+fn drawn_board(t: &ReplayTarget) -> Result<&vision_calibration_dataset::TargetSpec> {
+    match &t.geometry {
+        TargetGeometry::Board { board } => Ok(board),
+        _ => bail!("a replay draws `board` targets only"),
+    }
+}
+
+fn write<T: serde::Serialize>(dir: &Path, name: &str, value: &T) -> Result<()> {
+    let path = dir.join(name);
+    std::fs::write(&path, serde_json::to_string_pretty(value)? + "\n")
+        .with_context(|| format!("writing {}", path.display()))
+}

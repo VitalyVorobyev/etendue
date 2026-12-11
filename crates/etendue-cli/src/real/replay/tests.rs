@@ -1,0 +1,258 @@
+//! The replay's scene reproduces the calibration it is built from: every ground-truth pixel is
+//! the real calibration's projection of calibration-rs's own target point (no rendering), for
+//! every board kind a replay draws and both hand-eye topologies; and the photometric sensor
+//! takes a calibrated camera (`fx ≠ fy`, a Scheimpflug tilt) with its thin lens.
+
+use etendue_core::optics::thin_lens_optics;
+use etendue_scene::{SensorPart, SurfaceSpec};
+use etendue_synth::PixelCentre;
+use etendue_synth::dataset::{EmitOptions, GtHandeye, RecordedRobot, emit_scene_with};
+use etendue_synth::gt::Occlusion;
+use etendue_synth::occlusion::Occluders;
+use etendue_synth::photometry::{CameraPhotometry, Exposure, Photometric};
+use etendue_synth::twin::TwinCamera;
+use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
+use vision_calibration_core::CameraParams;
+use vision_calibration_dataset::TargetSpec;
+
+use super::cell::{BASE, TCP, replay_scene};
+use super::document::{LightTable, Placement, PlacementFrame};
+use super::poses::bake;
+use super::target::replay_target;
+
+fn params(fx: f64, aspect: f64, tilt: [f64; 2]) -> CameraParams {
+    serde_json::from_value(serde_json::json!({
+        "projection": {"type": "pinhole"},
+        "distortion": {
+            "type": "brown_conrady5", "k1": -0.12, "k2": 0.05, "k3": 0.0, "p1": 2e-4, "p2": -1e-4,
+            "iters": 8
+        },
+        "sensor": {"type": "scheimpflug", "tilt_x": tilt[0], "tilt_y": tilt[1]},
+        "intrinsics": {"fx": fx, "fy": fx * (1.0 + aspect), "cx": 362.3, "cy": 268.9}
+    }))
+    .unwrap()
+}
+
+fn pose(rx: f64, ry: f64, rz: f64, t: [f64; 3]) -> Isometry3<f64> {
+    Isometry3::from_parts(
+        Translation3::new(t[0], t[1], t[2]),
+        UnitQuaternion::from_euler_angles(rx, ry, rz),
+    )
+}
+
+fn cameras() -> Vec<TwinCamera> {
+    let camera = |id: &str, cam_se3_rig: Isometry3<f64>, tilt| TwinCamera {
+        id: id.to_owned(),
+        params: params(1180.0, 2.6e-4, tilt),
+        resolution: [720, 540],
+        cam_se3_rig,
+        laser_plane: None,
+    };
+    vec![
+        camera("cam0", Isometry3::identity(), [0.02, -0.01]),
+        camera(
+            "cam1",
+            pose(0.01, -0.08, 0.02, [-0.03, 0.002, 0.004]),
+            [-0.015, 0.0],
+        ),
+    ]
+}
+
+/// The robot poses: about the first, turned and moved a little.
+fn robot_poses() -> Vec<Isometry3<f64>> {
+    let first = pose(0.3, -0.2, 1.1, [0.6, -0.1, 0.4]);
+    (0..5)
+        .map(|k| {
+            let k = f64::from(k);
+            first
+                * pose(
+                    0.03 * k,
+                    -0.02 * k,
+                    0.05 * k,
+                    [0.004 * k, -0.003 * k, 0.002 * k],
+                )
+        })
+        .collect()
+}
+
+/// For each board: the hand-eye that puts calibration-rs's target frame 0.4 m in front of the
+/// first camera at the first pose, its +Z along the camera's (into the print), as a real
+/// calibration has it.
+fn closure(board: &TargetSpec, eye_in_hand: bool) {
+    let cams = cameras();
+    let target = replay_target(board).unwrap();
+    let poses = robot_poses();
+    // Centre the board: its first point at the top left of the view.
+    let c = target
+        .calibration_xyz
+        .iter()
+        .fold(Vector3::zeros(), |a, p| a + p.coords)
+        / target.calibration_xyz.len() as f64;
+    let rig_se3_target0 = Isometry3::from_parts(
+        Translation3::from(Vector3::new(-c.x, -c.y, 0.4)),
+        UnitQuaternion::from_euler_angles(0.1, -0.15, 0.05),
+    );
+    let rig_se3_base = pose(-0.4, 0.2, 2.0, [0.1, 0.3, 1.2]);
+    let handeye = if eye_in_hand {
+        let gripper_se3_rig = pose(0.05, 0.02, -0.3, [0.01, 0.02, 0.15]);
+        GtHandeye::EyeInHand {
+            robot: "real".into(),
+            tcp_link: TCP.into(),
+            gripper_se3_rig,
+            base_se3_target: poses[0] * gripper_se3_rig * rig_se3_target0,
+        }
+    } else {
+        GtHandeye::EyeToHand {
+            robot: "real".into(),
+            tcp_link: TCP.into(),
+            rig_se3_base,
+            gripper_se3_target: (rig_se3_base * poses[0]).inverse() * rig_se3_target0,
+        }
+    };
+    let table = LightTable {
+        inner_radius_m: 0.125,
+        outer_radius_m: 0.35,
+        power_w: 1.0,
+        placement: if eye_in_hand {
+            Placement::Fixed {
+                frame: PlacementFrame::Rig,
+                pose: Isometry3::identity(),
+            }
+        } else {
+            Placement::default()
+        },
+    };
+    let surface: SurfaceSpec = serde_json::from_value(serde_json::json!({
+        "white_reflectance": 0.8, "black_reflectance": 0.04
+    }))
+    .unwrap();
+    let built = replay_scene(
+        &cams,
+        Some(&handeye),
+        &target,
+        &target,
+        &surface,
+        &table,
+        &poses[0],
+    )
+    .unwrap();
+    assert_eq!(built.station, !eye_in_hand);
+    let baked = bake(&built.scene, &poses).unwrap();
+    let prints = crate::prints::of_scene(&built.scene).unwrap();
+    let recorded = RecordedRobot {
+        robot: "real".into(),
+        base: BASE.into(),
+        tcp: TCP.into(),
+    };
+    let bundle = emit_scene_with(
+        &built.scene,
+        &baked,
+        &[],
+        &prints,
+        &EmitOptions::STANDARD,
+        &Occluders::none(),
+        Some(&recorded),
+    )
+    .unwrap();
+    assert_eq!(EmitOptions::STANDARD.pixel_centre, PixelCentre::Integer);
+    let models: Vec<_> = cams.iter().map(|c| c.params.build().unwrap()).collect();
+    let (mut worst, mut seen, mut back) = (0.0f64, 0usize, 0usize);
+    for (k, capture) in bundle.gt.captures.iter().enumerate() {
+        let rig_se3_target = match &handeye {
+            GtHandeye::EyeInHand {
+                gripper_se3_rig,
+                base_se3_target,
+                ..
+            } => (poses[k] * gripper_se3_rig).inverse() * base_se3_target,
+            GtHandeye::EyeToHand {
+                rig_se3_base,
+                gripper_se3_target,
+                ..
+            } => rig_se3_base * poses[k] * gripper_se3_target,
+        };
+        for (c, view) in capture.views.iter().enumerate() {
+            let cam_se3_target = cams[c].cam_se3_rig * rig_se3_target;
+            back += view
+                .points
+                .iter()
+                .filter(|p| p.occluded == Some(Occlusion::BackFacing))
+                .count();
+            for p in view.points.iter().filter(|p| p.visible()) {
+                let q = cam_se3_target * target.calibration_xyz[p.point];
+                let real = models[c].project_point_c(&q.coords).unwrap();
+                let [u, v] = p.pixel.unwrap();
+                worst = worst.max((real.x - u).hypot(real.y - v));
+                seen += 1;
+            }
+        }
+    }
+    let total = target.points.len() * cams.len() * poses.len();
+    // The target faces the cameras: no point is back-facing, most are in view.
+    assert_eq!(back, 0);
+    assert!(seen * 2 >= total, "{seen} of {total} points seen");
+    assert!(worst < 1e-6, "{worst} px from the calibration's projection");
+}
+
+#[test]
+fn the_ground_truth_is_the_calibrations_projection_for_every_kind() {
+    let plain: TargetSpec = serde_json::from_value(serde_json::json!({
+        "kind": "ringgrid", "pitch_m": 0.004, "rows": 11, "long_row_cols": 9,
+        "marker_outer_radius_m": 0.0016, "marker_inner_radius_m": 0.0008,
+        "lattice": "rect", "coding": {"plain": {"origin_dots": true}}
+    }))
+    .unwrap();
+    for board in [
+        TargetSpec::chessboard(6, 9, 0.01),
+        TargetSpec::charuco(5, 7, 0.012, 0.009, "DICT_4X4_50"),
+        TargetSpec::ringgrid(0.005, 9, 7, 0.003, 0.002, 0.0007),
+        plain,
+    ] {
+        closure(&board, false);
+        closure(&board, true);
+    }
+}
+
+#[test]
+fn the_photometric_sensor_takes_a_calibrated_camera() {
+    // kuka_1's aspect, a tilted rig's Scheimpflug angles.
+    let calibrated = params(1180.0, 2.6e-4, [0.02, -0.01]);
+    let optics = thin_lens_optics(&calibrated, 6.9e-6, 4.0, 0.45).unwrap();
+    let sensor: SensorPart = serde_json::from_value(serde_json::json!({
+        "pixel_pitch_m": 6.9e-6, "resolution": [720, 540], "well_depth_e": 20000,
+        "read_noise_e": 7, "peak_qe": 0.6
+    }))
+    .unwrap();
+    let settings = Photometric {
+        sensor,
+        wavelength_nm: 405.0,
+        lens_transmission: 1.0,
+        exposure: Exposure::Fixed { exposure_s: 0.01 },
+        bits: Some(8),
+        gain_dn_per_electron: None,
+        black_level_dn: 0.0,
+        prnu: 0.0,
+        rgb_weights: [0.2126, 0.7152, 0.0722],
+        seed: 0,
+        noiseless: true,
+        optics: Default::default(),
+    };
+    let photometry = CameraPhotometry::new(&settings, &optics, &calibrated).unwrap();
+    // The camera equation's camera keeps the calibration's tilt and principal point.
+    let pinhole = photometry.camera().pinhole();
+    assert_eq!(
+        serde_json::to_value(&pinhole.sensor).unwrap(),
+        serde_json::to_value(&calibrated.sensor).unwrap()
+    );
+    assert_eq!(photometry.camera().principal_point(), [362.3, 268.9]);
+    let falloff = photometry.falloff_map([720, 540], PixelCentre::Integer);
+    let (lo, hi) = falloff
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &f| {
+            (lo.min(f), hi.max(f))
+        });
+    // A tilted sensor is lit more on one side of the principal point than at it.
+    assert!(
+        lo.is_finite() && hi.is_finite() && lo > 0.5 && hi < 1.1,
+        "{lo} … {hi}"
+    );
+}

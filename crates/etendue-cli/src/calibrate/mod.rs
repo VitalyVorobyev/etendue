@@ -31,7 +31,7 @@ mod upstream;
 mod workflows;
 
 pub use cell::{cell, covariance};
-pub(crate) use compare::{with_planes, with_triangulation};
+pub(crate) use compare::{difference, with_planes, with_triangulation};
 pub use observations::from_features;
 pub(crate) use observations::{check_observations, robot_poses};
 pub use report::{

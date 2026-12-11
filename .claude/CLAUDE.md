@@ -35,7 +35,7 @@ across the whole workspace.
 | `etendue-core` | none | the head optimiser runs on an in-tree deterministic Nelder–Mead (`solver::nelder_mead`), no `getrandom` (G9.3) |
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
-| `etendue-synth` | `images`, `schemars` | canonical camera, remap LUT, GT, dataset, render jobs, pose generator, a real calibration's twin (P20b); `images` = EXR ingest + PNG + the laser-image compositor (native render path, off in wasm); `schemars` = JSON Schema of the observation noise (for etendue-cli's report schemas) |
+| `etendue-synth` | `images`, `schemars` | canonical camera, remap LUT, GT, dataset, render jobs, pose generator, a real calibration's twin (P20b); `images` = EXR ingest + PNG + the laser-image compositor (native render path, off in wasm); `schemars` = JSON Schema of the observation noise and the photometric document (turns on `etendue-scene/schemars`; for etendue-cli's report schemas) |
 | `etendue-cli` | none | lib `etendue_cli` (the pipeline) + binary `etendue` |
 | `etendue-wasm` | none | wasm32 build + G0.1 parity in CI job `wasm` |
 | `xtask` | none | not published; `emit-schemas`, `check-layering`, `app` (aliases `cargo app`, `cargo app-release`) |

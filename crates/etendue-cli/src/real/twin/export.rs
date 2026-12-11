@@ -23,18 +23,18 @@ use vision_calibration_pipeline::single_cam_handeye::{
 use crate::calibrate::{Report, predicted};
 
 /// A calibration's result as a twin's truth.
-pub(super) struct Calibrated {
-    pub(super) cameras: Vec<TwinCamera>,
+pub(crate) struct Calibrated {
+    pub(crate) cameras: Vec<TwinCamera>,
     /// `None` for a laser stage on a frozen rig calibration, whose views are placed by
     /// [`Self::rig_se3_target`].
-    pub(super) handeye: Option<GtHandeye>,
+    pub(crate) handeye: Option<GtHandeye>,
     /// The frozen target poses, per view (a laser stage on a frozen rig calibration only).
-    pub(super) rig_se3_target: Vec<Isometry3<f64>>,
-    pub(super) uncertainty: Uncertainty,
+    pub(crate) rig_se3_target: Vec<Isometry3<f64>>,
+    pub(crate) uncertainty: Uncertainty,
     /// The robot's pose error the calibration weighed its pose corrections with.
-    pub(super) robot: Option<RobotPoseSigma>,
+    pub(crate) robot: Option<RobotPoseSigma>,
     /// Its residuals (the laser pixels' line distances among them).
-    pub(super) diagnostics: ExportDiagnostics,
+    pub(crate) diagnostics: ExportDiagnostics,
 }
 
 /// The export `export` of a `topology` calibration of cameras `ids` with images of `sizes`.
@@ -43,7 +43,7 @@ pub(super) struct Calibrated {
 ///
 /// A topology the twin does not build, an export that does not read as its topology's (or was
 /// written by a calibration-rs before 1.0), or camera counts that differ from `ids`.
-pub(super) fn calibrated(
+pub(crate) fn calibrated(
     topology: ProblemKind,
     ids: &[String],
     sizes: &[[u32; 2]],

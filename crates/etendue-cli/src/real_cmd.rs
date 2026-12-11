@@ -88,6 +88,39 @@ pub enum RealCommand {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
+    /// target pose, robot poses) with a light table, a target surface and a sensor
+    /// (`cell.json`), render it photometrically at every recorded pose, write the images as a
+    /// calibration-rs dataset and calibrate it as the real data was. `replay_report.json` sets
+    /// the replay's calibration against its truth and the real run.
+    Replay {
+        /// The real run's folder (`real calibrate`'s, with its `.detections`; the dataset's
+        /// images must still be where it found them).
+        run: PathBuf,
+        /// The photometric cell (`examples/cell_table.json`).
+        #[arg(long)]
+        cell: PathBuf,
+        /// The output folder: scene, ground truth, images and dataset, the replay's run, the
+        /// report.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Cycles samples per pixel (the cell's by default).
+        #[arg(long)]
+        samples: Option<u32>,
+        /// Render on the CPU instead of the GPU.
+        #[arg(long)]
+        cpu: bool,
+        /// The cover the replay's calibration models: `stated` (default with a cover in the
+        /// cell) or `estimate` its thickness, or `none` (default without one).
+        #[arg(long, value_enum)]
+        cover_model: Option<real::CoverModel>,
+        /// Blender executable (default: $ETENDUE_BLENDER, then the platform default).
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Render even if Blender's version differs from the etendue.toml pin.
+        #[arg(long)]
+        allow_blender_version: bool,
+    },
 }
 
 pub fn run(command: RealCommand) -> Result<()> {
@@ -162,6 +195,78 @@ pub fn run(command: RealCommand) -> Result<()> {
             println!("report → {}", output.display());
             Ok(())
         }
+        RealCommand::Replay {
+            run,
+            cell,
+            output,
+            samples,
+            cpu,
+            cover_model,
+            blender,
+            allow_blender_version,
+        } => {
+            let blender = crate::checked_blender(blender.as_deref(), allow_blender_version, &cell)?;
+            let options = real::ReplayOptions {
+                output: output.clone(),
+                samples,
+                cpu,
+                cover_model,
+            };
+            let report = real::replay(&run, &cell, &options, &blender, &crate::console())?;
+            print_replay(&report);
+            println!("replay → {}", output.join(real::REPLAY_REPORT).display());
+            Ok(())
+        }
+    }
+}
+
+fn print_replay(r: &real::ReplayReport) {
+    println!(
+        "{}: {} views replayed as {} (real: {}), cover model {:?}",
+        r.dataset, r.views, r.workflow, r.real_workflow, r.cover.model
+    );
+    for c in &r.cameras {
+        println!(
+            "  {:<8} exposure {:.3e} s, white {:.1} black {:.1} DN (Michelson {:.3}), \
+             {}/{} features, detection RMS {}",
+            c.camera,
+            c.exposure.exposure_s,
+            c.white_dn,
+            c.black_dn,
+            c.michelson,
+            c.features_detected,
+            c.features_expected,
+            c.detection_rms_px
+                .map_or("—".to_owned(), |x| format!("{x:.4} px"))
+        );
+    }
+    let cal = &r.calibration;
+    println!(
+        "replay reprojection RMS {:.4} px (real {:.4} px); hand-eye {:.4}° {:.4} mm",
+        cal.residuals.rms_px, r.real.rms_px, cal.handeye[0], cal.handeye[1]
+    );
+    if let Some([e, t]) = cal.cover_thickness_m {
+        println!("cover thickness {:.4} mm (cell {:.4} mm)", e * 1e3, t * 1e3);
+    }
+    if let Some(s) = &r.station {
+        let [lo, mid, hi] = s.target_height_m;
+        println!(
+            "station: target {:.3} / {:.3} / {:.3} m above the table, {} view(s) through it, \
+             cameras look through the hole: {}",
+            lo, mid, hi, s.views_through_table, s.looks_through_hole
+        );
+    }
+    if let Some(c) = &r.closure {
+        println!(
+            "G24.4 closure: RMS {:.4} px, hand-eye {:.4} mm {:.5}°: {}",
+            c.reprojection_rms_px,
+            c.handeye_mm,
+            c.handeye_deg,
+            if c.pass { "PASS" } else { "FAIL" }
+        );
+    }
+    for n in &r.notes {
+        println!("note: {n}");
     }
 }
 
