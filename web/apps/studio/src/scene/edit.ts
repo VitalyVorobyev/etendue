@@ -16,6 +16,7 @@ import type {
   RigLayout,
   RigSpec,
   SceneSpec,
+  SurfaceSpec,
   TargetSpec,
 } from "@etendue/wasm";
 
@@ -213,8 +214,67 @@ export function newEntity(scene: SceneSpec, list: EntityList, parent: string, de
           type: "printed",
           target: { kind: "chessboard", inner_rows: 6, inner_cols: 9, square_size_mm: 25 },
         },
+        ...(target?.surface ? { surface: target.surface } : {}),
       };
   }
+}
+
+/** An annular light's shape. */
+export type Annulus = Extract<LightSpec["shape"], { type: "annulus" }>;
+
+/** The narrowest ring an edit leaves, metres: the inner radius stays this far below the outer. */
+export const MIN_RING_WIDTH_M = 0.001;
+
+/**
+ * A new light table: an annular Lambertian emitter (inner radius 125 mm, outer 350 mm, 50 W) at
+ * the world origin, in the `z = 0` plane, emitting along +Z.
+ */
+export function newLightTable(scene: SceneSpec): LightSpec {
+  return {
+    id: uniqueId(scene, "light_table"),
+    parent: "world",
+    parent_se3_self: IDENTITY,
+    power_w: 50,
+    color: [1, 1, 1],
+    shape: { type: "annulus", inner_radius_m: 0.125, outer_radius_m: 0.35 },
+  };
+}
+
+/**
+ * `ring` with a radius changed, the other kept: the inner radius stays in
+ * `[0, outer − MIN_RING_WIDTH_M]`, the outer at least `inner + MIN_RING_WIDTH_M`.
+ */
+export function setRingRadius(ring: Annulus, which: "inner" | "outer", radius: number): Annulus {
+  return which === "inner"
+    ? { ...ring, inner_radius_m: Math.max(0, Math.min(radius, ring.outer_radius_m - MIN_RING_WIDTH_M)) }
+    : { ...ring, outer_radius_m: Math.max(radius, ring.inner_radius_m + MIN_RING_WIDTH_M) };
+}
+
+/** A target surface turned on: a matte print (white 0.72, black 0.05), purely diffuse. */
+export const DEFAULT_SURFACE: SurfaceSpec = { white_reflectance: 0.72, black_reflectance: 0.05 };
+
+/** A specular interface turned on: index 1.5, a 30° lobe. */
+export const DEFAULT_SPECULAR: NonNullable<SurfaceSpec["specular"]> = {
+  refractive_index: 1.5,
+  lobe_fwhm_rad: Math.PI / 6,
+};
+
+/** A cover turned on: 2 mm of clear glass (index 1.5). */
+export const DEFAULT_COVER: NonNullable<SurfaceSpec["cover"]> = {
+  thickness_m: 0.002,
+  refractive_index: 1.5,
+  finish: { type: "clear" },
+};
+
+/**
+ * `surface` with a reflectance changed, in `[0, 1]`, the dark state kept at most the light one:
+ * a white below black brings black down with it; a black above white stops at white.
+ */
+export function setReflectance(surface: SurfaceSpec, which: "white" | "black", value: number): SurfaceSpec {
+  const v = Math.min(1, Math.max(0, value));
+  return which === "white"
+    ? { ...surface, white_reflectance: v, black_reflectance: Math.min(surface.black_reflectance, v) }
+    : { ...surface, black_reflectance: Math.min(v, surface.white_reflectance) };
 }
 
 /** A robot as placed in a scene. */

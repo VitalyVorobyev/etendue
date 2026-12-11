@@ -20,6 +20,7 @@ import type { LoadedRobot } from "../io/load";
 import type { Baked } from "../kernel/etendue";
 import { cachedMeshLoader } from "../kernel/meshCache";
 import { type Bodies, type PoseOverride, type PoseSource, showOverrides } from "../kernel/posed";
+import { AnnulusGizmo } from "../scene/AnnulusGizmo";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
@@ -228,7 +229,15 @@ export function Viewport({
           ))}
           {(scene.lights ?? []).map((l) => (
             <AtFrame key={l.id} name={l.id}>
-              <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
+              {l.shape.type === "annulus" ? (
+                <AnnulusGizmo
+                  inner={l.shape.inner_radius_m}
+                  outer={l.shape.outer_radius_m}
+                  onSelect={() => onSelect(l.id)}
+                />
+              ) : (
+                <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
+              )}
             </AtFrame>
           ))}
           {(scene.targets ?? []).map((t) => (

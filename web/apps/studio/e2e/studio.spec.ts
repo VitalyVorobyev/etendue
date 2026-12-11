@@ -368,6 +368,27 @@ test("a target becomes a PuzzlePole, drawn and seen as a cylinder", async ({ pag
   await expect(page.getByTestId("inspector")).toContainText("⌀ 95.5 mm");
 });
 
+test("a target gets surface optics and a cover, and a light table joins the scene", async ({ page }) => {
+  await loaded(page);
+  await page.getByRole("treeitem", { name: /^board/ }).click();
+  await page.getByRole("switch", { name: /Surface optics/ }).click();
+  await expect(page.getByRole("spinbutton", { name: /White reflectance/ })).toBeVisible();
+  await page.getByRole("switch", { name: /Cover/ }).click();
+  await expect(page.getByRole("spinbutton", { name: "Cover thickness" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Cover finish" }).click();
+  await page.getByRole("option", { name: "Anti-glare" }).click();
+  await expect(page.getByRole("spinbutton", { name: /Anti-glare lobe/ })).toBeVisible();
+  await page.getByRole("button", { name: "Undo set board cover finish" }).click();
+  await expect(page.getByRole("spinbutton", { name: /Anti-glare lobe/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add to the scene" }).click();
+  await page.getByRole("menuitem", { name: /Light table/ }).click();
+  await expect(page.getByRole("treeitem", { name: /^light_table/ })).toBeVisible();
+  const inspector = page.getByTestId("inspector");
+  await expect(inspector).toContainText("annulus 125–350 mm");
+  await expect(page.getByRole("slider", { name: "outer" })).toBeVisible();
+});
+
 test("the sphere generator previews candidates and applies the kept ones", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
@@ -613,8 +634,8 @@ test("the Library workspace in a browser: built-ins read-only, a bank to choose,
   // Filtering by kind and text.
   await page.getByRole("combobox", { name: "Kind" }).click();
   await page.getByRole("option", { name: "Targets" }).click();
-  await expect(list.getByTestId("library-row")).toHaveCount(2);
-  await page.getByRole("searchbox", { name: "Filter the library" }).fill("25 mm");
+  await expect(list.getByTestId("library-row")).toHaveCount(4);
+  await page.getByRole("searchbox", { name: "Filter the library" }).fill("25 mm squares");
   await expect(list.getByTestId("library-row")).toHaveCount(1);
 
   // A built-in target: its JSON is shown read-only, and nothing writes into the examples.

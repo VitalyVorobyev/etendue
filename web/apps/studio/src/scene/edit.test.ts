@@ -2,14 +2,19 @@ import type { SceneSpec } from "@etendue/wasm";
 import { describe, expect, it } from "vitest";
 
 import {
+  type Annulus,
   IDENTITY,
+  MIN_RING_WIDTH_M,
   addEntity,
   childrenOf,
   entityOf,
   newEntity,
+  newLightTable,
   removeEntity,
   removeRobot,
   renameEntity,
+  setReflectance,
+  setRingRadius,
   uniqueId,
   updateEntity,
 } from "./edit";
@@ -84,5 +89,48 @@ describe("scene edits", () => {
     expect(gone.lasers).toEqual([]);
     expect(gone.frames).toBe(scene.frames);
     expect(scenario?.steps).toEqual([{ type: "capture" }]);
+  });
+
+  it("adds a light table at the world origin, emitting along +Z", () => {
+    const light = newLightTable(scene);
+    expect(light).toEqual({
+      id: "light_table",
+      parent: "world",
+      parent_se3_self: IDENTITY,
+      power_w: 50,
+      color: [1, 1, 1],
+      shape: { type: "annulus", inner_radius_m: 0.125, outer_radius_m: 0.35 },
+    });
+    expect(newLightTable(addEntity(scene, "lights", light)).id).toBe("light_table_2");
+  });
+
+  it("keeps a ring's inner radius below its outer one", () => {
+    const ring: Annulus = { type: "annulus", inner_radius_m: 0.125, outer_radius_m: 0.35 };
+    expect(setRingRadius(ring, "inner", 0.2).inner_radius_m).toBe(0.2);
+    expect(setRingRadius(ring, "inner", 0.5).inner_radius_m).toBeCloseTo(0.35 - MIN_RING_WIDTH_M, 12);
+    expect(setRingRadius(ring, "inner", -1).inner_radius_m).toBe(0);
+    expect(setRingRadius(ring, "outer", 0.1).outer_radius_m).toBeCloseTo(0.125 + MIN_RING_WIDTH_M, 12);
+    expect(setRingRadius(ring, "outer", 0.4)).toEqual({ ...ring, outer_radius_m: 0.4 });
+  });
+
+  it("keeps a surface's black reflectance at most its white", () => {
+    const s = { white_reflectance: 0.72, black_reflectance: 0.05 };
+    expect(setReflectance(s, "white", 0.03)).toEqual({ white_reflectance: 0.03, black_reflectance: 0.03 });
+    expect(setReflectance(s, "white", 1.5)).toEqual({ white_reflectance: 1, black_reflectance: 0.05 });
+    expect(setReflectance(s, "black", 0.9)).toEqual({ white_reflectance: 0.72, black_reflectance: 0.72 });
+    expect(setReflectance(s, "black", -0.1)).toEqual({ white_reflectance: 0.72, black_reflectance: 0 });
+  });
+
+  it("copies a library target's surface into a new target", () => {
+    const surface = { white_reflectance: 0.2, black_reflectance: 0.025 };
+    const geometry = { type: "rectangle" as const, width: 0.2, height: 0.15 };
+    const target = newEntity(scene, "targets", "world", {
+      target: { version: 2, id: "eink", name: "E-Ink", target: { geometry, surface } },
+    });
+    expect(target).toMatchObject({ geometry, surface });
+    const plain = newEntity(scene, "targets", "world", {
+      target: { version: 2, id: "plain", name: "Plain", target: { geometry } },
+    });
+    expect("surface" in plain).toBe(false);
   });
 });

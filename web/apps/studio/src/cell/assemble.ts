@@ -278,6 +278,7 @@ export function assembleCell(draft: CellDraft, ctx: AssemblyContext): { cell: Ce
         parent: eyeInHand ? "world" : flange,
         parent_se3_self: eyeInHand ? draft.target.pose : onFlange,
         geometry,
+        ...(targetItem?.target?.surface ? { surface: targetItem.target.surface } : {}),
       },
     ],
   };

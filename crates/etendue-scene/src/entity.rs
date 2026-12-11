@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraParams;
 
 use crate::optics::OpticsSpec;
+use crate::surface::SurfaceSpec;
 
 use crate::frame::FrameRef;
 
@@ -128,6 +129,10 @@ pub struct TargetSpec {
     pub parent_se3_self: Isometry3<f64>,
     /// What the target is.
     pub geometry: TargetGeometry,
+    /// How its surface reflects light, and its cover. Absent, renders draw it with fixed ink
+    /// and paper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<SurfaceSpec>,
 }
 
 /// Target geometry, tagged on `type`.

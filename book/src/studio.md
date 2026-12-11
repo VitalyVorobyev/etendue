@@ -145,7 +145,8 @@ The cell itself.
 lights, targets and parts.
 - **+** adds a frame, rig, camera, laser, target or light, attached to the selected item, or a
   robot from the library. New cameras, lasers and targets are made from the project's
-  [defaults](library.md#etendue-projectjson).
+  [defaults](library.md#etendue-projectjson). **Light table** adds an annular light (radii 125
+  and 350 mm, 50 W) at the world origin, emitting up.
 - **+ › Robot library…** compares the robots the studio carries: their axes, joint ranges and
   speeds, and how far each one's tool reaches. From there you add a robot, or replace the
   selected one in place (refused if the program no longer fits its joints).
@@ -157,8 +158,9 @@ zoom and `0` resets the view. Click an item to select it.
 
 **Inspector** (right): the selected item's id, parent frame and pose (translation in mm,
 roll/pitch/yaw in degrees), and its parameters: a camera's image size, intrinsics and distortion;
-a laser's fan, reach, wavelength, waist and focus; a target's kind and layout; a light's power
-and colour; a robot's start pose. Everything is editable.
+a laser's fan, reach, wavelength, waist and focus; a target's kind and layout, and its
+[surface optics](scenes.md#surface-optics) (reflectances, a specular front, a cover); a light's
+power and colour, and an annular light's radii; a robot's start pose. Everything is editable.
 
 **Lay out cameras.** Select a rig and press **Lay out cameras** in its **Layout** section to
 make it a mono, stereo or ring sensor: its cameras and lasers are replaced by the layout's. From

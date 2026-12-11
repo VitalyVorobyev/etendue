@@ -5,6 +5,7 @@ import {
   Bot,
   Boxes,
   Camera,
+  CircleDot,
   Globe,
   Grid3x3,
   Library,
@@ -24,14 +25,18 @@ import type { EntityList } from "../scene/edit";
 import type { NodeKind, SceneNode } from "../scene/model";
 import { countRender } from "../state/renders";
 
+/** What “Add” offers: an entity of a list, or a light table (an annular light at the world origin). */
+export type AddKind = EntityList | "light_table";
+
 /** What “Add” offers, in order. */
-const ADDABLE: { list: EntityList; label: string; icon: LucideIcon }[] = [
-  { list: "frames", label: "Frame", icon: Axis3d },
-  { list: "rigs", label: "Rig", icon: Boxes },
-  { list: "cameras", label: "Camera", icon: Camera },
-  { list: "lasers", label: "Laser", icon: Zap },
-  { list: "targets", label: "Target", icon: Grid3x3 },
-  { list: "lights", label: "Light", icon: Lightbulb },
+const ADDABLE: { kind: AddKind; label: string; icon: LucideIcon }[] = [
+  { kind: "frames", label: "Frame", icon: Axis3d },
+  { kind: "rigs", label: "Rig", icon: Boxes },
+  { kind: "cameras", label: "Camera", icon: Camera },
+  { kind: "lasers", label: "Laser", icon: Zap },
+  { kind: "targets", label: "Target", icon: Grid3x3 },
+  { kind: "lights", label: "Light", icon: Lightbulb },
+  { kind: "light_table", label: "Light table (at the world origin)", icon: CircleDot },
 ];
 
 const ICONS: Record<NodeKind, LucideIcon> = {
@@ -78,8 +83,8 @@ export function Navigator({
   tree: SceneNode;
   selected: string | null;
   onSelect: (id: string) => void;
-  /** Add an entity of `list`; `null` when the scene cannot be edited. */
-  onAdd: ((list: EntityList) => void) | null;
+  /** Add an entity of `kind`; `null` when the scene cannot be edited. */
+  onAdd: ((kind: AddKind) => void) | null;
   /** The robot library. */
   robots: readonly LibraryRobot[];
   onAddRobot: (robot: LibraryRobot) => void;
@@ -131,8 +136,8 @@ export function Navigator({
           }
         >
           <MenuLabel>Attach to {selected ?? "world"}</MenuLabel>
-          {ADDABLE.map(({ list, label, icon: Icon }) => (
-            <MenuItem key={list} icon={<Icon className="size-4" />} onSelect={() => onAdd?.(list)}>
+          {ADDABLE.map(({ kind, label, icon: Icon }) => (
+            <MenuItem key={kind} icon={<Icon className="size-4" />} onSelect={() => onAdd?.(kind)}>
               {label}
             </MenuItem>
           ))}

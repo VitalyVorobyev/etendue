@@ -245,6 +245,71 @@
         }
       ]
     },
+    "CoverFinish": {
+      "description": "A cover's top surface, tagged on `type`.",
+      "oneOf": [
+        {
+          "description": "Polished: a mirror-like Fresnel reflection.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "clear"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Textured: the Fresnel reflection spread into a lobe.",
+          "type": "object",
+          "properties": {
+            "lobe_fwhm_rad": {
+              "description": "Full width at half maximum of the reflected lobe, radians, in `(0, π)`.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "anti_glare"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "lobe_fwhm_rad"
+          ]
+        }
+      ]
+    },
+    "CoverSpec": {
+      "description": "A transparent plane-parallel cover over the pattern.",
+      "type": "object",
+      "properties": {
+        "finish": {
+          "description": "The cover's top surface.",
+          "$ref": "#/$defs/CoverFinish"
+        },
+        "refractive_index": {
+          "description": "Refractive index, `> 1`; default 1.5 (a typical glass or acrylic).",
+          "type": "number",
+          "format": "double",
+          "default": 1.5
+        },
+        "thickness_m": {
+          "description": "Thickness, metres, `> 0`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "thickness_m",
+        "finish"
+      ]
+    },
     "DistortionParams": {
       "description": "Serializable distortion model parameters.",
       "oneOf": [
@@ -2116,6 +2181,27 @@
       },
       "additionalProperties": false
     },
+    "SpecularSpec": {
+      "description": "A specular interface: Fresnel reflection with a rough lobe.",
+      "type": "object",
+      "properties": {
+        "lobe_fwhm_rad": {
+          "description": "Full width at half maximum of the specular lobe, radians, in `(0, π)`.",
+          "type": "number",
+          "format": "double"
+        },
+        "refractive_index": {
+          "description": "Refractive index of the interface, `> 1`. Its normal-incidence reflectance is\n`F0 = ((n − 1) / (n + 1))²`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "refractive_index",
+        "lobe_fwhm_rad"
+      ]
+    },
     "Stage": {
       "description": "One stage of a procedure.",
       "type": "object",
@@ -2170,6 +2256,49 @@
       "required": [
         "id",
         "problem"
+      ]
+    },
+    "SurfaceSpec": {
+      "description": "The optics of a target's surface.",
+      "type": "object",
+      "properties": {
+        "black_reflectance": {
+          "description": "Diffuse (Lambertian) reflectance of the pattern's dark state at the cell's wavelength,\nin `[0, 1]` and at most `white_reflectance`.",
+          "type": "number",
+          "format": "double"
+        },
+        "cover": {
+          "description": "A transparent protective layer over the pattern.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoverSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "specular": {
+          "description": "The surface's own front interface (a film, a laminate, glossy ink); absent, the surface\nis purely diffuse.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpecularSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "white_reflectance": {
+          "description": "Diffuse (Lambertian) reflectance of the pattern's light state at the cell's wavelength,\nin `[0, 1]`.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "white_reflectance",
+        "black_reflectance"
       ]
     },
     "TargetGeometry": {
@@ -2248,6 +2377,17 @@
         "geometry": {
           "description": "What it is, as a scene target holds it.",
           "$ref": "#/$defs/TargetGeometry"
+        },
+        "surface": {
+          "description": "Its surface optics, as a scene target holds them; a target made from the part copies\nthem.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SurfaceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

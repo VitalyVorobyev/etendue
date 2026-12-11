@@ -115,6 +115,61 @@ fn bad_entity_parameters_are_rejected() {
     assert!(m.contains("lasers[0].waist_distance_m"), "{m}");
 }
 
+fn light_table(inner: f64, outer: f64) -> serde_json::Value {
+    json!([{"id": "table_light", "parent": "world", "parent_se3_self": iso([0.0, 0.0, 0.0]),
+        "power_w": 50.0, "color": [1.0, 1.0, 1.0],
+        "shape": {"type": "annulus", "inner_radius_m": inner, "outer_radius_m": outer}}])
+}
+
+#[test]
+fn an_annular_light_needs_ordered_radii() {
+    let mut v = eye_in_hand();
+    v["lights"] = light_table(0.125, 0.35);
+    scene(v.clone()).validate().expect("valid light table");
+    v["lights"] = light_table(0.0, 0.35);
+    scene(v.clone())
+        .validate()
+        .expect("a disc is an annulus too");
+    for (inner, outer) in [(0.35, 0.125), (0.2, 0.2), (-0.01, 0.35)] {
+        v["lights"] = light_table(inner, outer);
+        let err = scene(v.clone()).validate().unwrap_err();
+        assert_eq!(err.issues.len(), 1, "{err}");
+        assert_eq!(err.issues[0].path, "lights[0].shape", "{err}");
+    }
+}
+
+#[test]
+fn a_target_surface_is_checked_under_its_path() {
+    let mut v = eye_in_hand();
+    v["targets"][0]["surface"] = json!({"white_reflectance": 0.2, "black_reflectance": 0.025,
+        "specular": {"refractive_index": 1.57, "lobe_fwhm_rad": 0.26},
+        "cover": {"thickness_m": 0.002, "finish": {"type": "anti_glare", "lobe_fwhm_rad": 0.1}}});
+    let ok = scene(v.clone());
+    ok.validate().expect("valid surface");
+    assert_eq!(
+        ok.targets[0]
+            .surface
+            .as_ref()
+            .unwrap()
+            .cover
+            .as_ref()
+            .unwrap()
+            .refractive_index,
+        1.5
+    );
+    v["targets"][0]["surface"]["black_reflectance"] = json!(0.5);
+    v["targets"][0]["surface"]["cover"]["thickness_m"] = json!(0.0);
+    let err = scene(v).validate().unwrap_err();
+    let paths: Vec<&str> = err.issues.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "targets[0].surface.black_reflectance",
+            "targets[0].surface.cover.thickness_m"
+        ]
+    );
+}
+
 #[test]
 fn frame_graph_orders_parents_first_and_composes_poses() {
     let s = scene(eye_in_hand());

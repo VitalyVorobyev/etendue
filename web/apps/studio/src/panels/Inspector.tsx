@@ -1,4 +1,4 @@
-import type { CameraSpec, Iso3Schema, LaserSpec, LightSpec, SceneSpec } from "@etendue/wasm";
+import type { CameraSpec, Iso3Schema, LaserSpec, SceneSpec } from "@etendue/wasm";
 import { Badge, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useState } from "react";
@@ -9,8 +9,18 @@ import { useThrottledPlayhead } from "../kernel/useThrottled";
 import { entityOf, listOf, renameEntity, updateEntity } from "../scene/edit";
 import type { Doc, Preview } from "../state/studio";
 import { Fold, RowLabel, Rows } from "./controls/Fold";
-import { type Live, NumberRow, PoseReadout, PoseRows, SliderRow, poseSummary } from "./controls/SliderRow";
+import {
+  type FieldLive,
+  type Live,
+  NumberRow,
+  PoseReadout,
+  PoseRows,
+  SliderRow,
+  poseSummary,
+} from "./controls/SliderRow";
+import { LightDetails } from "./LightDetails";
 import { RigBuilder } from "./RigBuilder";
+import { SurfaceEditor } from "./SurfaceEditor";
 import { TargetEditor } from "./TargetEditor";
 import { countRender } from "../state/renders";
 import { KernelError } from "./KernelError";
@@ -52,9 +62,6 @@ function IdField({ id, onRename }: { id: string; onRename: ((to: string) => bool
     />
   );
 }
-
-/** A live edit of one field of `entity`: `with(v)` is the entity with the new value. */
-type FieldLive = <T>(with_: (v: T) => object) => Live<T> | null;
 
 /** Numeric fields of a tagged parameter object (`{type, …numbers}`). */
 function NumberFields({
@@ -220,40 +227,6 @@ function LaserDetails({ laser, field }: { laser: LaserSpec; field: FieldLive }) 
           step={1}
           live={field<number>((waist_distance_m) => ({ ...laser, waist_distance_m: Math.max(0, waist_distance_m) }))}
         />
-      </Rows>
-    </Fold>
-  );
-}
-
-function LightDetails({ light, field }: { light: LightSpec; field: FieldLive }) {
-  return (
-    <Fold title="Light" summary={`${light.shape.type} · ${withUnit(light.power_w, 0, "W")}`}>
-      <Rows>
-        <SliderRow
-          label="power"
-          value={light.power_w}
-          unit="W"
-          precision={1}
-          range={[0, 500]}
-          limits={[0, 1e6]}
-          step={1}
-          live={field<number>((power_w) => ({ ...light, power_w }))}
-        />
-        {(["r", "g", "b"] as const).map((c, i) => (
-          <SliderRow
-            key={c}
-            label={c}
-            value={light.color[i]!}
-            precision={2}
-            range={[0, 1]}
-            limits={[0, 1]}
-            step={0.01}
-            live={field<number>((v) => ({
-              ...light,
-              color: light.color.map((x, j) => (j === i ? v : x)) as LightSpec["color"],
-            }))}
-          />
-        ))}
       </Rows>
     </Fold>
   );
@@ -481,24 +454,21 @@ export function Inspector({
     const light = scene.lights?.find((l) => l.id === selected);
     if (camera) details = <CameraDetails camera={camera} field={field} />;
     else if (laser) details = <LaserDetails laser={laser} field={field} />;
-    else if (target)
+    else if (target) {
+      const setTarget =
+        onEdit &&
+        ((next: typeof target, f: string) =>
+          onEdit(`set ${selected} ${f}`, (d) => ({
+            ...d,
+            scene: updateEntity(d.scene, selected, () => next),
+          })));
       details = (
         <Fold title="Target" summary={target.geometry.type}>
-          <TargetEditor
-            target={target}
-            extent={current.session.targetExtent(target.id)}
-            set={
-              onEdit &&
-              ((next, f) =>
-                onEdit(`set ${selected} ${f}`, (d) => ({
-                  ...d,
-                  scene: updateEntity(d.scene, selected, () => next),
-                })))
-            }
-          />
+          <TargetEditor target={target} extent={current.session.targetExtent(target.id)} set={setTarget} />
+          <SurfaceEditor target={target} set={setTarget} />
         </Fold>
       );
-    else if (light) details = <LightDetails light={light} field={field} />;
+    } else if (light) details = <LightDetails light={light} field={field} />;
     else if (robotSpec) details = <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />;
     else if (onEdit && scene.rigs?.some((r) => r.id === selected))
       details = (

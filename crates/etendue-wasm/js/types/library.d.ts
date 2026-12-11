@@ -1145,6 +1145,11 @@ export interface TargetPart {
          */
         width: number;
       };
+  /**
+   * Its surface optics, as a scene target holds them; a target made from the part copies
+   * them.
+   */
+  surface?: SurfaceSpec | null;
 }
 /**
  * A marker board circle: on square `(i, j)` (column, row), white or black.
@@ -1162,4 +1167,69 @@ export interface MarkerCircle {
    * Disk colour.
    */
   polarity: "white" | "black";
+}
+/**
+ * The optics of a target's surface.
+ */
+export interface SurfaceSpec {
+  /**
+   * Diffuse (Lambertian) reflectance of the pattern's dark state at the cell's wavelength,
+   * in `[0, 1]` and at most `white_reflectance`.
+   */
+  black_reflectance: number;
+  /**
+   * A transparent protective layer over the pattern.
+   */
+  cover?: CoverSpec | null;
+  /**
+   * The surface's own front interface (a film, a laminate, glossy ink); absent, the surface
+   * is purely diffuse.
+   */
+  specular?: SpecularSpec | null;
+  /**
+   * Diffuse (Lambertian) reflectance of the pattern's light state at the cell's wavelength,
+   * in `[0, 1]`.
+   */
+  white_reflectance: number;
+}
+/**
+ * A transparent plane-parallel cover over the pattern.
+ */
+export interface CoverSpec {
+  /**
+   * The cover's top surface.
+   */
+  finish:
+    | {
+        type: "clear";
+      }
+    | {
+        /**
+         * Full width at half maximum of the reflected lobe, radians, in `(0, π)`.
+         */
+        lobe_fwhm_rad: number;
+        type: "anti_glare";
+      };
+  /**
+   * Refractive index, `> 1`; default 1.5 (a typical glass or acrylic).
+   */
+  refractive_index?: number;
+  /**
+   * Thickness, metres, `> 0`.
+   */
+  thickness_m: number;
+}
+/**
+ * A specular interface: Fresnel reflection with a rough lobe.
+ */
+export interface SpecularSpec {
+  /**
+   * Full width at half maximum of the specular lobe, radians, in `(0, π)`.
+   */
+  lobe_fwhm_rad: number;
+  /**
+   * Refractive index of the interface, `> 1`. Its normal-incidence reflectance is
+   * `F0 = ((n − 1) / (n + 1))²`.
+   */
+  refractive_index: number;
 }

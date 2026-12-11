@@ -200,3 +200,6 @@ G0.1 wasm/native projection parity
   aim (`waist_distance_m`). Result: 216,624 values, **0 mismatches**.
 - Re-run 2026-10-19 on branch `p11b/slices`: the ring's sharp ranges along each camera's axis
   (`rigSharpness`, JSON text) are added. Result: 216,630 values, **0 mismatches**.
+- Re-run 2026-12-11 on `b96c03d` (branch `p24b/scene-photometry`), after the scene gained the
+  annular light and the target surface (types only; the probe is unchanged). Result: 219,176
+  values, **0 mismatches**.
