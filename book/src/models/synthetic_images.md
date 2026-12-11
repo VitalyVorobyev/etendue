@@ -85,7 +85,8 @@ and stripe](../laser.md#laser-images).
 - **Pinhole sharpness.** The renders have no defocus, no diffraction and no motion blur: the
   only blur is the pixel's own area. Compare with [Defocus and the blur budget](blur.md), which
   is a design tool, not part of the image model.
-- **No vignetting, no chromatic aberration, no rolling shutter.**
+- **No vignetting by default, no chromatic aberration, no rolling shutter.** A photometric
+  sensor (`--photometric`) adds the geometric falloff of [The camera equation](photometry.md).
 - **The scene is what Blender renders**: path-traced with a fixed seed and lit by the scene's
   lights and a uniform environment (`--ambient`). On the CPU (`--cpu`) a render repeats bit for
   bit; on the GPU, repeated renders differ by about $10^{-8}$ of the radiance on average (a few
