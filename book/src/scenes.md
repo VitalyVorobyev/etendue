@@ -42,8 +42,8 @@ another item's id (a rig, a frame), or a robot link, `"<robot>/<link>"` (for exa
 | `rigs` | An optional `layout` that makes its cameras and lasers ([below](#rig-layouts)). |
 | `cameras` | `resolution` `[width, height]`; `params`, the camera model ([below](#cameras)); optionally `optics`, its physical optics. |
 | `lasers` | A line laser: `fan_half_angle` (rad, below π/2), `fan_length` (its reach, m), `wavelength_nm`, `beam_waist_m` (the 1/e² radius); optionally `waist_distance_m` (where it is focused: the waist's distance from the laser along each ray; default 0, at the laser), `power_w` (for laser images; default 0.5 mW) and `camera` (the one camera that images it, in a rig with one laser per camera). The fan lies in the laser's local `x = 0` plane and opens symmetrically about +Z. |
-| `lights` | `power_w`, linear RGB `color` (each 0–1), and a `shape`: `point` (`radius_m`), `spot` (`cone_angle`, the full angle; `blend`, the soft edge, 0–1) or `area` (`size_m` `[x, y]`, emitting along +Z). |
-| `targets` | `geometry`: a `printed` target, a `board` or a `rectangle` ([below](#targets)). |
+| `lights` | `power_w`, linear RGB `color` (each 0–1), and a `shape`: `point` (`radius_m`), `spot` (`cone_angle`, the full angle; `blend`, the soft edge, 0–1), `area` (`size_m` `[x, y]`, emitting along +Z) or `annulus` (`inner_radius_m`, `outer_radius_m`: a flat ring, a light table, in the light's `z = 0` plane, emitting along +Z). |
+| `targets` | `geometry`: a `printed` target, a `board` or a `rectangle`; optionally `surface`, its optics ([below](#targets)). |
 | `parts` | `mesh`: a glTF binary file, relative to the scene, in the part's frame, in metres. |
 
 A short eye-in-hand scene:
@@ -124,6 +124,22 @@ detector. A calibration-rs dataset (`dataset.json`) is written only for the targ
 takes: a `board`, a printed chessboard (without `inner_square_rel`), and a printed ChArUco board
 in OpenCV's layout with one-bit borders. For the other kinds `etendue gt` writes the ground
 truth alone.
+
+### Surface optics
+
+A target may carry a `surface`: how its pattern reflects light at the cell's wavelength. Without
+one, renders draw fixed ink and paper.
+
+| Field | Meaning |
+|---|---|
+| `white_reflectance`, `black_reflectance` | Diffuse (Lambertian) reflectance of the pattern's light and dark states, 0–1, black at most white. |
+| `specular` | Optional: the surface's own glossy front, `refractive_index` (above 1) and `lobe_fwhm_rad` (the full width at half maximum of its lobe). |
+| `cover` | Optional: a transparent layer over the pattern, `thickness_m`, `refractive_index` (default 1.5) and a `finish`, `{"type": "clear"}` or `{"type": "anti_glare", "lobe_fwhm_rad": …}`. |
+
+An annular light emits `power_w` in all, as an ideal Lambertian emitter of uniform radiance: its
+area is `A = π (r_out² − r_in²)` and its radiance `power_w / (π A)`. Scenes can describe annular
+lights and target surfaces today; renders do not use them yet, and `etendue render` refuses an
+annular light.
 
 ## Rig layouts
 

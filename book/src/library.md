@@ -100,7 +100,7 @@ carry:
 | `sensor` | `sensors` | `pixel_pitch_m`, `resolution`; when known, `well_depth_e`, `read_noise_e`, `peak_qe`, `qe_curve` (`[[nm, qe], …]`, wavelengths increasing) and `dark_current_e_per_s`, which the [stripe radiometry](models/radiometry.md) uses |
 | `lens` | `lenses` | `focal_length_m`, `min_f_number` (the widest aperture), `mount` (`c_mount`, `cs_mount`, `f_mount`, `m12`, `other`); `principal_gap_m` and `entrance_pupil_m` (0 for a thin lens); `focusing`; when known, `fov_diagonal_deg` and `mtf50_lp_mm` |
 | `laser` | `lasers` | `wavelength_nm`, `fan_half_angle`; when known, `beam_waist_m`, `waist_distance_m` (where it is focused; absent, the laser is focusable and a head design focuses it) and `power_mw` |
-| `target` | `targets` | `geometry`: a target as a scene holds it ([Targets](scenes.md#targets)) |
+| `target` | `targets` | `geometry`: a target as a scene holds it ([Targets](scenes.md#targets)); optionally `surface`, its [surface optics](scenes.md#surface-optics), which a target made from it copies |
 | `camera` | `cameras` | a camera design: its model, image size and, when physical, its optics ([Physical cameras](physical_cameras.md)) |
 | `head` | `heads` | a laser-triangulation head: a physical camera, a laser, the laser's pose on the camera's body (`camera_se3_laser`), its fan length, and the window it must work in (`near_m`, `far_m`, `width_m`, `max_blur_px`) |
 | `rig` | `rigs` | a rig layout, its camera and lasers included ([Rig layouts](scenes.md#rig-layouts)) |
@@ -125,7 +125,7 @@ etendue project check examples
 ```
 
 ```text
-project ok: etendue examples: 6 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 2 rigs, 3 sensors, 2 targets, 0 robot(s)
+project ok: etendue examples: 6 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 2 rigs, 3 sensors, 4 targets, 0 robot(s)
 ```
 
 The check covers:
