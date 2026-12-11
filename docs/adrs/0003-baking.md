@@ -78,6 +78,20 @@ released in 2024.
       margin, smallest Jacobian singular value, IK source, and warnings.
     - Gate G1.4 (`docs/measurements/g1_4_motion.md`) checks the limits,
       captures at rest, and straight PTP on every library robot.
+- *Amended 2026-12-11 (P24d): recorded poses.* A real cell's robot is in no
+  library, so its replay (`etendue real replay`) has no robot model to bake.
+  - Its baked scenario is built from the recorded robot poses instead of a
+    scenario: one stop-and-shoot capture per recorded view. Two scene frames
+    stand for the robot: `base`, and `tcp` (a free frame, child of `base`).
+    In capture `k`, `tcp` is posed by the recorded `base_se3_tcp`, and
+    everything mounted below it moves with it. Every other frame follows the
+    scene's own mounts (`FrameGraph::resolve`). No FK or IK runs.
+  - The format does not change: a baked scenario already carries any frame's
+    pose per sample, and its `robots` list is empty.
+  - Which frames are the robot is not in the baked file. The ground-truth
+    emitter takes them as an argument (`etendue_synth::dataset::RecordedRobot`),
+    which sets the hand-eye topology and `base_se3_tcp` the way a robot model
+    would. `etendue gt` never passes one, so its output is unchanged.
 - **Consumers only apply transforms.** The web `FrameTreeRuntime`, the Blender
   script, and the dataset exporter read `world_se3_frame` and never compute a
   pose from joint values.

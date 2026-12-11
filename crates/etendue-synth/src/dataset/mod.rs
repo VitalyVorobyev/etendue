@@ -82,6 +82,24 @@ pub fn emit_scene(
     options: &EmitOptions,
     occluders: &Occluders,
 ) -> Result<Bundle> {
+    emit_scene_with(scene, baked, manifests, prints, options, occluders, None)
+}
+
+/// [`emit_scene`] for a cell whose robot is `recorded`: two scene frames posed by recorded robot
+/// poses instead of a robot model ([`RecordedRobot`]). `None` is [`emit_scene`].
+///
+/// # Errors
+///
+/// As [`emit_scene`].
+pub fn emit_scene_with(
+    scene: &SceneSpec,
+    baked: &BakedScenario,
+    manifests: &[RobotManifest],
+    prints: &TargetPrints,
+    options: &EmitOptions,
+    occluders: &Occluders,
+    recorded: Option<&RecordedRobot>,
+) -> Result<Bundle> {
     let [target] = scene.targets.as_slice() else {
         return Err(Error::InvalidInput(format!(
             "ground truth needs exactly one target; the scene has {}",
@@ -102,7 +120,23 @@ pub fn emit_scene(
             ))
         })?
         .points;
-    emit(scene, baked, manifests, &points, options, occluders)
+    emit_with(
+        scene, baked, manifests, &points, options, occluders, recorded,
+    )
+}
+
+/// A robot known by its recorded poses alone (a real cell's, `etendue real replay`): the scene
+/// frames of its base and its flange (TCP), with no robot model. The baked scenario poses `tcp`
+/// at every capture from the recorded `base_se3_tcp` (ADR 0003, amended 2026-12-11); what hangs
+/// below `tcp` moves with the robot, and the hand-eye is between the two frames.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedRobot {
+    /// The robot's id in the ground truth's hand-eye.
+    pub robot: String,
+    /// The scene frame of the robot's base.
+    pub base: String,
+    /// The scene frame of its flange; also the hand-eye's `tcp_link`.
+    pub tcp: String,
 }
 
 /// Build the dataset bundle.
@@ -135,6 +169,23 @@ pub fn emit(
     points: &[BoardPoint],
     options: &EmitOptions,
     occluders: &Occluders,
+) -> Result<Bundle> {
+    emit_with(scene, baked, manifests, points, options, occluders, None)
+}
+
+/// [`emit`] for a cell whose robot is `recorded` ([`emit_scene_with`]).
+///
+/// # Errors
+///
+/// As [`emit`].
+pub fn emit_with(
+    scene: &SceneSpec,
+    baked: &BakedScenario,
+    manifests: &[RobotManifest],
+    points: &[BoardPoint],
+    options: &EmitOptions,
+    occluders: &Occluders,
+    recorded: Option<&RecordedRobot>,
 ) -> Result<Bundle> {
     let bad = |m: String| Err(Error::InvalidInput(m));
     if scene.cameras.is_empty() {
@@ -181,7 +232,14 @@ pub fn emit(
     }
 
     let mount = rig.clone().unwrap_or_else(|| scene.cameras[0].id.clone());
-    let robot = match (anchor(scene, &mount)?, anchor(scene, &target.id)?) {
+    // A recorded robot carries what hangs below its flange frame.
+    let anchor_of = |id: &str| match recorded {
+        Some(r) if id == r.tcp || mounted_on(scene, id, &r.tcp) => Ok(Anchor::Robot {
+            robot: r.robot.clone(),
+        }),
+        _ => anchor(scene, id),
+    };
+    let robot = match (anchor_of(&mount)?, anchor_of(&target.id)?) {
         (Anchor::World, Anchor::World) => None,
         (Anchor::Robot { robot }, Anchor::World) => Some((robot, true)),
         (Anchor::World, Anchor::Robot { robot }) => Some((robot, false)),
@@ -244,6 +302,9 @@ pub fn emit(
     let poses = Poses::new(baked);
     let first = captures[0];
     let robot_links = match &robot {
+        Some(_) if recorded.is_some() => {
+            recorded.map(|r| (r.base.clone(), r.tcp.clone(), r.tcp.clone()))
+        }
         Some((id, _)) => {
             let i = scene
                 .robots
