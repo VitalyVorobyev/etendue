@@ -139,8 +139,9 @@ the studio stays P6 work (PLAN P6-1, P6-3).
   (P0-2).
   *Amended 2026-11-28 (user decision):* the `[patch.crates-io]` to a sibling
   checkout is gone too. etendue builds against crates.io's calibration-rs only
-  (`=1.0.0-rc.1`), and CI clones no calibration-rs. An unreleased calibration-rs
-  is tried with a local, uncommitted `cargo --config` patch file.
+  (`=1.0.0-rc.1` then; the current exact pin is in the root `Cargo.toml`), and CI
+  clones no calibration-rs. An unreleased calibration-rs is tried with a local,
+  uncommitted `cargo --config` patch file.
 
 ### 6. Superseded constraints
 

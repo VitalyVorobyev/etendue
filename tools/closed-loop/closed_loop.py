@@ -343,7 +343,7 @@ def run_laserline(
     """The joint rig hand-eye laserline problem, its warm-start rig hand-eye's intrinsics started
     from `seed` (`RigIntrinsicsManualInit`) when there is one.
 
-    calibration-rs seeds a rig's intrinsics only in a run, not in its config (1.0.0-rc.3), so a
+    calibration-rs seeds a rig's intrinsics only in a run, not in its config (still in 1.1.0), so a
     seeded warm start is run here on `handeye_input` (the same views without the laser) and the
     joint solve starts from its result, as calibration-rs's own seeded warm start does.
     """
