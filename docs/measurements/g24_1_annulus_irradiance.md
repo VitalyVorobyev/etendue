@@ -7,10 +7,12 @@
   `etendue_core::radiometry::annulus`, on the axis and at the corner of a 209.66 × 157.25 mm
   target (ρ_corner = 131 mm): **within 2 % at all six points**. On the axis the closed form is
   E/(πL) = 0.118, 0.462 and 0.429 at the three heights.
-- **Result: PASS.** Worst 0.105 % (h = 175 mm, on the axis); every point within one to two
-  Monte Carlo standard errors.
-- Measured: 2026-12-11, on etendue commit `73bc2b6` (branch `p24c/light-table-render`), calibration-rs
-  1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro).
+- **Result: PASS.** Worst 0.072 % (h = 175 mm, at the corner); every point within one Monte
+  Carlo standard error.
+- Measured: 2026-12-11, on etendue commit `SHA_FINAL` (branch `p24c/light-table-render`),
+  calibration-rs 1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro). The first run (commit
+  `73bc2b6`) had Cycles' adaptive sampling on: worst 0.105 %, with about twice the standard
+  errors (note 3).
 
 ## Procedure
 
@@ -32,7 +34,7 @@ cargo test --release -p etendue-cli --test g24_1_light_table -- --ignored --noca
   looking up its axis (through the hole), on the GPU (Metal), 1024 samples per pixel, seed 0, no
   ambient light (`ambient = 0`). Photometric settings (the job has a radiance): refractive and
   reflective caustics on, `blur_glossy` 0, clamps off, 32 bounces (diffuse 8, glossy 16,
-  transmission 32, transparent 8).
+  transmission 32, transparent 8), adaptive sampling off.
 - **Measurement:** every pixel whose centre's ray meets the plane within 6 mm of the probe point
   and at least 1.5 mm inside the plane's edges (the probe at the corner moves the window's mean
   inward, to ρ ≈ 126.5 mm), the mean of the three channels. The closed form is evaluated per pixel
@@ -44,13 +46,13 @@ cargo test --release -p etendue-cli --test g24_1_light_table -- --ignored --noca
 ```text
 G24.1: table r 0.125–0.35 m, L = 1 W/(m²·sr), plane ρ = 0.9, 1024 samples/px
     h mm    ρ mm    px      render      closed     error       SE  E/(πL) at the mean ρ
-      50     4.0  2348    0.106278    0.106344   -0.063%   0.068%  0.1181
-      50   126.6   267    0.528136    0.527960   +0.033%   0.063%  0.5866
-     175     4.0   308    0.415633    0.416070   -0.105%   0.077%  0.4623
-     175   126.8    39    0.497396    0.497351   +0.009%   0.203%  0.5526
-     300     4.0   112    0.385910    0.385689   +0.057%   0.105%  0.4285
-     300   126.4    11    0.381552    0.381551   +0.000%   0.319%  0.4239
-  worst 0.105% (gate 2%): PASS
+      50     4.0  2348    0.106345    0.106344   +0.001%   0.029%  0.1181
+      50   126.6   267    0.527870    0.527960   -0.017%   0.026%  0.5866
+     175     4.0   308    0.416078    0.416070   +0.002%   0.036%  0.4623
+     175   126.8    39    0.497708    0.497351   +0.072%   0.094%  0.5526
+     300     4.0   112    0.385586    0.385689   -0.027%   0.032%  0.4285
+     300   126.4    11    0.381634    0.381551   +0.022%   0.072%  0.4239
+  worst 0.072% (gate 2%): PASS
 ```
 
 At the exact corner (ρ = 131.0 mm) the closed form gives E/(πL) = 0.627, 0.557 and 0.423 at the three
@@ -64,3 +66,7 @@ heights; the probe window's mean ρ is 4.5 mm inside it, and the comparison is p
 2. **Emission strength is radiance.** Blender's Emission shader of strength S on a mesh gives
    radiance S W/(m²·sr) in the EXR (as `laser_render` already relies on); the table's strength
    is `annulus_radiance(power, a, b)`. Sampling: the material's emission sampling is `FRONT`.
+3. **Adaptive sampling.** Cycles samples adaptively by default: a pixel stops once its noise
+   estimate is below a threshold (0.01), so `samples` is a maximum. The first run had it on
+   (worst 0.105 %, standard errors 0.063–0.319 %). Photometric jobs now turn it off, and every
+   pixel takes all its samples: the standard errors halve (0.026–0.094 %).

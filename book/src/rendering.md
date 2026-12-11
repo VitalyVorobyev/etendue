@@ -118,13 +118,20 @@ A scene without annular lights or target surfaces renders exactly as before.
   glass–pattern interface. A cover needs a planar target.
 
 When either is present, the render traces refractive caustics, keeps glossy reflections sharp,
-follows up to 32 bounces and does not clamp bright paths, so the radiance is unbiased.
+follows up to 32 bounces, does not clamp bright paths and takes every sample asked for (no
+adaptive sampling), so the radiance is unbiased and its noise falls with `--samples`.
+
 Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
-by chance: covered targets lit by small lights need many samples (a ring light 0.6 m away needs
-thousands per pixel), while a uniform environment (`--ambient`) lights them cleanly.
+when a sampled ray happens to hit the light. A covered target is therefore much noisier than a
+bare one at the same samples. Over a 125–350 mm light table, 175 mm away, white paper at 1024
+samples per pixel has 0.8 % relative noise bare and about 7 % under a 1.6 mm cover. Ring grids
+are still found at 256 samples. The noise reaches a sensor's own shot noise (about 0.7 %) at
+about 1 500 samples bare, but only at about 10⁵ covered. The smaller and farther the light, the
+worse it gets. A uniform environment (`--ambient`) lights covered targets cleanly. The numbers
+are in `docs/measurements/g24_3_cover.md` in the repository.
 
 The light table and the cover were checked against their closed forms: the irradiance of the
-ring on a plane within 0.11 % on and off its axis, the reflectance of a clear cover within
+ring on a plane within 0.08 % on and off its axis, the reflectance of a clear cover within
 0.01 % of `F0`, and the image shift a 1.6 mm cover causes at up to 50° within 0.05 px of the
 ground truth's prediction.
 

@@ -32,7 +32,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current |
 | | [g4_2_corner_bias.md](g4_2_corner_bias.md) | G4.2 corner bias | characterisation (mis-set) |
 | | [p4_5_determinism.md](p4_5_determinism.md), [p4_6_sensor.md](p4_6_sensor.md) | P4-5, P4-6 | current |
-| | [g24_1_annulus_irradiance.md](g24_1_annulus_irradiance.md), [g24_3_cover.md](g24_3_cover.md) | G24.1 the light table's irradiance, G24.3 the cover's shift and reflectance | current |
+| | [g24_1_annulus_irradiance.md](g24_1_annulus_irradiance.md), [g24_3_cover.md](g24_3_cover.md) | G24.1 the light table's irradiance, G24.3 the cover's shift and reflectance, and a covered ring grid's convergence over the table | current |
 | Closed loop | [closed_loop.md](closed_loop.md), [g5_3_laser_closed_loop.md](g5_3_laser_closed_loop.md), [head_triangulation.md](head_triangulation.md) | G5.1, G5.3, G5.3b, G5.3c | current (re-run in calibration_rs_1_0) |
 | | [closed_loop_images.md](closed_loop_images.md), [p5_1c_saddle_point.md](p5_1c_saddle_point.md), [g5_2_laser_width.md](g5_2_laser_width.md) | P5-1b image loop, P5-1c, G5.2 | current (its gate is an open decision) |
 | Optics | [g9_1_g9_4_camera_model.md](g9_1_g9_4_camera_model.md) | G9.1, G9.4 physical camera | current |
@@ -91,6 +91,7 @@ python3 -m unittest discover -s crates/etendue-cli/blender/tests              # 
 cargo test --release -p etendue-cli --test g22a_render -- --ignored --nocapture   # G22a(2), robot meshes built
 cargo test --release -p etendue-cli --test g24_1_light_table -- --ignored --nocapture                 # G24.1
 cargo test --release -p etendue-cli --test g24_3_cover -- --ignored --nocapture --test-threads 1      # G24.3
+cargo test --release -p etendue-cli --test g24_3_convergence -- --ignored --nocapture                 # G24.3's convergence table
 cargo test --release -p etendue-cli --test ringgrid_print                     # ring-grid prints: ringgrid finds every marker
 # calibration-rs's ring-grid detector on a rendered dataset (etendue gt + etendue render into DIR)
 ETENDUE_RINGGRID_DATASET=DIR cargo test --release -p etendue-cli --test ringgrid_print -- --ignored --nocapture
