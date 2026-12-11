@@ -250,6 +250,33 @@ pub fn row_major(iso: &Isometry3<f64>) -> [f64; 16] {
     std::array::from_fn(|k| m[(k / 4, k % 4)])
 }
 
+/// The scene's lights as the job carries them.
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] for an annular light, which the renderer does not draw yet.
+fn job_lights(scene: &SceneSpec) -> Result<Vec<JobLight>> {
+    scene
+        .lights
+        .iter()
+        .map(|l| {
+            if matches!(l.shape, LightShape::Annulus { .. }) {
+                return Err(Error::InvalidInput(format!(
+                    "light `{}`: annular lights are not rendered yet",
+                    l.id
+                )));
+            }
+            Ok(JobLight {
+                id: l.id.clone(),
+                frame: l.id.clone(),
+                power_w: l.power_w,
+                color: l.color,
+                shape: l.shape.clone(),
+            })
+        })
+        .collect()
+}
+
 /// Build the job for every capture of `baked`.
 ///
 /// `meshes` are the scene's mesh files (robot links as `"<robot>/<link>"`
@@ -260,8 +287,8 @@ pub fn row_major(iso: &Isometry3<f64>) -> [f64; 16] {
 /// # Errors
 ///
 /// [`Error::InvalidInput`] if the scenario has no capture, a camera or frame
-/// is unknown, or a target's surface is undetermined (a `board` puzzleboard
-/// named by layout).
+/// is unknown, a target's surface is undetermined (a `board` puzzleboard
+/// named by layout), or a light is annular (not rendered yet).
 pub fn build_job(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -281,17 +308,7 @@ pub fn build_job(
                 .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", t.id)))
         })
         .collect::<Result<Vec<_>>>()?;
-    let lights: Vec<JobLight> = scene
-        .lights
-        .iter()
-        .map(|l| JobLight {
-            id: l.id.clone(),
-            frame: l.id.clone(),
-            power_w: l.power_w,
-            color: l.color,
-            shape: l.shape.clone(),
-        })
-        .collect();
+    let lights = job_lights(scene)?;
     let job_cameras = cameras
         .iter()
         .map(|(id, canonical)| {
@@ -455,5 +472,28 @@ mod tests {
         assert!((m[0]).abs() < 1e-15 && (m[1] + 1.0).abs() < 1e-15 && m[3] == 1.0);
         assert_eq!(&m[12..], &[0.0, 0.0, 0.0, 1.0]);
         assert_eq!(m[7], 2.0);
+    }
+
+    #[test]
+    fn an_annular_light_is_refused_until_it_is_rendered() {
+        let mut scene = SceneSpec::new();
+        scene.lights.push(etendue_scene::LightSpec {
+            id: "table".into(),
+            parent: etendue_scene::FrameRef::from(etendue_scene::WORLD),
+            parent_se3_self: Isometry3::identity(),
+            power_w: 50.0,
+            color: [1.0; 3],
+            shape: LightShape::Area { size_m: [0.2, 0.2] },
+        });
+        assert_eq!(job_lights(&scene).unwrap().len(), 1);
+        scene.lights[0].shape = LightShape::Annulus {
+            inner_radius_m: 0.125,
+            outer_radius_m: 0.35,
+        };
+        let err = job_lights(&scene).unwrap_err().to_string();
+        assert!(
+            err.contains("light `table`") && err.contains("annular"),
+            "{err}"
+        );
     }
 }

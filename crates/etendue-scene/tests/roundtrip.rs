@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use etendue_scene::{
-    BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent, FrameRef, FrameSpec,
-    LaserSpec, LightShape, LightSpec, ManifestJoint, ManifestLicense, ManifestSource,
-    ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec, ScenarioSpec, SceneSpec, Step,
-    TargetGeometry, TargetSpec,
+    BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent, CoverFinish, CoverSpec,
+    FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint, ManifestLicense,
+    ManifestSource, ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec, ScenarioSpec,
+    SceneSpec, SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
 };
 use nalgebra::{Isometry3, Quaternion, Translation3, UnitQuaternion};
 use proptest::collection::vec;
@@ -143,11 +143,11 @@ prop_compose! {
         rigs in vec((ident(), frame_ref(), pose()), 0..3),
         cameras in vec((ident(), frame_ref(), pose(), camera_params(), [1u32..10_000, 1u32..10_000]), 0..3),
         lasers in vec((ident(), frame_ref(), pose(), [num(), num(), num(), num()]), 0..3),
-        lights in vec((ident(), frame_ref(), pose(), num(), [num(), num(), num()], 0..3u8, [num(), num()]), 0..3),
+        lights in vec((ident(), frame_ref(), pose(), num(), [num(), num(), num()], 0..4u8, [num(), num()]), 0..3),
         targets in vec((ident(), frame_ref(), pose(), prop_oneof![
             board().prop_map(|board| TargetGeometry::Board { board }),
             (num(), num()).prop_map(|(width, height)| TargetGeometry::Rectangle { width, height }),
-        ]), 0..3),
+        ], proptest::option::of(surface())), 0..3),
         parts in vec((ident(), frame_ref(), pose(), ".{0,12}"), 0..3),
         description in proptest::option::of(".{0,20}"),
     ) -> SceneSpec {
@@ -169,14 +169,38 @@ prop_compose! {
                 shape: match shape {
                     0 => LightShape::Point { radius_m: s[0] },
                     1 => LightShape::Spot { cone_angle: s[0], blend: s[1] },
-                    _ => LightShape::Area { size_m: s },
+                    2 => LightShape::Area { size_m: s },
+                    _ => LightShape::Annulus { inner_radius_m: s[0], outer_radius_m: s[1] },
                 },
             }).collect(),
-            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry)| TargetSpec { id, parent, parent_se3_self, geometry }).collect(),
+            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface }).collect(),
             parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { id, parent, parent_se3_self, mesh }).collect(),
             description,
         }
     }
+}
+
+fn surface() -> impl Strategy<Value = SurfaceSpec> {
+    (
+        [num(), num()],
+        proptest::option::of([num(), num()]),
+        proptest::option::of((num(), num(), proptest::option::of(num()))),
+    )
+        .prop_map(|([white, black], specular, cover)| SurfaceSpec {
+            white_reflectance: white,
+            black_reflectance: black,
+            specular: specular.map(|[refractive_index, lobe_fwhm_rad]| SpecularSpec {
+                refractive_index,
+                lobe_fwhm_rad,
+            }),
+            cover: cover.map(|(thickness_m, refractive_index, lobe)| CoverSpec {
+                thickness_m,
+                refractive_index,
+                finish: lobe.map_or(CoverFinish::Clear, |lobe_fwhm_rad| CoverFinish::AntiGlare {
+                    lobe_fwhm_rad,
+                }),
+            }),
+        })
 }
 
 fn step() -> impl Strategy<Value = Step> {

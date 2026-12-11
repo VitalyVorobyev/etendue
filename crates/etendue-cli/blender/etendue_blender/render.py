@@ -151,7 +151,11 @@ def target(entry, light_mat, dark_mat):
 
 def light(entry):
     shape = entry["shape"]
-    kind = {"point": "POINT", "spot": "SPOT", "area": "AREA"}[shape["type"]]
+    kinds = {"point": "POINT", "spot": "SPOT", "area": "AREA"}
+    if shape["type"] not in kinds:
+        # An annulus (the light table) is scene vocabulary the renderer does not draw yet.
+        raise ValueError(f"light {entry['id']!r}: a {shape['type']!r} light is not rendered yet")
+    kind = kinds[shape["type"]]
     data = bpy.data.lights.new(entry["id"], kind)
     data.energy = float(entry["power_w"])
     data.color = tuple(entry["color"])

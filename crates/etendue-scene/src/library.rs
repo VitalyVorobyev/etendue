@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::entity::TargetGeometry;
 use crate::optics::Focusing;
 use crate::rig::{CameraTemplate, RigLayout};
+use crate::surface::SurfaceSpec;
 use crate::validate::{Issue, Issues, ValidationError};
 
 /// A library file's version alone: what to read first (the rest of the file is ignored).
@@ -238,6 +239,10 @@ pub struct LaserPart {
 pub struct TargetPart {
     /// What it is, as a scene target holds it.
     pub geometry: TargetGeometry,
+    /// Its surface optics, as a scene target holds them; a target made from the part copies
+    /// them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<SurfaceSpec>,
 }
 
 /// Where a head must work: a window in its laser plane, measured from the laser's origin.
@@ -517,6 +522,9 @@ impl LibraryItem {
                 }
             }
         }
+        if let Some(s) = self.target.as_ref().and_then(|t| t.surface.as_ref()) {
+            s.check(&mut issues, "target.surface");
+        }
         if let Some(r) = &self.rig {
             r.layout.check(&mut issues, "rig.layout");
         }
@@ -647,6 +655,30 @@ mod tests {
             .map(|i| i.path)
             .collect();
         assert_eq!(paths, ["origin.reference", "origin.sha256"]);
+    }
+
+    #[test]
+    fn a_target_part_carries_a_checked_surface() {
+        let text = r#"{ "version": 2, "id": "ring", "name": "Ring grid",
+            "target": { "geometry": { "type": "rectangle", "width": 0.2, "height": 0.15 },
+                "surface": { "white_reflectance": 0.72, "black_reflectance": 0.05,
+                    "specular": { "refractive_index": 1.5, "lobe_fwhm_rad": 0.5 } } } }"#;
+        let item = read(text).unwrap();
+        item.validate().unwrap();
+        // Optional and additive: a version 1 file may carry it too.
+        read(&text.replace(r#""version": 2"#, r#""version": 1"#))
+            .unwrap()
+            .validate()
+            .unwrap();
+        let bad = read(&text.replace("1.5,", "0.9,")).unwrap();
+        let paths: Vec<_> = bad
+            .validate()
+            .unwrap_err()
+            .issues
+            .into_iter()
+            .map(|i| i.path)
+            .collect();
+        assert_eq!(paths, ["target.surface.specular.refractive_index"]);
     }
 
     #[test]

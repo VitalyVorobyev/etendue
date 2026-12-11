@@ -1,6 +1,6 @@
 //! Light sources.
 //!
-//! Directional lights (spot, area) emit along their local **+Z** axis — the
+//! Directional lights (spot, area, annulus) emit along their local **+Z** axis — the
 //! same forward axis as cameras and lasers. Renderer backends convert at
 //! their edge (Blender lights emit along local −Z).
 
@@ -53,5 +53,16 @@ pub enum LightShape {
     Area {
         /// Extent `[x, y]` in metres.
         size_m: [f64; 2],
+    },
+    /// A flat ring (a light table) in the local `z = 0` plane, centred on the
+    /// origin, emitting along +Z as an ideal Lambertian emitter of uniform
+    /// radiance. `power_w` is the total emitted radiant power, so its area is
+    /// `A = π (r_out² − r_in²)`, its exitance `M = power_w / A` and its
+    /// radiance `L = M / π`.
+    Annulus {
+        /// Inner radius `r_in` in metres, `≥ 0` (`0` = a disc).
+        inner_radius_m: f64,
+        /// Outer radius `r_out` in metres, `> inner_radius_m`.
+        outer_radius_m: f64,
     },
 }

@@ -47,6 +47,7 @@ pub mod report;
 pub mod rig;
 pub mod robot;
 pub mod scenario;
+pub mod surface;
 pub mod validate;
 
 use std::collections::BTreeMap;
@@ -83,6 +84,7 @@ pub use robot::{
 pub use scenario::{
     AngleSteps, GeneratorSpec, ScenarioSpec, SphereGenerator, Step, Visibility, default_capture_id,
 };
+pub use surface::{CoverFinish, CoverSpec, SpecularSpec, SurfaceSpec};
 pub use validate::{Issue, UNIT_QUATERNION_TOLERANCE, ValidationError};
 
 use validate::Issues;
@@ -199,8 +201,8 @@ impl SceneSpec {
     /// Checks the version; id syntax and uniqueness; unit-quaternion poses;
     /// parent references (grammar, existence of the entity or robot, no bare
     /// robot ids, no cycles); and per-entity parameters (camera resolution
-    /// and buildable projection, laser fan, target extent, light power and
-    /// colour).
+    /// and buildable projection, laser fan, target extent and surface, light
+    /// power, colour and shape).
     ///
     /// That a `"<robot>/<link>"` link exists is checked by
     /// [`FrameGraph::build`] once the robot models are loaded.
@@ -338,6 +340,9 @@ impl SceneSpec {
                 }
                 TargetGeometry::Board { .. } => {}
             }
+            if let Some(surface) = &t.surface {
+                surface.check(issues, &format!("targets[{i}].surface"));
+            }
         }
         for (i, l) in self.lights.iter().enumerate() {
             let path = format!("lights[{i}]");
@@ -374,6 +379,24 @@ impl SceneSpec {
                 LightShape::Area { size_m } => {
                     issues.check_positive(&format!("{path}.shape.size_m[0]"), size_m[0]);
                     issues.check_positive(&format!("{path}.shape.size_m[1]"), size_m[1]);
+                }
+                LightShape::Annulus {
+                    inner_radius_m,
+                    outer_radius_m,
+                } => {
+                    if !(inner_radius_m.is_finite()
+                        && outer_radius_m.is_finite()
+                        && 0.0 <= inner_radius_m
+                        && inner_radius_m < outer_radius_m)
+                    {
+                        issues.push(
+                            format!("{path}.shape"),
+                            format!(
+                                "needs finite radii with 0 ≤ inner_radius_m < outer_radius_m, \
+                                 got {inner_radius_m} and {outer_radius_m}"
+                            ),
+                        );
+                    }
                 }
             }
         }
