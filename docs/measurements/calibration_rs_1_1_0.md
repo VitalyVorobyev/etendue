@@ -77,6 +77,98 @@ or on rc.1 ([calibration_rs_1_0.md](calibration_rs_1_0.md)):
 - the per-crate `--all-features` clippy and tests, the Blender script tests, `cargo doc`, the web
   checks and the studio e2e. CI runs them on the PR.
 
+P24a re-ran these, and found R1 failing: see [P24a](#p24a-r1-t1-p1-g20e-and-the-full-checks).
+
+## P24a: R1, T1, P1, G20e and the full checks
+
+### When and where
+
+- Measured 2026-12-11, Apple M4 Pro, macOS 27.2, rustc 1.95.0, bun 1.4.2, node 24.20.
+- etendue branch `p24a/calibration-rs-1.1`, commit `826b7d6` (on `main` at `f04dd9f`, this
+  record's bump). R1's and G20e's `vcal` is `cargo install vision-calibration-cli --version =1.1.0
+  --locked`, into a scratch root. `kuka_1` and `DS8` come from `vcal sample fetch`.
+
+### What changed upstream that touches etendue
+
+The section above names only ringgrid 0.19 for rc.4. The full list since rc.1 that etendue meets:
+- **The export's image manifest (rc.2).** An export carries `diagnostics.image_manifest`, the
+  image of each view it used. The dataset runner leaves its root at `.`, the dataset folder;
+  `vcal run -o` restates it for the folder it writes to (`ImageManifest::rebased`). etendue kept
+  `.` in its run folder, where it names the wrong folder. **R1 failed on it:** on `kuka_1` every
+  number agreed (max |Δ| 0) and the one string `export.diagnostics.image_manifest.root` differed
+  (`.` against the dataset's absolute folder). `etendue real calibrate` now rebases from the
+  dataset folder to the run's, and `--export` from the export's folder to the run's. This was in
+  the tree since rc.3 (#99); R1 was last run on rc.1.
+- **Opt-in models (rc.4, 1.1.0).** A transparent cover over the target (`target.cover` in the
+  planar and rig configs, `target_cover` in a manifest), a blur shift of feature centres
+  (`target.blur_shift`), ring-centre covariance (`[detector.ringgrid] covariance`), robust rig
+  initialisation (`rig.pose_averaging`) and `intrinsics_init.hold_fixed_k1_k2`. etendue sends none
+  of them, and its procedures do not offer them (P21's business). `strict` reads them exactly
+  where calibration-rs does: a unit test (`calibrate::upstream`) checks each new key passes on
+  the workflows that read it and is refused on the others. A default calibration-rs does not write
+  back (`rig.pose_averaging = {"kind": "mean"}`, `hold_fixed_k1_k2 = false`) is refused too; the
+  test pins that, and `strict`'s documentation says to send only non-defaults.
+- `target_cover` is on the manifest (`DatasetSpec`), not on `TargetSpec`, which etendue-scene
+  embeds: the schemas do not drift (`emit-schemas --check`, `generate:types:check`).
+- The detector stack and the nalgebra split are as above; `check-layering`'s detector list
+  (calib-targets, projective-grid, ringgrid) is unchanged.
+
+### Gates
+
+| Gate | Before (record) | 1.1.0 (P24a) | Result |
+|---|---|---|---|
+| R1 `kuka_1` | 30 / 30 views, mean 0.1347 px, rms 0.1077 px, 0 of 230 298 differ (rc.1) | 30 / 30, mean 0.1347 px, rms 0.1077 px, 0 of 230 571 differ, verdict pass | PASS (after the fix; 1 differed before it) |
+| R1 `DS8` | 33 / 42 views, mean 0.2582 px, rms 0.2225 px, 0 of 218 273 differ (rc.1) | 33 / 42, mean 0.2581 px, rms 0.2225 px, 0 of 219 494 differ, verdict warn | PASS |
+| T1 exact | PASS on both (rc.1) | PASS on both; worst gated row `DS8` hand-eye translation 3.6e-5 mm (limit 0.05) | PASS |
+| T1 scatter, gated std / σ | `kuka_1` 0.94–1.11, `DS8` 0.94–1.14 (rc.1) | `kuka_1` 0.93–1.10, `DS8` 0.93–1.04 (200 trials) | PASS (bar 0.85–1.15) |
+| P1 (characterisation), planner / split-half | `kuka_1` 0.806, `DS8` 0.899 (rig refined) (P20c2, calibration-rs 0.18) | `kuka_1` 0.837 (view scatter 2.76); `DS8` 0.537 (rig refined and default workflow alike; view scatter 36.9, learnt robot error at its floor) | not a gate |
+| G20e (Rust part, `VCAL` set) | identical (rc.1) | real run, twin report and returned report identical; etendue's `result.json` and `vcal run`'s `calibration.json` read back as the calibration, on both | PASS |
+| G0.1 wasm parity | 0 mismatches | 0 mismatches (219 176 values) | PASS |
+| G2.1 wasm size (gzip) | 913 346 B | 913 346 B | PASS |
+
+The real-data numbers are aggregates of the public datasets. The numbers compared grow with the
+export (rc.2's image manifest, rc.3's fuller diagnostics). Between rc.1 and 1.1.0 `DS8`'s mean
+residual moves by −0.0001 px; `kuka_1`'s does not move.
+
+**P1 moves on `DS8`.** P1 is a characterisation since 2026-11-14 (its rows outside 25 % are
+printed, not failed), and was last measured on calibration-rs 0.18 (`p20c2_noise_model.md`). On
+1.1.0 `kuka_1` reads as before (0.806 → 0.837). On `DS8` the real covariance's view scatter rises
+from 25.2 to 36.9 and the learnt robot rotation error falls to its floor, 1e-5 rad (from 7.75e-4
+rad; the translation was at its floor, 1 µm, already), so the planner's system σ falls to 1.246 mm
+against a split-half σ of 2.319 mm (0.537; it was 0.899). The
+releases between (rc.3's stopping rule and refined rig extrinsics in the rig hand-eye, rc.3's
+calib-targets 0.17) were not bisected. The model behind P1 is the planner's (P21 may replace its
+robot correction with calibration-rs's `discount_view_scatter`), so this is recorded, not acted on.
+
+T2 (printed by T1): `kuka_1`'s real σ / twin std is 1.51–1.78 and the view-scatter variance
+factor 2.76, as in `p20_twin.md`; `DS8`'s is 6.7–8.1. T1-laser and the P20d laser rigs were not
+re-run.
+
+### Checks
+
+The checks block of `CONTRIBUTING.md`, on this commit:
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings`, `cargo doc`
+  (`-D warnings`), wasm32 clippy: clean.
+- `cargo test --workspace --locked`: 330 passed, 0 failed, 8 ignored (329 + the new `strict` test).
+- `--all-features` clippy and tests per crate (core, scene, kinematics, synth): clean, pass.
+- `cargo xtask check-layering` (both manifests), `emit-schemas --check`, `check-file-size`: pass.
+- The shell: clippy clean; tests 20 passed, 0 failed, 3 ignored.
+- Web: generate:types:check, check:deps, typecheck, lint, format:check, unit tests (studio 116
+  passed, 1 skipped; book demos 10 passed) and build pass. Studio e2e: 50 passed, 1 skipped (the
+  P22a image test, which needs the git-ignored robot meshes, as in CI). The book demos' build,
+  `mdbook build` and their e2e (11) pass.
+- The Blender script's tests (6) and `tools/closed-loop`'s (7, on the 1.1.0 wheel) pass.
+
+### Procedure (P24a)
+
+```bash
+cargo install vision-calibration-cli --version =1.1.0 --locked --root <scratch>           # vcal
+VCAL=<scratch>/bin/vcal cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
+cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture                     # T1, T2
+cargo test --release -p etendue-cli --test p1 -- --ignored --nocapture                     # P1
+VCAL=<scratch>/bin/vcal cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml g20e -- --ignored --nocapture   # G20e
+```
+
 ## Procedure
 
 ```bash

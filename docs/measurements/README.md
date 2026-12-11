@@ -13,9 +13,9 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the CI gates, G0.1, G2.1 and the six examples' reports on 1.1.0 (byte-identical to rc.3) | current |
+| Dependency bumps | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the CI gates, G0.1, G2.1 and the six examples' reports on 1.1.0 (byte-identical to rc.3); R1, T1, P1, G20e and the full checks (P24a: R1 found the kept export's image root) | current |
 | | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the same on 1.0.0-rc.3 | superseded by 1.1.0 |
-| | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 did not re-run |
+| | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 and 1.1.0 did not re-run |
 | | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
 | | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
 | wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_0) |
@@ -40,8 +40,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
-| Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_0) |
-| | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14) |
+| Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_1_0) |
+| | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14); re-run on 1.1.0 in calibration_rs_1_1_0, where `DS8` moves |
 | | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
 | | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
 | | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current |
