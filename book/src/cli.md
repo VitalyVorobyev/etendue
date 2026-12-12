@@ -313,8 +313,9 @@ calibrates its images with them. `real twin` refuses a run calibrated with chang
 **A device spec.** `--device-spec spec.json` starts the calibration from a device's nominal values
 instead of calibration-rs's own initialisation: calibration-rs's device spec, as `vcal run
 --device-spec` reads it (each camera's lens focal length, pixel pitch and tilt, the rig's layout,
-the hand-eye mount). It changes where the solve starts, not what it solves. Its path is kept in
-`config.json`, and `real replay` starts from it too.
+the hand-eye mount). It changes where the solve starts, not what it solves. It is copied into the
+run's folder (`device_spec.json`, named in `config.json`), so the run reads from anywhere, and
+`real replay` starts from it too. `real twin` refuses such a run for now.
 
 There is no truth, so there are no compared rows and no closed-loop check. The report has the
 residuals of every feature and every view, calibration-rs's σ of each parameter and the noise the

@@ -186,6 +186,8 @@ pub const RUN_CONFIG: &str = "config.json";
 pub const RUN_REPORT: &str = "report.json";
 
 pub const RUN_RESULT: &str = "result.json";
+/// A run's copy of the device spec it was calibrated from (its extension the spec's).
+pub const RUN_DEVICE_SPEC: &str = "device_spec";
 
 /// What a kept run calibrated, and how.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -212,9 +214,18 @@ pub struct RunConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<Value>,
     /// For a real run calibrated from a device spec's initial values (`etendue real calibrate
-    /// --device-spec`, P24d): the spec's path, as given.
+    /// --device-spec`, P24d): the spec's copy in the run folder, its name there
+    /// ([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_spec: Option<String>,
+}
+
+impl RunConfig {
+    /// The device spec of the run kept in `run` (its folder), wherever it is read from.
+    #[must_use]
+    pub fn device_spec_path(&self, run: &std::path::Path) -> Option<std::path::PathBuf> {
+        self.device_spec.as_ref().map(|name| run.join(name))
+    }
 }
 
 /// Keep `run` of `dataset` in `folder` (created): [`RUN_CONFIG`], [`RUN_REPORT`] and
@@ -287,6 +298,9 @@ pub fn write_configured_run(
     device_spec: Option<&std::path::Path>,
     run: &Run,
 ) -> Result<()> {
+    let device_spec = device_spec
+        .map(|spec| keep_device_spec(folder, spec))
+        .transpose()?;
     let config = RunConfig {
         version: if config.is_some() || device_spec.is_some() {
             4
@@ -299,9 +313,29 @@ pub fn write_configured_run(
         twin: None,
         export: export.map(|e| e.to_string_lossy().into_owned()),
         config: config.cloned(),
-        device_spec: device_spec.map(|d| d.to_string_lossy().into_owned()),
+        device_spec,
     };
     keep(folder, &config, run)
+}
+
+/// Copy the device spec at `spec` into the run folder `folder` (created), as [`RUN_DEVICE_SPEC`]
+/// with its extension, unless it is that copy; its name there.
+fn keep_device_spec(folder: &std::path::Path, spec: &std::path::Path) -> Result<String> {
+    let name = format!(
+        "{RUN_DEVICE_SPEC}.{}",
+        spec.extension().and_then(|e| e.to_str()).unwrap_or("json")
+    );
+    std::fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+    let copy = folder.join(&name);
+    let same = match (spec.canonicalize(), copy.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if !same {
+        std::fs::copy(spec, &copy)
+            .with_context(|| format!("copying the device spec {} into the run", spec.display()))?;
+    }
+    Ok(name)
 }
 
 /// Keep `run`, the trials of the twin of the real run in `real_run` ([`crate::real::twin`]), in
@@ -447,4 +481,40 @@ pub fn read_runs(folder: &std::path::Path) -> Result<KeptRuns> {
     kept.runs.sort_by(|a, b| a.name.cmp(&b.name));
     kept.unreadable.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(kept)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A run keeps its device spec's copy and names it relative to its folder, so it reads from
+    /// any working directory, and a run re-kept in its own folder keeps the copy.
+    #[test]
+    fn a_device_spec_is_kept_in_the_run() {
+        let root = std::env::temp_dir().join(format!("etendue-runs-{}", std::process::id()));
+        let (specs, folder) = (root.join("specs"), root.join("run"));
+        std::fs::create_dir_all(&specs).unwrap();
+        let spec = specs.join("spec.json");
+        std::fs::write(&spec, "{\"cameras\": []}").unwrap();
+        let source = crate::real::DatasetSource {
+            id: None,
+            manifest: root.join("dataset.toml").to_string_lossy().into_owned(),
+        };
+        let run = Run {
+            reports: Vec::new(),
+            row_stats: None,
+            param_stats: None,
+        };
+        write_configured_run(&folder, &source, None, None, Some(&spec), &run).unwrap();
+        let config: RunConfig = crate::read_json(&folder.join(RUN_CONFIG), "run").unwrap();
+        assert_eq!(config.device_spec.as_deref(), Some("device_spec.json"));
+        std::fs::remove_dir_all(&specs).unwrap();
+        let kept = config.device_spec_path(&folder).unwrap();
+        assert_eq!(kept, folder.join("device_spec.json"));
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{\"cameras\": []}");
+        // Kept again from its own copy (a replay's run, `real calibrate` into the same folder).
+        write_configured_run(&folder, &source, None, None, Some(&kept), &run).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{\"cameras\": []}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

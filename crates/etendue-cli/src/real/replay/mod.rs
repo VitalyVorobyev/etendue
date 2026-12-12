@@ -97,6 +97,7 @@ struct RealRun {
 
 fn read_run(run: &Path) -> Result<RealRun> {
     let config: RunConfig = read_json(&run.join(RUN_CONFIG), "run config")?;
+    let device_spec = config.device_spec_path(run);
     let Some(source) = config.real else {
         bail!(
             "{} is not a real dataset's run (`etendue real calibrate` keeps one)",
@@ -115,6 +116,12 @@ fn read_run(run: &Path) -> Result<RealRun> {
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
     let views = twin::run_views(run, &spec, &base)?;
+    let usable = report
+        .real
+        .as_ref()
+        .context("the run's report is not a real one")?
+        .usable_views;
+    twin::check_views(&views, usable)?;
     let poses = views
         .iter()
         .map(|v| v.base_se3_tcp.context("a view without a robot pose"))
@@ -130,7 +137,7 @@ fn read_run(run: &Path) -> Result<RealRun> {
         report,
         poses,
         truth,
-        device_spec: config.device_spec.map(PathBuf::from),
+        device_spec,
         config: config.config,
     })
 }

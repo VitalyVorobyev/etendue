@@ -93,7 +93,8 @@ export interface RunConfig {
   dataset: string;
   /**
    * For a real run calibrated from a device spec's initial values (`etendue real calibrate
-   * --device-spec`, P24d): the spec's path, as given.
+   * --device-spec`, P24d): the spec's copy in the run folder, its name there
+   * ([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.
    */
   device_spec?: string | null;
   /**

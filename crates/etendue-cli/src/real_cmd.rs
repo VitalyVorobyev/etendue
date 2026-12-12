@@ -40,7 +40,8 @@ pub enum RealCommand {
         /// Start the calibration from a device spec's nominal values (calibration-rs's
         /// `spec.json`, as `vcal run --device-spec` reads it: each camera's lens, pixel pitch and
         /// tilt, the rig's layout, the hand-eye mount) instead of calibration-rs's own
-        /// initialisation. Kept in the run's config.json; `real replay` calibrates with it too.
+        /// initialisation. Copied into the run's folder (`device_spec.json`); `real replay`
+        /// calibrates with it too.
         #[arg(long, conflicts_with = "export")]
         device_spec: Option<PathBuf>,
     },

@@ -1290,7 +1290,7 @@
           "type": "string"
         },
         "device_spec": {
-          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`, P24d): the spec's path, as given.",
+          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`, P24d): the spec's copy in the run folder, its name there\n([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.",
           "type": [
             "string",
             "null"
