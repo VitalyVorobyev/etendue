@@ -169,6 +169,10 @@ export interface ResidualStats {
  */
 export interface ReplayCamera {
   black_dn: number;
+  /**
+   * The blur of its images, when the cell blurs them (P25b).
+   */
+  blur?: ReplayBlur | null;
   camera: string;
   /**
    * Detected features against their true pixels, Euclidean RMS (px).
@@ -186,20 +190,26 @@ export interface ReplayCamera {
   white_dn: number;
 }
 /**
- * The exposure a camera's run used.
+ * One camera's blur in a replay (P25b).
  */
-export interface ResolvedExposure {
+export interface ReplayBlur {
   /**
-   * An automatic exposure clamped to its range; `None` for a fixed one or one within range.
+   * The detector's σ per model σ the cell gives.
    */
-  clamped?: Clamp | null;
+  detector_ratio: number;
   /**
-   * Seconds.
+   * The floor, σ in pixels.
    */
-  exposure_s: number;
+  floor_sigma_px: number;
+  /**
+   * The σ of the blur's Gaussian part, px: diffraction and the floor in quadrature.
+   */
+  gaussian_sigma_px: number;
+  optics: OpticsSpec;
 }
 /**
- * The thin lens the camera equation used (derived from the calibration's √(fx·fy)).
+ * The optics of the blur: the lens (pupil magnification by its entrance pupil), its focus
+ * from the image-plane datum, the sensor's physical tilt.
  */
 export interface OpticsSpec {
   /**
@@ -264,6 +274,19 @@ export interface SensorOptics {
   pixel_pitch_m: number;
 }
 /**
+ * The exposure a camera's run used.
+ */
+export interface ResolvedExposure {
+  /**
+   * An automatic exposure clamped to its range; `None` for a fixed one or one within range.
+   */
+  clamped?: Clamp | null;
+  /**
+   * Seconds.
+   */
+  exposure_s: number;
+}
+/**
  * The cell as given.
  */
 export interface PhotometricCell {
@@ -272,6 +295,10 @@ export interface PhotometricCell {
    * table alone lights it).
    */
   ambient_radiance?: number;
+  /**
+   * How the images are blurred (version 2; absent: sharp images).
+   */
+  blur?: CellBlur | null;
   /**
    * The exposure: fixed, or automatic per camera.
    */
@@ -599,13 +626,95 @@ export interface PhotometricCell {
           }
       );
   /**
-   * Format version; must be [`CELL_VERSION`].
+   * Format version: [`CELL_VERSION`], or 1 for a cell without `blur`.
    */
   version: number;
   /**
    * The wavelength the cell is lit at, nanometres.
    */
   wavelength_nm: number;
+}
+/**
+ * How the cell blurs its images (`blur`, cell version 2). Absent: sharp images.
+ */
+export interface CellBlur {
+  /**
+   * Per-camera values, by camera id, over the ones above.
+   */
+  cameras?: {
+    [k: string]: CameraBlurOverride;
+  };
+  /**
+   * The ratio of a detector's blur σ to the model's second-moment σ (`k_d`, gate G25.3; 1 by
+   * default). The render does not use it: it relates the σ calibration-rs measures on the
+   * images to the model's.
+   */
+  detector_ratio?: number;
+  /**
+   * Blur the images (true by default). False keeps the section and renders sharp images, as a
+   * cell without one does.
+   */
+  enabled?: boolean;
+  /**
+   * The f-number of the blur (by default `optics.f_number`).
+   */
+  f_number?: number | null;
+  /**
+   * The cameras' blur floor beyond defocus and diffraction, σ in pixels (0 by default).
+   */
+  floor_sigma_px?: number;
+  /**
+   * Where the lens is focused. By default `optics.focus_distance_m` from the image plane, or
+   * its default.
+   */
+  focus?: CellFocus | null;
+  /**
+   * The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).
+   */
+  pupil_magnification?: number;
+  /**
+   * Canonical pixels per camera pixel, and the blur's sub-pixels per side
+   * ([`DEFAULT_BLUR_SUPERSAMPLE`] by default).
+   */
+  supersample?: number;
+}
+/**
+ * One camera's blur values over the cell's.
+ */
+export interface CameraBlurOverride {
+  /**
+   * The detector's σ per model σ.
+   */
+  detector_ratio?: number | null;
+  /**
+   * The f-number.
+   */
+  f_number?: number | null;
+  /**
+   * The blur floor, σ in pixels.
+   */
+  floor_sigma_px?: number | null;
+  /**
+   * Where the lens is focused.
+   */
+  focus?: CellFocus | null;
+  /**
+   * The lens's pupil magnification.
+   */
+  pupil_magnification?: number | null;
+}
+/**
+ * A focus setting: the distance to the in-focus point on the axis, from a reference.
+ */
+export interface CellFocus {
+  /**
+   * Distance, metres.
+   */
+  distance_m: number;
+  /**
+   * What it is measured from (`datum` by default: the image plane).
+   */
+  reference?: "datum" | "front_principal_plane" | "entrance_pupil";
 }
 /**
  * What the calibration does not give about the lens.

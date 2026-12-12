@@ -116,4 +116,61 @@ mod tests {
             depth[(uv[1].round() as u32 * cw + uv[0].round() as u32) as usize]
         );
     }
+
+    /// The pixel aperture the box remap gives, measured: a camera pixel of a canonical render at
+    /// supersampling `s` (each canonical pixel its own area, as a box-filtered render) integrates
+    /// the scene with the variance `1/12 + 1/(6 s²)` px², averaged over the sampling phase: the
+    /// pixel's own `1/12`, the bilinear reads' `t(1 − t)` canonical px² (`1/6` on average). So the
+    /// blur adds no `1/12` of its own, and a render at `s` carries `1/(6 s²)` px² beyond the pixel
+    /// (Cycles' pixel filter adds its own, about `0.043/s²`).
+    #[test]
+    fn the_box_remap_supplies_the_pixel_aperture() {
+        for s in [1u32, 2, 4] {
+            let (w, cw) = (8usize, 8 * s as usize + 4 * s as usize + 8);
+            let fs = f64::from(s);
+            let mut mean_var = 0.0;
+            let phases = 64;
+            for p in 0..phases {
+                let phi = 2.0 * fs + (f64::from(p) + 0.5) / f64::from(phases);
+                let data: Vec<f32> = (0..w)
+                    .flat_map(|i| [(fs * i as f64 + phi) as f32, 1.0])
+                    .collect();
+                let lut = RemapLut {
+                    width: w as u32,
+                    height: 1,
+                    pixel_centre: PixelCentre::Integer,
+                    data,
+                };
+                // Pixel 4's weight on each canonical column, by impulses.
+                let weights: Vec<f64> = (0..cw)
+                    .map(|k| {
+                        let mut c = LinearImage::black(cw as u32, 3);
+                        for row in 0..3 {
+                            c.rgb[3 * (row * cw + k)..3 * (row * cw + k) + 3]
+                                .copy_from_slice(&[1.0; 3]);
+                        }
+                        let out = box_down(&remap_subpixels(&c, &lut, s), s);
+                        f64::from(out.rgb[3 * 4])
+                    })
+                    .collect();
+                let total: f64 = weights.iter().sum();
+                assert!((total - 1.0).abs() < 1e-6);
+                // Canonical column k is the camera interval centred at (k − φ)/s, 1/s wide.
+                let at = |k: usize| (k as f64 - f64::from(lut.data[0])) / fs;
+                let mu: f64 = weights.iter().enumerate().map(|(k, w)| w * at(k)).sum();
+                let var: f64 = weights
+                    .iter()
+                    .enumerate()
+                    .map(|(k, w)| w * (at(k) - mu).powi(2))
+                    .sum::<f64>()
+                    + 1.0 / (12.0 * fs * fs);
+                mean_var += var / f64::from(phases);
+            }
+            let expected = 1.0 / 12.0 + 1.0 / (6.0 * fs * fs);
+            assert!(
+                (mean_var - expected).abs() < 2e-4,
+                "s = {s}: {mean_var} against {expected}"
+            );
+        }
+    }
 }

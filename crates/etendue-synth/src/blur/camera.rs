@@ -12,6 +12,11 @@ use crate::{Error, Result};
 /// weighting's correction), px.
 pub const GRID_STEP_PX: u32 = 16;
 
+/// How far in front of a surface a depth-map point must lie to hide it: 5 mm and 1 % of the
+/// surface's depth (more than a cover's thickness, which the depth pass sees first).
+const OCCLUSION_M: f64 = 5e-3;
+const OCCLUSION_FRACTION: f64 = 0.01;
+
 /// A planar Lambertian surface the camera sees: a target's print. The surface is the `z = 0`
 /// plane of its frame, bounded at `±half_size_m` along its `x` and `y` axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -228,7 +233,8 @@ impl BlurCamera {
     }
 
     /// The defocus PSF field of the image: every pixel's scene point is the nearest of
-    /// `surfaces` its ray meets within their bounds, else `depth`'s (row-major, the distance along
+    /// `surfaces` its ray meets within their bounds, unless `depth` puts something in front of it
+    /// (by more than 5 mm and 1 % of its depth), else `depth`'s (row-major, the distance along
     /// the camera's +Z axis, m; a value that is not finite and positive is none), else none (the
     /// pixel stays sharp).
     ///
@@ -270,13 +276,23 @@ impl BlurCamera {
             for x in 0..self.width {
                 let px = Point2::new(f64::from(x), f64::from(y));
                 let ray = self.ray(&px);
-                let hit = ray.and_then(|d| {
-                    surfaces
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(k, s)| Some((k, hit(s, &d, true)?)))
-                        .min_by(|a, b| a.1.0.z.total_cmp(&b.1.0.z))
-                });
+                let z = depth.map(|d| f64::from(d[y as usize * self.width as usize + x as usize]));
+                let hit = ray
+                    .and_then(|d| {
+                        surfaces
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(k, s)| Some((k, hit(s, &d, true)?)))
+                            .min_by(|a, b| a.1.0.z.total_cmp(&b.1.0.z))
+                    })
+                    // A surface hidden by what the depth pass sees in front of it is not seen.
+                    .filter(|(_, (point, _))| {
+                        z.is_none_or(|z| {
+                            !(z.is_finite()
+                                && z > 0.0
+                                && z < point.z * (1.0 - OCCLUSION_FRACTION) - OCCLUSION_M)
+                        })
+                    });
                 let psf = if let Some((k, (point, _))) = hit {
                     let mut psf = self.uniform(&point);
                     if let Some((c, cov)) = psf.as_mut() {
@@ -295,8 +311,6 @@ impl BlurCamera {
                     }
                     psf.map(|p| (p, true))
                 } else {
-                    let z =
-                        depth.map(|d| f64::from(d[y as usize * self.width as usize + x as usize]));
                     match (ray, z) {
                         (Some(d), Some(z)) if z.is_finite() && z > 0.0 => self
                             .uniform(&Point3::from(d * (z / d.z)))
@@ -486,6 +500,12 @@ mod tests {
         assert_eq!(sources.depth_map, 128 * 96);
         let (dcov, _) = from_depth.get(63, 47);
         assert!((dcov[0] - cov[0]).abs() < 1e-3 * cov[0]);
+        // The depth pass hides the surface where something stands well in front of it (an
+        // occluder at 0.3 m), not where it sees the surface itself or a cover on it (1 mm above).
+        let mut depth = vec![0.599_f32; 128 * 96];
+        depth[..128 * 10].fill(0.3);
+        let (_, sources) = cam.field(&[surface], Some(&depth)).unwrap();
+        assert_eq!((sources.surface, sources.depth_map), (128 * 86, 128 * 10));
         // Nothing at all: sharp.
         let (sharp, sources) = cam.field(&[], None).unwrap();
         assert_eq!(sources.sharp, 128 * 96);

@@ -503,7 +503,9 @@ The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
 
 `sensor` is a sensor part inline or a library file; `surface` a surface (white and black
 reflectance, a specular interface, a cover) inline or a library target part's. `optics` may also
-give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). `examples/cell_table.json`
+give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). A cell of version 2 may add
+`blur` ([Replaying a calibration](replay.md#blur)): each camera's defocus and diffraction in its
+images, `examples/cell_table_blur.json`. `examples/cell_table.json`
 is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5
 rendered at 1 024 samples per pixel, and `examples/cell_closure.json` the noise-free, ambient-lit
 cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples (its own or
@@ -527,8 +529,9 @@ the paper and ink levels about the features and their Michelson contrast, the fe
 of those expected and the detected features' RMS distance from their true pixels; the replay's
 calibration against its truth (reprojection RMS; per camera `fx, fy, cx, cy`, distortion, tilt and
 the pose on the rig; the hand-eye and the target pose in degrees and mm; an estimated cover's
-thickness); the real run's residuals beside it; and, with no cover and no noise, the closure check
-of gate G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°).
+thickness); the real run's residuals beside it; with a blur, per camera its optics, Gaussian σ,
+floor and detector ratio (`blur`); and, with no cover and no noise, the closure check of gate
+G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°).
 
 ```bash
 etendue real calibrate my_rig --config my_rig_config.toml -o runs/real

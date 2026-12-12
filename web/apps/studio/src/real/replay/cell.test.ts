@@ -31,7 +31,7 @@ import { schemaErrors } from "./schemaCheck";
 const ROOT = resolve(process.cwd(), "../../..");
 const repo = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const SCHEMA = JSON.parse(repo("schemas/photometric_cell.schema.json")) as Record<string, unknown>;
-const EXAMPLES = ["cell_table.json", "cell_table_cover.json", "cell_closure.json"];
+const EXAMPLES = ["cell_table.json", "cell_table_cover.json", "cell_closure.json", "cell_table_blur.json"];
 
 describe("the cell document", () => {
   it("defaults to the example cell", () => {
@@ -51,7 +51,9 @@ describe("the cell document", () => {
 
   it("refuses what is not a cell of this version", () => {
     expect(() => parseCell("[]")).toThrow("JSON object");
-    expect(() => parseCell('{"version": 2}')).toThrow("unsupported cell version 2");
+    expect(() => parseCell('{"version": 3}')).toThrow("unsupported cell version 3");
+    expect(() => parseCell('{"version": 0}')).toThrow("unsupported cell version 0");
+    expect(parseCell('{"version": 2, "blur": {"floor_sigma_px": 0.4}}').version).toBe(2);
     expect(() => parseCell("{")).toThrow(SyntaxError);
   });
 

@@ -427,5 +427,9 @@ mod tests {
         let closure = read_cell(&examples.join("cell_closure.json")).unwrap();
         assert_eq!(closure.cell.render.noise, Noise::Off);
         assert!(closure.surface.cover.is_none());
+        let blurred = read_cell(&examples.join("cell_table_blur.json")).unwrap();
+        let blur = blurred.cell.blur.unwrap();
+        assert!(blur.enabled && blur.focus.is_none());
+        assert_eq!(blur.supersample, 2);
     }
 }

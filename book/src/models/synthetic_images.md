@@ -95,11 +95,56 @@ truth:
 Laser images are made differently, from the render's depth, normals and colours; see [Laser line
 and stripe](../laser.md#laser-images).
 
+## Blur
+
+A pinhole render is sharp everywhere. A photometric render (`--photometric`) whose document has a
+`blur` entry for a camera, or a replay whose cell has a `blur` section, blurs that camera's images
+with its defocus and diffraction: per pixel, the defocus footprint of the scene point its chief
+ray meets, convolved with the Airy Gaussian and the camera's floor σ, applied to the remapped
+linear image before the sensor model. The model, which point each pixel takes at which depth, and
+the operator's accuracy are in [Defocus and the blur budget](blur.md#blur-in-the-images).
+
+```json
+"blur": {
+  "cam_left": {
+    "optics": { "sensor": { "pixel_pitch_m": 5.86e-6 },
+                "lens": { "focal_length_m": 0.0125, "f_number": 8, "entrance_pupil_m": 0.00707 },
+                "focus_distance_m": 0.3, "tilt_rad": [0.12, 0.0] },
+    "floor_sigma_px": 0.3
+  }
+}
+```
+
+The optics are the camera's own: the lens, its pupils (a pupil magnification $m_p$ puts the
+entrance pupil $e = f(1 - 1/m_p)$ in front of H, 7.07 mm for 2.3 here; see
+[Physical cameras](../physical_cameras.md)), where it is focused (from the image plane) and the
+sensor's **physical** tilt. A camera's projection stays its calibrated model; the
+optics give only its blur. A camera without an entry is rendered sharp, and a document without
+`blur` renders exactly as before, byte for byte.
+
+What it models, and what not:
+- **Modelled:** geometric defocus for an ideal lens of any pupil magnification behind any sensor
+  tilt, with the pupil filled as a Lambertian target fills it (gate G25.1 checks the footprint
+  against a ray trace, G25.2 the image against the exact one); diffraction as its best-fit
+  Gaussian; a per-camera floor.
+- **Approximated:** what the target does not cover takes its depth from the render's depth pass
+  (one depth per pixel, so an edge between near and far is blurred with one side's depth, and the
+  far side's light is not spread over the near side's edge); a mirror image in a cover over the
+  target and anything seen through the cover are blurred at the target's depth.
+- **Not modelled:** aberrations (they belong in the floor, measured), vignetting of the
+  footprint by the lens's barrel, chromatic effects, and a blur-dependent shift of the feature
+  centres beyond the ideal footprint's centroid: calibration-rs can estimate one per camera (its
+  blur-shift model), and ideal optics give none (gate G25.6), so a replay's shift is whatever the
+  ideal footprint and the detector make of it, not a real lens's.
+
+The auto exposure is set on the sharp images: blur keeps the light, so it moves only the
+brightest pixels a little.
+
 ## Assumptions and limits
 
-- **Pinhole sharpness.** The renders have no defocus, no diffraction and no motion blur: the
-  only blur is the pixel's own area. Compare with [Defocus and the blur budget](blur.md), which
-  is a design tool, not part of the image model.
+- **Pinhole sharpness by default.** Without a `blur` entry the renders have no defocus and no
+  diffraction (see [Blur](#blur)); there is never motion blur. The pixel's own area comes from
+  the box remap of the supersampled render (with the bilinear reads' $1/(6s^2)$ px² on top).
 - **No vignetting by default, no chromatic aberration, no rolling shutter.** A photometric
   sensor (`--photometric`) adds the geometric falloff of [The camera equation](photometry.md).
 - **The scene is what Blender renders**: path-traced with a fixed seed and lit by the scene's
@@ -112,5 +157,5 @@ and stripe](../laser.md#laser-images).
   refractive index (no dispersion). Illumination through it is path traced: a pattern under a
   cover lit by small lights converges slowly (see [Rendering](../rendering.md#light-tables-surfaces-and-covers)).
 
-API: `etendue-synth` `remap` (`CanonicalCamera`, `remap_lut`), `sensor` (`SensorModel`); `etendue
-render`; see [Rendering](../rendering.md) for the commands.
+API: `etendue-synth` `remap` (`CanonicalCamera`, `remap_lut`), `sensor` (`SensorModel`), `blur`;
+`etendue render`; see [Rendering](../rendering.md) for the commands.

@@ -19,6 +19,13 @@
       "format": "double",
       "default": 0.0
     },
+    "blur": {
+      "description": "The blur of cameras, by camera id (P25b): each named camera's image is blurred before the\nsensor by its optics' defocus over the scene's depth, diffraction at `wavelength_nm` and\na floor ([`CameraBlur`]). A camera not named stays sharp, as with no `blur` at all.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/CameraBlur"
+      }
+    },
     "exposure": {
       "description": "The exposure.",
       "$ref": "#/$defs/Exposure"
@@ -93,6 +100,26 @@
     "exposure"
   ],
   "$defs": {
+    "CameraBlur": {
+      "description": "A camera's blur (P25b). The camera still projects with its model; `optics` give only how a\npoint's light spreads about its pixel (`etendue_synth::blur`).",
+      "type": "object",
+      "properties": {
+        "floor_sigma_px": {
+          "description": "The camera's blur floor beyond defocus and diffraction, σ in pixels (0 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "optics": {
+          "description": "The optics of the blur: the lens (its pupil magnification by its entrance pupil), its\nfocus from the image-plane datum, the sensor's physical tilt and pitch.",
+          "$ref": "#/$defs/OpticsSpec"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "optics"
+      ]
+    },
     "Exposure": {
       "description": "How long the sensor integrates.",
       "oneOf": [
