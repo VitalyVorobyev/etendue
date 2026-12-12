@@ -177,8 +177,8 @@ fn calibrate(r: &Replay, pixels: Option<Pixels>, label: &str) {
                 .fold(0.0, f64::max);
             println!(
                 "{label}: {used} features ({dropped} unmatched); reprojection RMS {:.3e} px; \
-                 hand-eye {:.3e} mm {:.3e}°; worst focal error {:.3e} px",
-                c.residuals.rms_px, c.handeye[1], c.handeye[0], focal
+                 hand-eye {:.3e} mm {:.3e}° (rig position {:.3e} mm); worst focal error {:.3e} px",
+                c.residuals.rms_px, c.handeye[1], c.handeye[0], c.handeye_position_mm, focal
             );
         }
         Err(e) => println!("{label}: {used} features; calibration failed: {e:#}"),
