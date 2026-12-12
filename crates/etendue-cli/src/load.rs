@@ -132,7 +132,7 @@ pub fn bake_file(loaded: &Loaded, path: &Path, options: BakeOptions) -> Result<B
 }
 
 /// How far (m, rad) a baked frame's pose may be from the scene's.
-const BAKED_TOLERANCE: f64 = 1e-9;
+pub const BAKED_TOLERANCE: f64 = 1e-9;
 
 /// Check that `baked` is a baked scenario of `loaded`'s scene: the same frames, in the same
 /// order, and every frame fixed to its parent that the scenario does not drive (its pose in its
