@@ -32,6 +32,7 @@
 mod accuracy;
 mod camera;
 mod field;
+mod grid;
 mod input;
 mod kernel;
 mod operator;
