@@ -15,7 +15,7 @@
 //!
 //! At a point of the laser plane:
 //! - whether the camera sees it (in front, on the sensor, within the fan);
-//! - the geometric blur ([`PhysicalCamera::coc_m`]), the diffraction blur (the Airy diameter at the
+//! - the geometric blur ([`CameraOptics::coc_m`](crate::optics::CameraOptics::coc_m)), the diffraction blur (the Airy diameter at the
 //!   working f-number and the laser's wavelength), and their root sum of squares, in pixels;
 //! - the size of a pixel along the laser line (lateral resolution), and of a pixel across the
 //!   imaged line in depth (`dZ/px`, the depth resolution of triangulation), from the projection's

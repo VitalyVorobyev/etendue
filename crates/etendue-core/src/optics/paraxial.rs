@@ -2,7 +2,7 @@
 //!
 //! This is the reference that the camera's closed forms are tested against, and the source of
 //! the ray fans the studio draws. It uses nothing but Gaussian conjugates
-//! ([`PhysicalCamera::image_of`]) and line–plane intersections:
+//! ([`CameraOptics::image_of`](crate::optics::CameraOptics::image_of)) and line–plane intersections:
 //! - an object-space ray through a point of the entrance pupil leaves the lens through that
 //!   point's image on the exit pupil;
 //! - every ray from an object point passes through the point's image.
@@ -106,11 +106,5 @@ pub fn rim_rays(
 /// upright: pixel `u` grows against the sensor's physical `x`.
 #[must_use]
 pub fn sensor_pixel(camera: &PhysicalCamera, point: &Point3<f64>) -> Point2<f64> {
-    let s = camera.sensor_plane();
-    let [cx, cy] = camera.principal_point();
-    let pitch = camera.pixel_pitch_m();
-    Point2::new(
-        cx - point.coords.dot(&s.x_axis) / pitch,
-        cy - point.coords.dot(&s.y_axis) / pitch,
-    )
+    camera.sensor_pixel(point)
 }

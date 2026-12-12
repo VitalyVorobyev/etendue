@@ -12,7 +12,7 @@
 //! E(p) = T · L · Ω′(p) · cos θ_s(p),      Ω′(p) = π (D′/2)² · cos θ_p(p) / ρ(p)²
 //! ```
 //!
-//! - `p` is the pixel's point on the sensor ([`PhysicalCamera::sensor_point`]);
+//! - `p` is the pixel's point on the sensor ([`CameraOptics::sensor_point`](crate::optics::CameraOptics::sensor_point));
 //! - `ρ = |E′ − p|`, the distance from the pixel to the centre of the exit pupil;
 //! - `cos θ_p` is the chief ray's obliquity at the pupil: its angle to the lens axis, the pupil's
 //!   normal ([`pupil_solid_angle_sr`]);
@@ -27,7 +27,7 @@
 //!
 //! At the principal point `p = S`, `ρ = z_E′` and `cos θ_p = 1`. With `z_E′ = m_p · pitch · f_x`
 //! (the derived pinhole) the untilted irradiance is the paraxial camera equation with the working
-//! f-number `N_w = N · (1 + m/m_p)` ([`PhysicalCamera::working_f_number`]), `m` the
+//! f-number `N_w = N · (1 + m/m_p)` ([`CameraOptics::working_f_number`](crate::optics::CameraOptics::working_f_number)), `m` the
 //! magnification at the focus setting:
 //!
 //! ```text
