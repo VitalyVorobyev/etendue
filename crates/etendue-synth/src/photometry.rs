@@ -20,6 +20,8 @@
 //! One exposure serves a camera's whole run, as in a real fixed-exposure capture. [`Exposure::Auto`]
 //! chooses it from every image the camera takes ([`BrightTail`], [`CameraPhotometry::exposure`]).
 
+use std::collections::BTreeMap;
+
 use etendue_core::from_scene::physical_camera;
 use etendue_core::optics::PhysicalCamera;
 use etendue_core::photometry::{electrons_per_radiance_s, relative_illumination};
@@ -110,6 +112,16 @@ pub struct Photometric<S = SensorPart> {
     /// Seed of the fixed pattern and of the temporal noise, as [`SensorModel::seed`].
     #[serde(default)]
     pub seed: u64,
+    /// A noise-free linear sensor, as [`SensorModel::noiseless`]: no shot, dark-current or read
+    /// noise (`prnu` still applies). False by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub noiseless: bool,
+    /// The optics of cameras whose scene gives none, by camera id: a calibrated camera keeps its
+    /// calibrated model (`fx ≠ fy`) with no optics in the scene, and the camera equation takes
+    /// its f-number, focus and pitch from here (`etendue real replay`, P24d). A camera with
+    /// optics in its scene must not be named.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub optics: BTreeMap<String, OpticsSpec>,
 }
 
 impl<S> Photometric<S> {
@@ -133,6 +145,8 @@ impl<S> Photometric<S> {
             prnu: self.prnu,
             rgb_weights: self.rgb_weights,
             seed: self.seed,
+            noiseless: self.noiseless,
+            optics: self.optics,
         })
     }
 }
@@ -367,6 +381,7 @@ impl CameraPhotometry {
             black_level_dn: s.black_level_dn,
             bits,
             seed: s.seed,
+            noiseless: s.noiseless,
         }
     }
 }

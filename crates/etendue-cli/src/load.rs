@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use etendue_core::from_scene::resolve;
 use etendue_kinematics::{BakeOptions, RobotModel, bake_with};
 use etendue_scene::{
@@ -105,13 +105,116 @@ pub fn load(path: &Path) -> Result<Loaded> {
     })
 }
 
-/// Read the scenario at `path` and bake it against `loaded`.
+/// Read the scenario at `path` and bake it against `loaded`. A baked scenario (ADR 0003, a
+/// document with `samples`, as `etendue real replay` writes) is taken as it is, once checked
+/// against the scene ([`check_baked`]).
 ///
 /// # Errors
 ///
-/// If the scenario does not read, parse or compile.
+/// If the scenario does not read, parse or compile, or a baked one does not validate or is not
+/// of this scene.
 pub fn bake_file(loaded: &Loaded, path: &Path, options: BakeOptions) -> Result<BakedScenario> {
-    let scenario: ScenarioSpec = read_json(path, "scenario")?;
+    let document: serde_json::Value = read_json(path, "scenario")?;
+    if document.get("samples").is_some() {
+        let baked: BakedScenario = serde_json::from_value(document)
+            .with_context(|| format!("baked scenario {}", path.display()))?;
+        baked
+            .validate()
+            .map_err(|e| anyhow!("baked scenario {}: {e}", path.display()))?;
+        check_baked(loaded, &baked)
+            .with_context(|| format!("baked scenario {}", path.display()))?;
+        return Ok(baked);
+    }
+    let scenario: ScenarioSpec =
+        serde_json::from_value(document).with_context(|| format!("scenario {}", path.display()))?;
     bake_with(&loaded.scene, &scenario, &loaded.models, options)
         .map_err(|e| anyhow!("scenario {}: {e}", path.display()))
+}
+
+/// How far (m, rad) a baked frame's pose may be from the scene's.
+pub const BAKED_TOLERANCE: f64 = 1e-9;
+
+/// Check that `baked` is a baked scenario of `loaded`'s scene: the same frames, in the same
+/// order, and every frame fixed to its parent that the scenario does not drive (its pose in its
+/// parent the same in every sample) at the scene's pose in its parent, to [`BAKED_TOLERANCE`]. A
+/// frame the scenario drives (a recorded robot's `tcp`) moves in its parent from sample to sample;
+/// robot links are the robot's.
+///
+/// # Errors
+///
+/// Frames that differ from the scene's, or a frame the scenario does not drive away from where
+/// the scene puts it (a scene edited after the scenario was baked).
+pub fn check_baked(loaded: &Loaded, baked: &BakedScenario) -> Result<()> {
+    let links: Vec<Vec<String>> = loaded.models.iter().map(|m| m.links().to_vec()).collect();
+    let graph = FrameGraph::build(&loaded.scene, &links).map_err(|e| anyhow!("scene: {e}"))?;
+    let names: Vec<&str> = graph.names().collect();
+    if names != baked.frames {
+        bail!(
+            "its frames ({}) are not the scene's ({}): it was baked for another scene",
+            baked.frames.join(", "),
+            names.join(", ")
+        );
+    }
+    let close = |a: &Isometry3<f64>, b: &Isometry3<f64>| {
+        (a.translation.vector - b.translation.vector).norm() <= BAKED_TOLERANCE
+            && a.rotation.angle_to(&b.rotation) <= BAKED_TOLERANCE
+    };
+    for (i, name) in names.iter().enumerate() {
+        let Some((parent, scene)) = graph.fixed_parent(i) else {
+            continue;
+        };
+        let mut local = baked
+            .samples
+            .iter()
+            .map(|s| s.world_se3_frame[parent].inverse() * s.world_se3_frame[i]);
+        let Some(first) = local.next() else {
+            continue;
+        };
+        if local.all(|l| close(&l, &first)) && !close(&first, scene) {
+            bail!(
+                "frame `{name}` is at {:?} in `{}`, the scene puts it at {:?}: the scene changed \
+                 since the scenario was baked; bake it again",
+                first.translation.vector.as_slice(),
+                names[parent],
+                scene.translation.vector.as_slice(),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example() -> (Loaded, BakedScenario) {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/eye_to_hand_ur5e");
+        let loaded = load(&dir.join("scene.json")).unwrap();
+        let baked = bake_file(&loaded, &dir.join("scenario.json"), BakeOptions::default()).unwrap();
+        (loaded, baked)
+    }
+
+    /// A scene's own baked scenario passes; with a camera moved after baking it is refused, and
+    /// so is one baked for other frames.
+    #[test]
+    fn a_baked_scenario_is_checked_against_its_scene() {
+        let (mut loaded, baked) = example();
+        let path = std::env::temp_dir().join(format!("etendue-baked-{}.json", std::process::id()));
+        std::fs::write(&path, serde_json::to_string(&baked).unwrap()).unwrap();
+        assert!(bake_file(&loaded, &path, BakeOptions::default()).is_ok());
+
+        loaded.scene.cameras[0].parent_se3_self.translation.vector.x += 1e-3;
+        let error = format!(
+            "{:#}",
+            bake_file(&loaded, &path, BakeOptions::default()).unwrap_err()
+        );
+        loaded.scene.cameras[0].parent_se3_self.translation.vector.x -= 1e-3;
+        assert!(error.contains("the scene changed"), "{error}");
+
+        let mut other = baked;
+        other.frames.swap(1, 2);
+        let error = format!("{:#}", check_baked(&loaded, &other).unwrap_err());
+        assert!(error.contains("baked for another scene"), "{error}");
+        std::fs::remove_file(&path).unwrap();
+    }
 }

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "table": {
+    "inner_radius_m": 0.125,
+    "outer_radius_m": 0.35,
+    "power_w": 2.0,
+    "placement": "auto"
+  },
+  "wavelength_nm": 405,
+  "lens_transmission": 0.9,
+  "sensor": {
+    "pixel_pitch_m": 0.000005,
+    "resolution": [640, 480],
+    "well_depth_e": 20000,
+    "read_noise_e": 7,
+    "peak_qe": 0.5
+  },
+  "optics": { "f_number": 4 },
+  "exposure": { "type": "auto", "fill": 0.7, "min_s": 0.00001, "max_s": 0.1 },
+  "target": "as_captured",
+  "surface": {
+    "white_reflectance": 0.2,
+    "black_reflectance": 0.025,
+    "specular": { "refractive_index": 1.57, "lobe_fwhm_rad": 0.2617993877991494 },
+    "cover": { "thickness_m": 0.0016, "refractive_index": 1.5, "finish": { "type": "clear" } }
+  },
+  "render": { "samples": 256, "bits": 8, "noise": "on" }
+}

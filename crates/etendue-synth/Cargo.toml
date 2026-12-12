@@ -35,5 +35,6 @@ schemars = { workspace = true, optional = true }
 # Ingest of Blender EXR renders and PNG output (the native render path).
 # Off for @etendue/wasm, which only needs the LUT.
 images = ["dep:exr", "dep:png"]
-# JSON Schema derives on the documents etendue-cli reports (the observation noise).
-schemars = ["dep:schemars"]
+# JSON Schema derives on the documents etendue-cli reads and reports (the observation noise,
+# the photometric document).
+schemars = ["dep:schemars", "etendue-scene/schemars"]

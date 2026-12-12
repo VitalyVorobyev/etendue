@@ -39,7 +39,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
-| | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer | current |
+| | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
 | Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_1_0) |
@@ -47,6 +47,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
 | | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
 | | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current |
+| | [g24_4_replay_closure.md](g24_4_replay_closure.md) | G24.4 `etendue real replay` closure: a real cell rebuilt, lit, rendered and calibrated against its real calibration; the light-table and cover characterisation | `kuka_1` and the six-camera rig pass; the three-camera rig fails: its pipeline is exact on true pixels, the detector is off by 0.04–0.09 px (a quarter of its variance the rings' inner-edge perspective), and 8 views barely meet the gate even unbiased; the coded rig has no truth |
 
 ## How to re-run
 
@@ -117,6 +118,11 @@ cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T
 cargo test --release -p etendue-cli --test twin_laser -- --include-ignored --nocapture   # T1-laser (no real data)
 cargo test --release -p etendue-cli --test p1 -- --ignored --nocapture       # P1 (characterisation); ETENDUE_P1_SEEDS
 VCAL=$(which vcal) cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml g20e -- --ignored --nocapture   # G20e (Rust part)
+etendue real calibrate kuka_1 -o runs/kuka_1                                 # G24.4 (Blender too): the real run,
+etendue real replay runs/kuka_1 --cell examples/cell_closure.json -o replay/kuka_1   #   its replay (closure in replay_report.json)
+etendue real calibrate <id> --config <changes> [--device-spec <spec.json>] -o runs/<id>   # a private rig, the same
+etendue real replay runs/<id> --cell examples/cell_table.json -o replay/<id>_table      # G24.4's characterisation
+etendue real replay runs/<id> --cell examples/cell_table_cover.json [--cover-model none] -o replay/<id>_cover
 ```
 
 Private datasets are named by id only; anything committed gives aggregate numbers only.

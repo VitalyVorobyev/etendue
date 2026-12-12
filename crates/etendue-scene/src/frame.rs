@@ -422,6 +422,19 @@ impl FrameGraph {
         self.nodes.is_empty()
     }
 
+    /// The parent (its index) and `parent_se3_self` of the frame at `index`, when it is fixed to
+    /// its parent: not `"world"`, not a robot link.
+    #[must_use]
+    pub fn fixed_parent(&self, index: usize) -> Option<(usize, &Isometry3<f64>)> {
+        match &self.nodes.get(index)?.kind {
+            NodeKind::Fixed {
+                parent,
+                parent_se3_self,
+            } => Some((*parent, parent_se3_self)),
+            NodeKind::World | NodeKind::RobotLink { .. } => None,
+        }
+    }
+
     /// Index of a frame in [`FrameGraph::names`] order.
     #[must_use]
     pub fn index_of(&self, name: &str) -> Option<usize> {

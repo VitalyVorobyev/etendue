@@ -18,6 +18,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
+| `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
 
 ### The egui-era kernel, removed in P19f
@@ -62,6 +63,12 @@ the readout inverted, no distortion). Blur: `coc_m`, `coc_px`, `airy_diameter_m(
   `params` the derived pinhole, `optics` removed, attached entities re-expressed);
   `check_derived` reports stored `fx`/`fy` beyond a relative `DERIVED_TOLERANCE` (1e-9), skew
   beyond 1e-9·fx, tilt beyond 1e-9 rad.
+- `optics::equivalent::thin_lens_optics(calibrated, pitch, f_number, D)` is the thin lens
+  (`g = 0`, `e = 0`, so `m_p = 1`) whose physical camera has a calibration's focal length and
+  tilt: `v0 = √(fx·fy)·pitch`, `d = D − v0`, `f = v0·d / (v0 + d)`, the tilt the calibration's.
+  With `m_p = 1` the model tilt is the physical one and `fx = fy = v0/pitch`; the calibration's
+  own aspect (`fx ≠ fy`, a few 1e-4 on real cameras) stays in its `params`, which the replay
+  projects with. It is checked by building the camera back (1e-9 relative, 1e-9 rad).
 - `optics::paraxial` is the reference trace the closed forms are tested against (exit pupil found
   by imaging the entrance pupil, not from the closed-form `m_p`), and the source of the section's
   ray fans.

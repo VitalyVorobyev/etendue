@@ -201,6 +201,7 @@ pub fn run(
             seed: args.seed,
             device: if args.cpu { Device::Cpu } else { Device::Gpu },
             ambient: args.ambient,
+            photometric: args.photometric.is_some(),
             ..RenderSettings::default()
         },
     )?;

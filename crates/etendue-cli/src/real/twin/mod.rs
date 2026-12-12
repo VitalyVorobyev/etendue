@@ -23,6 +23,8 @@
 
 mod export;
 
+pub(crate) use export::{Calibrated, calibrated};
+
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -36,7 +38,9 @@ use nalgebra::Isometry3;
 use serde_json::Value;
 use vision_calibration_core::{CorrespondenceView, Pt2, Pt3, RunControl};
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
-use vision_calibration_detect::FsDetectionCache;
+use vision_calibration_detect::{
+    CacheError, CacheKey, CachedFeatures, DetectionCache, DetectionDetail, FsDetectionCache,
+};
 use vision_calibration_pipeline::common::RigLaserlineView;
 use vision_calibration_pipeline::dataset_runner::{
     Detection, build_rig_handeye_input, build_rig_handeye_laserline_input,
@@ -96,6 +100,24 @@ pub fn twin(run: &Path) -> Result<Twin> {
             run.display()
         );
     };
+    // The twin calibrates with calibration-rs's default configuration (its procedure's); a run
+    // calibrated with changes to it would be set against a differently configured calibration.
+    ensure!(
+        config.config.is_none(),
+        "{} was calibrated with changes to calibration-rs's configuration \
+         (`real calibrate --config`), which a twin does not take yet: twin a run calibrated \
+         without them, or replay this one (`etendue real replay`)",
+        run.display()
+    );
+    // Nor from a device spec's initial values: the twin's calibration would start from
+    // calibration-rs's own initialisation, not the run's.
+    ensure!(
+        config.device_spec.is_none(),
+        "{} was calibrated from a device spec's initial values (`real calibrate \
+         --device-spec`), which a twin does not take yet: twin a run calibrated without one, or \
+         replay this one (`etendue real replay`)",
+        run.display()
+    );
     let kept: Run = crate::read_json(&run.join(RUN_REPORT), "run report")?;
     let real = kept
         .reports
@@ -112,7 +134,67 @@ pub fn twin(run: &Path) -> Result<Twin> {
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
-    let cache = FsDetectionCache::new(run.join(DETECTIONS));
+    let views = run_views(run, &spec, &base)?;
+    check_views(&views, usable)?;
+    let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
+    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
+    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
+}
+
+/// Refuse `views` rebuilt from a run's detections unless they are the `usable` views it
+/// calibrated.
+///
+/// # Errors
+///
+/// When their number differs: the images changed since.
+pub(crate) fn check_views(views: &[TakenView], usable: usize) -> Result<()> {
+    ensure!(
+        views.len() == usable,
+        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
+        views.len(),
+    );
+    Ok(())
+}
+
+/// A run's detection cache, read only: an image it does not hold is an error (the images changed
+/// since the run), never detected, and nothing is written into the run's folder.
+struct RunDetections(FsDetectionCache);
+
+impl DetectionCache for RunDetections {
+    fn get(&self, key: &CacheKey) -> Result<Option<CachedFeatures>, CacheError> {
+        match self.0.get(key)? {
+            Some(features) => Ok(Some(features)),
+            None => Err(CacheError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!(
+                    "an image the run did not detect ({}): the images changed since the run",
+                    key.file_name()
+                ),
+            ))),
+        }
+    }
+
+    fn put(&self, key: &CacheKey, _: &CachedFeatures) -> Result<(), CacheError> {
+        Err(CacheError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("the run's detections are read only ({})", key.file_name()),
+        )))
+    }
+
+    fn get_detail(&self, key: &CacheKey) -> Result<Option<DetectionDetail>, CacheError> {
+        self.0.get_detail(key)
+    }
+}
+
+/// The views the real run kept in `run` took, in its order, rebuilt from its detection cache
+/// (`spec` is its manifest, read from `base`): calibration-rs's dataset runner's input, as the
+/// calibration took it. The cache is read only ([`RunDetections`]).
+///
+/// # Errors
+///
+/// A topology without a twin, or an image the cache does not hold.
+pub(crate) fn run_views(run: &Path, spec: &DatasetSpec, base: &Path) -> Result<Vec<TakenView>> {
+    let cache = RunDetections(FsDetectionCache::new(run.join(DETECTIONS)));
     let detection = Detection::Cached(&cache);
     let control = RunControl::default();
     let rig_view = |v: RigLaserlineView, pose| TakenView {
@@ -120,9 +202,9 @@ pub fn twin(run: &Path) -> Result<Twin> {
         cameras: v.cameras,
         laser: v.laser_pixels.into_iter().map(|l| l.map(pixels)).collect(),
     };
-    let views: Vec<TakenView> = match spec.topology {
+    Ok(match spec.topology {
         ProblemKind::SingleCamHandeye => {
-            build_single_cam_handeye_input(&spec, &base, detection, &control)?
+            build_single_cam_handeye_input(spec, base, detection, &control)?
                 .input
                 .views
                 .into_iter()
@@ -133,7 +215,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 })
                 .collect()
         }
-        ProblemKind::RigHandeye => build_rig_handeye_input(&spec, &base, detection, &control)?
+        ProblemKind::RigHandeye => build_rig_handeye_input(spec, base, detection, &control)?
             .input
             .views
             .into_iter()
@@ -144,7 +226,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
             })
             .collect(),
         ProblemKind::RigHandeyeLaserline => {
-            build_rig_handeye_laserline_input(&spec, &base, detection, &StripeExtractor, &control)?
+            build_rig_handeye_laserline_input(spec, base, detection, &StripeExtractor, &control)?
                 .input
                 .views
                 .into_iter()
@@ -152,7 +234,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
                 .collect()
         }
         ProblemKind::RigLaserlineDevice => {
-            build_rig_laserline_device_input(&spec, &base, detection, &StripeExtractor, &control)?
+            build_rig_laserline_device_input(spec, base, detection, &StripeExtractor, &control)?
                 .input
                 .dataset
                 .views
@@ -165,15 +247,7 @@ pub fn twin(run: &Path) -> Result<Twin> {
              (single_cam_handeye, rig_handeye) or a rig's laser stage (rig_handeye_laserline, \
              rig_laserline_device)"
         ),
-    };
-    ensure!(
-        views.len() == usable,
-        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
-        views.len(),
-    );
-    let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
-    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
-    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
+    })
 }
 
 /// The twin of a `topology` calibration of cameras `ids` (images of `sizes`): `export` is its
@@ -334,5 +408,59 @@ fn observed(gt: &GroundTruth, views: &[TakenView]) -> Observations {
     Observations {
         noise: ObservationNoise::default(),
         captures,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::calibrate::RunOptions;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("etendue-twin-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A run calibrated from a device spec is refused, not twinned from calibration-rs's own
+    /// initialisation.
+    #[test]
+    fn a_device_spec_run_is_refused() {
+        let run = scratch("spec");
+        let config = RunConfig {
+            version: 4,
+            dataset: "dataset".to_owned(),
+            options: RunOptions::default(),
+            real: Some(DatasetSource {
+                id: None,
+                manifest: "dataset/dataset.toml".to_owned(),
+            }),
+            twin: None,
+            export: None,
+            config: None,
+            device_spec: Some("device_spec.json".to_owned()),
+        };
+        std::fs::write(
+            run.join(RUN_CONFIG),
+            serde_json::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let error = twin(&run).unwrap_err().to_string();
+        assert!(error.contains("device spec"), "{error}");
+        std::fs::remove_dir_all(&run).unwrap();
+    }
+
+    /// A run's detections are read only: an image they do not hold is an error, and nothing is
+    /// written into the run's folder.
+    #[test]
+    fn a_runs_detections_are_read_only() {
+        let run = scratch("cache");
+        let cache = RunDetections(FsDetectionCache::new(run.join(DETECTIONS)));
+        let key = CacheKey::from_inputs(b"an image", "ringgrid", &());
+        let error = cache.get(&key).unwrap_err().to_string();
+        assert!(error.contains("images changed"), "{error}");
+        assert!(cache.put(&key, &CachedFeatures::new(Vec::new())).is_err());
+        assert!(!run.join(DETECTIONS).exists());
+        std::fs::remove_dir_all(&run).unwrap();
     }
 }

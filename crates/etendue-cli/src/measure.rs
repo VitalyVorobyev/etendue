@@ -166,6 +166,7 @@ pub fn g4_1(args: &ProbeArgs) -> Result<()> {
                     device: Device::Gpu,
                     ambient: 0.0,
                     clip: [0.01, 10.0],
+                    photometric: false,
                 },
                 meshes: vec![],
                 targets: vec![],

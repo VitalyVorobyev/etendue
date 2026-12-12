@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "table": {
+    "power_w": 0.0,
+    "placement": {
+      "frame": "rig",
+      "pose": { "rotation": [0.0, 0.0, 0.0, 1.0], "translation": [0.0, 0.0, 0.0] }
+    }
+  },
+  "ambient_radiance": 1.0,
+  "wavelength_nm": 550,
+  "sensor": {
+    "pixel_pitch_m": 0.000005,
+    "resolution": [640, 480],
+    "well_depth_e": 20000,
+    "read_noise_e": 7,
+    "peak_qe": 0.6
+  },
+  "optics": { "f_number": 8 },
+  "exposure": { "type": "auto", "fill": 0.95, "min_s": 0.00001, "max_s": 1.0 },
+  "surface": { "white_reflectance": 0.8, "black_reflectance": 0.04 },
+  "render": { "samples": 256, "bits": 8, "noise": "off" }
+}

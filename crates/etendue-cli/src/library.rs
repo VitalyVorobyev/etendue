@@ -31,6 +31,18 @@ pub fn read_item(text: &str) -> Result<LibraryItem, ValidationError> {
     serde_json::from_str(text).map_err(parse_error)
 }
 
+/// Read and parse the library file at `path` ([`read_item`]); the path comes back for messages.
+///
+/// # Errors
+///
+/// If the file does not read or parse.
+pub fn read_item_file(path: &Path) -> Result<(PathBuf, LibraryItem)> {
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let item = read_item(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    Ok((path.to_path_buf(), item))
+}
+
 /// What a checked library holds.
 #[derive(Clone, Debug, Default)]
 pub struct Contents {

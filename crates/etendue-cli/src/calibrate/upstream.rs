@@ -26,7 +26,7 @@ pub(crate) fn handeye_mode(eye_in_hand: bool) -> Value {
 
 /// A config: `T::default()` with JSON `patch` merged in (the configs are `non_exhaustive`). A
 /// key of the patch that the config does not have is an error, not ignored.
-pub(super) fn config<T: Serialize + DeserializeOwned + Default>(patch: &Value) -> Result<T> {
+pub(crate) fn config<T: Serialize + DeserializeOwned + Default>(patch: &Value) -> Result<T> {
     let mut v = serde_json::to_value(T::default())?;
     merge(&mut v, patch);
     strict(v, "calibration config")

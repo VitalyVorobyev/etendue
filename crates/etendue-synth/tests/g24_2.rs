@@ -85,6 +85,8 @@ fn photometric(sensor: SensorPart, exposure: Exposure, prnu: f64) -> Photometric
         prnu,
         rgb_weights: [0.2126, 0.7152, 0.0722],
         seed: 24,
+        noiseless: false,
+        optics: Default::default(),
     }
 }
 

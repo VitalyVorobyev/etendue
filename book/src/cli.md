@@ -14,9 +14,10 @@ etendue render    <scene> <scenario> -o <dir> [options]
 etendue detect    <dir>
 etendue calibrate <dir> [--noise <noise.json>] [--trials N] [--camera <id>] [--procedure <id | file>]
                   [--features <features.json>] [--laser-features <file>] [-o <report.json>] [--run <dir>]
-etendue real calibrate <id | dataset.toml> [--export <calibration.json>] -o <dir>
+etendue real calibrate <id | dataset.toml> [--export <calibration.json> | --config <changes.toml> --device-spec <spec.json>] -o <dir>
 etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
+etendue real replay <run> --cell <cell.json> -o <dir> [--samples N] [--cpu] [--cover-model none|stated|estimate]
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
 etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates <file>] [--dt T] [--no-occlusion]
 etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5] [--no-occlusion]
@@ -231,7 +232,7 @@ a full example.
 ## `real calibrate`
 
 ```text
-etendue real calibrate <id | dataset.toml | folder> [--export <calibration.json>] -o <folder>
+etendue real calibrate <id | dataset.toml | folder> [--export <calibration.json> | --config <changes.toml> --device-spec <spec.json>] -o <folder>
 ```
 
 Calibrates a **real** dataset: images and robot poses described by a calibration-rs
@@ -285,6 +286,36 @@ have run, byte for byte.
 vcal run /path/to/kuka_1/dataset.toml -o runs/vcal
 etendue real calibrate kuka_1 --export runs/vcal/calibration.json -o runs/real
 ```
+
+**calibration-rs's configuration.** The workflow runs with calibration-rs's default
+configuration unless `--config` names a file of changes to it: a TOML (or JSON) table with the
+keys `vcal run --config` reads, such as
+
+```toml
+[handeye_init]
+handeye_mode = "eye_to_hand"
+
+[camera.model]
+projection = "pinhole"
+distortion = "brown_conrady5"
+sensor = "scheimpflug"
+
+[target.cover.thickness]
+kind = "stated"
+thickness_m = 0.0015
+```
+
+Give only what differs from the default. A key calibration-rs does not read is refused, and so
+is a key set to its default value where calibration-rs does not write that key back (a key it
+cannot tell from absent). The changes are kept in the run's `config.json`; `real replay`
+calibrates its images with them. `real twin` refuses a run calibrated with changes for now.
+
+**A device spec.** `--device-spec spec.json` starts the calibration from a device's nominal values
+instead of calibration-rs's own initialisation: calibration-rs's device spec, as `vcal run
+--device-spec` reads it (each camera's lens focal length, pixel pitch and tilt, the rig's layout,
+the hand-eye mount). It changes where the solve starts, not what it solves. It is copied into the
+run's folder (`device_spec.json`, named in `config.json`), so the run reads from anywhere, and
+`real replay` starts from it too. `real twin` refuses such a run for now.
 
 There is no truth, so there are no compared rows and no closed-loop check. The report has the
 residuals of every feature and every view, calibration-rs's σ of each parameter and the noise the
@@ -404,6 +435,101 @@ learnt noise model addresses both. On `kuka_1` the planner then agrees with the 
 (0.81 of it). On `DS8` it reads 0.90 or 0.63, depending on which calibration's view scatter it
 takes. With 30–40 views, one split-half estimate moves by 0.2–0.3 from one draw of the halves to
 the next, so read the ratio as agreement within that spread, not as a precise number.
+
+## `real replay`
+
+```text
+etendue real replay <run> --cell <cell.json> -o <folder> [--samples N] [--cpu] [--cover-model none|stated|estimate]
+```
+
+Rebuilds the cell of a real calibration, lights it, renders it at every recorded robot pose and
+calibrates the images the way the real ones were. The question it answers: if the cell were
+exactly what its calibration says, and lit and printed as `cell.json` says, what would its
+calibration give? `<run>` is the folder `real calibrate` kept; the dataset's images must still be
+where it found them (the views are read from its detection cache).
+
+- **The truth** is the real calibration: each camera's calibrated model (`params` as calibrated,
+  aspect and Scheimpflug tilt included), its pose on the rig, the hand-eye, the target's pose and
+  the robot poses of the views the calibration took. A calibrated pinhole's centre of projection
+  *is* the camera's entrance pupil, so each replay camera sits at its calibrated pose with no
+  optics of its own: its projection is the calibration's, exactly.
+- **The target** is the manifest's board where calibration-rs's target frame puts it: its points
+  in etendue's target frame are calibration-rs's turned half a turn about X (etendue's target
+  faces +Z towards the cameras, calibration-rs's +Z points into the print). Chessboards,
+  ChArUco boards and ring grids (plain and coded) are drawn; a PuzzleBoard is refused. A cell may
+  draw another board (`"target": {"type": "board", …}`) at the same pose.
+- **The robot** is no robot model: `base` and `tcp` frames in the scene, the tcp posed by the
+  recorded `base_se3_tcp` of each view (`baked.json`).
+- **The light** is the cell's light table, an annulus emitting up (`table`), and a uniform
+  `ambient_radiance`. With `"placement": "auto"` (eye-to-hand only) the table lies in the
+  station frame: the rig's entrance pupils' centroid at its origin, their mean optical axis along
+  +Z, the table in z = 0, so the cameras look up through its hole at the target held above. An
+  eye-in-hand cell needs an explicit `{"frame": "base" | "rig", "pose": …}`. The report gives the
+  target's height above the table (min / median / max), the views whose target reaches below it,
+  and each camera's tilt from vertical and distance from the axis; a cell that does not fit is
+  reported, not forced.
+- **The images** are absolute photometric renders (`render --photometric`) at the cameras'
+  resolution, 8-bit PNG: the cell's sensor and wavelength, each camera's optics the thin lens with
+  its calibrated focal length (`√(fx·fy)`) and tilt at the cell's f-number, focused at
+  `optics.focus_distance_m` or at the median target distance, automatic exposure per camera,
+  noise on or off (`render.noise`), every sample taken.
+- **The calibration** is the real run's: calibration-rs's detectors on the images, the
+  manifest's workflow, the run's `--config` changes. The cover follows `--cover-model`: `none`
+  (no cover; the default without one in the cell), `stated` (the cell's cover, its thickness
+  given; the default with one) or `estimate` (its thickness estimated). The run's own cover
+  setting is replaced, and the report states both. calibration-rs 1.1.0's single-camera hand-eye
+  workflow takes no cover. A laser workflow's run is replayed by its target images (rig
+  hand-eye) with the `handeye` part of its `--config` changes (the rig hand-eye's configuration:
+  hand-eye mode, camera model, reference camera), and the report says so.
+
+The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
+
+```json
+{
+  "version": 1,
+  "table": { "inner_radius_m": 0.125, "outer_radius_m": 0.35, "power_w": 2.0, "placement": "auto" },
+  "ambient_radiance": 0,
+  "wavelength_nm": 405,
+  "lens_transmission": 0.9,
+  "sensor": { "pixel_pitch_m": 5e-6, "resolution": [640, 480], "well_depth_e": 20000, "read_noise_e": 7, "peak_qe": 0.5 },
+  "optics": { "f_number": 4 },
+  "exposure": { "type": "auto", "fill": 0.7, "min_s": 1e-5, "max_s": 0.1 },
+  "target": "as_captured",
+  "surface": "library/targets/eink_ed103tc2_antiglare.json",
+  "render": { "samples": 256, "bits": 8, "noise": "on" }
+}
+```
+
+`sensor` is a sensor part inline or a library file; `surface` a surface (white and black
+reflectance, a specular interface, a cover) inline or a library target part's. `optics` may also
+give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). `examples/cell_table.json`
+is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5,
+and `examples/cell_closure.json` the noise-free, ambient-lit cell of gate G24.4.
+
+The output folder:
+
+| File | What |
+|---|---|
+| `scene.json`, `baked.json`, `photometric.json` | the cell: `etendue render scene.json baked.json --photometric photometric.json --ambient <the cell's> -o …` renders it again |
+| `gt.json` | the ground truth of every view |
+| `job.json`, `photometric_report.json` | the render's job and each camera's exposure |
+| `dataset/` | the images, `robot_poses.txt` and `dataset.toml`: a calibration-rs dataset (`vcal run` reads it too) |
+| `run/` | the replay's calibration, kept like a real run |
+| `replay_report.json` | schema `schemas/replay_report.schema.json` |
+
+`replay_report.json` holds the cell; per camera the optics, the exposure and saturated fraction,
+the paper and ink levels about the features and their Michelson contrast, the features detected
+of those expected and the detected features' RMS distance from their true pixels; the replay's
+calibration against its truth (reprojection RMS; per camera `fx, fy, cx, cy`, distortion, tilt and
+the pose on the rig; the hand-eye and the target pose in degrees and mm; an estimated cover's
+thickness); the real run's residuals beside it; and, with no cover and no noise, the closure check
+of gate G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°).
+
+```bash
+etendue real calibrate my_rig --config my_rig_config.toml -o runs/real
+etendue real replay runs/real --cell examples/cell_table.json -o runs/replay
+etendue real replay runs/real --cell examples/cell_table_cover.json --cover-model none -o runs/replay_cover_ignored
+```
 
 ## `scenario from-poses`
 

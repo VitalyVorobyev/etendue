@@ -15,9 +15,10 @@ happen in Rust.
 
 Job version 5 adds photometric content: a target's surface optics (its own
 materials, and a glass cover over the pattern) and the annular light table, an
-emissive mesh. A job with any of it renders with the settings of
+emissive mesh. A job with any of it, or whose ``render.photometric`` is set (an
+absolute photometric render of any scene), renders with the settings of
 ``photometric_settings`` (caustics, no glossy blur, no clamping, deeper
-bounces); a job without renders exactly as version 4 did.
+bounces, every sample taken); a job without renders exactly as version 4 did.
 
 Only ``bpy`` and the standard library; no camera-model math. Frame conventions
 live in ``convert.py``, materials in ``materials.py``, lights in
@@ -105,9 +106,12 @@ def setup_render(job, out_dir):
 
 
 def is_photometric(job):
-    """Whether the job has version-5 content: a target with a surface, or an emissive light."""
-    return any(t.get("surface") for t in job.get("targets", [])) or any(
-        l.get("radiance") is not None for l in job.get("lights", [])
+    """Whether the job is a photometric render (``render.photometric``), or has version-5
+    content: a target with a surface, or an emissive light."""
+    return (
+        bool(job["render"].get("photometric"))
+        or any(t.get("surface") for t in job.get("targets", []))
+        or any(l.get("radiance") is not None for l in job.get("lights", []))
     )
 
 

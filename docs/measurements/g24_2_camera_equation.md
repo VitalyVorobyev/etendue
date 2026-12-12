@@ -112,3 +112,18 @@ saturates.
   the scene's emitters absolute; the camera equation does not depend on where the radiance comes
   from.
 - Read noise and dark current were on in (1); a 64 × 64 patch averages them away.
+
+## Re-run: every photometric render takes every sample (P24d)
+
+P24d (`5852388`) makes every `etendue render --photometric` a photometric job
+(`render.photometric` in the job), so the script renders it with its photometric settings
+(adaptive sampling off, caustics, no clamping, deeper bounces) even without version-5 content;
+before, procedure (1)'s plain scene was rendered with the version-4 settings. (1) re-run on
+etendue commit `df6d99b` (branch `p24d/real-replay`), Blender 5.2.2, 2026-12-12, same command:
+**PASS, unchanged.** The EXR's radiance is 0.35 at every pixel of both cameras, and every patch
+of both tables above is the same to the digits shown (worst −0.023 %, untilted centre): a
+uniform background gives the same radiance with any sampling.
+
+A job without `render.photometric` is byte-identical to before
+(`job::tests::only_a_photometric_render_says_so_in_its_job`) and nothing else in `render.py`
+changed for it, so G4.1 and P4-5 are not re-run.

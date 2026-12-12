@@ -81,9 +81,22 @@ export interface StoredRun {
  */
 export interface RunConfig {
   /**
+   * For a real run calibrated with changes to calibration-rs's default configuration of its
+   * workflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys.
+   */
+  config?: {
+    [k: string]: unknown;
+  };
+  /**
    * The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).
    */
   dataset: string;
+  /**
+   * For a real run calibrated from a device spec's initial values (`etendue real calibrate
+   * --device-spec`, P24d): the spec's copy in the run folder, its name there
+   * ([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.
+   */
+  device_spec?: string | null;
   /**
    * For a real run read from calibration-rs's export instead of calibrated
    * ([`crate::real::import`], P20e): the export's path, as given.

@@ -49,18 +49,24 @@ pub type PhotometricDocument = Photometric<SensorSource>;
 pub fn read(path: &Path) -> Result<Photometric> {
     let doc: PhotometricDocument = read_json(path, "photometric document")?;
     let dir = path.parent().unwrap_or(Path::new("."));
-    doc.try_map_sensor(|source| match source {
+    doc.try_map_sensor(|source| sensor_of(source, dir))
+}
+
+/// The sensor `source` names, a library file read relative to `dir`.
+///
+/// # Errors
+///
+/// If the file does not read or parse, or holds no sensor.
+pub fn sensor_of(source: SensorSource, dir: &Path) -> Result<SensorPart> {
+    match source {
         SensorSource::Part(part) => Ok(part),
         SensorSource::File(file) => {
-            let file = dir.join(file);
-            let text = std::fs::read_to_string(&file)
-                .with_context(|| format!("reading sensor {}", file.display()))?;
-            let item =
-                crate::library::read_item(&text).map_err(|e| anyhow!("{}: {e}", file.display()))?;
-            item.sensor
-                .with_context(|| format!("{}: holds no sensor", file.display()))
+            let item = crate::library::read_item_file(&dir.join(file))?;
+            item.1
+                .sensor
+                .with_context(|| format!("{}: holds no sensor", item.0.display()))
         }
-    })
+    }
 }
 
 /// One camera's photometric sensor over a run.
@@ -95,14 +101,28 @@ impl Cameras {
         settings: &Photometric,
     ) -> Result<Self> {
         let auto = matches!(settings.exposure, Exposure::Auto { .. });
+        if let Some(id) = settings
+            .optics
+            .keys()
+            .find(|id| loaded.optics.contains_key(*id))
+        {
+            bail!(
+                "camera `{id}` has optics in its scene: the photometric document's must not name it"
+            );
+        }
         let mut cameras = Vec::with_capacity(selected.len());
         for (c, &n) in selected.iter().zip(images) {
-            let optics = loaded.optics.get(&c.id).with_context(|| {
-                format!(
-                    "camera `{}` has no optics: a photometric render needs its f-number and focus",
-                    c.id
-                )
-            })?;
+            let optics = loaded
+                .optics
+                .get(&c.id)
+                .or_else(|| settings.optics.get(&c.id))
+                .with_context(|| {
+                    format!(
+                        "camera `{}` has no optics: a photometric render needs its f-number and \
+                         focus (in the scene, or the photometric document's `optics`)",
+                        c.id
+                    )
+                })?;
             let photometry = CameraPhotometry::new(settings, optics, &c.params)
                 .with_context(|| format!("camera `{}`", c.id))?;
             let falloff = photometry.falloff_map(c.resolution, PIXEL_CENTRE);

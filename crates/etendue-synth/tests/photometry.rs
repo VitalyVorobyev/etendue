@@ -46,6 +46,8 @@ fn photometric(exposure: Exposure) -> Photometric {
         prnu: 0.0,
         rgb_weights: [0.2126, 0.7152, 0.0722],
         seed: 0,
+        noiseless: false,
+        optics: Default::default(),
     }
 }
 

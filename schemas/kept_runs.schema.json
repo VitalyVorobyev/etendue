@@ -1282,9 +1282,19 @@
       "description": "What a kept run calibrated, and how.",
       "type": "object",
       "properties": {
+        "config": {
+          "description": "For a real run calibrated with changes to calibration-rs's default configuration of its\nworkflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys."
+        },
         "dataset": {
           "description": "The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).",
           "type": "string"
+        },
+        "device_spec": {
+          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`, P24d): the spec's copy in the run folder, its name there\n([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "export": {
           "description": "For a real run read from calibration-rs's export instead of calibrated\n([`crate::real::import`], P20e): the export's path, as given.",

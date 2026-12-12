@@ -22,9 +22,11 @@
 //! `local/datasets.toml` maps ids to manifests, so a private dataset's path never leaves the
 //! machine.
 
+mod config;
 mod control;
 mod import;
 mod laser;
+mod replay;
 mod report;
 mod resolve;
 mod run;
@@ -34,11 +36,13 @@ mod twin;
 mod twin_report;
 mod versus;
 
+pub use config::{calibration_config, read_config};
 pub use import::import;
 pub use laser::{LaserResiduals, laser_residuals};
+pub use replay::*;
 pub use report::{RealSummary, RejectedView, ViewResiduals, report};
 pub use resolve::{DatasetSource, LOCAL_DATASETS, LocalDataset, PUBLIC, local_datasets, resolve};
-pub use run::{DETECTIONS, calibrate};
+pub use run::{DETECTIONS, calibrate, calibrate_with};
 pub use split_half::{
     GroupRow, P1, ParamRow, SplitCalibrations, SplitHalf, SplitHalfOptions, SplitRow,
     calibrate_splits, judge, learnt_model, planner_procedure, split_half, split_half_run,
