@@ -127,10 +127,12 @@ What it models, and what not:
   tilt, with the pupil filled as a Lambertian target fills it (gate G25.1 checks the footprint
   against a ray trace, G25.2 the image against the exact one); diffraction as its best-fit
   Gaussian; a per-camera floor.
-- **Approximated:** what the target does not cover takes its depth from the render's depth pass
-  (one depth per pixel, so an edge between near and far is blurred with one side's depth, and the
-  far side's light is not spread over the near side's edge); a mirror image in a cover over the
-  target and anything seen through the cover are blurred at the target's depth.
+- **Approximated:** what the target does not cover takes its depth from the render's depth pass,
+  one depth per pixel: each pixel's light spreads with the blur of the depth it sees, so at an edge
+  between near and far each side spreads its own light with its own blur, over the edge too. The
+  near side hiding part of the pupil from the far side's points by the edge (partial occlusion) is
+  not modelled. A mirror image in a cover over the target and anything seen through the cover are
+  blurred at the target's depth.
 - **Not modelled:** aberrations (they belong in the floor, measured), vignetting of the
   footprint by the lens's barrel, chromatic effects, and a blur-dependent shift of the feature
   centres beyond the ideal footprint's centroid: calibration-rs can estimate one per camera (its

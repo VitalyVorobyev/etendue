@@ -44,7 +44,6 @@ fn focusing(mode: etendue_scene::Focusing) -> crate::optics::Focusing {
     }
 }
 
-/// The lens of `optics` as the optics crate's.
 /// The optics of `optics` with the lens axis meeting the sensor at `principal_point` (px): the
 /// blur of a camera whose projection is its calibration's (`etendue real replay`), at any tilt
 /// (a [`PhysicalCamera`] refuses a compound tilt behind `m_p ≠ 1`, whose pinhole needs a skew).
@@ -65,6 +64,7 @@ pub fn camera_optics(
     )?)
 }
 
+/// The lens of `optics` as the optics crate's.
 pub(crate) fn lens(optics: &OpticsSpec) -> Lens {
     let lens = &optics.lens;
     Lens::new(lens.focal_length_m, lens.f_number)

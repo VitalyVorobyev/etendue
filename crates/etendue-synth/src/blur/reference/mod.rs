@@ -1,6 +1,15 @@
 //! The reference the blur operator is measured against (gate G25.2): the exact geometric-optics
-//! image of a planar target, by sampling the pupil. Test and gate code only; nothing renders
-//! with it.
+//! image of a planar target, by sampling the pupil. Test and gate code only, behind the
+//! non-default feature `blur-reference`; nothing renders with it.
+//!
+//! **What it shares with the production path, and what it does not.** It shares only the optics:
+//! etendue-optics' [`CameraOptics`] (its conjugates `image_of` and `object_of`, its pupils, its
+//! sensor plane and pixels). It computes the Lambertian pupil weight itself, from its definition
+//! (`cos θ_s cos θ_p / r²`), and does not use the PSF
+//! field ([`crate::blur::BlurCamera`]), the footprint's moments or their shape, the kernels, the
+//! levels or the operator, nor the box remap: it traces every pupil sample's rays and resamples the
+//! sharp image through them. A fault in the optics would be in both; a fault in the moments, the
+//! kernel, the levels or the operator's scatter only in the production image.
 //!
 //! Every ray of an ideal lens from an object point X leaves the exit pupil at `E′ + ρ′ u` (`u` in
 //! the unit disc; the same `u` as its entrance-pupil point `E + ρ_E u`) and passes through X's
@@ -22,9 +31,10 @@
 //!
 //! The integral over the pupil and the Gaussian is a quasi-Monte-Carlo rule of `samples` points
 //! (a Halton sequence: the pupil by the concentric map of the unit square onto the disc, the
-//! Gaussian by Box–Muller), in antithetic pairs so that the rule's odd moments vanish exactly. `S` is integrated over the pixel by the trapezoid rule on a grid of
-//! `fine` points per pixel side and read between its nodes bilinearly. Its accuracy is measured
-//! by convergence (doubling both) in the G25.2 record.
+//! Gaussian by Box–Muller), each point taken under the 8 symmetries of the square, so that the
+//! rule's odd moments vanish and its second moments are isotropic exactly. `S` is integrated over
+//! the pixel by the trapezoid rule on a grid of `fine` points per pixel side and read between its
+//! nodes bilinearly. Its accuracy is measured by convergence in the G25.2 record.
 
 mod raster;
 mod sample;

@@ -157,7 +157,8 @@ pub fn blur_optics(
     let f = 0.5 * (lo + hi);
     let Some((s, datum)) = scale(f) else {
         return Err(invalid(format!(
-            "no lens of m_p = {m_p} at f/{f_number} gives {f_px} px focused {focus_distance_m} m              from the {focus_reference:?}"
+            "no lens of m_p = {m_p} at f/{f_number} gives {f_px} px focused {focus_distance_m} m \
+             from the {focus_reference:?}"
         )));
     };
     if (s - f_px).abs() > 1e-9 * f_px {

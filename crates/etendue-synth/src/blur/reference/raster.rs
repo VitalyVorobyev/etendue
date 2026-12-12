@@ -166,15 +166,23 @@ impl Sharp {
     /// `1/scale` px, the sub-pixel image of a supersampled render.
     #[must_use]
     pub fn pixels(&self, scale: u32) -> Vec<f64> {
+        self.pixels_with_margin(scale, 0)
+    }
+
+    /// [`Sharp::pixels`] over the image and `margin` pixels around it (within the raster's own
+    /// margin): `scale·(width + 2·margin) × scale·(height + 2·margin)`, its first sample at pixel
+    /// `−margin`.
+    #[must_use]
+    pub fn pixels_with_margin(&self, scale: u32, margin: u32) -> Vec<f64> {
         let s = f64::from(scale);
-        let mut out = Vec::with_capacity(
-            (scale * scale) as usize * self.width as usize * self.height as usize,
-        );
-        for y in 0..self.height * scale {
-            for x in 0..self.width * scale {
+        let m = f64::from(margin);
+        let (w, h) = (self.width + 2 * margin, self.height + 2 * margin);
+        let mut out = Vec::with_capacity((scale * scale) as usize * w as usize * h as usize);
+        for y in 0..h * scale {
+            for x in 0..w * scale {
                 out.push(self.at(
-                    (f64::from(x) + 0.5) / s - 0.5,
-                    (f64::from(y) + 0.5) / s - 0.5,
+                    (f64::from(x) + 0.5) / s - 0.5 - m,
+                    (f64::from(y) + 0.5) / s - 0.5 - m,
                 ));
             }
         }

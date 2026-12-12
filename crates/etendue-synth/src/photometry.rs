@@ -129,18 +129,33 @@ pub struct Photometric<S = SensorPart> {
     pub blur: BTreeMap<String, CameraBlur>,
 }
 
-/// A camera's blur (P25b). The camera still projects with its model; `optics` give only how a
+/// A camera's blur (P25b). The camera still projects with its model; its optics give only how a
 /// point's light spreads about its pixel (`etendue_synth::blur`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct CameraBlur {
     /// The optics of the blur: the lens (its pupil magnification by its entrance pupil), its
-    /// focus from the image-plane datum, the sensor's physical tilt and pitch.
-    pub optics: OpticsSpec,
+    /// focus from the image-plane datum, the sensor's physical tilt and pitch. By default the
+    /// camera's own (its scene optics, else this document's `optics`); given here, they override
+    /// them for the blur only (`etendue real replay`'s lens of another pupil magnification), with
+    /// the camera's pixel pitch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optics: Option<OpticsSpec>,
     /// The camera's blur floor beyond defocus and diffraction, σ in pixels (0 by default).
     #[serde(default)]
     pub floor_sigma_px: f64,
+    /// How far beyond the frame the render reaches for the light the blur brings into it, px
+    /// ([`DEFAULT_BLUR_MARGIN_PX`] by default). An image whose blur reaches farther is refused.
+    #[serde(default = "default_blur_margin")]
+    pub margin_px: u32,
+}
+
+/// The default [`CameraBlur::margin_px`]: the reach of a defocus σ of about 12 px.
+pub const DEFAULT_BLUR_MARGIN_PX: u32 = 32;
+
+fn default_blur_margin() -> u32 {
+    DEFAULT_BLUR_MARGIN_PX
 }
 
 impl<S> Photometric<S> {

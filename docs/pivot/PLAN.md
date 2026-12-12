@@ -415,15 +415,16 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
 
 **Gates (owner-approved, 2026-12-12).**
 
-| Gate | Threshold |
-|---|---|
-| Model vs pupil trace (G25.1) | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 |
-| Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast; detector σ 2 %; centres 0.005 px, same detection set |
-| Detector constant per target kind | ±0.02 |
-| Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px |
-| Real focus plane | 2° from the blur-fitted plane |
-| Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 |
-| Ideal-optics blur shift c | ≤ 0.02 |
+| Gate | What | Threshold |
+|---|---|---|
+| G25.1 | Model vs pupil trace | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 |
+| G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast; detector σ 2 %; centres 0.005 px, same detection set |
+| G25.3 | Detector constant per target kind | ±0.02 |
+| G25.4 | Untilted Cycles depth of field vs production σ | 3 % |
+| G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px |
+| G25.5 | Real focus plane | 2° from the blur-fitted plane |
+| G25.5 | Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 |
+| G25.6 | Ideal-optics blur shift c | ≤ 0.02 |
 
 **Open, not gated.** The origin of the measured blur shift c (20–60× the ideal-optics value, of
 constant sign); the floor's origin (lens or display); the f-number, which only `k_d · A` fixes.

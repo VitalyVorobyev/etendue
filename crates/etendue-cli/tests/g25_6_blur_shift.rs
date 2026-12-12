@@ -49,6 +49,18 @@ const PITCH_M: f64 = 5.86e-6;
 const F_NUMBER: f64 = 2.8;
 /// The sensors' tilts (calibration-rs's `tilt_x`, `tilt_y`), rad.
 const TILTS: [[f64; 2]; 2] = [[0.06, -0.02], [-0.04, 0.03]];
+/// The sensors' tilts: [`TILTS`], or none with `G25_6_UNTILTED=1` (a diagnostic, not the gate:
+/// what the cameras estimate without the tilt's footprint centroid).
+fn tilts() -> [[f64; 2]; 2] {
+    if std::env::var("G25_6_UNTILTED").as_deref() == Ok("1") {
+        [[0.0; 2]; 2]
+    } else {
+        TILTS
+    }
+}
+
+/// The pixels around each frame the blur reads (the CLI's default).
+const MARGIN: u32 = etendue_synth::photometry::DEFAULT_BLUR_MARGIN_PX;
 const SCALE: u32 = 2;
 const SUB: u32 = 3;
 const MEDIAN_SIGMA_PX: f64 = 1.5;
@@ -72,7 +84,7 @@ fn scene(dir: &Path, focus_m: f64) -> PathBuf {
         let manifest = example.join(r["manifest"].as_str().unwrap());
         r["manifest"] = json!(manifest.to_string_lossy());
     }
-    for (c, tilt) in v["cameras"].as_array_mut().unwrap().iter_mut().zip(TILTS) {
+    for (c, tilt) in v["cameras"].as_array_mut().unwrap().iter_mut().zip(tilts()) {
         let mut params: CameraParams = serde_json::from_value(c["params"].clone()).unwrap();
         params.distortion = DistortionParams::None;
         let optics: OpticsSpec = serde_json::from_value(json!({
@@ -214,23 +226,26 @@ fn g25_6_ideal_optics_estimate_no_blur_shift() {
             radiance: &radiance,
             fill: Fill::Lambertian,
         };
-        let blur = BlurCamera::new(optics.clone(), camera.pinhole(), w, h).unwrap();
+        // The production path over the frame and a margin, as `etendue render` blurs.
+        let blur = BlurCamera::with_margin(&optics, camera.pinhole(), w, h, MARGIN).unwrap();
         let surface = BlurSurface {
             camera_se3_surface: *plane,
             half_size_m: [10.0, 10.0],
         };
         let raster = planar
-            .raster(w, h, 2 * SCALE, SUB, 2)
+            .raster(w, h, 2 * SCALE, SUB, MARGIN + 2)
             .unwrap_or_else(|e| panic!("{image}: {e}"));
-        let sharp = raster.sharp(2).unwrap().pixels(SCALE);
-        let mut input = LinearImage::black(w * SCALE, h * SCALE);
+        let sharp = raster.sharp(2).unwrap().pixels_with_margin(SCALE, MARGIN);
+        let mut input = LinearImage::black((w + 2 * MARGIN) * SCALE, (h + 2 * MARGIN) * SCALE);
         for (i, v) in sharp.iter().enumerate() {
             input.rgb[3 * i..3 * i + 3].copy_from_slice(&[*v as f32; 3]);
         }
         let t = std::time::Instant::now();
         let (field, _) = blur.field(&[surface], None).unwrap();
-        let out = BlurOperator::new(blur.gaussian_sigma_px(WAVELENGTH_M, 0.0))
-            .apply_supersampled(&input, &field, SCALE)
+        let operator = BlurOperator::new(blur.gaussian_sigma_px(WAVELENGTH_M, 0.0));
+        assert!(operator.reach_px(&field) <= f64::from(MARGIN));
+        let out = operator
+            .apply_with_margin(&input, &field, SCALE, MARGIN)
             .unwrap();
         seconds.push(t.elapsed().as_secs_f64());
         let full = f64::from((1u32 << BITS) - 1);
@@ -301,7 +316,7 @@ fn g25_6_ideal_optics_estimate_no_blur_shift() {
                 "c": c,
                 "c_norm": n,
                 "blur_spread": spreads[k],
-                "tilt_rad": TILTS[k],
+                "tilt_rad": tilts()[k],
             })
         );
     }

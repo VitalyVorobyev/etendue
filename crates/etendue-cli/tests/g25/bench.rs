@@ -3,6 +3,9 @@
 //! production operator (`etendue_synth::blur`), and both images detected by calibration-rs with
 //! its blur measurement on.
 
+// Shared by the G25.2 and G25.3 tests, each of which uses a part.
+#![allow(dead_code)]
+
 use std::f64::consts::PI;
 
 use etendue_core::optics::{Lens, PhysicalCamera, PupilWeighting};
@@ -16,8 +19,6 @@ use vision_calibration_core::{
     CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
 };
 use vision_calibration_dataset::{DetectorSpec, RinggridLatticeSpec, TargetSpec};
-use vision_calibration_detect::{Feature, GrayImageView};
-use vision_calibration_pipeline::dataset_runner::detect_target;
 
 use super::pattern::{INK, PAPER, Pattern};
 
@@ -34,8 +35,9 @@ pub const SCALE: u32 = 4;
 /// The reference's raster: nodes per pixel side, N-rooks points per node side; pupil samples.
 pub const FINE: u32 = 16;
 pub const SUB: u32 = 3;
-/// 16384 antithetic pupil samples: ring centres within 0.002 px of 65536 samples' at σ 2–4 px.
-pub const SAMPLES: u64 = 16384;
+/// 65 536 pupil samples (8 192 points under the square's 8 symmetries); the G25.2 record gives
+/// their convergence.
+pub const SAMPLES: u64 = 65_536;
 
 pub struct Target {
     pub name: &'static str,
@@ -201,16 +203,6 @@ pub struct Images {
     pub seconds: [f64; 3],
 }
 
-/// The image in 8 bits, `offset` DN added before rounding.
-fn gray(v: &[f64], offset: f64) -> Vec<u8> {
-    v.iter()
-        .map(|x| (x * 255.0 + offset).round().clamp(0.0, 255.0) as u8)
-        .collect()
-}
-
-/// The number of dither offsets [`detect_mean`] averages over.
-pub const DITHERS: u32 = 16;
-
 pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &[u32]) -> Images {
     let camera = camera(focus_m, tilt);
     let optics = camera.optics().clone();
@@ -222,16 +214,32 @@ pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &
         radiance: &radiance,
         fill: Fill::Lambertian,
     };
-    let blur = BlurCamera::new(optics.clone(), camera.pinhole(), SIZE[0], SIZE[1]).unwrap();
     let surface = BlurSurface {
         camera_se3_surface: plane,
         half_size_m: [10.0, 10.0],
     };
-    let (field, _) = blur.field(&[surface], None).unwrap();
-    let reach = field.sigma_px().iter().fold(0.0_f64, |a, s| a.max(*s));
-    let margin = (2.5 * reach + 5.0 * gaussian).ceil() as u32 + 8;
+    let (field, _) = BlurCamera::new(optics.clone(), camera.pinhole(), SIZE[0], SIZE[1])
+        .unwrap()
+        .field(&[surface], None)
+        .unwrap();
+    // The production path over the frame and a margin that holds every kernel reaching into it;
+    // the reference's raster a little wider.
+    let largest = field.sigma_px().iter().fold(0.0_f64, |a, s| a.max(*s));
+    let margin = (2.5 * largest + 5.0 * gaussian).ceil() as u32 + 8;
+    let operator = BlurOperator::new(gaussian);
+    let (wide, _) = BlurCamera::with_margin(&optics, camera.pinhole(), SIZE[0], SIZE[1], margin)
+        .unwrap()
+        .field(&[surface], None)
+        .unwrap();
+    let reach = operator.reach_px(&wide);
+    assert!(
+        reach <= f64::from(margin),
+        "reach {reach} px, margin {margin} px"
+    );
     let t = std::time::Instant::now();
-    let raster = planar.raster(SIZE[0], SIZE[1], FINE, SUB, margin).unwrap();
+    let raster = planar
+        .raster(SIZE[0], SIZE[1], FINE, SUB, margin + 4)
+        .unwrap();
     let t_raster = t.elapsed().as_secs_f64();
     let t = std::time::Instant::now();
     let reference = planar
@@ -241,14 +249,18 @@ pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &
     let mut production = Vec::new();
     let mut t_production = 0.0;
     for &scale in scales {
-        let input = raster.sharp(FINE / scale).unwrap().pixels(scale);
-        let mut img = LinearImage::black(SIZE[0] * scale, SIZE[1] * scale);
+        let input = raster
+            .sharp(FINE / scale)
+            .unwrap()
+            .pixels_with_margin(scale, margin);
+        let (w, h) = (SIZE[0] + 2 * margin, SIZE[1] + 2 * margin);
+        let mut img = LinearImage::black(w * scale, h * scale);
         for (k, v) in input.iter().enumerate() {
             img.rgb[3 * k..3 * k + 3].copy_from_slice(&[*v as f32; 3]);
         }
         let t = std::time::Instant::now();
-        let out = BlurOperator::new(gaussian)
-            .apply_supersampled(&img, &field, scale)
+        let out = operator
+            .apply_with_margin(&img, &wide, scale, margin)
             .unwrap();
         if scale == SCALE {
             t_production = t.elapsed().as_secs_f64();
@@ -267,46 +279,30 @@ pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &
     }
 }
 
-pub fn detect(target: &Target, image: &[f64]) -> Vec<Feature> {
-    detect_offset(target, image, 0.0)
-}
-
-fn detect_offset(target: &Target, image: &[f64], offset: f64) -> Vec<Feature> {
-    let g = gray(image, offset);
-    detect_target(
-        GrayImageView::new(SIZE[0], SIZE[1], &g).unwrap(),
-        &target.spec,
-        Some(&target.detector),
-    )
-    .unwrap()
-}
-
-/// The image difference over the pixels whose σ is in `range` (10 px from the borders), as a
+/// The image difference over the pixels whose σ is in `range` (every pixel of the frame), as a
 /// fraction of the print's contrast: `(max, RMS, pixels)`.
 pub fn difference(a: &[f64], b: &[f64], field: &PsfField, range: [f64; 2]) -> (f64, f64, usize) {
     let sigma = field.sigma_px();
-    let (w, h) = (SIZE[0] as usize, SIZE[1] as usize);
     let (mut max, mut sum, mut n) = (0.0_f64, 0.0, 0);
-    for y in 10..h - 10 {
-        for x in 10..w - 10 {
-            let k = y * w + x;
-            if !(range[0]..=range[1]).contains(&sigma[k]) {
-                continue;
-            }
-            let d = (a[k] - b[k]).abs();
-            max = max.max(d);
-            sum += d * d;
-            n += 1;
+    for k in 0..a.len() {
+        if !(range[0]..=range[1]).contains(&sigma[k]) {
+            continue;
         }
+        let d = (a[k] - b[k]).abs();
+        max = max.max(d);
+        sum += d * d;
+        n += 1;
     }
     let c = PAPER - INK;
     (max / c, (sum / n.max(1) as f64).sqrt() / c, n)
 }
 
 /// The model's defocus σ (the Lambertian pupil the images use) where a feature lies: its pixel
-/// cast onto the target's plane.
+/// cast onto the target's plane (in the projection frame: `backproject` gives the mechanical
+/// frame's direction).
 pub fn model_sigma(camera: &PhysicalCamera, pixel: [f64; 2]) -> f64 {
     let (_, d) = camera.backproject(&Point2::new(pixel[0], pixel[1]));
+    let d = camera.optics().mech_se3_projection().rotation.inverse() * d;
     let plane = proj_se3_plane();
     let n = plane.rotation * Vector3::z();
     let t = n.dot(&plane.translation.vector) / n.dot(&d);
@@ -327,63 +323,6 @@ pub fn model_sigma(camera: &PhysicalCamera, pixel: [f64; 2]) -> f64 {
 /// `σ = √(tr Σ / 2)` of a detector's PSF covariance.
 pub fn sigma_of(psf: [f64; 3]) -> f64 {
     (0.5 * (psf[0] + psf[2])).max(0.0).sqrt()
-}
-
-/// A feature as [`detect_mean`] gives it: its board point, and its centre and PSF covariance
-/// averaged over the dithers.
-pub struct MeanFeature {
-    pub key: [u64; 3],
-    pub image_xy: [f64; 2],
-    pub psf_px: Option<[f64; 3]>,
-}
-
-/// The features detected in the image at [`DITHERS`] offsets `(d + ½)/DITHERS − ½` DN before
-/// the 8-bit rounding, their centres and PSFs averaged over the offsets that found them; a
-/// feature counts if at least half the offsets found it. Also the number of offsets that found
-/// anything: the plain ring grid's detector finds nothing at all at some. The detector reads 8 bits; a change of a
-/// few hundredths of a DN flips the rounding of many pixels and moves a ring centre by up to
-/// 0.015 px. Over a
-/// uniform dither of one DN the quantiser's mean is the image itself, so the average is what the
-/// detector makes of the image, not of its rounding.
-pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
-    use std::collections::HashMap;
-    // Per feature: the offsets that found it, its centres' and PSFs' sums, the PSFs found.
-    type Sums = (u32, [f64; 2], [f64; 3], u32);
-    let mut sums: HashMap<[u64; 3], Sums> = HashMap::new();
-    let mut found = 0;
-    for d in 0..DITHERS {
-        let offset = (f64::from(d) + 0.5) / f64::from(DITHERS) - 0.5;
-        let features = detect_offset(target, image, offset);
-        if features.is_empty() {
-            continue;
-        }
-        found += 1;
-        for f in features {
-            let e = sums
-                .entry(f.world_xyz.map(f64::to_bits))
-                .or_insert((0, [0.0; 2], [0.0; 3], 0));
-            e.0 += 1;
-            e.1[0] += f.image_xy[0];
-            e.1[1] += f.image_xy[1];
-            if let Some(b) = f.blur {
-                e.3 += 1;
-                for (a, v) in e.2.iter_mut().zip(b.psf_px) {
-                    *a += v;
-                }
-            }
-        }
-    }
-    let mut out: Vec<MeanFeature> = sums
-        .into_iter()
-        .filter(|(_, e)| 2 * e.0 >= DITHERS)
-        .map(|(key, (n, c, p, b))| MeanFeature {
-            key,
-            image_xy: [c[0] / f64::from(n), c[1] / f64::from(n)],
-            psf_px: (b == n).then(|| p.map(|v| v / f64::from(b))),
-        })
-        .collect();
-    out.sort_by_key(|f| f.key);
-    (out, found)
 }
 
 /// The least-squares shift `δ` (px) that best explains `a − b` as `b` moved by `δ`
@@ -407,42 +346,4 @@ pub fn image_shift(a: &[f64], b: &[f64]) -> [f64; 2] {
     }
     let det = sxx * syy - sxy * sxy;
     [(syy * bx - sxy * by) / det, (sxx * by - sxy * bx) / det]
-}
-
-/// `image` with a deterministic uniform noise of ± `fraction` of the contrast added: the
-/// detector's repeatability on a change of that size, which carries no geometry.
-pub fn perturbed(image: &[f64], fraction: f64) -> Vec<f64> {
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
-    image
-        .iter()
-        .map(|v| {
-            state = state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            let u = (state >> 11) as f64 / (1_u64 << 53) as f64;
-            v + (2.0 * u - 1.0) * fraction * (PAPER - INK)
-        })
-        .collect()
-}
-
-/// The centre differences (px) of the features `a` and `b` share: largest, median, and how many
-/// exceed `limit`.
-pub fn centre_differences(a: &[MeanFeature], b: &[MeanFeature], limit: f64) -> (f64, f64, usize) {
-    let by: std::collections::HashMap<_, _> = b.iter().map(|f| (f.key, f)).collect();
-    let mut d: Vec<f64> = a
-        .iter()
-        .filter_map(|f| {
-            let g = by.get(&f.key)?;
-            Some((f.image_xy[0] - g.image_xy[0]).hypot(f.image_xy[1] - g.image_xy[1]))
-        })
-        .collect();
-    d.sort_by(f64::total_cmp);
-    if d.is_empty() {
-        return (0.0, 0.0, 0);
-    }
-    (
-        d[d.len() - 1],
-        d[d.len() / 2],
-        d.iter().filter(|v| **v > limit).count(),
-    )
 }

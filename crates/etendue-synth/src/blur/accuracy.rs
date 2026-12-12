@@ -196,8 +196,7 @@ mod against_reference {
                 img.rgb[3 * k..3 * k + 3].copy_from_slice(&[*v as f32; 3]);
             }
             let t = std::time::Instant::now();
-            let mut op = BlurOperator::new(0.0);
-            op.node_spacing_px = spacing;
+            let op = BlurOperator::new(0.0).with_node_spacing_px(spacing);
             let out = op.apply_supersampled(&img, &field, scale).unwrap();
             let t_op = t.elapsed();
             let out: Vec<f64> = out.rgb.chunks(3).map(|c| f64::from(c[0])).collect();
@@ -308,5 +307,107 @@ mod reference_fill {
                 "focus {focus}: {got:?} vs {want:?}"
             );
         }
+    }
+}
+
+mod border {
+    use super::super::reference::{Fill, Planar};
+    use super::super::{BlurCamera, BlurOperator, BlurSurface};
+    use crate::images::LinearImage;
+    use etendue_core::optics::{Lens, PhysicalCamera};
+    use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
+    use vision_calibration_core::{
+        CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
+    };
+
+    /// Stripes 2 mm wide across the print, so an edge crosses the frame's top border.
+    fn stripes(p: [f64; 2]) -> f64 {
+        if (p[1] / 0.002).floor().rem_euclid(2.0) == 0.0 {
+            0.8
+        } else {
+            0.03
+        }
+    }
+
+    /// A print whose stripes run off the top of the frame, blurred at σ ≈ 2 px: with the margin
+    /// the frame's first rows are as close to the exact image as its middle is (0.02 % and 0.1 %
+    /// of the contrast); with the edge replicated instead they are tens of per cent off.
+    #[test]
+    fn a_print_crossing_the_frame_edge_matches_the_reference_at_row_zero() {
+        let (w, h, m, scale) = (64u32, 48u32, 16u32, 4u32);
+        let as_built = CameraParams::new(
+            ProjectionParams::Pinhole,
+            DistortionParams::None,
+            SensorParams::Identity,
+            FxFyCxCy {
+                fx: 1.0,
+                fy: 1.0,
+                cx: 31.5,
+                cy: 23.5,
+            },
+        );
+        let cam =
+            PhysicalCamera::new(Lens::new(0.012, 2.0), 5e-6, 0.34, [0.0, 0.0], &as_built).unwrap();
+        let optics = cam.optics().clone();
+        let rot = UnitQuaternion::from_axis_angle(&Vector3::x_axis(), 0.2);
+        let proj_se3_plane = Isometry3::from_parts(Translation3::new(0.0, 0.0, 0.4), rot);
+        let planar = Planar {
+            optics: &optics,
+            mech_se3_plane: optics.mech_se3_projection() * proj_se3_plane,
+            radiance: &stripes,
+            fill: Fill::Lambertian,
+        };
+        let raster = planar.raster(w, h, 16, 3, m + 4).unwrap();
+        let reference = planar.image(&raster.sharp(16).unwrap(), 4096, 0.3).unwrap();
+        let surface = BlurSurface {
+            camera_se3_surface: proj_se3_plane,
+            half_size_m: [10.0, 10.0],
+        };
+        let image = |pixels: Vec<f64>, w: u32, h: u32| {
+            let mut img = LinearImage::black(w * scale, h * scale);
+            for (k, v) in pixels.iter().enumerate() {
+                img.rgb[3 * k..3 * k + 3].copy_from_slice(&[*v as f32; 3]);
+            }
+            img
+        };
+        let op = BlurOperator::new(0.3);
+        // With the margin.
+        let wide = BlurCamera::with_margin(&optics, cam.pinhole(), w, h, m).unwrap();
+        let (field, _) = wide.field(&[surface], None).unwrap();
+        assert!(
+            op.reach_px(&field) < f64::from(m),
+            "{}",
+            op.reach_px(&field)
+        );
+        let sharp = raster.sharp(16 / scale).unwrap();
+        let framed = op
+            .apply_with_margin(
+                &image(sharp.pixels_with_margin(scale, m), w + 2 * m, h + 2 * m),
+                &field,
+                scale,
+                m,
+            )
+            .unwrap();
+        // Without: the frame's own field, the edge replicated.
+        let (own, _) = BlurCamera::new(optics.clone(), cam.pinhole(), w, h)
+            .unwrap()
+            .field(&[surface], None)
+            .unwrap();
+        let replicated = op
+            .apply_supersampled(&image(sharp.pixels(scale), w, h), &own, scale)
+            .unwrap();
+        let sigma = own.sigma_px();
+        assert!((1.8..2.5).contains(&sigma[(h / 2 * w + w / 2) as usize]));
+        let worst = |out: &LinearImage, rows: std::ops::Range<u32>| -> f64 {
+            rows.flat_map(|y| (0..w).map(move |x| (y * w + x) as usize))
+                .map(|k| (f64::from(out.rgb[3 * k]) - reference[k]).abs() / 0.77)
+                .fold(0.0, f64::max)
+        };
+        let (top, middle) = (worst(&framed, 0..2), worst(&framed, 20..28));
+        let top_replicated = worst(&replicated, 0..2);
+        assert!(
+            top < 0.005 && middle < 0.005 && top_replicated > 0.05,
+            "row 0–1 {top}, rows 20–27 {middle}, row 0–1 replicated {top_replicated}"
+        );
     }
 }

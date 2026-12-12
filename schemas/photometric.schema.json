@@ -101,7 +101,7 @@
   ],
   "$defs": {
     "CameraBlur": {
-      "description": "A camera's blur (P25b). The camera still projects with its model; `optics` give only how a\npoint's light spreads about its pixel (`etendue_synth::blur`).",
+      "description": "A camera's blur (P25b). The camera still projects with its model; its optics give only how a\npoint's light spreads about its pixel (`etendue_synth::blur`).",
       "type": "object",
       "properties": {
         "floor_sigma_px": {
@@ -110,15 +110,26 @@
           "format": "double",
           "default": 0.0
         },
+        "margin_px": {
+          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px\n([`DEFAULT_BLUR_MARGIN_PX`] by default). An image whose blur reaches farther is refused.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 32,
+          "minimum": 0
+        },
         "optics": {
-          "description": "The optics of the blur: the lens (its pupil magnification by its entrance pupil), its\nfocus from the image-plane datum, the sensor's physical tilt and pitch.",
-          "$ref": "#/$defs/OpticsSpec"
+          "description": "The optics of the blur: the lens (its pupil magnification by its entrance pupil), its\nfocus from the image-plane datum, the sensor's physical tilt and pitch. By default the\ncamera's own (its scene optics, else this document's `optics`); given here, they override\nthem for the blur only (`etendue real replay`'s lens of another pupil magnification), with\nthe camera's pixel pitch.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpticsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "optics"
-      ]
+      "additionalProperties": false
     },
     "Exposure": {
       "description": "How long the sensor integrates.",

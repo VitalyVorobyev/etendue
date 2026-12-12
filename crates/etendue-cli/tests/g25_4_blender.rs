@@ -26,7 +26,7 @@ use std::process::Command;
 use etendue_cli::render::Blender;
 use etendue_core::optics::{Lens, PhysicalCamera, PupilWeighting};
 use etendue_scene::TargetGeometry;
-use etendue_synth::blur::{BlurCamera, BlurOperator, BlurSurface, box_down};
+use etendue_synth::blur::{BlurCamera, BlurOperator, BlurSurface};
 use etendue_synth::images::{LinearImage, read_exr_combined};
 use etendue_synth::sensor::RawImage;
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
@@ -133,6 +133,22 @@ fn gray(v: &[f64]) -> Vec<u8> {
     v.iter()
         .map(|x| (x / (PAPER / 0.9) * 255.0).round().clamp(0.0, 255.0) as u8)
         .collect()
+}
+
+/// The mean of each `scale × scale` block of `img`'s first channel: a `scale`-times supersampled
+/// render integrated over each pixel.
+fn box_mono(img: &LinearImage, scale: u32) -> Vec<f64> {
+    let (w, h) = (img.width / scale, img.height / scale);
+    let mut out = vec![0.0; (w * h) as usize];
+    for y in 0..h * scale {
+        for x in 0..w * scale {
+            out[((y / scale) * w + x / scale) as usize] +=
+                f64::from(img.rgb[3 * (y * img.width + x) as usize]);
+        }
+    }
+    let n = f64::from(scale * scale);
+    out.iter_mut().for_each(|v| *v /= n);
+    out
 }
 
 fn mono(img: &LinearImage) -> Vec<f64> {
@@ -277,10 +293,10 @@ fn g25_4_cycles_depth_of_field_against_the_production_blur() {
                 .apply_supersampled(&sharp, &field, SCALE)
                 .unwrap(),
         );
-        let cycles = mono(&box_down(
+        let cycles = box_mono(
             &read_exr_combined(&dir.join(format!("dof_{k}.exr"))).unwrap(),
             SCALE,
-        ));
+        );
         let (mut max, mut sum, mut count) = (0.0_f64, 0.0, 0usize);
         let (w, h) = (SIZE[0] as usize, SIZE[1] as usize);
         for y in 16..h - 16 {

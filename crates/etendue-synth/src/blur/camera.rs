@@ -10,7 +10,7 @@ use crate::{Error, Result};
 
 /// The spacing of the grids the field interpolates (the pixel map's Jacobian, the pupil
 /// weighting's correction), px.
-pub const GRID_STEP_PX: u32 = 16;
+pub(crate) const GRID_STEP_PX: u32 = 16;
 
 /// How far in front of a surface a depth-map point must lie to hide it: 5 mm and 1 % of the
 /// surface's depth (more than a cover's thickness, which the depth pass sees first).
@@ -144,6 +144,17 @@ fn chief_ray_pixel(optics: &CameraOptics, point: &Point3<f64>) -> Option<Point2<
     Some(optics.sensor_pixel(&(image - d0 * (h / delta))))
 }
 
+/// The σ of the blur's Gaussian part for `optics`, px: diffraction's best-fit Gaussian at
+/// `wavelength_m` (`AIRY_SIGMA_PER_LAMBDA_N · λ · N_w`, the working f-number's) and the camera's
+/// floor `floor_sigma_px`, in quadrature, without the pixel aperture (`etendue-optics`'
+/// `BlurBudget`).
+#[must_use]
+pub fn gaussian_sigma_px(optics: &CameraOptics, wavelength_m: f64, floor_sigma_px: f64) -> f64 {
+    let airy =
+        AIRY_SIGMA_PER_LAMBDA_N * wavelength_m * optics.working_f_number() / optics.pixel_pitch_m();
+    (airy * airy + floor_sigma_px * floor_sigma_px).sqrt()
+}
+
 impl BlurCamera {
     /// The camera whose image is `width × height` pixels of the calibrated model `calibrated`,
     /// blurred by `optics` (whose principal point should be the calibration's, its focal length
@@ -209,6 +220,38 @@ impl BlurCamera {
         })
     }
 
+    /// [`BlurCamera::new`] over the image and `margin` pixels around it: the camera of the
+    /// `(width + 2·margin) × (height + 2·margin)` image whose pixel `(x + margin, y + margin)` is
+    /// the image's `(x, y)` (both principal points moved by the margin). Its field holds the light
+    /// that the blur brings into the image from beyond it
+    /// ([`crate::blur::BlurOperator::apply_with_margin`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`BlurCamera::new`].
+    pub fn with_margin(
+        optics: &CameraOptics,
+        calibrated: &CameraParams,
+        width: u32,
+        height: u32,
+        margin: u32,
+    ) -> Result<Self> {
+        let m = f64::from(margin);
+        let [u, v] = optics.principal_point();
+        let shifted = CameraOptics::new(
+            *optics.lens(),
+            optics.pixel_pitch_m(),
+            optics.focus_distance_m(),
+            optics.physical_tilt(),
+            [u + m, v + m],
+        )
+        .map_err(|e| Error::InvalidInput(e.to_string()))?;
+        let mut params = calibrated.clone();
+        params.intrinsics.cx += m;
+        params.intrinsics.cy += m;
+        Self::new(shifted, &params, width + 2 * margin, height + 2 * margin)
+    }
+
     /// The optics.
     #[must_use]
     pub fn optics(&self) -> &CameraOptics {
@@ -221,9 +264,7 @@ impl BlurCamera {
     /// `BlurBudget`).
     #[must_use]
     pub fn gaussian_sigma_px(&self, wavelength_m: f64, floor_sigma_px: f64) -> f64 {
-        let airy = AIRY_SIGMA_PER_LAMBDA_N * wavelength_m * self.optics.working_f_number()
-            / self.optics.pixel_pitch_m();
-        (airy * airy + floor_sigma_px * floor_sigma_px).sqrt()
+        gaussian_sigma_px(&self.optics, wavelength_m, floor_sigma_px)
     }
 
     /// The image size.

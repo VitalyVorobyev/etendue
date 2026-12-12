@@ -25,7 +25,7 @@ use super::shape::Shape;
 
 /// The Keys cubic convolution kernel with `a = −½` (Catmull–Rom), support `(−2, 2)`.
 #[must_use]
-pub fn keys(x: f64) -> f64 {
+pub(crate) fn keys(x: f64) -> f64 {
     let t = x.abs();
     if t < 1.0 {
         (1.5 * t - 2.5) * t * t + 1.0
@@ -108,7 +108,7 @@ pub(crate) const MAX_RADIAL_NODES: usize = 48;
 pub(crate) const MAX_ANGULAR_NODES: usize = 256;
 
 /// The default largest spacing of the disc rule's nodes on the image, px.
-pub const DEFAULT_NODE_SPACING_PX: f64 = 1.0;
+pub(crate) const DEFAULT_NODE_SPACING_PX: f64 = 1.0;
 
 /// The node counts `(n_r, n_θ)` that sample an ellipse of largest semi-axis `a` px at about
 /// `spacing` px.
@@ -195,7 +195,7 @@ pub(crate) fn defocus_kernel(
     weights.extend_from_slice(&rule.weight);
     let (mut mean, mut c) = node_moments(nodes, weights);
     let det = c[0] * c[2] - c[1] * c[1];
-    if fill != [0.0; 2] && det > 1e-12 * (c[0] + c[2]).powi(2) && det > 0.0 {
+    if fill != [0.0; 2] && det > 1e-12 * (c[0] + c[2]) * (c[0] + c[2]) && det > 0.0 {
         let a = [
             (c[2] * fill[0] - c[1] * fill[1]) / det,
             (c[0] * fill[1] - c[1] * fill[0]) / det,
@@ -215,7 +215,7 @@ pub(crate) fn defocus_kernel(
     let det = c[0] * c[2] - c[1] * c[1];
     // A degenerate footprint (a line: the nodes' covariance singular to rounding) keeps its
     // nodes, moved to the centroid.
-    let l = if det > 1e-12 * (c[0] + c[2]).powi(2) && det > 0.0 {
+    let l = if det > 1e-12 * (c[0] + c[2]) * (c[0] + c[2]) && det > 0.0 {
         let (nr, _) = sqrt_psd(c);
         let d = nr[0] * nr[2] - nr[1] * nr[1];
         let inv = [nr[2] / d, -nr[1] / d, nr[0] / d];
@@ -266,7 +266,7 @@ pub(crate) fn defocus_kernel(
 /// cubic, `h(n) = ∫ g(t) φ(n − t) dt`: the same moments as the Gaussian (weights summing to one,
 /// variance `σ²`), for the spatially invariant part of the PSF. `σ = 0` gives the identity.
 #[must_use]
-pub fn gaussian_taps(sigma: f64) -> Vec<f64> {
+pub(crate) fn gaussian_taps(sigma: f64) -> Vec<f64> {
     if sigma <= 0.0 {
         return vec![1.0];
     }

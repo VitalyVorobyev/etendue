@@ -140,6 +140,18 @@ fn concentric(a: f64, b: f64) -> [f64; 2] {
     [r * libm::cos(phi), r * libm::sin(phi)]
 }
 
+/// Symmetry `m` (0–7) of the square applied to `p`: a quarter turn `m mod 4` times, after a
+/// mirror in x if `m ≥ 4`.
+fn symmetry(p: [f64; 2], m: u64) -> [f64; 2] {
+    let q = if m >= 4 { [p[0], -p[1]] } else { p };
+    match m % 4 {
+        0 => q,
+        1 => [-q[1], q[0]],
+        2 => [-q[0], -q[1]],
+        _ => [q[1], -q[0]],
+    }
+}
+
 impl Planar<'_> {
     /// The reference image (row-major, `width × height` of `sharp`): the pupil and the Gaussian
     /// sampled by `samples` points (module docs).
@@ -165,19 +177,23 @@ impl Planar<'_> {
         ];
         // Each sample: the homographies q → plane point and q → chief pixel, its Gaussian offset.
         let mut rules = Vec::with_capacity(samples as usize);
-        // Antithetic pairs: point k + 1 of the sequences, then its mirror through the pupil's and
-        // the Gaussian's centre. The sample set's odd moments are then exactly zero: a pupil set's
-        // own centroid (of order log² n / n of the pupil's radius) would shift the whole image.
+        // Point k / 8 + 1 of the sequences under each of the 8 symmetries of the square (its
+        // rotations by quarter turns, and their mirrors), the pupil point and the Gaussian offset
+        // alike. The rule's odd moments then vanish exactly and its second moments are exactly
+        // isotropic: a sample set's own centroid or anisotropy (of order log² n / n) would shift
+        // or stretch the whole image along it.
         for k in 0..samples {
-            let i = k / 2 + 1;
-            let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
-            let u = concentric(halton(i, 2), halton(i, 3)).map(|v| sign * v);
+            let i = k / 8 + 1;
+            let u = symmetry(concentric(halton(i, 2), halton(i, 3)), k % 8);
             let (a, b) = (halton(i, 5), halton(i, 7));
-            let r = sign * (-2.0 * libm::log(1.0 - a)).sqrt() * gaussian_sigma_px;
-            let g = [
-                r * libm::cos(std::f64::consts::TAU * b),
-                r * libm::sin(std::f64::consts::TAU * b),
-            ];
+            let r = (-2.0 * libm::log(1.0 - a)).sqrt() * gaussian_sigma_px;
+            let g = symmetry(
+                [
+                    r * libm::cos(std::f64::consts::TAU * b),
+                    r * libm::sin(std::f64::consts::TAU * b),
+                ],
+                k % 8,
+            );
             let pupil = Point3::new(rho_exit * u[0], rho_exit * u[1], points.exit_pupil);
             let mut plane = [Point2::origin(); 4];
             let mut chief = [Point2::origin(); 4];

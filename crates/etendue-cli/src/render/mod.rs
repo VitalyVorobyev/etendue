@@ -180,11 +180,28 @@ pub fn run(
         supersample: args.supersample,
         ..CanonicalSpec::default()
     };
+    // The blurred cameras first: their canonical renders cover a margin around the frame.
+    let mut blurs = match &args.photometric {
+        Some(settings) if !settings.blur.is_empty() => Some(blur::Blurs::new(
+            scene,
+            &loaded.prints,
+            &selected,
+            settings,
+        )?),
+        _ => None,
+    };
     let mut canonical: Vec<(String, CanonicalCamera, RemapLut)> = Vec::new();
     for c in &selected {
-        let cam = CanonicalCamera::cover(&c.params, c.resolution, &spec, PIXEL_CENTRE)
+        let (params, resolution) = blurs
+            .as_ref()
+            .and_then(|b| b.coverage(&c.id))
+            .unwrap_or((&c.params, c.resolution));
+        let cam = CanonicalCamera::cover(params, resolution, &spec, PIXEL_CENTRE)
             .with_context(|| format!("camera `{}`", c.id))?;
         let lut = remap_lut(&c.params, c.resolution, &cam)?;
+        if let Some(b) = blurs.as_mut() {
+            b.set_canonical(&c.id, &cam)?;
+        }
         canonical.push((c.id.clone(), cam, lut));
     }
 
@@ -254,15 +271,6 @@ pub fn run(
             )?)
         }
         None => None,
-    };
-    let blurs = match &args.photometric {
-        Some(settings) if !settings.blur.is_empty() => Some(blur::Blurs::new(
-            scene,
-            &loaded.prints,
-            &selected,
-            settings,
-        )?),
-        _ => None,
     };
     ctl.log(format!(
         "rendering {n} image(s) with Blender {}: {} shot(s) × {} camera(s), {} samples{}",
@@ -358,9 +366,7 @@ pub fn run(
                 None => None,
             };
             let resample = |image: &LinearImage| match &blurred {
-                Some((camera, passes, surfaces)) => {
-                    camera.apply(image, passes, lut, taps, surfaces)
-                }
+                Some((camera, passes, surfaces)) => camera.apply(image, passes, taps, surfaces),
                 // Box-filter the supersampled render over each pixel (validated by G4.1).
                 None => Ok(remap_image_box(image, lut, taps)),
             };

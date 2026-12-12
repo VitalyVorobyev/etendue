@@ -1,28 +1,38 @@
 //! The blur of a photometric render (P25b): each camera the photometric document names under
 //! `blur` has its image blurred before the falloff and the sensor (etendue-synth `blur`).
 //!
-//! Per image: the canonical render is resampled at the remap's sub-pixels (the supersampling's
-//! taps), every pixel's defocus PSF is taken from the scene point it sees — on a flat target's
-//! paper, the target's plane (exact, its pupil filled as a Lambertian surface fills it);
-//! elsewhere the render's depth pass (its pupil filled uniformly) — and the operator blurs the
-//! sub-pixels and integrates them over each pixel. The automatic exposure surveys the sharp
-//! images: the blur moves light, it adds none.
+//! A blurred camera's canonical render covers its frame and a margin around it
+//! (`blur.<camera>.margin_px`), so the light the blur brings into the frame from beyond it is in
+//! the render. Per image: the canonical render is resampled at the remap's sub-pixels (the
+//! supersampling's taps) over the frame and the margin, every pixel's defocus PSF is taken from
+//! the scene point it sees — on a flat target's paper, the target's plane (exact, its pupil filled
+//! as a Lambertian surface fills it); elsewhere the render's depth pass (its pupil filled
+//! uniformly) — and the operator blurs the sub-pixels, integrates them over each pixel and keeps
+//! the frame. The automatic exposure surveys the sharp images: the blur moves light, it adds
+//! none.
 
 use anyhow::{Context, Result, bail};
 use etendue_core::from_scene::camera_optics;
 use etendue_scene::{BakedSample, CameraSpec, SceneSpec};
-use etendue_synth::RemapLut;
 use etendue_synth::blur::{BlurCamera, BlurOperator, BlurSurface, remap_depth, remap_subpixels};
 use etendue_synth::images::{LinearImage, RenderPasses};
 use etendue_synth::job::flat_half_size_m;
 use etendue_synth::photometry::Photometric;
 use etendue_synth::ringgrid::TargetPrints;
+use etendue_synth::{CanonicalCamera, RemapLut, remap_lut};
 use nalgebra::Isometry3;
+use vision_calibration_core::CameraParams;
 
 /// One camera's blur over a run.
 pub struct CameraBlur {
     camera: BlurCamera,
     operator: BlurOperator,
+    /// The pixels around the frame the render covers.
+    margin: u32,
+    /// The camera's model and size over the frame and the margin.
+    wide: (CameraParams, [u32; 2]),
+    /// The remap of the frame and the margin, once the canonical camera is chosen.
+    lut: Option<RemapLut>,
 }
 
 /// The blurred cameras of a run, and the flat targets they may see.
@@ -38,8 +48,8 @@ impl Blurs {
     ///
     /// # Errors
     ///
-    /// If `settings` names a camera the scene does not have, or a camera's blur optics are
-    /// invalid.
+    /// If `settings` names a camera the scene does not have, a camera has no optics for its blur
+    /// or blur optics of another pixel pitch than its own, or a camera's blur optics are invalid.
     pub fn new(
         scene: &SceneSpec,
         prints: &TargetPrints,
@@ -56,20 +66,47 @@ impl Blurs {
             let Some(spec) = selected.iter().find(|c| &c.id == id) else {
                 continue;
             };
+            // The camera's own optics: its scene's, else the photometric document's.
+            let own = spec.optics.as_ref().or_else(|| settings.optics.get(id));
+            let optics_spec = match (&blur.optics, own) {
+                (Some(o), Some(own))
+                    if (o.sensor.pixel_pitch_m - own.sensor.pixel_pitch_m).abs()
+                        > 1e-12 * own.sensor.pixel_pitch_m =>
+                {
+                    bail!(
+                        "camera `{id}`: the blur optics' pixel pitch {} m is not the camera's {} m",
+                        o.sensor.pixel_pitch_m,
+                        own.sensor.pixel_pitch_m
+                    )
+                }
+                (Some(o), _) => o,
+                (None, Some(own)) => own,
+                (None, None) => bail!(
+                    "camera `{id}` has no optics for its blur: give them in its scene, under the \
+                     photometric document's `optics`, or as `blur.{id}.optics`"
+                ),
+            };
             let k = &spec.params.intrinsics;
-            let optics = camera_optics(&blur.optics, [k.cx, k.cy])
+            let optics = camera_optics(optics_spec, [k.cx, k.cy])
                 .with_context(|| format!("camera `{id}`'s blur optics"))?;
-            let camera =
-                BlurCamera::new(optics, &spec.params, spec.resolution[0], spec.resolution[1])
-                    .with_context(|| format!("camera `{id}`'s blur"))?;
             ensure_floor(blur.floor_sigma_px, id)?;
+            let [w, h] = spec.resolution;
+            let margin = blur.margin_px;
+            let camera = BlurCamera::with_margin(&optics, &spec.params, w, h, margin)
+                .with_context(|| format!("camera `{id}`'s blur"))?;
             let sigma =
                 camera.gaussian_sigma_px(settings.wavelength_nm * 1e-9, blur.floor_sigma_px);
+            let mut wide = spec.params.clone();
+            wide.intrinsics.cx += f64::from(margin);
+            wide.intrinsics.cy += f64::from(margin);
             cameras.push((
                 id.clone(),
                 CameraBlur {
                     camera,
                     operator: BlurOperator::new(sigma),
+                    margin,
+                    wide: (wide, [w + 2 * margin, h + 2 * margin]),
+                    lut: None,
                 },
             ));
         }
@@ -86,6 +123,26 @@ impl Blurs {
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&CameraBlur> {
         self.cameras.iter().find(|(c, _)| c == id).map(|(_, b)| b)
+    }
+
+    /// What camera `id`'s canonical render must cover: its model and size over the frame and the
+    /// margin, if it is blurred.
+    #[must_use]
+    pub fn coverage(&self, id: &str) -> Option<(&CameraParams, [u32; 2])> {
+        self.get(id).map(|b| (&b.wide.0, b.wide.1))
+    }
+
+    /// Tabulate camera `id`'s remap over the frame and the margin from `canonical`, which must
+    /// cover them ([`Blurs::coverage`]).
+    ///
+    /// # Errors
+    ///
+    /// If the remap does not tabulate.
+    pub fn set_canonical(&mut self, id: &str, canonical: &CanonicalCamera) -> Result<()> {
+        if let Some((_, b)) = self.cameras.iter_mut().find(|(c, _)| c == id) {
+            b.lut = Some(remap_lut(&b.wide.0, b.wide.1, canonical)?);
+        }
+        Ok(())
     }
 
     /// The flat targets in camera `world_se3_camera`'s frame at `sample`; `frame_of` gives a
@@ -121,20 +178,24 @@ fn ensure_floor(sigma: f64, id: &str) -> Result<()> {
 }
 
 impl CameraBlur {
-    /// The canonical `render` (and its `passes`' depth) resampled through `lut` at `taps × taps`
-    /// sub-pixels, blurred over `surfaces` and the depth, and integrated over each pixel.
+    /// The canonical `render` (and its `passes`' depth) resampled at `taps × taps` sub-pixels over
+    /// the frame and the margin, blurred over `surfaces` and the depth, integrated over each pixel
+    /// and cropped to the frame.
     ///
     /// # Errors
     ///
-    /// If the depth pass does not match the render, or the operator refuses the image.
+    /// If the canonical camera was not set ([`Blurs::set_canonical`]), the depth pass does not
+    /// match the render, the blur reaches beyond the margin, or the operator refuses the image.
     pub fn apply(
         &self,
         render: &LinearImage,
         passes: &RenderPasses,
-        lut: &RemapLut,
         taps: u32,
         surfaces: &[BlurSurface],
     ) -> Result<LinearImage> {
+        let Some(lut) = &self.lut else {
+            bail!("the blur's canonical camera is not set");
+        };
         if (passes.width, passes.height) != (render.width, render.height) {
             bail!(
                 "a {}×{} depth pass for a {}×{} render",
@@ -147,7 +208,17 @@ impl CameraBlur {
         let taps = taps.max(1);
         let depth = remap_depth(&passes.depth, passes.width, passes.height, lut);
         let (field, _) = self.camera.field(surfaces, Some(&depth))?;
+        let reach = self.operator.reach_px(&field);
+        if reach > f64::from(self.margin) {
+            bail!(
+                "the blur reaches {reach:.1} px beyond the frame, past its margin of {} px: raise \
+                 the camera's `blur.margin_px`",
+                self.margin
+            );
+        }
         let fine = remap_subpixels(render, lut, taps);
-        Ok(self.operator.apply_supersampled(&fine, &field, taps)?)
+        Ok(self
+            .operator
+            .apply_with_margin(&fine, &field, taps, self.margin)?)
     }
 }

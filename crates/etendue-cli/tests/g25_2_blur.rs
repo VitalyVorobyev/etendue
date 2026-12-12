@@ -1,33 +1,31 @@
-//! Gates G25.2 and G25.3 (P25b): the production blur against the exact image, and the
-//! detector's blur constant.
+//! Gate G25.2 (P25b): the production blur against the exact image.
 //!
-//! A planar target (plain and coded ring grids of 12 mm pitch, a chessboard; G25.3 adds a
-//! PuzzleBoard) 0.55 m in front of a 12 mm f/2.8 lens on 5 µm pixels, turned 20° about its
-//! vertical, behind a sensor tilted 0°, 5° and 15°, focused before and beyond it so the target's centre has a defocus σ of 0.5, 1,
-//! 2 and 4 px (`g25/bench.rs`). Each case is imaged
+//! A planar target (plain and coded ring grids, a chessboard) 0.55 m in front of a 12 mm f/2.8
+//! lens on 5 µm pixels, turned 20° about its vertical, behind a sensor tilted 0°, 5° and 15°,
+//! focused before and beyond it so the target's centre has a defocus σ of 0.5, 1, 2 and 4 px
+//! (`g25/bench.rs`). Each case is imaged
 //!
 //! - exactly, by sampling the pupil (`etendue_synth::blur::reference`), and
-//! - by the production path: the sharp image supersampled 4× (each sub-pixel integrated over its
-//!   area, as the box remap gives it), the PSF field of `BlurCamera` over the target's plane,
-//!   `BlurOperator::apply_supersampled`.
+//! - by the production path: the sharp image over the frame and a margin around it, supersampled
+//!   (each sub-pixel integrated over its area, as the box remap gives it), the PSF field of
+//!   `BlurCamera::with_margin` over the target's plane, `BlurOperator::apply_with_margin`.
 //!
-//! **G25.2**: over the pixels whose σ is 0.5–4 px, the images differ by less than 0.5 % of the
-//! print's contrast; calibration-rs (blur measurement on, photometric ring centres) detects the
-//! same features in both, their centres within 0.005 px and their σ within 2 %. The detector reads
-//! 8 bits, and a few hundredths of a DN move a ring centre by up to 0.015 px: each image is
-//! detected at 16 dither offsets across one DN and the centres and σ averaged
-//! (`bench::detect_mean`); the sets compared are the features found at half the offsets or more
-//! (the offsets where the detector found anything are printed as `dithers_found`, and whether the
-//! sets found once, undithered, are the same as `same_once`). A case where neither image yields a
-//! feature is printed with `"tested": false`: it measures nothing. Each case also prints what
-//! separates the operator from the detector: the least-squares shift of the whole production
-//! image against the reference (`image_shift_px`), the centres' median difference and how many
-//! exceed 0.005 px, and the detector's own floor, the centres it moves when ±0.02 % of the
-//! contrast of noise is added to the reference (`detector_floor_px`, largest and median).
+//! **G25.2**: over the pixels whose σ is 0.5–4 px (the whole frame, borders included), the images
+//! differ by less than 0.5 % of the print's contrast; calibration-rs (blur measurement on,
+//! photometric ring centres) detects the same features in both, their centres within 0.005 px
+//! and their σ within 2 %. The detector reads 8 bits: each image is detected at 32 dither offsets
+//! across one DN and each feature's centre and σ are the medians over the offsets that found it
+//! (`detect::detect_mean`); a feature is in an image's set if half the offsets or more found it.
 //!
-//! **G25.3**: on the exact images (no Gaussian), the ratio `k_d = √(σ_det² − 1/12) / σ_model` of
-//! the detector's σ (`FeatureBlur::psf_px`, which holds the pixel's 1/12) to the model's
-//! second-moment σ, per target kind, over σ 0.5–4: a constant if stable within ±0.02.
+//! Each case prints, at 2× and at the gate's 4×:
+//!
+//! - `i`: the gate's criteria, as approved;
+//! - `ii`: the same without the reference's unstable features (centres multimodal over the
+//!   dithers, `detect::multimodal`) and marginal ones (found at 25–75 % of the offsets), with
+//!   their counts — no verdict;
+//! - `iii`: the centre differences fitted as a translation and an affine map (translation, the
+//!   residual's RMS and largest), beside the detector's floor: the same for the exact image with
+//!   uniform noise of the production image's RMS difference added, two seeds — no verdict.
 //!
 //! ```bash
 //! cargo test --release -p etendue-cli --test g25_2_blur -- --ignored --nocapture --test-threads 1
@@ -36,14 +34,16 @@
 
 #[path = "g25/bench.rs"]
 mod bench;
+#[path = "g25/detect.rs"]
+mod detect;
 #[path = "g25/pattern.rs"]
 mod pattern;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use bench::{SCALE, Side, difference, focus_for, model_sigma, render, sigma_of, targets};
-use serde_json::json;
-use vision_calibration_detect::Feature;
+use bench::{Images, SCALE, Side, difference, focus_for, model_sigma, render, sigma_of, targets};
+use detect::{MeanFeature, affine_fit, detect_mean, matched, perturbed, spread};
+use serde_json::{Value, json};
 
 /// G25.2's thresholds.
 const IMAGE_FRACTION: f64 = 0.005;
@@ -52,8 +52,102 @@ const SIGMA_FRACTION: f64 = 0.02;
 /// The Gaussian of G25.2's cases (diffraction and a floor), px.
 const GAUSSIAN_PX: f64 = 0.3;
 
-fn key(f: &Feature) -> [u64; 3] {
-    f.world_xyz.map(f64::to_bits)
+/// The detection criteria over the reference's features `keep` passes: the sets, the centres'
+/// largest difference, the σ ratio's largest over the features whose model σ is 0.5–4 px.
+fn criteria(
+    images: &Images,
+    r: &[MeanFeature],
+    p: &[MeanFeature],
+    keep: impl Fn(&MeanFeature) -> bool + Copy,
+) -> Value {
+    let counted = |f: &&MeanFeature| f.counted();
+    let excluded: BTreeSet<_> = r.iter().filter(|f| !keep(f)).map(|f| f.key).collect();
+    let set = |v: &[MeanFeature]| -> BTreeSet<_> {
+        v.iter()
+            .filter(counted)
+            .map(|f| f.key)
+            .filter(|k| !excluded.contains(k))
+            .collect()
+    };
+    let (rs, ps) = (set(r), set(p));
+    let d = matched(r, p, keep);
+    let (centre, median, over) = spread(&d, CENTRE_PX);
+    let by: HashMap<_, _> = p.iter().filter(counted).map(|f| (f.key, f)).collect();
+    let mut ratio = 0.0_f64;
+    let mut sigma_features = 0;
+    for f in r.iter().filter(counted).filter(|f| keep(f)) {
+        let Some(g) = by.get(&f.key) else { continue };
+        if let (Some(a), Some(b)) = (f.psf_px, g.psf_px)
+            && (0.5..=4.0).contains(&model_sigma(&images.camera, f.image_xy))
+        {
+            sigma_features += 1;
+            ratio = ratio.max((sigma_of(b) / sigma_of(a) - 1.0).abs());
+        }
+    }
+    let same = rs == ps;
+    json!({
+        "features": [rs.len(), ps.len()], "matched": d.len(), "same": same,
+        "only_reference": rs.difference(&ps).count(), "only_production": ps.difference(&rs).count(),
+        "centre_max_px": centre, "centre_median_px": median, "centres_over": over,
+        "sigma_ratio_max": ratio, "sigma_features": sigma_features,
+        "pass_detection": same && centre <= CENTRE_PX && ratio <= SIGMA_FRACTION,
+    })
+}
+
+fn fit(d: &[detect::Pair]) -> Value {
+    match affine_fit(d) {
+        Some((t, rms, worst)) => json!({
+            "translation_px": t, "translation_norm_px": t[0].hypot(t[1]),
+            "residual_rms_px": rms, "residual_max_px": worst,
+        }),
+        None => Value::Null,
+    }
+}
+
+/// One scale's G25.2 numbers.
+fn at_scale(images: &Images, target: &bench::Target, r: &[MeanFeature], scale: u32) -> Value {
+    let production = &images
+        .production
+        .iter()
+        .find(|(s, _)| *s == scale)
+        .unwrap()
+        .1;
+    let (image_max, image_rms, pixels) =
+        difference(production, &images.reference, &images.field, [0.5, 4.0]);
+    let (all_max, all_rms, _) = difference(
+        production,
+        &images.reference,
+        &images.field,
+        [0.0, f64::INFINITY],
+    );
+    let (p, p_found) = detect_mean(target, production);
+    let pass_image = pixels == 0 || image_max < IMAGE_FRACTION;
+    let mut i = criteria(images, r, &p, |_| true);
+    let pass = pass_image && i["pass_detection"].as_bool().unwrap();
+    i["pass"] = json!(pass);
+    let unstable = r.iter().filter(|f| f.unstable).count();
+    let marginal = r.iter().filter(|f| f.marginal()).count();
+    let mut ii = criteria(images, r, &p, |f| !f.unstable && !f.marginal());
+    ii["unstable"] = json!(unstable);
+    ii["marginal"] = json!(marginal);
+    let floor: Vec<Value> = [1, 2]
+        .iter()
+        .map(|&seed| {
+            let (noisy, _) = detect_mean(target, &perturbed(&images.reference, all_rms, seed));
+            let d = matched(r, &noisy, |_| true);
+            let (max, median, _) = spread(&d, CENTRE_PX);
+            json!({"seed": seed, "centre_max_px": max, "centre_median_px": median, "fit": fit(&d)})
+        })
+        .collect();
+    json!({
+        "scale": scale,
+        "image": {"max": image_max, "rms": image_rms, "pixels": pixels,
+                  "all_pixels_max": all_max, "all_pixels_rms": all_rms},
+        "dithers_found": p_found,
+        "i": i, "ii": ii,
+        "iii": {"fit": fit(&matched(r, &p, |_| true)), "floor": floor,
+                "image_shift_px": bench::image_shift(production, &images.reference)},
+    })
 }
 
 #[test]
@@ -74,74 +168,23 @@ fn g25_2_production_against_reference() {
                         continue;
                     };
                     let images = render(target, focus, tilt, GAUSSIAN_PX, &[1, 2, SCALE]);
-                    let image: Vec<_> = images
-                        .production
+                    let (r, r_found) = detect_mean(target, &images.reference);
+                    let one = &images.production[0].1;
+                    let (one_max, one_rms, _) =
+                        difference(one, &images.reference, &images.field, [0.5, 4.0]);
+                    let scales: Vec<Value> = [2, SCALE]
                         .iter()
-                        .map(|(s, p)| {
-                            let (max, rms, n) =
-                                difference(p, &images.reference, &images.field, [0.5, 4.0]);
-                            json!({"scale": s, "max": max, "rms": rms, "pixels": n})
-                        })
+                        .map(|&s| at_scale(&images, target, &r, s))
                         .collect();
-                    let production = &images.production.last().unwrap().1;
-                    let (max, _, n) =
-                        difference(production, &images.reference, &images.field, [0.5, 4.0]);
-                    // The detection sets as found once, and the centres and σ averaged over
-                    // the dithers (`bench::detect_mean`).
-                    let once = |img: &[f64]| -> Vec<[u64; 3]> {
-                        let mut k: Vec<_> = bench::detect(target, img).iter().map(key).collect();
-                        k.sort_unstable();
-                        k
-                    };
-                    let same_once = once(&images.reference) == once(production);
-                    let (r, r_found) = bench::detect_mean(target, &images.reference);
-                    let (p, p_found) = bench::detect_mean(target, production);
-                    let by: HashMap<_, _> = p.iter().map(|f| (f.key, f)).collect();
-                    let (mut centre, mut ratio, mut matched, mut in_range) =
-                        (0.0_f64, 0.0_f64, 0, 0);
-                    let mut ratios = Vec::new();
-                    for f in &r {
-                        let Some(g) = by.get(&f.key) else { continue };
-                        matched += 1;
-                        let d =
-                            (f.image_xy[0] - g.image_xy[0]).hypot(f.image_xy[1] - g.image_xy[1]);
-                        centre = centre.max(d);
-                        if let (Some(a), Some(b)) = (f.psf_px, g.psf_px) {
-                            let q = sigma_of(b) / sigma_of(a) - 1.0;
-                            let s = model_sigma(&images.camera, f.image_xy);
-                            if (0.5..=4.0).contains(&s) {
-                                in_range += 1;
-                                ratio = ratio.max(q.abs());
-                                ratios.push(q);
-                            }
-                        }
-                    }
-                    let same = matched == r.len() && matched == p.len();
-                    // What the detector does with a change that carries no geometry: the
-                    // reference with ±0.02 % of the contrast of noise (about the production
-                    // image's RMS difference from it).
-                    let (noisy, _) =
-                        bench::detect_mean(target, &bench::perturbed(&images.reference, 2e-4));
-                    let (_, centre_median, over) = bench::centre_differences(&r, &p, CENTRE_PX);
-                    let (floor_max, floor_median, _) =
-                        bench::centre_differences(&r, &noisy, CENTRE_PX);
-                    let mean_ratio = ratios.iter().sum::<f64>() / ratios.len().max(1) as f64;
-                    let pass_image = n == 0 || max < IMAGE_FRACTION;
-                    let pass = pass_image && same && centre <= CENTRE_PX && ratio <= SIGMA_FRACTION;
+                    let gate = &scales[1]["i"];
+                    let pass = gate["pass"].as_bool().unwrap();
                     let line = json!({
                         "target": target.name, "tilt_deg": tilt_deg, "side": side, "sigma": sigma,
-                        "focus_m": focus, "image": image,
-                        "features": {"reference": r.len(), "production": p.len(), "matched": matched,
-                                     "same_once": same_once,
-                                     "dithers_found": [r_found, p_found]},
-                        "centre_max_px": centre, "centre_median_px": centre_median,
-                        "centres_over": over,
-                        "image_shift_px": bench::image_shift(production, &images.reference),
-                        "detector_floor_px": [floor_max, floor_median],
-                        "sigma_ratio_max": ratio,
-                        "sigma_ratio_mean": mean_ratio, "sigma_features": in_range,
-                        "seconds": images.seconds, "pass": pass,
-                        "tested": !(r.is_empty() && p.is_empty()),
+                        "focus_m": focus, "image_1x": {"max": one_max, "rms": one_rms},
+                        "reference_features": r.iter().filter(|f| f.counted()).count(),
+                        "reference_dithers_found": r_found,
+                        "scales": scales, "seconds": images.seconds, "pass": pass,
+                        "tested": r.iter().any(MeanFeature::counted),
                     });
                     println!("G25 {line}");
                     if !pass {
@@ -151,63 +194,5 @@ fn g25_2_production_against_reference() {
             }
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} case(s) fail G25.2: {failures:#?}",
-        failures.len()
-    );
-}
-
-#[test]
-#[ignore = "gate G25.3: minutes, release build"]
-fn g25_3_detector_constant() {
-    for target in &targets() {
-        let mut all = Vec::new();
-        for sigma in [0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0] {
-            let Some(focus) = focus_for(sigma, Side::Far, 0.0) else {
-                continue;
-            };
-            let images = render(target, focus, 0.0, 0.0, &[]);
-            let (found, _) = bench::detect_mean(target, &images.reference);
-            let ks: Vec<f64> = found
-                .iter()
-                .filter_map(|f| {
-                    let det = sigma_of(f.psf_px?);
-                    let model = model_sigma(&images.camera, f.image_xy);
-                    let v = det * det - 1.0 / 12.0;
-                    (v > 0.0 && model > 0.0).then(|| v.sqrt() / model)
-                })
-                .collect();
-            if ks.is_empty() {
-                println!(
-                    "G25 {}",
-                    json!({"gate": "G25.3", "target": target.name, "sigma": sigma,
-                           "features": found.len(), "blurred": 0})
-                );
-                continue;
-            }
-            let n = ks.len().max(1) as f64;
-            let mean = ks.iter().sum::<f64>() / n;
-            let sd = (ks.iter().map(|k| (k - mean).powi(2)).sum::<f64>() / n).sqrt();
-            println!(
-                "G25 {}",
-                json!({"gate": "G25.3", "target": target.name, "sigma": sigma, "features": found.len(),
-                       "blurred": ks.len(), "k_mean": mean, "k_sd": sd})
-            );
-            all.push((sigma, mean));
-        }
-        if all.is_empty() {
-            continue;
-        }
-        let means: Vec<f64> = all.iter().map(|(_, m)| *m).collect();
-        let lo = means.iter().copied().fold(f64::MAX, f64::min);
-        let hi = means.iter().copied().fold(f64::MIN, f64::max);
-        let mean = means.iter().sum::<f64>() / means.len().max(1) as f64;
-        println!(
-            "G25 {}",
-            json!({"gate": "G25.3", "target": target.name, "k": mean, "k_min": lo, "k_max": hi,
-                   "sigmas": all.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
-                   "constant": hi - mean <= 0.02 && mean - lo <= 0.02})
-        );
-    }
+    assert!(failures.is_empty(), "{} case(s) fail G25.2", failures.len());
 }

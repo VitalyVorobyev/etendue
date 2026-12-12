@@ -95,7 +95,7 @@ impl Shape {
             inv_root[0] * centroid[0] + inv_root[1] * centroid[1],
             inv_root[2] * centroid[0] + inv_root[3] * centroid[1],
         ];
-        let kappa = v[0].hypot(v[1]);
+        let kappa = libm::hypot(v[0], v[1]);
         let f = |g: f64| {
             let (m, along, _) = moments(g);
             m / along.sqrt()
@@ -140,12 +140,16 @@ impl Shape {
         ]
     }
 
-    /// A bound on the distance of the shape's edge from the chief ray, px: `B`'s Frobenius norm
-    /// (≥ its spectral norm, by up to √2 for a circle) over `1 − g`. The node counts are set
-    /// from it, and G25.2 was measured with them.
-    pub(crate) fn reach(&self) -> f64 {
-        let n = (self.b.iter().map(|v| v * v).sum::<f64>()).sqrt();
-        n / (1.0 - self.g)
+    /// A bound on the distance of the shape's edge from the chief ray, px: `B`'s largest
+    /// singular value over `1 − g` (exact where `B`'s major axis lies along `γ`). The node counts
+    /// are set from it.
+    pub(crate) fn extent(&self) -> f64 {
+        let [a, b, c, d] = self.b;
+        // The largest eigenvalue of Bᵀ B.
+        let (p, q, r) = (a * a + c * c, a * b + c * d, b * b + d * d);
+        let mean = 0.5 * (p + r);
+        let l1 = mean + (0.25 * (p - r) * (p - r) + q * q).sqrt();
+        l1.max(0.0).sqrt() / (1.0 - self.g)
     }
 }
 
@@ -191,6 +195,26 @@ mod tests {
     }
 
     #[test]
+    fn the_extent_bounds_the_edge_and_meets_it() {
+        for (cov, c) in [
+            ([4.0, 0.0, 4.0], [0.0, 0.0]),
+            ([9.0, 1.5, 4.0], [0.2, -0.1]),
+            ([16.0, 0.0, 17.0], [0.0, 0.4]),
+        ] {
+            let shape = Shape::from_moments(cov, c);
+            let edge = (0..3600)
+                .map(|k| {
+                    let t = std::f64::consts::TAU * f64::from(k) / 3600.0;
+                    let x = shape.map([libm::cos(t), libm::sin(t)]);
+                    x[0].hypot(x[1])
+                })
+                .fold(0.0, f64::max);
+            let e = shape.extent();
+            assert!(edge <= e * (1.0 + 1e-12) && edge > 0.9 * e, "{edge} vs {e}");
+        }
+    }
+
+    #[test]
     fn a_tilted_sensors_footprint_is_recovered_from_its_moments() {
         // The footprint of a point behind a sensor tilted 15°: rebuilt from its moments, the
         // shape's edge is the projected pupil's (its extent along the tilt within a hundredth of a
@@ -225,7 +249,7 @@ mod tests {
         let (mut slo, mut shi) = (f64::MAX, f64::MIN);
         for k in 0..3600 {
             let t = std::f64::consts::TAU * f64::from(k) / 3600.0;
-            let (c, s) = (t.cos(), t.sin());
+            let (c, s) = (libm::cos(t), libm::sin(t));
             let q = hit([rho * c, rho * s]);
             lo = lo.min(q.y - chief.y);
             hi = hi.max(q.y - chief.y);

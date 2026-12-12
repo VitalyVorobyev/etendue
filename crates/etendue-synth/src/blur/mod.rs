@@ -16,13 +16,14 @@
 //!   image is convolved with the Gaussian. On a supersampled input
 //!   ([`BlurOperator::apply_supersampled`]) each source is drawn at the coarsest sub-pixel level
 //!   that resolves it, and the result is integrated over each pixel. The pixel aperture is
-//!   already in the input (the box remap), so the operator adds none ([`keys`]: why the Keys
-//!   cubic).
+//!   already in the input (the box remap), so the operator adds none (the Keys cubic, `kernel`).
+//!   Light from beyond the frame comes from a margin the caller supplies
+//!   ([`BlurOperator::apply_with_margin`]).
 //! - [`BlurCamera`]: the PSF field of a calibrated camera (it projects with its calibrated model,
 //!   distortion included, and takes only its blur from its optics) over planar targets and a
 //!   depth map.
-//! - [`reference`](mod@reference): the exact image of a planar target by pupil sampling, which the operator is
-//!   measured against (gate G25.2).
+//! - `reference` (feature `blur-reference`, and the crate's tests): the exact image of a planar
+//!   target by pupil sampling, which the operator is measured against (gate G25.2).
 //!
 //! Ground truth is not touched: a feature's true pixel stays its chief ray's projection, and a
 //! centre shift the blur causes is the detector's bias.
@@ -34,11 +35,11 @@ mod field;
 mod input;
 mod kernel;
 mod operator;
+#[cfg(any(test, feature = "blur-reference"))]
 pub mod reference;
 mod shape;
 
-pub use camera::{BlurCamera, BlurSurface, FieldSources, GRID_STEP_PX};
+pub use camera::{BlurCamera, BlurSurface, FieldSources, gaussian_sigma_px};
 pub use field::PsfField;
 pub use input::{remap_depth, remap_subpixels};
-pub use kernel::{DEFAULT_NODE_SPACING_PX, gaussian_taps, keys};
-pub use operator::{BlurOperator, DEFAULT_LEVEL_SIGMA_PX, box_down};
+pub use operator::{BlurOperator, DEFAULT_LEVEL_SIGMA_PX};

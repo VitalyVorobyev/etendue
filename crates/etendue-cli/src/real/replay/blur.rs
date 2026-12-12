@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
 use etendue_core::optics::{DEFAULT_DETECTOR_RATIO, FocusReference, blur_optics};
-use etendue_synth::photometry::CameraBlur;
+use etendue_synth::blur::gaussian_sigma_px;
+use etendue_synth::photometry::{CameraBlur, DEFAULT_BLUR_MARGIN_PX};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraParams;
@@ -18,8 +19,9 @@ use vision_calibration_core::CameraParams;
 use super::ReplayBlur;
 
 /// The default supersampling of a blurred replay: the canonical render's pixels per camera pixel
-/// (and the operator's sub-pixels per side). At 2 the blur's error is under 0.5 % of the contrast
-/// from a σ of about 1.2 px up, and 1 % at 0.6 px (G25.2's record).
+/// (and the operator's sub-pixels per side). 2 for its time: G25.2's record measures the blur at
+/// 2 up to 1.1 % of the contrast from the exact image (over σ 0.5–4 px), outside the gate's
+/// 0.5 %, which it meets at 4 (`supersample: 4`).
 pub const DEFAULT_BLUR_SUPERSAMPLE: u32 = 2;
 
 /// How the cell blurs its images (`blur`, cell version 2). Absent: sharp images.
@@ -230,8 +232,9 @@ impl CellBlur {
                     id.clone(),
                     ResolvedBlur {
                         blur: CameraBlur {
-                            optics,
+                            optics: Some(optics),
                             floor_sigma_px: o.floor_sigma_px.unwrap_or(self.floor_sigma_px),
+                            margin_px: DEFAULT_BLUR_MARGIN_PX,
                         },
                         detector_ratio: o.detector_ratio.unwrap_or(self.detector_ratio),
                     },
@@ -249,16 +252,15 @@ pub(super) fn replay_blur(
     wavelength_nm: f64,
 ) -> Result<ReplayBlur> {
     let blur = &resolved.blur;
+    let spec = blur
+        .optics
+        .as_ref()
+        .context("a replayed camera's blur names its optics")?;
     let k = &params.intrinsics;
-    let optics = etendue_core::from_scene::camera_optics(&blur.optics, [k.cx, k.cy])?;
-    let airy = etendue_core::optics::AIRY_SIGMA_PER_LAMBDA_N
-        * wavelength_nm
-        * 1e-9
-        * optics.working_f_number()
-        / optics.pixel_pitch_m();
+    let optics = etendue_core::from_scene::camera_optics(spec, [k.cx, k.cy])?;
     Ok(ReplayBlur {
-        optics: blur.optics.clone(),
-        gaussian_sigma_px: airy.hypot(blur.floor_sigma_px),
+        optics: spec.clone(),
+        gaussian_sigma_px: gaussian_sigma_px(&optics, wavelength_nm * 1e-9, blur.floor_sigma_px),
         floor_sigma_px: blur.floor_sigma_px,
         detector_ratio: resolved.detector_ratio,
     })
@@ -299,10 +301,11 @@ mod tests {
         let cameras = [("cam0".to_owned(), params()), ("cam1".to_owned(), params())];
         let resolved = blur.resolve(&cameras, 3.45e-6, 5.6, 0.5).unwrap();
         let (a, b) = (&resolved["cam0"].blur, &resolved["cam1"].blur);
-        assert_eq!((a.optics.lens.f_number, b.optics.lens.f_number), (5.6, 8.0));
-        assert_eq!(a.optics.focus_distance_m, 0.5);
         assert_eq!(a.floor_sigma_px, 0.3);
-        assert!(b.optics.focus_distance_m > 0.4);
+        let (a, b) = (a.optics.as_ref().unwrap(), b.optics.as_ref().unwrap());
+        assert_eq!((a.lens.f_number, b.lens.f_number), (5.6, 8.0));
+        assert_eq!(a.focus_distance_m, 0.5);
+        assert!(b.focus_distance_m > 0.4);
         let unknown = CellBlur {
             cameras: [("cam9".to_owned(), CameraBlurOverride::default())].into(),
             ..blur.clone()

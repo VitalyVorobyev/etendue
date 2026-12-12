@@ -7,7 +7,7 @@ use crate::{PixelCentre, RemapLut};
 /// The canonical render resampled onto the calibrated camera at `taps × taps` sub-pixels per
 /// pixel: a `taps·w × taps·h` image whose sub-pixel `(taps·i + a, taps·j + b)` is the bilinear
 /// sample [`crate::images::remap_image_box`] averages as its tap `(a, b)` of pixel `(i, j)`. So
-/// [`crate::blur::box_down`] of it is the box remap (to rounding), and
+/// the mean of each `taps × taps` block of it is the box remap (to rounding), and
 /// [`crate::blur::BlurOperator::apply_supersampled`] blurs it at the sub-pixels. A pixel without
 /// a LUT entry is black.
 #[must_use]
@@ -67,7 +67,7 @@ pub fn remap_depth(depth: &[f32], width: u32, height: u32, lut: &RemapLut) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blur::box_down;
+    use crate::blur::operator::box_down;
     use crate::images::remap_image_box;
     use crate::{CanonicalCamera, CanonicalSpec, remap_lut};
     use vision_calibration_core::{

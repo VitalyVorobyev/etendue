@@ -151,28 +151,6 @@ impl PsfField {
         (self.covariance[i], self.centroid[i], self.fill[i])
     }
 
-    /// The largest reach of any pixel's kernel: twice the largest σ of an eigen-direction (the
-    /// ellipse's semi-axis) plus its centroid offset, px.
-    #[cfg(test)]
-    pub(crate) fn max_reach(&self) -> f64 {
-        self.max_reach_where(|_| true)
-    }
-
-    /// [`PsfField::max_reach`] over the pixels (row-major index) `keep` keeps.
-    pub(crate) fn max_reach_where(&self, keep: impl Fn(usize) -> bool) -> f64 {
-        self.covariance
-            .iter()
-            .zip(&self.centroid)
-            .enumerate()
-            .filter(|(i, _)| keep(*i))
-            .map(|(_, (c, m))| {
-                let mean = 0.5 * (c[0] + c[2]);
-                let r = (0.25 * (c[0] - c[2]).powi(2) + c[1] * c[1]).sqrt();
-                2.0 * (mean + r).max(0.0).sqrt() + m[0].abs().max(m[1].abs())
-            })
-            .fold(0.0, f64::max)
-    }
-
     /// The σ `√(tr Σ / 2)` of every pixel's PSF, row-major (px), as calibration-rs's
     /// `PointBlur::sigma_px` reads a covariance.
     #[must_use]
@@ -197,9 +175,6 @@ mod tests {
         assert!(f.set(4, 0, [1.0, 0.0, 1.0], [0.0; 2]).is_err());
         assert!(f.set(0, 0, [1.0, 2.0, 1.0], [0.0; 2]).is_err());
         assert!(f.set(0, 0, [f64::NAN, 0.0, 1.0], [0.0; 2]).is_err());
-        assert!(
-            (f.max_reach() - (2.0 * (1.5 + (0.25 + 0.25f64).sqrt()).sqrt() + 0.2)).abs() < 1e-12
-        );
         let (cov, c) = f.get(0, 2);
         assert_eq!(f.clamped(-3, 9), (cov, c, [0.0; 2]));
         f.set_with_fill(2, 1, [1.0, 0.0, 1.0], [0.1, 0.0], [0.04, 0.0])
