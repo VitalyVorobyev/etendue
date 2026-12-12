@@ -123,8 +123,8 @@ lights, a camera that sees only the environment images the radiance `A` W/(m²·
 Each pixel is blurred by its defocus footprint and the Gaussian, in linear radiance, on the
 remapped image and before the sensor: the model, which depth each pixel takes and the operator's
 accuracy are in [Defocus and the blur budget](models/blur.md#blur-in-the-images). Render at
-`--supersample 2` or more: the blur is drawn at the render's sub-pixels, within 0.5 % of the
-exact image from σ ≈ 1.2 px up at 2 (G25.2). The exposure is set on the sharp images. A document
+`--supersample 2` or more: the blur is drawn at the render's sub-pixels, within 1.1 % of the
+contrast of the exact image at 2 and 0.27 % at 4 (G25.2). The exposure is set on the sharp images. A document
 without `blur` renders as before, byte for byte.
 
 ## Light tables, surfaces and covers

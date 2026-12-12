@@ -294,9 +294,15 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
   levels are summed after boxing down. A small blur is drawn finely; a large one cheaply.
 
 Measured against the exact image (gate G25.2: every pupil sample a homography, the target
-planar), the error is XX of the contrast at most over σ 0.5–4 px (XX RMS), at the replay's 2×
-supersampling and the gate's 4×; pixel-rate input (no supersampling) is within 0.5 % only from
-σ ≈ 2 px up. The detectors measure the same features, centres within XX px and σ within XX %.
+planar, sensors tilted up to 15°), the error is 0.27 % of the contrast at most over σ 0.5–4 px
+(0.027 % RMS) at 4× supersampling, 1.1 % at the replay's 2× and 6 % at pixel rate; the image is
+not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two images agrees within
+0.005 px only where the detector's own repeatability allows it: a plain ring grid's centres within
+0.0032 px, a chessboard's within 0.005 px up to σ 2 px but up to 0.018 px at 4 px (where noise of
+0.02 % of the contrast alone moves them 0.007 px), a coded ring grid's up to 0.4 px apart (its
+detector answers the PSF's fine shape). The detector's σ is not a constant multiple of the
+model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
+`docs/measurements/g25_2_blur_operator.md` in the repository.
 
 **The pixel's area.** The detector's $1/12$ px² is the pixel's own area, which the render
 supplies: the box remap of a render at supersampling $s$ integrates the scene with a variance of
