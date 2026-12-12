@@ -30,6 +30,28 @@ pub fn paper_margin_m(target: &TargetSpec, print: Option<&RingPrint>) -> f64 {
     }
 }
 
+/// Half the extent of the paper a flat target is drawn on, along its frame's x and y (the print
+/// is centred on the frame's origin in its `z = 0` plane, facing +Z), m: the paper the render
+/// draws ([`paper_margin_m`]). `None` for a target drawn on another surface (a pole) or drawn
+/// from its geometry alone.
+///
+/// # Errors
+///
+/// As [`crate::board::layout`].
+pub fn flat_half_size_m(
+    target: &TargetSpec,
+    print: Option<&RingPrint>,
+) -> crate::Result<Option<[f64; 2]>> {
+    let margin = paper_margin_m(target, print);
+    let layout = match print {
+        Some(p) => Some(p.layout(margin)),
+        None => crate::board::layout(&target.geometry)?.map(|l| framed(l, margin)),
+    };
+    Ok(layout
+        .filter(|l| matches!(l.surface, Surface::Plane))
+        .map(|l| [l.size_m[0] / 2.0, l.size_m[1] / 2.0]))
+}
+
 /// `layout` with paper added around its cells so that at least `margin_m` of it lies past its
 /// ink on every side: a frame as wide as the narrowest side falls short. A layout with enough
 /// paper, none to frame (no ink), or that is not planar is returned as it is.

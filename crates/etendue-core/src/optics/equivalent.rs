@@ -12,10 +12,11 @@
 //! square pixels does not have). With the focus distance `D` from the image plane, the object
 //! distance is `d = D − v0` and the focal length `f = v0 · d / (v0 + d)`.
 
+use etendue_optics::{FocusReference, physical_tilt_from_model};
 use etendue_scene::{Focusing, LensOptics, OpticsSpec, SensorOptics};
 use vision_calibration_core::{CameraParams, SensorParams};
 
-use super::camera::PhysicalCamera;
+use super::camera::{CameraOptics, Lens, PhysicalCamera};
 use crate::{Error, Result};
 
 /// The thin-lens optics whose physical camera has the pinhole of `calibrated` (its geometric-mean
@@ -76,6 +77,111 @@ pub fn thin_lens_optics(
     };
     check(&optics, calibrated, f_px)?;
     Ok(optics)
+}
+
+/// The optics that blur a calibrated camera (P25b): a lens of pupil magnification
+/// `pupil_magnification` at `f_number`, focused `focus_distance_m` from `focus_reference`, behind
+/// pixels of `pixel_pitch_m`, whose chief rays have the calibration's scale and tilt.
+///
+/// The camera keeps projecting with its calibration; these optics give only its blur. The lens is
+/// thin (`g = 0`) with its entrance pupil at `e = f (1 − 1/m_p)`. Its focal length is the one
+/// whose untilted pinhole has the calibration's geometric-mean focal length
+/// `√(fx · fy)` at that focus: `L′ / (m_p · pitch)` with `L′` the exit pupil's distance from the
+/// sensor (`PhysicalCamera`'s module docs), solved by bisection (it grows with `f`). The sensor's
+/// physical tilt is the calibration's model tilt through
+/// [`physical_tilt_from_model`]; behind `m_p ≠ 1` a tilt changes the focal length along its axis
+/// by `cos τ′ / cos τ` (1.2 % at a model tilt of 15° and `m_p = 2`), which the blur's scale
+/// inherits. With `m_p = 1` and the focus from the datum this is [`thin_lens_optics`].
+///
+/// # Errors
+///
+/// Non-positive or non-finite inputs, a tilt the conversion refuses, or a focus no lens of this
+/// pinhole reaches.
+pub fn blur_optics(
+    calibrated: &CameraParams,
+    pixel_pitch_m: f64,
+    f_number: f64,
+    pupil_magnification: f64,
+    focus_distance_m: f64,
+    focus_reference: FocusReference,
+) -> Result<OpticsSpec> {
+    let invalid = |reason: String| Error::InvalidInput { reason };
+    let k = &calibrated.intrinsics;
+    let f_px = (k.fx * k.fy).sqrt();
+    for (name, v) in [
+        ("focal length (px)", f_px),
+        ("pixel pitch", pixel_pitch_m),
+        ("f-number", f_number),
+        ("pupil magnification", pupil_magnification),
+        ("focus distance", focus_distance_m),
+    ] {
+        if !(v.is_finite() && v > 0.0) {
+            return Err(invalid(format!(
+                "{name} must be finite and positive, got {v}"
+            )));
+        }
+    }
+    let model_tilt = match &calibrated.sensor {
+        SensorParams::Scheimpflug { params } => [params.tilt_x, params.tilt_y],
+        _ => [0.0, 0.0],
+    };
+    let tilt_rad = physical_tilt_from_model(model_tilt, pupil_magnification)?;
+    let m_p = pupil_magnification;
+    let lens = |f: f64| Lens::new(f, f_number).with_pupil_magnification(m_p);
+    // The untilted pinhole's focal length (px) of focal length `f`; `None` where the focus is out
+    // of the lens's reach.
+    let scale = |f: f64| -> Option<(f64, f64)> {
+        let lens = lens(f);
+        let datum = lens
+            .datum_focus_distance_m(focus_reference, focus_distance_m)
+            .ok()?;
+        let optics = CameraOptics::new(lens, pixel_pitch_m, datum, [0.0, 0.0], [0.0, 0.0]).ok()?;
+        Some((
+            optics.cardinal_points().exit_pupil / (m_p * pixel_pitch_m),
+            datum,
+        ))
+    };
+    // L′ = v0 + f (m_p − 1) lies in [f m_p, f (m_p + 1)]: f is in [v / (m_p + 1), v / m_p].
+    let v = f_px * pixel_pitch_m * m_p;
+    let (mut lo, mut hi) = (v / (m_p + 1.0), v / m_p);
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        match scale(mid) {
+            Some((s, _)) if s < f_px => lo = mid,
+            _ => hi = mid,
+        }
+        if hi - lo <= 4.0 * f64::EPSILON * hi {
+            break;
+        }
+    }
+    let f = 0.5 * (lo + hi);
+    let Some((s, datum)) = scale(f) else {
+        return Err(invalid(format!(
+            "no lens of m_p = {m_p} at f/{f_number} gives {f_px} px focused {focus_distance_m} m              from the {focus_reference:?}"
+        )));
+    };
+    if (s - f_px).abs() > 1e-9 * f_px {
+        return Err(Error::Numerical(format!(
+            "the blur optics give {s} px for a calibration of {f_px} px"
+        )));
+    }
+    let lens = lens(f);
+    Ok(OpticsSpec {
+        sensor: SensorOptics {
+            name: None,
+            pixel_pitch_m,
+        },
+        lens: LensOptics {
+            name: None,
+            focal_length_m: f,
+            f_number,
+            principal_gap_m: 0.0,
+            entrance_pupil_m: lens.entrance_pupil_m,
+            focusing: Focusing::Unit,
+        },
+        focus_distance_m: datum,
+        tilt_rad,
+    })
 }
 
 /// The physical camera of `optics` must give the focal length `f_px` and the calibration's tilt.
@@ -144,6 +250,33 @@ mod tests {
                 cy: 240.25,
             },
         )
+    }
+
+    #[test]
+    fn blur_optics_reproduce_the_calibrations_scale_and_tilt() {
+        use crate::from_scene::camera_optics;
+        use crate::optics::model_tilt_from_physical;
+        let cal = calibrated(2402.0, 2398.0, [0.02, 0.0]);
+        // m_p = 1 from the datum is the thin lens.
+        let thin = thin_lens_optics(&cal, 3.45e-6, 4.0, 0.6).unwrap();
+        let same = blur_optics(&cal, 3.45e-6, 4.0, 1.0, 0.6, FocusReference::Datum).unwrap();
+        assert!((same.lens.focal_length_m - thin.lens.focal_length_m).abs() < 1e-15);
+        assert_eq!(same.focus_distance_m, 0.6);
+        // A pupil magnification of 2, focused 0.5 m from the entrance pupil: the scale untilted
+        // is the calibration's, the tilt converts back, the focus is where it was asked.
+        let spec =
+            blur_optics(&cal, 3.45e-6, 4.0, 2.0, 0.5, FocusReference::EntrancePupil).unwrap();
+        let optics = camera_optics(&spec, [320.5, 240.25]).unwrap();
+        assert!((optics.pupil_magnification() - 2.0).abs() < 1e-12);
+        let model = model_tilt_from_physical(spec.tilt_rad, 2.0).unwrap();
+        assert!((model[0] - 0.02).abs() < 1e-12 && model[1].abs() < 1e-12);
+        assert!((optics.focus_distance_from_m(FocusReference::EntrancePupil) - 0.5).abs() < 1e-12);
+        let mut untilted = spec.clone();
+        untilted.tilt_rad = [0.0, 0.0];
+        let flat = camera_optics(&untilted, [320.5, 240.25]).unwrap();
+        let f_px = flat.cardinal_points().exit_pupil / (2.0 * 3.45e-6);
+        assert!((f_px - (2402.0_f64 * 2398.0).sqrt()).abs() < 1e-9 * f_px);
+        assert!(blur_optics(&cal, 3.45e-6, 4.0, -1.0, 0.5, FocusReference::Datum).is_err());
     }
 
     #[test]

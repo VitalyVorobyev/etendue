@@ -23,7 +23,7 @@ use crate::{Error, Result};
 mod paper;
 mod target;
 
-pub use paper::{framed, paper_margin_m};
+pub use paper::{flat_half_size_m, framed, paper_margin_m};
 pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
 
 /// The job format version the embedded script reads. Version 3 draws

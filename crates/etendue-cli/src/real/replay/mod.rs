@@ -20,6 +20,7 @@
 //! `gt.json`, `job.json`, `photometric_report.json`, `dataset/` (`dataset.toml`, the poses, the
 //! images), `run/` (the replay's calibration, kept like a real run), `replay_report.json`.
 
+mod blur;
 mod cell;
 mod dataset;
 #[cfg(test)]
@@ -57,6 +58,9 @@ use vision_calibration_dataset::{DatasetSpec, ProblemKind, TargetCoverSpec};
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
+pub use blur::{
+    CameraBlurOverride, CellBlur, CellFocus, DEFAULT_BLUR_SUPERSAMPLE, FocusFrom, ResolvedBlur,
+};
 pub use cell::station_se3_rig;
 pub use document::{
     AsCaptured, Auto, CELL_VERSION, COVER_MIN_SAMPLES, CellOptics, CellRender, CellSurface,
@@ -67,8 +71,8 @@ pub use patch::{ReplayPatch, replay_patch};
 pub use poses::{StationCamera, StationGeometry};
 pub use report::{
     CLOSURE_HANDEYE_DEG, CLOSURE_HANDEYE_MM, CLOSURE_REPROJECTION_RMS_PX, CameraErrors, Closure,
-    CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayCalibration, ReplayCamera,
-    ReplayReport, ResidualStats,
+    CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayBlur, ReplayCalibration,
+    ReplayCamera, ReplayReport, ResidualStats,
 };
 pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
 pub use views::{DetectedFeature, ReplayImage, replay_images};
@@ -282,6 +286,20 @@ pub fn replay(
             Ok((c.id.clone(), o))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
+    // The blur (cell version 2): each camera's optics of defocus, over its calibrated pinhole.
+    let blur_section = cell.blur.as_ref().filter(|b| b.enabled);
+    let blurs = match blur_section {
+        Some(b) => {
+            let cameras: Vec<_> = real
+                .truth
+                .cameras
+                .iter()
+                .map(|c| (c.id.clone(), c.params.clone()))
+                .collect();
+            b.resolve(&cameras, pitch, cell.optics.f_number, focus)?
+        }
+        None => BTreeMap::new(),
+    };
     let mut part = sensor.clone();
     part.pixel_pitch_m = pitch;
     let photometric = Photometric {
@@ -297,6 +315,10 @@ pub fn replay(
         seed: 0,
         noiseless: cell.render.noise == Noise::Off,
         optics: optics.clone(),
+        blur: blurs
+            .iter()
+            .map(|(id, r)| (id.clone(), r.blur.clone()))
+            .collect(),
     };
     let document: PhotometricDocument = photometric
         .clone()
@@ -316,7 +338,8 @@ pub fn replay(
             samples,
             seed: render::DEFAULT_SEED,
             cpu: options.cpu,
-            supersample: render::DEFAULT_SUPERSAMPLE,
+            supersample: blur_section
+                .map_or(render::DEFAULT_SUPERSAMPLE, |b| f64::from(b.supersample)),
             exposure: render::DEFAULT_EXPOSURE,
             ambient: cell.ambient_radiance,
             cameras: Vec::new(),
@@ -397,6 +420,19 @@ pub fn replay(
                 features_detected: stats.detected,
                 features_expected: stats.expected,
                 detection_rms_px: stats.detection_rms_px,
+                blur: blurs
+                    .get(id)
+                    .map(|r| {
+                        let params = &real
+                            .truth
+                            .cameras
+                            .iter()
+                            .find(|c| &c.id == id)
+                            .expect("a blurred camera is a run camera")
+                            .params;
+                        replay_blur(r, params, cell.wavelength_nm)
+                    })
+                    .transpose()?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -513,4 +549,27 @@ fn write<T: serde::Serialize>(dir: &Path, name: &str, value: &T) -> Result<()> {
     let path = dir.join(name);
     std::fs::write(&path, serde_json::to_string_pretty(value)? + "\n")
         .with_context(|| format!("writing {}", path.display()))
+}
+
+/// A camera's blur for the report: its optics, its Gaussian σ at `wavelength_nm`, its floor and
+/// ratio.
+fn replay_blur(
+    resolved: &ResolvedBlur,
+    params: &vision_calibration_core::CameraParams,
+    wavelength_nm: f64,
+) -> Result<ReplayBlur> {
+    let blur = &resolved.blur;
+    let k = &params.intrinsics;
+    let optics = etendue_core::from_scene::camera_optics(&blur.optics, [k.cx, k.cy])?;
+    let airy = etendue_core::optics::AIRY_SIGMA_PER_LAMBDA_N
+        * wavelength_nm
+        * 1e-9
+        * optics.working_f_number()
+        / optics.pixel_pitch_m();
+    Ok(ReplayBlur {
+        optics: blur.optics.clone(),
+        gaussian_sigma_px: airy.hypot(blur.floor_sigma_px),
+        floor_sigma_px: blur.floor_sigma_px,
+        detector_ratio: resolved.detector_ratio,
+    })
 }

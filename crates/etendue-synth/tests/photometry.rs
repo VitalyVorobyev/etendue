@@ -48,6 +48,7 @@ fn photometric(exposure: Exposure) -> Photometric {
         seed: 0,
         noiseless: false,
         optics: Default::default(),
+        blur: Default::default(),
     }
 }
 
