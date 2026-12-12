@@ -48,6 +48,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
 | | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current |
 | | [g24_4_replay_closure.md](g24_4_replay_closure.md) | G24.4 `etendue real replay` closure: a real cell rebuilt, lit, rendered and calibrated against its real calibration; the light-table and cover characterisation | `kuka_1` and the six-camera rig pass; the three-camera rig fails: its pipeline is exact on true pixels, the detector is off by 0.04–0.09 px (a quarter of its variance the rings' inner-edge perspective), and 8 views barely meet the gate even unbiased; the coded rig has no truth |
+| | [g24_5_cover_study.md](g24_5_cover_study.md) | G24.5 the cover study: an E-Ink target's protective cover over the light table (clear and anti-glare, the calibration's cover model, the table's size and power), and render noise against the cover's physics | characterisation, no gate; SUMMARY_PENDING |
 
 ## How to re-run
 
@@ -123,6 +124,10 @@ etendue real replay runs/kuka_1 --cell examples/cell_closure.json -o replay/kuka
 etendue real calibrate <id> --config <changes> [--device-spec <spec.json>] -o runs/<id>   # a private rig, the same
 etendue real replay runs/<id> --cell examples/cell_table.json -o replay/<id>_table      # G24.4's characterisation
 etendue real replay runs/<id> --cell examples/cell_table_cover.json [--cover-model none] -o replay/<id>_cover
+etendue real replay runs/<id> --cell <cell.json> --samples 1024 -o replay/<cell>        # G24.5 (characterisation): one cell,
+ETENDUE_REPLAY_OUT=replay/<cell> ETENDUE_REPLAY_RUN=runs/<id> ETENDUE_REPLAY_COVER_MODEL=none \
+  cargo test --release -p etendue-cli --lib replay::recalibrate -- --ignored --nocapture   #   another cover model (none, stated, estimate)
+ETENDUE_REPLAY_OUT=replay/<cell> cargo test -p etendue-cli --lib replay::glare -- --ignored --nocapture   #   the glare and the detector
 ```
 
 Private datasets are named by id only; anything committed gives aggregate numbers only.

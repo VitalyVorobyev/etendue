@@ -90,6 +90,84 @@ pixels (radiance times falloff, over every image of the run) collects `fill` of 
 (0.7 by default). A high percentile rather than the maximum keeps a specular glint from setting
 the exposure. It is clamped to `[min_s, max_s]`; the report says when it was.
 
+## A cover over the light table
+
+A target under a glass or plastic cover, lit by a light table, looks different from the bare
+target in two ways that matter for calibration: the print is darker, and the cover mirrors the
+table.
+
+### The print is darker
+
+The pattern sits in optical contact with the cover, so the light it scatters is inside the glass.
+Only the light within the critical angle, $\theta_c = \arcsin(1/n)$, leaves through the top face;
+the rest is reflected back onto the print, which absorbs part of it and scatters the rest again.
+The radiance that leaves is the radiance in the glass divided by $n^2$. For a print of
+reflectance $\rho$, lit through the top face's transmittance $T$, the radiance seen through the
+cover against the bare print's is about
+
+$$
+\frac{L_\text{covered}}{L_\text{bare}} \approx \frac{T_\text{in}\,T_\text{out}\,/\,n^2}{1 - \rho\,\left(1 - \bar T/n^2\right)},
+$$
+
+with $\bar T$ the top face's transmittance averaged over the hemisphere. A white print
+($\rho \to 1$) loses little; a dark one loses most of $1/n^2$. This is why wet surfaces look
+darker. For an E-Ink display's white state (0.20) under glass of $n = 1.5$ it is about 0.45 at
+the light table's angles: the paper is less than half as bright as without the cover (the
+renderer gives 0.46 over the light table, against the display's own glossy front). The
+automatic exposure makes up much of the level, but it is set by the brightest pixels, and under
+a cover those are the table's mirror image: over the recommended table the exposure grows by
+about 1.4 times, not 2.2, and the paper ends about a quarter darker in the image.
+
+### The cover mirrors the table
+
+The cover's top face reflects about 4 % of the light that falls on it ($F_0 = ((n-1)/(n+1))^2$
+for $n = 1.5$, more at grazing angles). The camera sees, superimposed on the print, a mirror
+image of whatever lies in the specular direction. Over a light table, that is the table:
+a bright annulus with the dark hole in it. On a clear cover the image is sharp; an anti-glare
+finish spreads it by its lobe. Under the bright part the print's contrast falls: the reflected
+light adds the same amount to paper and ink.
+
+**Where it falls.** Take the target's plane $\Pi$, the camera's entrance pupil $E$ and a point $Q$
+on the table. The camera sees $Q$ mirrored at the point $S$ of $\Pi$ where the line from $E$ to
+$Q$'s mirror image crosses the plane. With $d_E$ and $d_Q$ the distances of $E$ and $Q$ from
+$\Pi$, and $X_\perp$ the foot of a point $X$ on $\Pi$,
+
+$$
+S = \frac{d_Q\,E_\perp + d_E\,Q_\perp}{d_E + d_Q} .
+$$
+
+$S$ lies between the two feet, nearer the one of the point closer to the plane.
+
+- **A level target, the camera at the table's plane** ($d_E = d_Q = h$): $S$ is the midpoint of
+  $E_\perp$ and $Q_\perp$. The table's annulus of radii $r_\text{in}$ to $r_\text{out}$ appears
+  on the target as an annulus of radii $r_\text{in}/2$ to $r_\text{out}/2$, centred halfway
+  between the point above the camera and the point above the table's centre, **whatever the
+  height** $h$. The hole's image is a dark disc of radius $r_\text{in}/2$; the target beyond it,
+  out to $r_\text{out}/2$, shows the table.
+- **A target tilted by $\tau$**, its centre at height $h$ above a camera on the table's axis:
+  in the target's plane, with $u$ along the tilt from the target's centre and $v$ across it, the
+  table's point $(x, y)$ appears at
+
+  $$
+  u = h\sin\tau + \frac{h\cos^2\tau\;x}{2h\cos\tau - x\sin\tau}, \qquad
+  v = \frac{h\cos\tau\;y}{2h\cos\tau - x\sin\tau} .
+  $$
+
+  The hole's image moves by $h\sin\tau$ towards the camera's side and is stretched on the side
+  the target leans down to.
+- **The camera below the table's plane** by $e$, the target level: the table's radius $\rho$
+  appears at $\rho\,(h + e)/(2h + e)$, between $\rho/2$ and $\rho$.
+
+**Reading it.** To keep the table's mirror image off the target, the hole's image must cover the
+target: about $r_\text{in} \ge 2\,(a + c/2)$ for a target reaching $a$ from its centre and a
+camera $c$ off the table's axis (level target, cameras at the table's plane). A smaller outer
+radius shrinks the bright annulus to $r_\text{out}/2$; a target larger than that shows the dark
+again beyond it. An anti-glare finish of lobe width $\alpha$ blurs the image's edges by about
+$\alpha\,d_E d_Q/(d_E + d_Q)$, $\alpha h/2$ for a level target.
+
+The cover study in the repository's measurement records (`g24_5_cover_study.md`) measures what
+this does to detection and calibration over the recommended table.
+
 ## What is not modelled
 
 - **One wavelength.** The QE and the photon energy are taken at `wavelength_nm`; there is no

@@ -24,7 +24,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
-| P24a–c | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers (below) | G24.1–G24.3 pass |
+| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 pass on two rigs, fail on the three-camera rig |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
 
@@ -42,7 +42,7 @@ under light it did not have.
   0.023 % on renders).
 - **P24c-1 — the light table, materials and the cover in the render** (#107). **G24.1 pass**
   (worst 0.072 %); **G24.3 pass** ((i) 0.0303 px at 256 samples, (ii) +0.01 %).
-- **P24d — `etendue real replay`** (`p24d/real-replay`, in review). A real run's calibration
+- **P24d — `etendue real replay`** (#108). A real run's calibration
   rebuilt as a scene (cameras as calibrated, the manifest's board in calibration-rs's target
   frame, the robot as its recorded poses, ADR 0003 amendment), lit by a light table and a cell
   file (`PhotometricCell`, `examples/cell_table*.json`), rendered photometrically (each camera a
@@ -66,8 +66,24 @@ under light it did not have.
     0.050 mm and 0.0044°, noise on. Under the 1.6 mm clear cover, each view mirrors the table and
     the calibration fails at Zhang's initialisation, the cover stated or ignored: a prediction
     for P24f.
-- **Next:** P24e, the studio's replay panel; P24f, a cover study (stated, estimated and ignored
-  covers over the light table).
+- **P24f — the cover study** (`p24f/cover-study`, in review). **G24.5** (characterisation, no
+  gate; [record](../measurements/g24_5_cover_study.md)): the six-camera rig over the light table
+  under no cover, 0.7 and 1.6 mm clear and 1.6 mm anti-glare, calibrated with the cover ignored,
+  stated and estimated, the table's size and power varied. Test-only harnesses
+  (`real::replay::glare`, `real::replay::recalibrate`); the book's
+  [replay page](../../book/src/replay.md) and the cover's glare geometry in the camera-equation
+  page.
+  - P24d's failure under the clear cover was **render noise**, not physics: it needs 256 samples
+    and the sensor's noise, and one image's 39 misassigned rings (of 55 421) wreck the rig
+    hand-eye (a calibration-rs robustness finding, not acted on). Converged (4 096–16 384
+    samples), the covered detections are as accurate as bare (0.024 px), in the glare as out.
+  - With the cover stated or estimated every cover calibrates as well as the bare target (rig
+    position 0.015–0.026 mm, bare 0.025 mm); ignored, it costs 0.15–0.27 mm and 1.8–4.1 px of
+    focal length. A clear cover costs features in the table's mirror image (70 % found, bare 75 %);
+    anti-glare loses none and calibrates best. A smaller table or less power clamps the exposure.
+  - The biased "direct" cover transport was prototyped and dropped: 10 % low on the paper after
+    its exact n² correction (the light the top face reflects back onto the print).
+- **Next:** P24e, the studio's replay panel (in progress).
 
 ### P22a — Robot self-occlusion
 

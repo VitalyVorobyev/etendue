@@ -446,7 +446,8 @@ Rebuilds the cell of a real calibration, lights it, renders it at every recorded
 calibrates the images the way the real ones were. The question it answers: if the cell were
 exactly what its calibration says, and lit and printed as `cell.json` says, what would its
 calibration give? `<run>` is the folder `real calibrate` kept; the dataset's images must still be
-where it found them (the views are read from its detection cache).
+where it found them (the views are read from its detection cache). [Replaying a real
+calibration](replay.md) is the guide: the cell, the report, closure and covers.
 
 - **The truth** is the real calibration: each camera's calibrated model (`params` as calibrated,
   aspect and Scheimpflug tilt included), its pose on the rig, the hand-eye, the target's pose and
