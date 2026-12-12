@@ -20,14 +20,16 @@
   (finite differences of conjugates) was already exact (1.4e-14).
 - Measured 2026-12-12 on branch `p25a/optics-crate`, on top of `3dfa196` (the model; this
   record's commit adds the test), calibration-rs 1.1.0, Apple M4 Pro, `cargo test` (debug).
+  Re-run after the model and the test moved into the `etendue-optics` crate (the commit after
+  this record's, P25a step 4): identical figures.
 
 ## Procedure
 
 ```bash
-cargo test -p etendue-core --test g25_1_psf_model -- --nocapture
+cargo test -p etendue-optics --test g25_1_psf_model -- --nocapture
 ```
 
-`crates/etendue-core/tests/g25_1_psf_model.rs`:
+`crates/etendue-optics/tests/g25_1_psf_model.rs` (`etendue-core` before the crate's extraction):
 
 - **Cameras (216):** two lenses (f = 8 mm, g = 0, focused at 0.15 m; f = 25 mm, g = 6 mm,
   focused at 0.4 m, both from the image-plane datum) × N ∈ {2, 4, 8, 16} × m_p ∈ {0.5, 1, 2.3}

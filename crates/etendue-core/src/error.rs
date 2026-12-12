@@ -49,5 +49,15 @@ pub enum Error {
     Calibration(#[from] vision_calibration_core::Error),
 }
 
+/// `etendue-optics`'s errors are this crate's: an invalid input stays one.
+impl From<etendue_optics::Error> for Error {
+    fn from(err: etendue_optics::Error) -> Self {
+        match err {
+            etendue_optics::Error::InvalidInput { reason } => Self::InvalidInput { reason },
+            other => Self::Numerical(other.to_string()),
+        }
+    }
+}
+
 /// Result type used throughout `etendue-core`.
 pub type Result<T> = std::result::Result<T, Error>;

@@ -950,6 +950,7 @@ name = "etendue-core"
 version = "0.3.0"
 dependencies = [
  "approx",
+ "etendue-optics",
  "etendue-scene",
  "libm",
  "nalgebra 0.34.2",
@@ -974,6 +975,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "urdf-rs",
+]
+
+[[package]]
+name = "etendue-optics"
+version = "0.3.0"
+dependencies = [
+ "libm",
+ "nalgebra 0.34.2",
+ "serde",
 ]
 
 [[package]]

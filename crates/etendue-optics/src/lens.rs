@@ -3,13 +3,21 @@
 //! limits.
 
 use nalgebra::{Matrix3, Vector3};
-use serde::{Deserialize, Serialize};
 
-pub use etendue_scene::Focusing;
+/// How a lens focuses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
+pub enum Focusing {
+    /// The whole lens moves along its axis; its focal length does not change.
+    #[default]
+    Unit,
+}
 
 /// An ideal thick lens with its entrance pupil.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 pub struct Lens {
     /// Effective focal length `f` (m).
     pub focal_length_m: f64,
@@ -17,16 +25,18 @@ pub struct Lens {
     pub f_number: f64,
     /// Signed `g = z_H − z_H′` (m): positive when H lies on the object side of H′.
     pub principal_gap_m: f64,
-    /// Signed `e = z_E − z_H` (m): the entrance pupil's position relative to H.
-    #[serde(default)]
+    /// Signed `e = z_E − z_H` (m): the entrance pupil's position relative to H. The pupil
+    /// magnification is `m_p = f / (f − e)`, so `e = f (1 − 1/m_p)`.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub entrance_pupil_m: f64,
     /// How the lens focuses.
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub focusing: Focusing,
 }
 
 /// The optical points of a camera, as `z` coordinates in its mechanical frame (m).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CardinalPoints {
     /// S, the sensor pivot and image-plane datum: always `0`.
     pub sensor: f64,
@@ -70,7 +80,8 @@ impl SensorPlane {
 }
 
 /// Depth-of-field limits along the axis, as `z` in the mechanical frame (m).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DepthOfField {
     /// The nearest point whose blur is within the limit.
     pub near: f64,

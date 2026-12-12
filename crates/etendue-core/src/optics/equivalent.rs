@@ -87,7 +87,7 @@ fn check(optics: &OpticsSpec, calibrated: &CameraParams, f_px: f64) -> Result<()
             f_number: lens.f_number,
             principal_gap_m: lens.principal_gap_m,
             entrance_pupil_m: lens.entrance_pupil_m,
-            focusing: lens.focusing,
+            focusing: crate::from_scene::focusing(lens.focusing),
         },
         optics.sensor.pixel_pitch_m,
         optics.focus_distance_m,

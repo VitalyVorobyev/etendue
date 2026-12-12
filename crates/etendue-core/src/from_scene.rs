@@ -35,13 +35,20 @@ pub fn physical_camera(
             f_number: lens.f_number,
             principal_gap_m: lens.principal_gap_m,
             entrance_pupil_m: lens.entrance_pupil_m,
-            focusing: lens.focusing,
+            focusing: focusing(lens.focusing),
         },
         optics.sensor.pixel_pitch_m,
         optics.focus_distance_m,
         optics.tilt_rad,
         as_built,
     )
+}
+
+/// A scene's focusing mode as the optics crate's.
+pub(crate) fn focusing(mode: etendue_scene::Focusing) -> crate::optics::Focusing {
+    match mode {
+        etendue_scene::Focusing::Unit => crate::optics::Focusing::Unit,
+    }
 }
 
 /// What `optics` derive for a camera built as `as_built`: the equivalent pinhole about P (to

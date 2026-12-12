@@ -40,8 +40,9 @@
 
 use nalgebra::{Isometry3, Point2, Point3, Translation3, UnitQuaternion};
 
-use super::lens::{CardinalPoints, Lens, SensorPlane};
-use crate::{Error, Result};
+use crate::Result;
+use crate::error::invalid;
+use crate::lens::{CardinalPoints, Lens, SensorPlane};
 
 /// A sensor behind a thick lens, focused at a distance, with the sensor possibly tilted. See the
 /// module docs.
@@ -60,12 +61,6 @@ pub struct CameraOptics {
     mech_se3_projection: Isometry3<f64>,
 }
 
-pub(crate) fn invalid(reason: impl Into<String>) -> Error {
-    Error::InvalidInput {
-        reason: reason.into(),
-    }
-}
-
 fn finite(name: &str, x: f64) -> Result<f64> {
     if x.is_finite() {
         Ok(x)
@@ -81,7 +76,7 @@ impl CameraOptics {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`] for a non-positive focal length, f-number or pitch, a non-finite
+    /// [`crate::Error::InvalidInput`] for a non-positive focal length, f-number or pitch, a non-finite
     /// value, an entrance pupil at or beyond the front focal point (`e ≥ f`), or a focus closer
     /// than the lens can reach (`D − g < 4f`).
     pub fn new(
@@ -272,7 +267,7 @@ impl CameraOptics {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`] for a point in the front focal plane (its image is at infinity).
+    /// [`crate::Error::InvalidInput`] for a point in the front focal plane (its image is at infinity).
     pub fn image_of(&self, point: &Point3<f64>) -> Result<Point3<f64>> {
         let f = self.lens.focal_length_m;
         let d = point.z - self.points.front_principal;
@@ -295,7 +290,7 @@ impl CameraOptics {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`] for an image point in the rear focal plane.
+    /// [`crate::Error::InvalidInput`] for an image point in the rear focal plane.
     pub fn object_of(&self, image: &Point3<f64>) -> Result<Point3<f64>> {
         let f = self.lens.focal_length_m;
         let s = self.points.rear_principal - image.z;

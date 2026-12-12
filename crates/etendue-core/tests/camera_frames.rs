@@ -194,7 +194,7 @@ fn blur_matches_the_traced_rim_without_tilt() {
 
 #[test]
 fn tilted_blur_matches_the_traced_rim() {
-    // The circle of confusion is 4σ of the exact defocus footprint (`optics::psf`); the trace
+    // The circle of confusion is 4σ of the exact defocus footprint (`etendue_optics::psf`); the trace
     // intersects the cone with the tilted plane, an ellipse about where the chief ray meets it.
     // Over a field of ±0.2 rad the model's diameter is within 0.01·tanθ (relative) of the traced
     // rim's mean diameter about the chief ray, θ the sensor normal's angle to the axis (the two

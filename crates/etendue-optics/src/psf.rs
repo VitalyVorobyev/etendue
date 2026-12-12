@@ -41,8 +41,9 @@
 
 use nalgebra::{Matrix2, Point3, Vector2, Vector3};
 
-use super::camera_optics::{CameraOptics, invalid};
+use crate::CameraOptics;
 use crate::Result;
+use crate::error::invalid;
 
 /// The geometric defocus footprint of a point on the sensor, in pixels: the moments of the
 /// density of its rays (module docs). Pixel axes: `u` right, `v` down.
@@ -51,7 +52,7 @@ pub struct DefocusFootprint {
     /// The footprint's centroid minus where the chief ray meets the sensor (the projection), px.
     pub centroid_offset_px: Vector2<f64>,
     /// The covariance of the ray density about its centroid, px². It is the second moment of
-    /// the geometric blur, without diffraction or the pixel (see [`crate::optics::BlurBudget`]).
+    /// the geometric blur, without diffraction or the pixel (see [`crate::BlurBudget`]).
     pub covariance_px2: Matrix2<f64>,
 }
 
@@ -145,7 +146,7 @@ impl CameraOptics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::optics::lens::{Focusing, Lens};
+    use crate::lens::{Focusing, Lens};
 
     /// A 25 mm lens at f/`n` whose pupil magnification is `mp`, focused at 0.3 m.
     fn optics(n: f64, mp: f64, tilt: [f64; 2]) -> CameraOptics {

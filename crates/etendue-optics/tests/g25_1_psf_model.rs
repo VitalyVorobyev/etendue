@@ -2,7 +2,7 @@
 //! trace through an ideal thick lens.
 //!
 //! ```bash
-//! cargo test -p etendue-core --test g25_1_psf_model -- --nocapture
+//! cargo test -p etendue-optics --test g25_1_psf_model -- --nocapture
 //! ```
 //!
 //! The trace knows the lens only as an ideal thick lens: its principal planes H and H′ (conjugate
@@ -20,7 +20,7 @@
 //! absolute error is reported. The circle of confusion before P25a (the disc at the sensor's axial
 //! position under the image, ported below) is measured alongside.
 
-use etendue_core::optics::{CameraOptics, Focusing, Lens};
+use etendue_optics::{CameraOptics, Focusing, Lens};
 use nalgebra::{Matrix2, Point3, Vector2, Vector3};
 
 const PITCH: f64 = 3.45e-6;

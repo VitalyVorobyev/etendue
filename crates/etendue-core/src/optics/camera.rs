@@ -1,9 +1,9 @@
 //! A physical camera: a [`CameraOptics`] and its equivalent calibration-rs pinhole.
 //!
 //! This is the camera model of ADR 0008. The optics (the lens, its points in the camera's
-//! mechanical frame M, the sensor, the blur) are [`CameraOptics`]'s, which a [`PhysicalCamera`]
-//! dereferences to. This module adds the bridge to calibration-rs: the equivalent pinhole about
-//! the entrance pupil, and projection through it.
+//! mechanical frame M, the sensor, the blur) are `etendue-optics`'s [`CameraOptics`] (ADR 0012),
+//! which a [`PhysicalCamera`] dereferences to. This module adds the bridge to calibration-rs: the
+//! equivalent pinhole about the entrance pupil, and projection through it.
 //!
 //! # Projection
 //!
@@ -45,10 +45,15 @@ use vision_calibration_core::{
     CameraModel, CameraParams, FxFyCxCy, ScheimpflugParams, SensorParams,
 };
 
-pub use super::camera_optics::CameraOptics;
-use super::camera_optics::invalid;
-pub use super::lens::{CardinalPoints, DepthOfField, Focusing, Lens, SensorPlane};
+pub use etendue_optics::{CameraOptics, CardinalPoints, DepthOfField, Focusing, Lens, SensorPlane};
+
 use crate::{Error, Result};
+
+fn invalid(reason: impl Into<String>) -> Error {
+    Error::InvalidInput {
+        reason: reason.into(),
+    }
+}
 
 /// A camera body with a sensor and a thick lens, focused at a distance, and its equivalent
 /// calibration-rs pinhole. It dereferences to its [`CameraOptics`]. See the module docs.

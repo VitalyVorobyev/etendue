@@ -22,9 +22,10 @@
 
 use nalgebra::{Matrix2, Point3};
 
-use super::camera_optics::{CameraOptics, invalid};
-use super::psf::DefocusFootprint;
+use crate::CameraOptics;
 use crate::Result;
+use crate::error::invalid;
+use crate::psf::DefocusFootprint;
 
 /// Diffraction's Gaussian-equivalent σ per `λ · N_w`: `σ_airy = 0.42 · λ · N_w`.
 ///
@@ -143,7 +144,7 @@ impl CameraOptics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::optics::lens::{Focusing, Lens};
+    use crate::lens::{Focusing, Lens};
 
     fn optics(tilt: [f64; 2]) -> CameraOptics {
         let lens = Lens {

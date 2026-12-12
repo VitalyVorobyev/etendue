@@ -78,7 +78,7 @@ uv run tools/fixtures/fk_fixture.py                                           # 
 cargo test -p etendue-synth --test g3_2 -- --nocapture                        # G3.2
 cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
 cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
-cargo test -p etendue-core --test g25_1_psf_model -- --nocapture              # G25.1
+cargo test -p etendue-optics --test g25_1_psf_model -- --nocapture            # G25.1
 cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)
 
 # Blender (local; the pinned version is in etendue.toml)

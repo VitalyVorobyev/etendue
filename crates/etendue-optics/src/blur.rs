@@ -1,9 +1,9 @@
 //! Blur on a [`CameraOptics`]: the circle of confusion, the plane of best focus, the depth of
-//! field and the Airy disc. These are the design tool's diameters; [`crate::optics::BlurBudget`]
+//! field and the Airy disc. These are the design tool's diameters; [`crate::BlurBudget`]
 //! gives the same blur as a covariance, in the detectors' vocabulary.
 //!
 //! - **The circle of confusion** ([`CameraOptics::coc_m`]) is the diameter of the uniform disc
-//!   with the defocus footprint's second moment, `4 σ` ([`crate::optics::DefocusFootprint`]).
+//!   with the defocus footprint's second moment, `4 σ` ([`crate::DefocusFootprint`]).
 //!   Without tilt the footprint is that disc: the exit pupil (diameter `m_p · f / N`) projected
 //!   from the image point onto the sensor. With tilt it is an ellipse-like footprint, and `4 σ`
 //!   is exact for its second moment. (Until P25a it was the disc at the sensor's axial position
@@ -19,9 +19,10 @@
 
 use nalgebra::{Point3, Vector3};
 
-use super::camera_optics::{CameraOptics, invalid};
-use super::lens::DepthOfField;
+use crate::CameraOptics;
 use crate::Result;
+use crate::error::invalid;
+use crate::lens::DepthOfField;
 
 /// The plane of best focus, in the mechanical frame (m): where the sensor plane's conjugate lies,
 /// so that a point on it has no defocus.

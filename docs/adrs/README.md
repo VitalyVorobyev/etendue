@@ -21,5 +21,6 @@ Status legend:
 | [0009](0009-project-folder.md) | The project folder | Accepted |
 | [0010](0010-component-bank.md) | A layered component bank | Accepted |
 | [0011](0011-calibration-procedures.md) | Calibration procedures | Accepted |
+| [0012](0012-optics-crate.md) | One lens and blur model, in its own crate (`etendue-optics`) | Proposed |
 
 Gate results referenced by these ADRs are in [`docs/measurements/`](../measurements/).

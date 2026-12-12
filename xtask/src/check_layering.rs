@@ -7,7 +7,8 @@
 //!   it in [`RULES`]. A workspace crate missing from [`RULES`] is an error —
 //!   new crates must declare their layer.
 //! - `etendue-scene` may depend only on the external crates in
-//!   [`SCENE_EXTERNAL`].
+//!   [`SCENE_EXTERNAL`], and `etendue-optics` (the leaf with the lens and blur
+//!   model, ADR 0012) only on those in [`OPTICS_EXTERNAL`].
 //! - No crate may depend on a binary-only workspace crate, or on a crate in
 //!   [`TOP`] (the top of the stack, even though it has a library).
 //! - The solvers' `nalgebra` (the one `vision-calibration-core` uses: the 0.34
@@ -34,8 +35,9 @@ use serde_json::Value;
 /// Allowed workspace dependencies per workspace crate. `"*lib"` means any
 /// library crate of the workspace.
 const RULES: &[(&str, &[&str])] = &[
+    ("etendue-optics", &[]),
     ("etendue-scene", &[]),
-    ("etendue-core", &["etendue-scene"]),
+    ("etendue-core", &["etendue-scene", "etendue-optics"]),
     ("etendue-kinematics", &["etendue-scene"]),
     (
         "etendue-synth",
@@ -174,6 +176,10 @@ pub fn run_manifest(root: &Path, manifest: &Path) -> Result<()> {
     }
 }
 
+/// The only external crates `etendue-optics` may depend on: other workspaces consume it, so it
+/// stays a leaf on nalgebra and libm (serde behind a feature).
+const OPTICS_EXTERNAL: &[&str] = &["libm", "nalgebra", "serde"];
+
 pub fn run(root: &Path) -> Result<()> {
     let meta = metadata(root, None)?;
     let packages = meta["packages"].as_array().context("packages")?;
@@ -233,6 +239,10 @@ pub fn run(root: &Path) -> Result<()> {
             } else if name == "etendue-scene" && !SCENE_EXTERNAL.contains(&dep_name) {
                 errors.push(format!(
                     "`etendue-scene` may not depend on `{dep_name}` (allowed: {SCENE_EXTERNAL:?})"
+                ));
+            } else if name == "etendue-optics" && !OPTICS_EXTERNAL.contains(&dep_name) {
+                errors.push(format!(
+                    "`etendue-optics` may not depend on `{dep_name}` (allowed: {OPTICS_EXTERNAL:?})"
                 ));
             }
         }
