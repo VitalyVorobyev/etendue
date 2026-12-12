@@ -1522,6 +1522,7 @@ dependencies = [
 name = "etendue-core"
 version = "0.3.0"
 dependencies = [
+ "etendue-optics",
  "etendue-scene",
  "libm",
  "nalgebra 0.34.2",
@@ -1542,6 +1543,15 @@ dependencies = [
  "rsruckig",
  "thiserror 2.0.21",
  "urdf-rs",
+]
+
+[[package]]
+name = "etendue-optics"
+version = "0.3.0"
+dependencies = [
+ "libm",
+ "nalgebra 0.34.2",
+ "serde",
 ]
 
 [[package]]

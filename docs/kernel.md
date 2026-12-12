@@ -13,6 +13,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 
 | Modules | Used by |
 |---|---|
+| the `etendue-optics` crate (`CameraOptics`, the defocus footprint, the focus plane, the blur budget; ADR 0012), re-exported as `optics::*` | `PhysicalCamera`, `head`, `rig`, `photometry`; calib-light and vision-guidance (P25d) |
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
@@ -33,7 +34,7 @@ it, and P19f (v0.3.0) removed it: about 4,800 lines.
 
 | Removed | The product's equivalent |
 |---|---|
-| `CameraEntity`, `ThickLens`, `optics::coc`, `psf` | `PhysicalCamera` (`coc_m`, `coc_px`, `plane_of_best_focus`) |
+| `CameraEntity`, `ThickLens`, `optics::coc`, `psf` | `CameraOptics` through `PhysicalCamera::optics` (`coc_m`, `coc_px`, `plane_of_best_focus`) |
 | `analysis::working_volume`, `defocus_map` | `Head::map` |
 | `analysis::voxelized_overlap` | `rig::coverage` |
 | `solver::solve_scheimpflug` | `Head::scheimpflug`, `Head::optimise` |
@@ -45,20 +46,56 @@ the image-plane datum S, `D` from S), and its `tau_x` was the negative of calibr
 `tilt_x`. The physical camera uses calibration-rs's angles throughout. `tests/head.rs` keeps the
 derivation's plane-of-best-focus closed form as an independent check of the hinge rule.
 
+## The optics (`etendue-optics`, ADR 0012)
+
+A leaf crate on `nalgebra` and `libm` only (serde behind its `serde` feature, which `etendue-core`
+turns on), the ecosystem's single home for lens and blur math. Its modules are private and every
+public item is exported from the crate root; the data types that may grow are `#[non_exhaustive]`
+(constructors and `with_*`). Its crate docs state the conventions (frames, the focus distance and
+where it is measured from, physical against calibrated tilt, pupil weighting, units, the blur
+vocabulary).
+
+- `Lens::new(f, N)` (a thin lens) `.with_principal_gap_m(g)`, `.with_entrance_pupil_m(e)` or
+  `.with_pupil_magnification(m_p)`, `.with_focusing(…)`; `Lens::datum_focus_distance_m(reference,
+  distance)` converts an in-focus distance from H or E (`FocusReference`) to the datum form.
+- `CameraOptics::new(lens, pixel_pitch_m, focus_distance_m, tilt, principal_point)`, for any
+  physical tilt up to `MAX_SENSOR_TILT_RAD` (45°) per axis and any `m_p > 0`. Accessors: `lens`,
+  `pixel_pitch_m`, `focus_distance_m`, `focus_distance_from_m(reference)`, `physical_tilt`,
+  `model_tilt` (calibration-rs's), `cardinal_points`, `image_distance_m` (`v0`),
+  `object_distance_m` (`d`), `magnification`, `pupil_magnification`, `working_f_number`,
+  `entrance_pupil_diameter_m`, `exit_pupil_diameter_m`, `sensor_plane`, `principal_point`,
+  `mech_se3_projection`. Geometry: `image_of`, `object_of`, `sensor_point` (a pixel's point on the
+  physical sensor, in M: the readout inverted, no distortion), `sensor_pixel` (its inverse).
+- Tilt: `model_tilt_from_physical(τ, m_p)`, `physical_tilt_from_model(τ′, m_p)`: the inverse pair
+  through the homography's last row; exact about one axis, about both with the camera's skew as
+  the error (bounded in `tests/tilt_conversion.rs`).
+- Blur (`psf`, `pupil`, `blur`, `budget`): `defocus_footprint(p, &weighting)` →
+  `DefocusFootprint { centroid_offset_px, covariance_px2 }` (`sigma_px = √(tr Σ/2)`): the exit
+  pupil projected from the image onto the sensor, `B u / (1 − γ·u)` over the unit disc, its moments
+  in closed form for `PupilWeighting::Uniform` and by a 16 × 32 pupil rule (exact to rounding) for
+  `PointSource` and `Lambertian { normal }`; `coc_m`, `coc_px` (4σ of the uniform one);
+  `plane_of_best_focus()` → `FocusPlane { point, normal }` (the hinge rule);
+  `depth_of_field(coc_limit_m)` (axial, the untilted disc); `airy_diameter_m(λ)` (first zero),
+  `airy_sigma_m(λ)` (`0.42 λ N_w`); `blur_budget(p, &BlurSettings::new(λ).with_…)` →
+  `BlurBudget` with `Σ_det = k_d² Σ_defocus + (σ_airy² + σ_floor² + 1/12) I` px².
+- Tests: the unit tests (an untilted disc, sharpness on the focus plane and the centroid's sign
+  flip, the plane as the sensor's conjugate, the pupil rule against the closed form and a rule four
+  times finer, the focus references against the datum form, the budget's sum, a least-squares Airy
+  fit for 0.42), `tests/tilt_conversion.rs`, and gate G25.1 (`tests/g25_1_psf_model.rs`, a pupil
+  ray trace with each weighting; `g25_1_psf_model.md`).
+
 ## `PhysicalCamera` (`optics::camera`)
 
 `PhysicalCamera::new(lens, pixel_pitch_m, focus_distance_m, tilt, as_built)`; `as_built` supplies
-`cx, cy` and the distortion. Accessors: `cardinal_points`, `image_distance_m` (`v0`),
-`object_distance_m` (`d`), `magnification`, `pupil_magnification`, `working_f_number`,
-`entrance_pupil_diameter_m`, `exit_pupil_diameter_m`, `sensor_plane`, `mech_se3_projection`,
-`pinhole` (the derived `CameraParams`). Geometry: `project`, `backproject`, `image_of`,
-`object_of`, `plane_of_best_focus`, `sensor_point` (a pixel's point on the physical sensor, in M:
-the readout inverted, no distortion). Blur: `coc_m`, `coc_px`, `airy_diameter_m(λ)`,
-`depth_of_field(coc_limit_m)`, `object_pixel_m(z)`.
+`cx, cy` and the distortion. It holds a `CameraOptics`, which `optics()` returns (it does not
+dereference to it: the optics' physical tilt and the pinhole's calibrated tilt stay apart). It adds the
+calibration-rs bridge: `pinhole` (the derived `CameraParams`), `project`, `backproject`,
+`object_pixel_m(z)`.
 
-- The tilted-sensor homography is decomposed into calibration-rs's `K · H(τ′)`; with a two-axis
-  tilt and `m_p ≠ 1` a roll ψ of the projection frame (found by bisection) makes `K` upper
-  triangular, leaving a skew.
+- The tilted-sensor homography is decomposed into calibration-rs's `K · H(τ′)`. A two-axis tilt
+  with `m_p ≠ 1` is refused: its camera has a skew (the RQ decomposition's, invariant under any
+  rotation of the projection frame; ADR 0012), and calibration-rs's intrinsics have none. Its
+  optics and blur are still `CameraOptics`'s.
 - `from_scene::resolve` turns a scene into projection frames (each physical camera at E, its
   `params` the derived pinhole, `optics` removed, attached entities re-expressed);
   `check_derived` reports stored `fx`/`fy` beyond a relative `DERIVED_TOLERANCE` (1e-9), skew
@@ -160,6 +197,8 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
 
 | Test | Guards |
 |---|---|
+| `crates/etendue-optics/tests/g25_1_psf_model.rs` | the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace (G25.1) |
+| `crates/etendue-optics/tests/tilt_conversion.rs` | calibrated against physical tilt: exact about one axis, the skew bound about both |
 | `crates/etendue-core/tests/camera_frames.rs` | `PhysicalCamera` vs the paraxial trace (25 cases), the thin-lens limit, refocusing (G9.4) |
 | `crates/etendue-core/tests/resolve_scene.rs` | `from_scene::resolve`: projection frames, attached entities, idempotence |
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |

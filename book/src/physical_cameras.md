@@ -157,9 +157,10 @@ decomposes it exactly into calibration-rs's tilted-sensor model, $K\,H(\tau')$:
   $\cos\tau' / \cos\tau$. With $e = -10$ mm and a 3° tilt about x, the example above gets
   $f_x = 4599.06$ px and $f_y = 4593.02$ px;
 - for a tilt about both axes, the exact pinhole would need a skew, which calibration-rs's
-  intrinsics do not have. Such a camera is refused: tilt the sensor about one axis, or use a lens
-  whose entrance pupil is at its principal plane ($m_p = 1$), where a tilt about both axes is
-  exact.
+  intrinsics do not have, and no rotation of the projection frame removes it. Such a camera is
+  refused as a scene camera: tilt the sensor about one axis, or use a lens whose entrance pupil
+  is at its principal plane ($m_p = 1$), where a tilt about both axes is exact. Its optics and
+  blur are still defined (the `etendue-optics` crate accepts any tilt).
 
 ## Derived and as built
 
@@ -206,8 +207,10 @@ along +Z. A hand-eye result can then be compared with a mount drawing in either 
 - **Accuracy.** An independent paraxial ray trace (Gaussian conjugates and line–plane
   intersections only) checks the model over five lenses (thin, thick, crossed principal planes,
   the pupil in front of and behind H) and five sensor tilts, at 200 points each: the projection
-  agrees to $8.3 \times 10^{-13}$ px, the blur without tilt agrees exactly, and with a tilted
-  sensor the plane of best focus is exact while the blur's size off it is first order (within
-  $0.54\tan\theta$ of the traced value, $\theta$ the sensor's tilt; about 2 % at 0.08 rad).
+  agrees to $8.3 \times 10^{-13}$ px, and the plane of best focus is exact. A second trace, of
+  rays through the whole pupil, each carrying its flux, checks the blur's second moments and
+  centre to rounding, for tilts up to 15° about one axis or both, pupil magnifications 0.5–2.3,
+  and a uniformly filled pupil, a point source and a Lambertian surface (gate G25.1).
 
-API: `etendue-core` `optics::camera::PhysicalCamera`; `@etendue/wasm` `deriveOptics`.
+API: `etendue-core` `optics::camera::PhysicalCamera`, built on `etendue-optics`'s
+`CameraOptics`; `@etendue/wasm` `deriveOptics`.

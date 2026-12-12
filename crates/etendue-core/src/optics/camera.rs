@@ -1,43 +1,17 @@
-//! A physical camera: a sensor behind an ideal thick lens with pupils, placed by its body.
+//! A physical camera: a [`CameraOptics`] and its equivalent calibration-rs pinhole.
 //!
-//! This is the camera model of ADR 0008. It owns every conversion between the camera's
-//! **mechanical frame** M (where a scene places the camera) and the optical points that the lens
-//! and its focus setting put on M's axis. Callers give points in M and get pixels, rays and blur
-//! back; nothing outside this module applies an optical offset.
-//!
-//! # Frames
-//!
-//! M has its origin at the image-plane datum S (where the lens axis meets the nominal image
-//! plane) and the calibration-rs/OpenCV axes: `+z` along the lens axis toward the object, `+x`
-//! along the sensor rows, `+y` down. The optical points sit on M's `z` axis:
-//!
-//! | Point | `z` in M |
-//! |---|---|
-//! | S, the sensor pivot | `0` |
-//! | H′, the rear principal point | `v0` |
-//! | H, the front principal point | `v0 + g` |
-//! | E, the entrance pupil | `v0 + g + e` |
-//! | E′, the exit pupil | `v0 − s′E`, `s′E = f·e / (e − f)` |
-//! | F′, F, the focal points | `v0 − f`, `v0 + g + f` |
-//!
-//! `v0` is the image distance for the focus distance `D`, which is measured from S, as lens
-//! focus scales are. With `T = D − g`, the object distance `d` (from H) and `v0` (from H′) solve
-//! `d + v0 = T`, `1/d + 1/v0 = 1/f`:
-//!
-//! ```text
-//! v0 = (T − √(T² − 4fT)) / 2,     d = T − v0         (T ≥ 4f)
-//! ```
-//!
-//! The lens focuses as a unit: refocusing moves H, H′, E and E′ together, and the focal length
-//! in pixels changes with them (focus breathing).
+//! This is the camera model of ADR 0008. The optics (the lens, its points in the camera's
+//! mechanical frame M, the sensor, the blur) are `etendue-optics`'s [`CameraOptics`] (ADR 0012),
+//! which [`PhysicalCamera::optics`] gives. This module adds the bridge to calibration-rs: the
+//! equivalent pinhole about the entrance pupil, and projection through it.
 //!
 //! # Projection
 //!
 //! The chief ray of every object point passes through the entrance pupil E, so the pinhole's
-//! centre of projection is E. The projection frame P has its origin at E and M's axes, up to a
-//! small roll (below). In image space the chief rays leave E′ with their slopes divided by the
-//! pupil magnification `m_p = f / (f − e)` and meet the sensor `L′ = z_E′` behind E′. For an
-//! untilted sensor that is the pinhole
+//! centre of projection is E. The projection frame P has its origin at E and M's axes. In image
+//! space the chief rays leave E′ with their slopes divided by the pupil magnification
+//! `m_p = f / (f − e)` and meet the sensor `L′ = z_E′` behind E′. For an untilted sensor that is
+//! the pinhole
 //!
 //! ```text
 //! fx = fy = L′ / (m_p · pitch) = m0 · (d − e) / pitch,     m0 = v0 / d.
@@ -52,114 +26,26 @@
 //! `m_p ≠ 1`:
 //! - for a tilt about one axis, `tan τ′ = tan τ / m_p`, and that axis's focal length scales by
 //!   `cos τ′ / cos τ`;
-//! - for a tilt about both axes, `K` would carry a lower-left term that calibration-rs's
-//!   upper-triangular K cannot hold. Rolling P about its axis removes it, but leaves a skew, and
-//!   calibration-rs's intrinsics have none (since 0.10). Such a camera has no exact equivalent
-//!   pinhole, so [`PhysicalCamera::new`] refuses it.
+//! - for a tilt about both axes, the camera has a skew, and calibration-rs's intrinsics have
+//!   none (since 0.10). With `H_phys = K_A · R_s · diag(1/m_p, 1/m_p, 1)` (`R_s` the sensor's
+//!   rotation, `K_A` skew-free), `Ω = H_phys H_physᵀ` has the skew term
+//!   `(1 − 1/m_p²) · u · v / m_p²`, `(u, v)` the lens axis's components along the sensor's rows
+//!   and columns. Ω does not change when P is rotated, and calibration-rs's `K · H(τ′)` is a
+//!   skew-free K times a rotation, so by the uniqueness of the RQ decomposition no frame and no
+//!   tilt reproduce the camera. [`PhysicalCamera::new`] refuses it. Its optics, blur included,
+//!   are still [`CameraOptics`]'s, which accepts any tilt.
 //!
-//! The decomposition is exact for every camera it accepts. The tests compare it with an independent paraxial trace
-//! ([`crate::optics::paraxial`]).
-//!
-//! # Blur
-//!
-//! The geometric circle of confusion is the exit pupil (diameter `m_p · f / N`) projected from
-//! the image point onto the sensor. It uses the sensor's axial position at the image's lateral
-//! position (the thick-lens formulas of `docs/derivations/scheimpflug_pobf.md` do the same; with
-//! `e = 0` and `g = 0` the two agree).
-//!
-//! - **Exact:** without tilt; and with tilt, its zero locus (the plane of best focus, the
-//!   conjugate of the sensor plane) and the blur's centre (the chief ray).
-//! - **First order with tilt, off that plane:** the oblique chief ray meets the tilted sensor
-//!   beside the paraxial image's position. Over a ±0.2 rad field the diameter is within
-//!   `0.6 · tan θ` (relative) of the traced ellipse's mean diameter, θ the sensor's tilt from the
-//!   axis: about 5 % at 5°.
+//! The decomposition is exact for every camera it accepts. The tests compare it with an
+//! independent paraxial trace ([`crate::optics::paraxial`]).
 
-use nalgebra::{Isometry3, Matrix3, Point2, Point3, Translation3, UnitQuaternion, Vector3};
-use serde::{Deserialize, Serialize};
+use nalgebra::{Matrix3, Point2, Point3, Vector3};
 use vision_calibration_core::{
     CameraModel, CameraParams, FxFyCxCy, ScheimpflugParams, SensorParams,
 };
 
+pub use etendue_optics::{CameraOptics, CardinalPoints, DepthOfField, Focusing, Lens, SensorPlane};
+
 use crate::{Error, Result};
-
-pub use etendue_scene::Focusing;
-
-/// An ideal thick lens with its entrance pupil.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Lens {
-    /// Effective focal length `f` (m).
-    pub focal_length_m: f64,
-    /// f-number `N = f / D_E`, with `D_E` the entrance pupil diameter.
-    pub f_number: f64,
-    /// Signed `g = z_H − z_H′` (m): positive when H lies on the object side of H′.
-    pub principal_gap_m: f64,
-    /// Signed `e = z_E − z_H` (m): the entrance pupil's position relative to H.
-    #[serde(default)]
-    pub entrance_pupil_m: f64,
-    /// How the lens focuses.
-    #[serde(default)]
-    pub focusing: Focusing,
-}
-
-/// The optical points of a camera, as `z` coordinates in its mechanical frame (m).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct CardinalPoints {
-    /// S, the sensor pivot and image-plane datum: always `0`.
-    pub sensor: f64,
-    /// H′, the rear principal point.
-    pub rear_principal: f64,
-    /// H, the front principal point.
-    pub front_principal: f64,
-    /// E, the entrance pupil.
-    pub entrance_pupil: f64,
-    /// E′, the exit pupil.
-    pub exit_pupil: f64,
-    /// F′, the rear focal point.
-    pub rear_focal: f64,
-    /// F, the front focal point.
-    pub front_focal: f64,
-}
-
-/// The sensor plane in the mechanical frame: through the origin S.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SensorPlane {
-    /// Unit normal, toward the lens.
-    pub normal: Vector3<f64>,
-    /// The direction of increasing physical `x` on the sensor (unit).
-    pub x_axis: Vector3<f64>,
-    /// The direction of increasing physical `y` on the sensor (unit).
-    pub y_axis: Vector3<f64>,
-}
-
-/// Depth-of-field limits along the axis, as `z` in the mechanical frame (m).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DepthOfField {
-    /// The nearest point whose blur is within the limit.
-    pub near: f64,
-    /// The farthest one; `None` when everything beyond `near` is within the limit.
-    pub far: Option<f64>,
-    /// The focus distance from S at which `far` goes to infinity (the hyperfocal distance).
-    pub hyperfocal: f64,
-}
-
-/// A camera body with a sensor and a thick lens, focused at a distance. See the module docs.
-#[derive(Clone, Debug)]
-pub struct PhysicalCamera {
-    lens: Lens,
-    pixel_pitch_m: f64,
-    focus_distance_m: f64,
-    tilt: [f64; 2],
-    v0: f64,
-    d: f64,
-    pupil_magnification: f64,
-    points: CardinalPoints,
-    sensor: SensorPlane,
-    principal_point: [f64; 2],
-    mech_se3_projection: Isometry3<f64>,
-    pinhole: CameraParams,
-    model: CameraModel,
-}
 
 fn invalid(reason: impl Into<String>) -> Error {
     Error::InvalidInput {
@@ -167,25 +53,13 @@ fn invalid(reason: impl Into<String>) -> Error {
     }
 }
 
-fn finite(name: &str, x: f64) -> Result<f64> {
-    if x.is_finite() {
-        Ok(x)
-    } else {
-        Err(invalid(format!("{name} must be finite, got {x}")))
-    }
-}
-
-/// The physical sensor's orientation for tilt `(τx, τy)`: rows are its `x` axis, `y` axis and
-/// normal. This is the rotation calibration-rs's (OpenCV's) tilted-sensor model uses, so that a
-/// lens with unit pupil magnification has a model tilt equal to the physical one.
-fn sensor_rotation(tilt_x: f64, tilt_y: f64) -> Matrix3<f64> {
-    // `Ry · Rx` with OpenCV's sensor-frame signs. Sines and cosines come from `libm`, so native
-    // and wasm builds agree to the bit.
-    let (sx, cx) = (libm::sin(tilt_x), libm::cos(tilt_x));
-    let (sy, cy) = (libm::sin(tilt_y), libm::cos(tilt_y));
-    let rx = Matrix3::new(1.0, 0.0, 0.0, 0.0, cx, sx, 0.0, -sx, cx);
-    let ry = Matrix3::new(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
-    ry * rx
+/// A camera body with a sensor and a thick lens, focused at a distance, and its equivalent
+/// calibration-rs pinhole. Its optics are [`PhysicalCamera::optics`]. See the module docs.
+#[derive(Clone, Debug)]
+pub struct PhysicalCamera {
+    optics: CameraOptics,
+    pinhole: CameraParams,
+    model: CameraModel,
 }
 
 /// The model tilt τ′ whose tilted-sensor homography has `row` as its last row (up to scale), and
@@ -206,6 +80,32 @@ fn decompose(h: &Matrix3<f64>) -> Result<([f64; 2], Matrix3<f64>)> {
     Ok(([tilt_x, tilt_y], k / k[(2, 2)]))
 }
 
+/// The exact map from M's normalised coordinates at E, q = (x/z, y/z, 1), to pixels: the chief
+/// ray leaves E′ with slopes q/m_p and meets the sensor (the image is inverted, and read out
+/// upright).
+fn sensor_homography(optics: &CameraOptics) -> Matrix3<f64> {
+    let pupil_magnification = optics.pupil_magnification();
+    let pixel_pitch_m = optics.pixel_pitch_m();
+    let sensor = optics.sensor_plane();
+    let [cx, cy] = optics.principal_point();
+    let scale = Matrix3::from_diagonal(&Vector3::new(
+        1.0 / pupil_magnification,
+        1.0 / pupil_magnification,
+        1.0,
+    ));
+    let z_exit = optics.cardinal_points().exit_pupil;
+    let dn = scale * sensor.normal;
+    let n_e = z_exit * sensor.normal.z;
+    let row = |c: f64, axis: &Vector3<f64>| -> Vector3<f64> {
+        c * dn - (z_exit * axis.z * dn - n_e * (scale * axis)) / pixel_pitch_m
+    };
+    Matrix3::from_rows(&[
+        row(cx, &sensor.x_axis).transpose(),
+        row(cy, &sensor.y_axis).transpose(),
+        dn.transpose(),
+    ])
+}
+
 impl PhysicalCamera {
     /// A camera with `lens` on a sensor of pitch `pixel_pitch_m`, focused at `focus_distance_m`
     /// from the image-plane datum, with the sensor tilted by `tilt = [τx, τy]` (radians) about
@@ -215,12 +115,10 @@ impl PhysicalCamera {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`] for a non-positive focal length, f-number or pitch, a non-finite
-    /// value, an entrance pupil at or beyond the front focal point (`e ≥ f`), a focus closer than
-    /// the lens can reach (`D − g < 4f`), or a sensor tilted about both axes behind a lens whose
-    /// pupil magnification is not 1 (its equivalent pinhole needs a skew, which calibration-rs's
-    /// intrinsics do not have). [`Error::Numerical`] if the tilted sensor cannot be expressed in
-    /// calibration-rs's model.
+    /// As [`CameraOptics::new`], and [`Error::InvalidInput`] for a sensor tilted about both axes
+    /// behind a lens whose pupil magnification is not 1 (its equivalent pinhole needs a skew,
+    /// which calibration-rs's intrinsics do not have). [`Error::Numerical`] if the tilted sensor
+    /// cannot be expressed in calibration-rs's model.
     pub fn new(
         lens: Lens,
         pixel_pitch_m: f64,
@@ -228,75 +126,12 @@ impl PhysicalCamera {
         tilt: [f64; 2],
         as_built: &CameraParams,
     ) -> Result<Self> {
-        let f = finite("focal length", lens.focal_length_m)?;
-        let g = finite("principal gap", lens.principal_gap_m)?;
-        let e = finite("entrance pupil position", lens.entrance_pupil_m)?;
-        let big_d = finite("focus distance", focus_distance_m)?;
-        finite("f-number", lens.f_number)?;
-        finite("pixel pitch", pixel_pitch_m)?;
-        let [tilt_x, tilt_y] = [finite("tilt x", tilt[0])?, finite("tilt y", tilt[1])?];
-        if f <= 0.0 || lens.f_number <= 0.0 || pixel_pitch_m <= 0.0 {
-            return Err(invalid(format!(
-                "focal length, f-number and pixel pitch must be positive, got {f}, {}, {pixel_pitch_m}",
-                lens.f_number
-            )));
-        }
-        if e >= f {
-            return Err(invalid(format!(
-                "the entrance pupil ({e} m from H) must lie inside the front focal length ({f} m)"
-            )));
-        }
-        let t = big_d - g;
-        if t.partial_cmp(&(4.0 * f)) != Some(std::cmp::Ordering::Greater) {
-            return Err(invalid(format!(
-                "a focus distance of {big_d} m is closer than this lens can focus: \
-                 D − g must exceed 4f = {} m",
-                4.0 * f
-            )));
-        }
         let built = &as_built.intrinsics;
         let (cx, cy) = (built.cx, built.cy);
-
-        // The conjugates at the focus setting, and where the lens's points are in M.
-        let v0 = (t - (t * t - 4.0 * f * t).sqrt()) / 2.0;
-        let d = t - v0;
-        let pupil_magnification = f / (f - e);
-        let exit_from_rear = f * e / (e - f);
-        let points = CardinalPoints {
-            sensor: 0.0,
-            rear_principal: v0,
-            front_principal: v0 + g,
-            entrance_pupil: v0 + g + e,
-            exit_pupil: v0 - exit_from_rear,
-            rear_focal: v0 - f,
-            front_focal: v0 + g + f,
-        };
-        let rot = sensor_rotation(tilt_x, tilt_y);
-        let sensor = SensorPlane {
-            x_axis: rot.row(0).transpose(),
-            y_axis: rot.row(1).transpose(),
-            normal: rot.row(2).transpose(),
-        };
-
-        // The exact map from M's normalised coordinates at E, q = (x/z, y/z, 1), to pixels: the
-        // chief ray leaves E′ with slopes q/m_p and meets the sensor (the image is inverted, and
-        // read out upright).
-        let scale = Matrix3::from_diagonal(&Vector3::new(
-            1.0 / pupil_magnification,
-            1.0 / pupil_magnification,
-            1.0,
-        ));
-        let z_exit = points.exit_pupil;
-        let dn = scale * sensor.normal;
-        let n_e = z_exit * sensor.normal.z;
-        let row = |c: f64, axis: &Vector3<f64>| -> Vector3<f64> {
-            c * dn - (z_exit * axis.z * dn - n_e * (scale * axis)) / pixel_pitch_m
-        };
-        let h_phys = Matrix3::from_rows(&[
-            row(cx, &sensor.x_axis).transpose(),
-            row(cy, &sensor.y_axis).transpose(),
-            dn.transpose(),
-        ]);
+        let optics = CameraOptics::new(lens, pixel_pitch_m, focus_distance_m, tilt, [cx, cy])?;
+        let [tilt_x, tilt_y] = optics.physical_tilt();
+        let pupil_magnification = optics.pupil_magnification();
+        let h_phys = sensor_homography(&optics);
 
         // Decompose into calibration-rs's K · H(τ′). K must be upper triangular: a lower-left
         // term (a compound tilt with m_p ≠ 1) has no skew-free equivalent.
@@ -333,117 +168,17 @@ impl PhysicalCamera {
         let model = pinhole
             .build()
             .map_err(|err| invalid(format!("the derived pinhole does not build: {err}")))?;
-        // P is M moved to the entrance pupil, unrotated.
-        let mech_se3_projection = Isometry3::from_parts(
-            Translation3::new(0.0, 0.0, points.entrance_pupil),
-            UnitQuaternion::identity(),
-        );
         Ok(Self {
-            lens,
-            pixel_pitch_m,
-            focus_distance_m: big_d,
-            tilt: [tilt_x, tilt_y],
-            v0,
-            d,
-            pupil_magnification,
-            points,
-            sensor,
-            principal_point: [cx, cy],
-            mech_se3_projection,
+            optics,
             pinhole,
             model,
         })
     }
 
-    /// The lens.
+    /// The camera's optics.
     #[must_use]
-    pub fn lens(&self) -> &Lens {
-        &self.lens
-    }
-
-    /// The pixel pitch (m).
-    #[must_use]
-    pub fn pixel_pitch_m(&self) -> f64 {
-        self.pixel_pitch_m
-    }
-
-    /// The focus distance from the image-plane datum (m).
-    #[must_use]
-    pub fn focus_distance_m(&self) -> f64 {
-        self.focus_distance_m
-    }
-
-    /// The physical sensor tilt `[τx, τy]` (radians).
-    #[must_use]
-    pub fn tilt(&self) -> [f64; 2] {
-        self.tilt
-    }
-
-    /// The image distance at the focus setting: H′ to the sensor (m).
-    #[must_use]
-    pub fn image_distance_m(&self) -> f64 {
-        self.v0
-    }
-
-    /// The object distance at the focus setting: H to the plane in focus (m).
-    #[must_use]
-    pub fn object_distance_m(&self) -> f64 {
-        self.d
-    }
-
-    /// The lateral magnification at the focus setting, `v0 / d` (positive; the image is
-    /// inverted).
-    #[must_use]
-    pub fn magnification(&self) -> f64 {
-        self.v0 / self.d
-    }
-
-    /// The pupil magnification `m_p = D_exit / D_entrance = f / (f − e)`.
-    #[must_use]
-    pub fn pupil_magnification(&self) -> f64 {
-        self.pupil_magnification
-    }
-
-    /// The entrance pupil diameter `f / N` (m).
-    #[must_use]
-    pub fn entrance_pupil_diameter_m(&self) -> f64 {
-        self.lens.focal_length_m / self.lens.f_number
-    }
-
-    /// The exit pupil diameter `m_p · f / N` (m).
-    #[must_use]
-    pub fn exit_pupil_diameter_m(&self) -> f64 {
-        self.pupil_magnification * self.entrance_pupil_diameter_m()
-    }
-
-    /// The working (effective) f-number at the focus setting, `N · (1 + m / m_p)`.
-    #[must_use]
-    pub fn working_f_number(&self) -> f64 {
-        self.lens.f_number * (1.0 + self.magnification() / self.pupil_magnification)
-    }
-
-    /// The optical points on the axis, in the mechanical frame.
-    #[must_use]
-    pub fn cardinal_points(&self) -> &CardinalPoints {
-        &self.points
-    }
-
-    /// The sensor plane in the mechanical frame.
-    #[must_use]
-    pub fn sensor_plane(&self) -> &SensorPlane {
-        &self.sensor
-    }
-
-    /// The principal point `[cx, cy]` (px): where the lens axis meets the sensor.
-    #[must_use]
-    pub fn principal_point(&self) -> [f64; 2] {
-        self.principal_point
-    }
-
-    /// The projection frame P (origin at the entrance pupil) in the mechanical frame.
-    #[must_use]
-    pub fn mech_se3_projection(&self) -> &Isometry3<f64> {
-        &self.mech_se3_projection
+    pub fn optics(&self) -> &CameraOptics {
+        &self.optics
     }
 
     /// The equivalent calibration-rs pinhole about P: what a calibration of this camera recovers.
@@ -455,8 +190,12 @@ impl PhysicalCamera {
     /// The pixel of a point given in the mechanical frame; `None` behind the entrance pupil.
     #[must_use]
     pub fn project(&self, point: &Point3<f64>) -> Option<Point2<f64>> {
-        self.model
-            .project_point(&self.mech_se3_projection.inverse_transform_point(point))
+        self.model.project_point(
+            &self
+                .optics()
+                .mech_se3_projection()
+                .inverse_transform_point(point),
+        )
     }
 
     /// The ray of a pixel in the mechanical frame: its origin (the entrance pupil) and a
@@ -464,159 +203,11 @@ impl PhysicalCamera {
     #[must_use]
     pub fn backproject(&self, pixel: &Point2<f64>) -> (Point3<f64>, Vector3<f64>) {
         let ray = self.model.backproject_pixel(pixel);
+        let mech_se3_projection = self.optics().mech_se3_projection();
         (
-            self.mech_se3_projection.translation.vector.into(),
-            self.mech_se3_projection.rotation * ray.direction,
+            mech_se3_projection.translation.vector.into(),
+            mech_se3_projection.rotation * ray.direction,
         )
-    }
-
-    /// Where `pixel` lies on the physical sensor, in the mechanical frame: `pitch` per pixel along
-    /// the sensor's axes from the principal point, which is at S, with the image read out upright.
-    /// This inverts the readout of [`PhysicalCamera::new`]. Distortion does not enter: it bends
-    /// the rays that reach a pixel, but it does not move the pixel.
-    #[must_use]
-    pub fn sensor_point(&self, pixel: &Point2<f64>) -> Point3<f64> {
-        let [cx, cy] = self.principal_point;
-        let (du, dv) = (
-            (pixel.x - cx) * self.pixel_pitch_m,
-            (pixel.y - cy) * self.pixel_pitch_m,
-        );
-        Point3::from(-du * self.sensor.x_axis - dv * self.sensor.y_axis)
-    }
-
-    /// The paraxial (Gaussian) image of a point given in the mechanical frame.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidInput`] for a point in the front focal plane (its image is at infinity).
-    pub fn image_of(&self, point: &Point3<f64>) -> Result<Point3<f64>> {
-        let f = self.lens.focal_length_m;
-        let d = point.z - self.points.front_principal;
-        if (d - f).abs() < 1e-15 {
-            return Err(invalid(
-                "a point in the front focal plane images at infinity",
-            ));
-        }
-        let s = f * d / (d - f);
-        // `−s / d`, written so that a point on H (d = 0) has its unit magnification.
-        let m = f / (f - d);
-        Ok(Point3::new(
-            m * point.x,
-            m * point.y,
-            self.points.rear_principal - s,
-        ))
-    }
-
-    /// The object whose paraxial image is `image` (both in the mechanical frame).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidInput`] for an image point in the rear focal plane.
-    pub fn object_of(&self, image: &Point3<f64>) -> Result<Point3<f64>> {
-        let f = self.lens.focal_length_m;
-        let s = self.points.rear_principal - image.z;
-        if (s - f).abs() < 1e-15 {
-            return Err(invalid(
-                "an image point in the rear focal plane comes from infinity",
-            ));
-        }
-        let d = f * s / (s - f);
-        // `−d / s`, written so that a point on H′ (s = 0) has its unit magnification.
-        let m = f / (f - s);
-        Ok(Point3::new(
-            m * image.x,
-            m * image.y,
-            self.points.front_principal + d,
-        ))
-    }
-
-    /// The geometric circle-of-confusion diameter at the sensor (m) of a point in the mechanical
-    /// frame: the exit pupil projected from the point's image onto the sensor, at the sensor's
-    /// axial position at the image's lateral position.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidInput`] for a point at or inside the front focal plane (no real image).
-    pub fn coc_m(&self, point: &Point3<f64>) -> Result<f64> {
-        let f = self.lens.focal_length_m;
-        if (point.z - self.points.front_principal).partial_cmp(&f)
-            != Some(std::cmp::Ordering::Greater)
-        {
-            return Err(invalid(format!(
-                "a point at z = {} m forms no real image (front focal plane at {} m)",
-                point.z, self.points.front_focal
-            )));
-        }
-        let image = self.image_of(point)?;
-        let n = &self.sensor.normal;
-        let sensor_z = -(n.x * image.x + n.y * image.y) / n.z;
-        Ok(self.exit_pupil_diameter_m() * (image.z - sensor_z).abs()
-            / (self.points.exit_pupil - image.z))
-    }
-
-    /// [`PhysicalCamera::coc_m`] in pixels.
-    ///
-    /// # Errors
-    ///
-    /// As [`PhysicalCamera::coc_m`].
-    pub fn coc_px(&self, point: &Point3<f64>) -> Result<f64> {
-        Ok(self.coc_m(point)? / self.pixel_pitch_m)
-    }
-
-    /// The plane of best focus in the mechanical frame: a point on it (the focus point on the
-    /// axis) and its unit normal (toward `+z`). It is the conjugate of the sensor plane, so a
-    /// point on it has zero blur.
-    ///
-    /// # Errors
-    ///
-    /// Propagates [`PhysicalCamera::object_of`] (a sensor tilted through the rear focal plane).
-    pub fn plane_of_best_focus(&self) -> Result<(Point3<f64>, Vector3<f64>)> {
-        let step = 1e-3;
-        let s = &self.sensor;
-        let p0 = self.object_of(&Point3::origin())?;
-        let px = self.object_of(&Point3::from(step * s.x_axis))?;
-        let py = self.object_of(&Point3::from(step * s.y_axis))?;
-        let normal = (px - p0).cross(&(py - p0)).normalize();
-        Ok((p0, if normal.z < 0.0 { -normal } else { normal }))
-    }
-
-    /// The axial depth of field for a blur limit `coc_limit_m` (m, at the sensor), as `z` in
-    /// the mechanical frame, and the hyperfocal focus distance from the datum.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidInput`] for a non-positive limit, or one at least the exit pupil (every
-    /// depth would pass).
-    pub fn depth_of_field(&self, coc_limit_m: f64) -> Result<DepthOfField> {
-        let c = coc_limit_m;
-        let dx = self.exit_pupil_diameter_m();
-        if !(c > 0.0 && c < dx) {
-            return Err(invalid(format!(
-                "the blur limit must be positive and below the exit pupil diameter {dx} m, got {c}"
-            )));
-        }
-        let f = self.lens.focal_length_m;
-        let v0 = self.v0;
-        // Distances behind H′: the exit pupil, and the image of each limit.
-        let s_exit = self.points.rear_principal - self.points.exit_pupil;
-        let object_z = |s: f64| self.points.front_principal + f * s / (s - f);
-        let near = object_z((dx * v0 - c * s_exit) / (dx - c));
-        let far_image = (dx * v0 + c * s_exit) / (dx + c);
-        let far = (far_image > f).then(|| object_z(far_image));
-        // The focus at which the far limit's image reaches the rear focal point.
-        let v_h = (f * (dx + c) - c * s_exit) / dx;
-        let hyperfocal = v_h + self.lens.principal_gap_m + f * v_h / (v_h - f);
-        Ok(DepthOfField {
-            near,
-            far,
-            hyperfocal,
-        })
-    }
-
-    /// The diffraction blur: the Airy disc's diameter to its first zero, `2.44 · λ · N_w` (m).
-    #[must_use]
-    pub fn airy_diameter_m(&self, wavelength_m: f64) -> f64 {
-        2.44 * wavelength_m * self.working_f_number()
     }
 
     /// The size on an object of one pixel at the image centre, at depth `z` in the mechanical
@@ -624,6 +215,76 @@ impl PhysicalCamera {
     #[must_use]
     pub fn object_pixel_m(&self, z: f64) -> f64 {
         let params = &self.pinhole.intrinsics;
-        (z - self.points.entrance_pupil) / params.fx
+        (z - self.optics().cardinal_points().entrance_pupil) / params.fx
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The skew of the camera whose map from P's normalised coordinates to pixels is `h`, relative
+    /// to its focal length: from the RQ decomposition `h = U · Q` (U upper triangular, Q a
+    /// rotation), through `Ω = h hᵀ = U Uᵀ`. Ω, and so the skew, is the same for `h · R` with any
+    /// rotation R: no rotation of the projection frame changes it.
+    fn relative_skew(h: &Matrix3<f64>) -> f64 {
+        let o = h * h.transpose();
+        let fy = (o[(1, 1)] - o[(1, 2)] * o[(1, 2)] / o[(2, 2)]).sqrt();
+        let skew = (o[(0, 1)] - o[(0, 2)] * o[(1, 2)] / o[(2, 2)]) / fy;
+        skew / fy
+    }
+
+    #[test]
+    fn a_compound_tilt_behind_unequal_pupils_has_a_skew_whatever_the_frame() {
+        // Ω's skew term is (1 − 1/m_p²) · u · v / m_p² in the sensor's axes, (u, v) the lens axis's
+        // components along the sensor's rows and columns: zero only for m_p = 1 or a tilt about
+        // one axis. calibration-rs's K · H(τ′) is a skew-free K times a rotation, so it cannot
+        // hold such a camera exactly, and `PhysicalCamera::new` refuses it.
+        let f = 0.025;
+        let skew = |mp: f64, tilt: [f64; 2]| {
+            let lens = Lens::new(f, 4.0).with_pupil_magnification(mp);
+            let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
+            relative_skew(&sensor_homography(&optics))
+        };
+        assert!(skew(1.0, [0.26, 0.1]).abs() < 1e-15);
+        assert!(skew(2.3, [0.26, 0.0]).abs() < 1e-15);
+        assert!(skew(2.3, [0.0, 0.26]).abs() < 1e-15);
+        // A small second angle is enough: 1.6e-3 of fy at (15°, 0.46°), about 0.9 px at 540 px
+        // from the centre; 3.5e-4 at (5°, 0.29°).
+        let small = skew(2.3, [0.26, 0.008]);
+        assert!(small.abs() > 1e-3, "skew {small}");
+        assert!(skew(2.3, [0.26, 0.1]).abs() > 1e-2);
+        assert!(skew(0.5, [-0.1, 0.2]).abs() > 1e-2);
+    }
+
+    #[test]
+    fn the_decomposed_tilt_is_the_optics_model_tilt() {
+        // The decomposition's tilt is the homography's last row, which is what
+        // `CameraOptics::model_tilt` (and `physical_tilt_from_model`'s inverse) are defined by:
+        // equal whether or not the camera has a skew-free pinhole.
+        for (mp, tilt) in [
+            (1.0, [0.26, 0.1]),
+            (2.3, [0.26, 0.0]),
+            (0.5, [0.0, -0.2]),
+            (2.3, [0.26, 0.008]),
+            (0.5, [-0.1, 0.2]),
+        ] {
+            let lens = Lens::new(0.025, 4.0).with_pupil_magnification(mp);
+            let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
+            let (decomposed, _) = decompose(&sensor_homography(&optics)).unwrap();
+            let model = optics.model_tilt();
+            assert!(
+                (decomposed[0] - model[0]).abs() < 1e-14,
+                "{decomposed:?} vs {model:?}"
+            );
+            assert!(
+                (decomposed[1] - model[1]).abs() < 1e-14,
+                "{decomposed:?} vs {model:?}"
+            );
+            let back =
+                etendue_optics::physical_tilt_from_model(model, optics.pupil_magnification())
+                    .unwrap();
+            assert!((back[0] - tilt[0]).abs() < 1e-15 && (back[1] - tilt[1]).abs() < 1e-15);
+        }
     }
 }

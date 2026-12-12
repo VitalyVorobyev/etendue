@@ -15,7 +15,7 @@
 use etendue_scene::{Focusing, LensOptics, OpticsSpec, SensorOptics};
 use vision_calibration_core::{CameraParams, SensorParams};
 
-use super::camera::{Lens, PhysicalCamera};
+use super::camera::PhysicalCamera;
 use crate::{Error, Result};
 
 /// The thin-lens optics whose physical camera has the pinhole of `calibrated` (its geometric-mean
@@ -80,15 +80,8 @@ pub fn thin_lens_optics(
 
 /// The physical camera of `optics` must give the focal length `f_px` and the calibration's tilt.
 fn check(optics: &OpticsSpec, calibrated: &CameraParams, f_px: f64) -> Result<()> {
-    let lens = &optics.lens;
     let camera = PhysicalCamera::new(
-        Lens {
-            focal_length_m: lens.focal_length_m,
-            f_number: lens.f_number,
-            principal_gap_m: lens.principal_gap_m,
-            entrance_pupil_m: lens.entrance_pupil_m,
-            focusing: lens.focusing,
-        },
+        crate::from_scene::lens(optics),
         optics.sensor.pixel_pitch_m,
         optics.focus_distance_m,
         optics.tilt_rad,
@@ -165,8 +158,8 @@ mod tests {
         assert_eq!(optics.tilt_rad, [0.03, -0.01]);
         // The photometric sensor builds its camera the same way and keeps the principal point.
         let camera = physical_camera(&optics, &params).unwrap();
-        assert_eq!(camera.principal_point(), [320.5, 240.25]);
-        assert!((camera.image_distance_m() - v0).abs() < 1e-15);
+        assert_eq!(camera.optics().principal_point(), [320.5, 240.25]);
+        assert!((camera.optics().image_distance_m() - v0).abs() < 1e-15);
     }
 
     #[test]

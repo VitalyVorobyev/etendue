@@ -53,8 +53,38 @@ $$
 
 The CoC in pixels is $c / p$, with $p$ the pixel pitch. With an untilted sensor, $c$ depends only
 on the point's depth, not on where it is in the field; an ideal lens has no other off-axis blur.
-With a [tilted sensor](../scheimpflug.md), $\delta$ is taken at the sensor's position under the
-image point, which makes the blur depend on the field position.
+
+With a [tilted sensor](../scheimpflug.md) the sensor cuts the cone obliquely, and the blur is no
+longer a disc: it is the exit pupil projected from the image point onto the tilted plane, with
+a density that is not quite uniform and a centre slightly off the chief ray. etendue computes the
+**second moments** of that footprint (its covariance and centroid, in closed form, exact for an
+ideal lens whose entrance pupil is uniformly filled) and reports the CoC as the diameter of the
+uniform disc with the same second moment, $c = 4\sigma$.
+Without tilt this is the disc above; with tilt it depends on the field position as well as the
+depth. The centroid's offset from the chief ray is small (a fraction $\tan\tau/(4N_w)$ of σ, of
+opposite sign on the two sides of the plane of best focus), so the blur's centre is, for
+practical purposes, the projection.
+
+**How the pupil is filled.** A uniformly filled pupil is the far-field limit. A point at distance
+$L$ from the entrance pupil (radius $\rho_E = f/2N$) sends each element of the pupil the flux of
+its solid angle, $\cos\theta_p / r^2$, which is larger on the side of the pupil nearer the point;
+a Lambertian surface adds its emission angle, $\cos\theta_s$. Across the pupil the weight
+varies about linearly, which moves the blur's centroid toward the point's side by about
+
+$$
+\frac{\Delta}{\sigma} \approx \frac{3}{2}\,\frac{\rho_E \sin\theta}{L}
+  = \frac{3}{4}\,\frac{(f/N)\,\sin\theta}{L}
+$$
+
+for a point source at field angle θ ($\approx (f/N)\sin\theta / L$ for a Lambertian surface
+facing the lens), and changes σ only at second order. For a small-aperture close-range camera
+(16 mm at f/8, θ = 0.3 rad, $L$ = 300 mm) that is $1.5\cdot10^{-3}\,\sigma$: a thousandth of a
+pixel on a 1 px blur. It matters only for a wide aperture close to the lens on a large blur:
+8 mm at f/2, 0.35 rad off axis at 75 mm, moves a 20 px blur's centre by about 0.3 px.
+`defocus_footprint` takes the weighting (`PupilWeighting`: uniform, a point source, or a
+Lambertian surface with its normal); with a point source or a surface its moments are a quadrature
+exact to rounding, and gate G25.1 checks all three against a ray trace whose rays carry their
+flux.
 
 **Worked example.** 25 mm at f/4 on 5.86 µm pixels, focused at 0.5 m (from the image plane), on
 the axis:
@@ -78,6 +108,8 @@ $$
 with $N_w$ the working f-number (see [Physical cameras](../physical_cameras.md)) and $\lambda$
 the wavelength: the laser's for a triangulation head, 550 nm for a camera without a laser of its
 own. For the example, $N_w = 4.22$ and the Airy disc is 1.16 px at 660 nm, 0.97 px at 550 nm.
+As a Gaussian (below) it is much narrower than its first dark ring: $\sigma_{\text{airy}} =
+0.42\,\lambda\,N_w$, 0.20 px at 660 nm and 0.17 px at 550 nm.
 It grows in proportion to the f-number: stopping down from f/4 to f/16 shrinks defocus by four
 and grows diffraction by four. That trade is what the [head optimiser](heads.md) balances.
 
@@ -125,34 +157,94 @@ rises. The depth of field is where the total stays under the limit.
 
 <div class="etendue-demo" data-demo="blur"></div>
 
-## Blur as a Gaussian
+## Blur in the detectors' vocabulary
 
-etendue reports blur as a diameter. To use it as a Gaussian kernel (to blur an image by hand, or
-to compare with a detector's tolerance), match the Gaussian's full width at half maximum to the
-diameter:
+etendue's design tools speak in diameters: the CoC, the Airy disc to its first zero, and their
+root sum of squares as the total blur a head or a rig limits. A detector speaks in Gaussians.
+calibration-rs's detectors report each feature's blur as the covariance $\Sigma$ (px²) of the
+Gaussian PSF that best explains it, **including the pixel's own area**, and its size as
+$\sigma = \sqrt{\operatorname{tr}\Sigma / 2}$. etendue predicts the same quantity:
 
 $$
-\sigma = \frac{b}{2\sqrt{2\ln 2}} \approx \frac{b}{2.355} .
+\Sigma_{\text{det}} = k_d^2\,\Sigma_{\text{defocus}}
+  + \left(\sigma_{\text{airy}}^2 + \sigma_{\text{floor}}^2 + \tfrac{1}{12}\right) I .
 $$
 
-A 2 px blur is then a Gaussian with $\sigma \approx 0.85$ px.
+- $\Sigma_{\text{defocus}}$ is the defocus footprint's second moment. A uniform disc of diameter
+  $c$ has $\sigma = c/4$: the CoC is $4\sigma$.
+- $\sigma_{\text{airy}} = 0.42\,\lambda N_w$ is the Gaussian that best fits the Airy pattern
+  (least squares, peaks matched). The Airy pattern's own second moment is infinite (its rings
+  fall off too slowly), so a fit is the only Gaussian equivalent.
+- $\sigma_{\text{floor}}$ is a per-camera floor that ideal optics leave out: lens aberrations, the
+  target's print or display. It is measured on a camera's real images, not predicted, and is 0
+  by default.
+- $1/12$ px² is the pixel: a square pixel integrates over a unit box.
+- $k_d$ is the **detector constant**, the ratio of the σ a detector reads to the footprint's
+  second-moment σ. A defocus disc has sharp edges, and a Gaussian fitted to its edge is wider
+  than its second moment: about $0.27\,c$ against $0.25\,c$. The ratio depends on the target and
+  the detector, so etendue takes it as an input (1 by default) to be calibrated per target kind.
+
+This is a model of what a Gaussian-fitting detector reads, not a theorem. The PSF is the
+convolution of its parts, and second moments add under convolution where they exist: the defocus
+footprint's and the pixel's enter exactly. The Airy pattern has none and enters as its fitted
+σ; the floor is measured as a detector reads it. $k_d$ scales the defocus term only, because it
+is the one term not already in the detector's terms; and where the terms are comparable, the sum
+of variances of a disc and a Gaussian is itself an approximation for a Gaussian fit, which $k_d$,
+calibrated per target kind on that mix, absorbs.
+
+**Worked example.** For the 25 mm lens at f/4 at 480 mm (CoC 2.62 px, 550 nm): $\sigma_{\text{defocus}}
+= 0.655$ px, $\sigma_{\text{airy}} = 0.17$ px, the pixel 0.29 px, so $\sigma = 0.73$ px with no
+floor. Matching a Gaussian's half width to the total diameter, as earlier versions of this page
+did ($\sigma = b/2.355$ with $b = 2.79$ px), gives 1.19 px: about 60 % too wide. A 2 px diameter
+budget is a defocus σ of 0.5 px, not 0.85.
+
+## The plane of best focus and pupil magnification
+
+The plane of best focus is the conjugate of the sensor plane (the
+[Scheimpflug](../scheimpflug.md) and hinge rules); it depends on the lens's conjugates and the
+sensor's **physical** tilt, not on the pupils. A calibration does not see the physical tilt. It
+sees the model tilt $\tau'$ of calibration-rs's tilted-sensor model, and for a tilt about one axis
+
+$$
+\tan\tau' = \frac{\tan\tau}{m_p} ,
+$$
+
+with $m_p$ the pupil magnification ([Physical cameras](../physical_cameras.md)). Real lenses
+often have $m_p$ well above 1 (2.2–3.0 on the machine-vision lenses etendue has been compared
+with), so a calibrated tilt is a physical tilt several times larger, and the plane of best focus
+tilts much further. An 8 mm lens focused at 150 mm with a calibrated tilt of 5° about x: with
+$m_p = 1$ the plane of best focus is tilted 55.6° from fronto-parallel; with $m_p = 2.3$ the
+physical tilt is 11.4° and the plane is tilted 73.4°. Taking $m_p = 1$ for such a camera puts the
+sharp band 18° away from where its images are sharp.
+
+`physical_tilt_from_model` converts. About one axis it is the formula above, exactly. About both
+axes with $m_p \ne 1$ the camera has a small skew that calibration-rs's model (and any skew-free
+model) cannot hold, so no calibrated tilt is exact; the conversion matches the part of the
+projection a calibration fixes the tilt by, and the skew left over is at most 1.3 % of the focal
+length for tilts up to 15° and a second axis up to 1° (with $m_p$ = 0.5; 0.4 % with
+$m_p$ = 2.3).
 
 ## Assumptions and limits
 
 - **Ideal lens.** No aberrations: spherical aberration, coma, astigmatism and field curvature
   would add blur that varies across the field. Real lenses are rarely diffraction-limited at
   wide apertures, so treat a predicted blur below about 1 px with suspicion.
-- **Shapes are reduced to diameters.** The defocus disc and the Airy pattern are not convolved;
-  the root sum of squares is an approximation that is good when one source dominates and
-  reasonable in between.
-- **Pixel integration** is not part of the budget. A pixel's area adds $1/12\ \text{px}^2$ to the
-  variance of any spot, which matters for sub-pixel stripe widths.
-- **Tilted sensors.** Off the plane of best focus, the blur's size is first order in the tilt:
-  within $0.6\tan\theta$ of a traced ray bundle, about 5 % at 5°. The zero-blur plane itself is
-  exact.
+- **Diameters in the design tools.** The head's and rig's total blur adds the CoC and the Airy
+  diameter to its first zero by root sum of squares, the classical spot-diameter rule, a design
+  criterion rather than a PSF. The detectors' vocabulary above is a model of a Gaussian fit (see
+  there), and includes the pixel.
+- **The defocus footprint is exact for an ideal lens in geometric optics**, for any sensor tilt
+  and pupil magnification, with the pupil filled as named (uniformly, by a point source or by a
+  Lambertian surface): against a brute-force ray trace through the pupils, its σ and centroid
+  agree to rounding (gate G25.1). An unvignetted pupil is assumed; the CoC is the uniformly
+  filled pupil's.
+- **Depth of field is along the axis, without tilt.** With a sensor tilted by θ the blur on the
+  axis is larger by about $\theta^2/4$ (1.7 % at 15°).
 - **Synthetic images are sharp.** Renders use pinhole cameras, so the images etendue renders have
   no defocus or diffraction blur; the blur budget is a design tool, not part of the image model
   (see [Synthetic images](synthetic_images.md)).
 
-API: `etendue-core` `PhysicalCamera::coc_px`, `airy_diameter_m`, `depth_of_field`;
-`rig::sharpness`.
+API: `etendue-optics` (re-exported by `etendue-core::optics`) `CameraOptics::coc_px`,
+`airy_diameter_m`, `depth_of_field`, `defocus_footprint` (with a `PupilWeighting`),
+`plane_of_best_focus`, `blur_budget`, `physical_tilt_from_model`;
+`etendue-core` `rig::sharpness`.

@@ -20,7 +20,9 @@
 //! # Modules
 //!
 //! - [`error`]: the crate's typed [`Error`] enum and [`Result`] alias.
-//! - [`optics`]: [`optics::PhysicalCamera`] (ADR 0008) and a paraxial trace that checks it.
+//! - [`optics`]: [`optics::PhysicalCamera`] (ADR 0008), the `etendue-optics` crate's optics and
+//!   blur (re-exported, ADR 0012) with the calibration-rs pinhole, and a paraxial trace that
+//!   checks it.
 //! - [`from_scene`]: the bridge from `etendue-scene` documents to the camera model: a scene in
 //!   projection frames, for everything that projects.
 //! - [`head`]: a laser-triangulation head (a physical camera and a line laser on its body)

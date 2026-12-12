@@ -11,7 +11,8 @@ https://vitalyvorobyev.github.io/etendue.
 | `crates/etendue-scene` | Versioned JSON documents: scene (frame tree of robots, rigs, cameras, lasers, lights, targets, parts), scenario, baked scenario, robot manifest. No I/O, no kinematics. |
 | `crates/etendue-kinematics` | URDF robots: FK, Jacobian, damped-least-squares IK, analytic OPW IK (feature `opw`); scenario compilation and baking. The only home of FK/IK. |
 | `crates/etendue-synth` | Synthetic data: canonical render camera and remap LUTs, target geometry (calib-targets' print), analytic ground truth and calibration-rs dataset emission, laser stripes, render jobs, sensor and observation noise, the pose planner, the twin of a real calibration, EXR/PNG I/O (feature `images`). |
-| `crates/etendue-core` | Optics kernel: the physical camera model (ADR 0008: mechanical frame, pupils, focus, blur, Scheimpflug tilt) and its bridge from scenes, laser plane and beam width, triangulation heads, rig coverage, a deterministic Nelder–Mead. |
+| `crates/etendue-optics` | The lens and blur model (ADR 0012), a leaf on nalgebra and libm: thick lens with pupils, tilted sensor, plane of best focus, the exact defocus footprint, Airy, the blur budget in calibration-rs's detector vocabulary. Other workspaces depend on it. |
+| `crates/etendue-core` | Optics kernel: the physical camera model (ADR 0008: `etendue-optics`'s optics and the calibration-rs pinhole) and its bridge from scenes, laser plane and beam width, triangulation heads, rig coverage, a deterministic Nelder–Mead. |
 | `crates/etendue-cli` | The `etendue` binary and the `etendue_cli` pipeline library (load, gt, render, detect, calibrate, real data, poses). Embeds the Blender script (`blender/etendue_blender/`). |
 | `crates/etendue-wasm` | wasm-bindgen facade, published to npm as `@etendue/wasm`, with a typed TS layer in `js/`. |
 | `web/apps/studio` | The studio (React, three.js). `src-tauri/` is its Tauri desktop shell, its own cargo workspace. |
@@ -77,7 +78,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 cargo clippy -p etendue-wasm --target wasm32-unknown-unknown -- -D warnings
 cargo xtask check-layering && cargo xtask emit-schemas --check && cargo xtask check-file-size
 cargo xtask check-layering --manifest-path web/apps/studio/src-tauri/Cargo.toml
-cargo clippy -p <crate> --all-features --all-targets -- -D warnings   # per crate (core, scene, kinematics, synth),
+cargo clippy -p <crate> --all-features --all-targets -- -D warnings   # per crate (optics, core, scene, kinematics, synth),
 cargo test -p <crate> --all-features                                  # never workspace-wide
 cargo clippy --manifest-path web/apps/studio/src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml       # both need web/apps/studio/dist to exist

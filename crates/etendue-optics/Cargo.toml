@@ -1,0 +1,24 @@
+[package]
+name = "etendue-optics"
+description = "Lens and blur model of etendue: thick lens with pupils, tilted sensor, plane of best focus, defocus footprint, Airy, and the blur budget in calibration-rs's detector vocabulary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+readme = "README.md"
+keywords = ["optics", "lens", "depth-of-field", "scheimpflug", "blur"]
+categories = ["science", "mathematics", "computer-vision"]
+
+[features]
+# Serde derives for the plain data types (the lens, its cardinal points, depth of field).
+serde = ["dep:serde", "nalgebra/serde-serialize"]
+
+[dependencies]
+libm = { workspace = true }
+# The workspace's nalgebra is the hard pin (0.34, with serde-serialize). This leaf takes the same
+# 0.34 without serde, so a consumer outside the workspace does not get serde through it; inside
+# the workspace the features unify and it is one nalgebra (`cargo xtask check-layering`).
+nalgebra = { version = "0.34", default-features = false, features = ["std"] }
+serde = { workspace = true, optional = true }

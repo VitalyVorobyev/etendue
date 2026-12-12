@@ -15,7 +15,7 @@
 //!
 //! At a point of the laser plane:
 //! - whether the camera sees it (in front, on the sensor, within the fan);
-//! - the geometric blur ([`PhysicalCamera::coc_m`]), the diffraction blur (the Airy diameter at the
+//! - the geometric blur ([`CameraOptics::coc_m`](crate::optics::CameraOptics::coc_m)), the diffraction blur (the Airy diameter at the
 //!   working f-number and the laser's wavelength), and their root sum of squares, in pixels;
 //! - the size of a pixel along the laser line (lateral resolution), and of a pixel across the
 //!   imaged line in depth (`dZ/px`, the depth resolution of triangulation), from the projection's
@@ -29,7 +29,7 @@ use vision_calibration_core::CameraParams;
 use etendue_scene::{HeadDesign, HeadWindow};
 
 use crate::from_scene::{derive, physical_camera};
-use crate::optics::camera::{Lens, PhysicalCamera};
+use crate::optics::camera::PhysicalCamera;
 use crate::{Error, Result};
 
 mod optimise;
@@ -118,11 +118,20 @@ pub struct Sample {
     pub visible: bool,
     /// Where it images (px), when in front of the camera.
     pub pixel: Option<[f64; 2]>,
-    /// Geometric blur (px).
+    /// Geometric blur: the circle of confusion, `4σ` of the uniformly filled defocus footprint
+    /// (px; `CameraOptics::coc_px`).
     pub coc_px: f64,
-    /// Diffraction blur: the Airy diameter (px).
+    /// Diffraction blur: the Airy disc's diameter to its first zero, `2.44 λ N_w` (px).
     pub airy_px: f64,
-    /// Both, root sum of squares (px).
+    /// Both, root sum of squares (px): the design tool's blur diameter.
+    ///
+    /// This is the classical spot-diameter rule: a circle of confusion (for an untilted sensor,
+    /// exactly the geometric disc's diameter) combined with the diffraction spot to its first
+    /// zero, the size lens design and depth-of-field tables use. It is kept so a blur limit means
+    /// what it meant before P25a, and the head's optimum and the rig's coverage (gates G10, G11)
+    /// do not move. It is not a detector's σ: diffraction's best-fit Gaussian has
+    /// `σ = 0.42 λ N_w`, so its `4σ` is `1.68 λ N_w`, smaller than `2.44 λ N_w`; a detector's
+    /// blur is `CameraOptics::blur_budget` (`etendue-optics`, ADR 0012).
     pub blur_px: f64,
     /// Along the laser line, metres per pixel.
     pub lateral_m_per_px: f64,
@@ -242,13 +251,11 @@ impl Head {
     /// As [`PhysicalCamera::new`].
     pub fn with_setting(&self, setting: &Setting) -> Result<Self> {
         let c = &self.camera;
-        let lens = Lens {
-            f_number: setting.f_number,
-            ..*c.lens()
-        };
+        let mut lens = *c.optics().lens();
+        lens.f_number = setting.f_number;
         let camera = PhysicalCamera::new(
             lens,
-            c.pixel_pitch_m(),
+            c.optics().pixel_pitch_m(),
             setting.focus_distance_m,
             setting.tilt,
             &self.as_built(),
@@ -262,7 +269,7 @@ impl Head {
     fn as_built(&self) -> CameraParams {
         let mut p = self.camera.pinhole().clone();
         let params = &mut p.intrinsics;
-        let [cx, cy] = self.camera.principal_point();
+        let [cx, cy] = self.camera.optics().principal_point();
         params.cx = cx;
         params.cy = cy;
         p
@@ -289,12 +296,13 @@ impl Head {
     #[must_use]
     pub fn sample(&self, a: f64, b: f64) -> Sample {
         let cam = &self.camera;
-        let pitch = cam.pixel_pitch_m();
+        let optics = cam.optics();
+        let pitch = optics.pixel_pitch_m();
         let p = self.point(a, b);
         let pixel = cam.project(&p);
         let visible = pixel.is_some_and(|px| self.on_sensor(&px)) && self.in_fan(a, b);
-        let coc_px = cam.coc_px(&p).unwrap_or(f64::INFINITY);
-        let airy_px = cam.airy_diameter_m(self.beam.wavelength) / pitch;
+        let coc_px = optics.coc_px(&p).unwrap_or(f64::INFINITY);
+        let airy_px = optics.airy_diameter_m(self.beam.wavelength) / pitch;
         let blur_px = libm::hypot(coc_px, airy_px);
         // The projection's Jacobian along the line and along the central ray.
         let h = 1e-5;
@@ -318,7 +326,7 @@ impl Head {
             (Some(w), Some(across), Some(jn)) => 2.0 * w * across.dot(&jn).abs(),
             _ => f64::NAN,
         };
-        let pupil = Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
+        let pupil = Point3::new(0.0, 0.0, cam.optics().cardinal_points().entrance_pupil);
         let laser_ray = (p - self.origin).normalize();
         let view = (pupil - p).normalize();
         Sample {
@@ -362,7 +370,7 @@ impl Head {
         let untilted = Setting {
             tilt: [0.0, 0.0],
             focus_distance_m: focus,
-            f_number: self.camera.lens().f_number,
+            f_number: self.camera.optics().lens().f_number,
         };
         let head = self.with_setting(&untilted)?;
         let cam = &head.camera;
@@ -371,9 +379,9 @@ impl Head {
         let step = 1e-2 * focus.abs().max(1e-3);
         let u = self.line;
         let v = n.cross(&u);
-        let i0 = cam.image_of(&axis)?;
-        let iu = cam.image_of(&(axis + step * u))?;
-        let iv = cam.image_of(&(axis + step * v))?;
+        let i0 = cam.optics().image_of(&axis)?;
+        let iu = cam.optics().image_of(&(axis + step * u))?;
+        let iv = cam.optics().image_of(&(axis + step * v))?;
         let mut normal = (iu - i0).cross(&(iv - i0)).normalize();
         if normal.z < 0.0 {
             normal = -normal;

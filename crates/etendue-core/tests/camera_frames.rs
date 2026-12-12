@@ -9,7 +9,7 @@
 use etendue_core::calibration::{
     CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
 };
-use etendue_core::optics::camera::{Focusing, Lens, PhysicalCamera};
+use etendue_core::optics::camera::{Lens, PhysicalCamera};
 use etendue_core::optics::paraxial::{chief_ray, rim_rays, sensor_pixel};
 use nalgebra::{Point2, Point3};
 
@@ -30,13 +30,9 @@ fn as_built() -> CameraParams {
 }
 
 fn lens(g: f64, e: f64) -> Lens {
-    Lens {
-        focal_length_m: 0.025,
-        f_number: 4.0,
-        principal_gap_m: g,
-        entrance_pupil_m: e,
-        focusing: Focusing::Unit,
-    }
+    Lens::new(0.025, 4.0)
+        .with_principal_gap_m(g)
+        .with_entrance_pupil_m(e)
 }
 
 fn camera(g: f64, e: f64, focus: f64, tilt: [f64; 2]) -> PhysicalCamera {
@@ -132,7 +128,7 @@ fn backprojection_is_the_chief_ray() {
             // The point lies on the ray from the entrance pupil.
             let off = (p - origin).cross(&dir).norm() / dir.norm();
             assert!(off < 1e-10, "{off} m off the ray");
-            assert!((origin.z - cam.cardinal_points().entrance_pupil).abs() < 1e-15);
+            assert!((origin.z - cam.optics().cardinal_points().entrance_pupil).abs() < 1e-15);
         }
     }
 }
@@ -141,7 +137,8 @@ fn backprojection_is_the_chief_ray() {
 fn the_plane_of_best_focus_is_sharp_and_where_the_trace_converges() {
     for (g, e, tilt) in cases() {
         let cam = camera(g, e, 0.3, tilt);
-        let (p0, n) = cam.plane_of_best_focus().unwrap();
+        let focus = cam.optics().plane_of_best_focus();
+        let (p0, n) = (focus.point, focus.normal);
         assert!(
             (p0 - Point3::new(0.0, 0.0, 0.3)).norm() < 1e-12,
             "focus point {p0}"
@@ -152,7 +149,7 @@ fn the_plane_of_best_focus_is_sharp_and_where_the_trace_converges() {
         let v = n.cross(&u);
         for (a, b) in [(0.0, 0.0), (0.05, 0.0), (0.0, -0.04), (-0.06, 0.03)] {
             let p = p0 + a * u + b * v;
-            let coc = cam.coc_m(&p).unwrap();
+            let coc = cam.optics().coc_m(&p).unwrap();
             assert!(coc < 1e-15, "blur {coc} m on the plane of best focus");
             let chief = chief_ray(&cam, &p).unwrap().on_sensor;
             for ray in rim_rays(&cam, &p, 8).unwrap() {
@@ -174,7 +171,7 @@ fn blur_matches_the_traced_rim_without_tilt() {
             let radii: Vec<f64> = rim.iter().map(|r| (r.on_sensor - chief).norm()).collect();
             let traced = 2.0 * radii[0];
             // Rounding near focus is relative to the pupil, not to the (small) blur.
-            let tol = 1e-12 * cam.exit_pupil_diameter_m();
+            let tol = 1e-12 * cam.optics().exit_pupil_diameter_m();
             for r in &radii {
                 assert!(
                     r.is_finite() && (r - radii[0]).abs() <= tol,
@@ -182,7 +179,7 @@ fn blur_matches_the_traced_rim_without_tilt() {
                     radii[0]
                 );
             }
-            let model = cam.coc_m(&p).unwrap();
+            let model = cam.optics().coc_m(&p).unwrap();
             assert!(
                 (model - traced).abs() <= tol,
                 "model {model} vs traced {traced}"
@@ -192,13 +189,13 @@ fn blur_matches_the_traced_rim_without_tilt() {
 }
 
 #[test]
-fn tilted_blur_is_first_order_in_the_tilt() {
-    // The model reads the sensor's axial position at the image's lateral position; the trace
-    // intersects the cone with the tilted plane, an ellipse, where the oblique chief ray meets
-    // it. Over a field of ±0.2 rad the model's diameter is within 0.6·tanθ (relative) of the
-    // traced mean diameter, θ the sensor normal's angle to the axis (measured: 0.48 at most, the
-    // wider cone of a pupil behind H). The plane of best focus and the blur's centre are exact
-    // (the tests above).
+fn tilted_blur_matches_the_traced_rim() {
+    // The circle of confusion is 4σ of the exact defocus footprint (`etendue_optics::psf`); the trace
+    // intersects the cone with the tilted plane, an ellipse about where the chief ray meets it.
+    // Over a field of ±0.2 rad the model's diameter is within 0.01·tanθ (relative) of the traced
+    // rim's mean diameter about the chief ray, θ the sensor normal's angle to the axis (the two
+    // are different measures of an ellipse; the second moments themselves are gate G25.1). Until
+    // P25a the model read the sensor's axial position under the image: within 0.6·tanθ.
     let mut worst: f64 = 0.0;
     for (g, e, tilt) in cases() {
         if tilt == [0.0, 0.0] {
@@ -206,7 +203,7 @@ fn tilted_blur_is_first_order_in_the_tilt() {
         }
         let cam = camera(g, e, 0.3, tilt);
         let tan = {
-            let n = cam.sensor_plane().normal;
+            let n = cam.optics().sensor_plane().normal;
             (n.x * n.x + n.y * n.y).sqrt() / n.z
         };
         for p in points(0.3).into_iter().take(40) {
@@ -218,15 +215,15 @@ fn tilted_blur_is_first_order_in_the_tilt() {
                     .map(|r| (r.on_sensor - chief).norm())
                     .sum::<f64>()
                 / rim.len() as f64;
-            let model = cam.coc_m(&p).unwrap();
+            let model = cam.optics().coc_m(&p).unwrap();
             assert!(mean.is_finite() && model.is_finite());
             if mean > 1e-7 {
                 worst = worst.max((model - mean).abs() / mean / tan);
             }
         }
     }
-    println!("tilted blur: |model − traced| / traced ≤ {worst:.3} · tanθ");
-    assert!(worst < 0.6, "coefficient {worst}");
+    println!("tilted blur: |model − traced| / traced ≤ {worst:.4} · tanθ");
+    assert!(worst < 0.01, "coefficient {worst}");
 }
 
 #[test]
@@ -236,8 +233,8 @@ fn thin_lens_limit() {
     let n = 4.0;
     for focus in [0.15, 0.3, 1.0, 5.0] {
         let cam = camera(0.0, 0.0, focus, [0.0, 0.0]);
-        let v0 = cam.image_distance_m();
-        let d = cam.object_distance_m();
+        let v0 = cam.optics().image_distance_m();
+        let d = cam.optics().object_distance_m();
         assert!((d + v0 - focus).abs() <= 1e-15 * focus);
         assert!((1.0 / d + 1.0 / v0 - 1.0 / f).abs() <= 1e-12 / f);
         let params = &cam.pinhole().intrinsics;
@@ -248,12 +245,12 @@ fn thin_lens_limit() {
             params.fx
         );
         assert!((params.fy - expected).abs() <= 1e-12 * expected);
-        let t = cam.mech_se3_projection().translation.vector;
+        let t = cam.optics().mech_se3_projection().translation.vector;
         assert!((t.z - v0).abs() <= 1e-12 * v0 && t.x == 0.0 && t.y == 0.0);
         // Depth of field against the textbook (distances from the lens): H = f²/(Nc) + f,
         // near = s(H − f)/(H + s − 2f), far = s(H − f)/(H − s).
         let c = 10e-6;
-        let dof = cam.depth_of_field(c).unwrap();
+        let dof = cam.optics().depth_of_field(c).unwrap();
         let h = f * f / (n * c) + f;
         let near = d * (h - f) / (h + d - 2.0 * f);
         assert!(
@@ -286,11 +283,11 @@ fn equivalent_tilt_and_focal_lengths() {
         panic!("tilted")
     };
     assert!((params.tilt_x - 0.07).abs() < 1e-12 && (params.tilt_y + 0.05).abs() < 1e-12);
-    assert_eq!(cam.mech_se3_projection().rotation.angle(), 0.0);
+    assert_eq!(cam.optics().mech_se3_projection().rotation.angle(), 0.0);
     // m_p ≠ 1, one axis: tan τ′ = tan τ / m_p, and fy = fx · cos τ′ / cos τ.
     let tau: f64 = 0.1;
     let cam = camera(0.0, 0.005, 0.3, [tau, 0.0]);
-    let mp = cam.pupil_magnification();
+    let mp = cam.optics().pupil_magnification();
     let SensorParams::Scheimpflug { params } = &cam.pinhole().sensor else {
         panic!("tilted")
     };
@@ -316,13 +313,17 @@ fn refocusing_moves_the_optics_not_the_body() {
     let near = camera(0.006, 0.004, 0.25, [0.05, 0.0]);
     let fx = |c: &PhysicalCamera| c.pinhole().intrinsics.fx;
     assert!(fx(&near) > fx(&far));
-    assert!(near.cardinal_points().entrance_pupil > far.cardinal_points().entrance_pupil);
+    assert!(
+        near.optics().cardinal_points().entrance_pupil
+            > far.optics().cardinal_points().entrance_pupil
+    );
     for cam in [&far, &near] {
-        let z = cam.focus_distance_m();
-        let (p0, n) = cam.plane_of_best_focus().unwrap();
+        let z = cam.optics().focus_distance_m();
+        let focus = cam.optics().plane_of_best_focus();
+        let (p0, n) = (focus.point, focus.normal);
         assert!((p0.z - z).abs() < 1e-12);
         let on_plane = p0 + 0.03 * n.cross(&nalgebra::Vector3::y()).normalize();
-        assert!(cam.coc_m(&on_plane).unwrap() < 1e-15);
+        assert!(cam.optics().coc_m(&on_plane).unwrap() < 1e-15);
         let traced = sensor_pixel(cam, &chief_ray(cam, &on_plane).unwrap().on_sensor);
         assert!((cam.project(&on_plane).unwrap() - traced).norm() < 1e-9);
     }

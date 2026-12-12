@@ -356,6 +356,72 @@ manifests:
 real cells.
 
 
+### P25 — One optics and blur model, and blur in the images
+
+**Why.** A study (P25) compared etendue's blur model with real calibration data from four
+workspaces (etendue, calib-light, calibration-rs, vision-guidance):
+- The book turned a blur diameter into σ by 1/2.355. calibration-rs's detectors report the
+  covariance of a best-fit Gaussian PSF including the pixel (`PointBlur`), about 0.27·c on a
+  defocus disc whose second-moment σ is 0.25·c; Airy's best-fit σ is 0.42·λ·N_w.
+- Real cameras need pupil magnification 2.2–3.0 to put the plane of best focus right; with
+  m_p = 1 it is 13–20° off. `PhysicalCamera` refused the compound tilts real cameras have.
+- The tilted circle of confusion was first order (6.5 % RMS, 12–15 % max at 15°).
+- Renders are pinhole: the replay over-detects, mostly for want of blur.
+- Three workspaces kept their own copy of thin-lens depth of field. The owner decided on one
+  home: a leaf crate extracted from `etendue-core::optics`.
+
+- **P25a — one optics and blur model, in its own crate** (`p25a/optics-crate`, in review).
+  `crates/etendue-optics` (nalgebra and libm only; ADR 0012): the lens and pupils, the tilted
+  sensor, the plane of best focus, the exact defocus footprint (second moments and centroid, in
+  closed form, any tilt and m_p), Airy as σ = 0.42·λ·N_w, the pixel's 1/12, and the blur budget
+  in the detectors' vocabulary, `Σ = k_d² Σ_defocus + (σ_airy² + σ_floor² + 1/12) I`.
+  The pupil is filled uniformly (closed form), by an isotropic point source or by a Lambertian
+  surface (`PupilWeighting`; a quadrature exact to rounding). The crate converts the focus
+  distance between the datum, the front principal plane and the entrance pupil, and calibrated
+  against physical tilt (exact about one axis; about both, the camera's skew as the error, at most
+  1.3e-2 of f over 15°/1°, m_p 0.5–3). Its API is the crate root, its growing types
+  `#[non_exhaustive]`. `etendue-core` keeps the calibration-rs bridge and re-exports it;
+  `PhysicalCamera` no longer dereferences to its optics. A compound tilt behind m_p ≠ 1 has
+  optics and blur; its pinhole stays refused (a skew no frame removes). The book's blur page
+  states the vocabulary. **G25.1 pass**, every weighting (σ 2.3e-12 max, centroid 2.5e-12 px,
+  focus plane 9.0e-15; the old circle of confusion 13.7 % RMS, 47.6 % max as σ;
+  [record](../measurements/g25_1_psf_model.md)); G0.1, G10, G11 re-run
+  ([record](../measurements/p25a_rerun.md)).
+- **P25b — image blur in the replay.** A per-pixel PSF from `etendue-optics` (the defocus
+  footprint's moments and centroid, Airy, the camera's floor), applied in linear radiance to the
+  remapped sensor image before the sensor model; depth analytic from the target plane, from the
+  Z pass elsewhere. Its reference: pupil sampling, each pupil sample a homography of one sharp
+  render (exact for a planar target). Rendering, so in `etendue-synth`, the math in the crate.
+- **P25c — release** of the crate and the blur (etendue's version train). 0.4.0 breaks
+  `etendue-core`'s optics API (the CHANGELOG lists it): `PhysicalCamera` without `Deref`
+  (`optics()`), `plane_of_best_focus` infallible (a `FocusPlane`), `tilt()` → `physical_tilt()`,
+  `#[non_exhaustive]` lenses and results with builders, `CardinalPoints` without `sensor`.
+- **P25d — calib-light and vision-guidance adopt the crate.** calib-light-physics's
+  `defocus_coc_px` / `effective_psf_*` become adapters over it (its focus reference is the lens,
+  `e = 0`); `vg-sim` bumps its pins and takes per-pixel depth of field (its F41).
+
+**Gates (owner-approved, 2026-12-12).**
+
+| Gate | Threshold |
+|---|---|
+| Model vs pupil trace (G25.1) | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 |
+| Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast; detector σ 2 %; centres 0.005 px, same detection set |
+| Detector constant per target kind | ±0.02 |
+| Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px |
+| Real focus plane | 2° from the blur-fitted plane |
+| Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 |
+| Ideal-optics blur shift c | ≤ 0.02 |
+
+**Open, not gated.** The origin of the measured blur shift c (20–60× the ideal-optics value, of
+constant sign); the floor's origin (lens or display); the f-number, which only `k_d · A` fixes.
+One candidate is now sized: a point near the lens fills the pupil unevenly (by solid angle), which
+moves the blur's centroid by `Δ/σ ≈ (3/4) (f/N) sin θ / L` for a point source at field angle θ
+and distance L (`(f/N) sin θ / L` for a Lambertian surface facing the lens): about 1.5e-3 for
+16 mm at f/8, 0.3 rad, 0.3 m; up to 3.7e-2 only on G25.1's widest, closest points (f/2 at half
+the focus distance). It points along the field direction and changes sign across the plane of
+best focus, so on its own it is neither large nor of constant sign for a small-aperture
+close-range camera.
+
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
 **Where etendue stands.** calibration-rs 1.0 owns the real-calibration workflow: projects, run
@@ -413,7 +479,7 @@ working volume left this list on 2026-10-19 (P11). After P8–P13:
 
 ## Publishing
 
-- crates.io: `etendue-{scene,kinematics,synth,core,cli}`; `etendue-wasm` publishes only to npm.
+- crates.io: `etendue-{optics,scene,kinematics,synth,core,cli}`; `etendue-wasm` publishes only to npm.
   Every library crate is publishable now that calibration-rs comes from crates.io alone.
 - npm: `@etendue/wasm` from this repo. The 3D and workbench packages are published from lab-ui
   under `@vitavision/*`. One version train per ecosystem.

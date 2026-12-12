@@ -176,6 +176,11 @@ caller passes points in M or in the world.
     ±0.2 rad field the diameter is within `0.6·tan θ` (relative) of the traced ellipse's
     mean diameter, with θ the sensor's tilt from the axis (measured: 0.54·tan θ at most).
     An exact blur ellipse comes with the Optics workspace (P10), whose optimiser needs it.
+  - *Amended 2026-12-12 (P25a, [ADR 0012](0012-optics-crate.md)):* the optics moved to the leaf
+    crate `etendue-optics` (`CameraOptics`), which `PhysicalCamera` wraps with the calibration-rs
+    pinhole. The circle of confusion is now `4σ` of the exact defocus footprint (gate G25.1), the
+    plane of best focus a closed form, and the blur budget is stated as calibration-rs's `Σ`.
+    The compound-tilt refusal stands for the pinhole only: it is a skew no rotation of P removes.
 - **Its API takes mechanical inputs only:**
   - `project` / `backproject`: points in M, with rays returned in M;
   - `coc`, `blur` and `plane_of_best_focus`, in M;

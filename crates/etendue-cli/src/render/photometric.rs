@@ -236,7 +236,7 @@ impl Cameras {
                         exposure,
                         bright_radiance,
                         qe: p.sensor().qe,
-                        working_f_number: p.camera().working_f_number(),
+                        working_f_number: p.camera().optics().working_f_number(),
                         electrons_per_radiance_s: p.electrons_per_radiance_s(),
                         min_falloff: c.falloff.iter().copied().fold(1.0, f32::min).into(),
                         electrons_per_unit: model.electrons_per_unit,

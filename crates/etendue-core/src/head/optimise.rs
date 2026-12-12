@@ -79,7 +79,7 @@ impl Head {
         // uses (a compound tilt has no skew-free pinhole there).
         let free: Vec<usize> = if !search.tilt_free {
             vec![]
-        } else if self.camera.pupil_magnification() == 1.0 {
+        } else if self.camera.optics().pupil_magnification() == 1.0 {
             vec![0, 1]
         } else {
             (0..2).filter(|&k| start.tilt[k] != 0.0).collect()

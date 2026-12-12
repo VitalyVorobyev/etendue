@@ -32,6 +32,7 @@ across the whole workspace.
 
 | Crate | Features | Notes |
 |---|---|---|
+| `etendue-optics` | `serde` | the lens and blur model (ADR 0012), a leaf on nalgebra and libm only; `serde` = derives on every public data type, with nalgebra's serde (etendue-core turns it on) |
 | `etendue-core` | none | the head optimiser runs on an in-tree deterministic Nelder–Mead (`solver::nelder_mead`), no `getrandom` (G9.3) |
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
@@ -41,7 +42,7 @@ across the whole workspace.
 | `xtask` | none | not published; `emit-schemas`, `check-layering`, `app` (aliases `cargo app`, `cargo app-release`) |
 | `etendue-studio` (`web/apps/studio/src-tauri`) | `custom-protocol` (default) | Tauri shell, its own workspace, not published |
 
-CI job `checks` runs clippy and tests with `--all-features` for `etendue-core`,
+CI job `checks` runs clippy and tests with `--all-features` for `etendue-optics`, `etendue-core`,
 `etendue-scene`, `etendue-kinematics` and `etendue-synth`, and the Blender script's
 pure-Python tests.
 
@@ -55,6 +56,7 @@ etendue-synth ──► etendue-kinematics, etendue-core (pose generator and pla
 etendue-cli ──► vision-calibration-{pipeline,detect} (native calibration; detectors on their own nalgebra)
 web/apps/studio/src-tauri (Tauri shell, own workspace) ──► etendue-cli (lib)
 etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-scene, etendue-synth ──► etendue-core ──► etendue-scene, vision-calibration-core
+etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
 web/apps/studio ──► @etendue/wasm, @vitavision/{ui,workbench,three,three-react,charts,stage2d} (npm, from lab-ui)
 xtask (emit-schemas, check-layering, check-file-size, app)
 ```
@@ -64,10 +66,20 @@ stack: no workspace crate may depend on it. New crates are created when a phase 
 up front. The module map is `docs/kernel.md`; the design records are `docs/adrs/`.
 
 What each part owns, and the invariants that are easy to break:
-- **`etendue-core`**: the optics kernel. `PhysicalCamera` (ADR 0008) is the camera model;
+- **`etendue-core`**: the optics kernel. `PhysicalCamera` (ADR 0008) is the camera model: an
+  `etendue-optics` `CameraOptics` (`optics()`; no `Deref`, so the physical and the calibrated tilt
+  stay apart) plus the calibration-rs pinhole (`decompose` into K·H(τ′));
   `from_scene::resolve` turns a scene into projection frames (cameras at their entrance pupils),
   so nothing downstream of the CLI's `load` and the wasm session sees optics. Also lasers,
   triangulation heads, rig coverage, a deterministic Nelder–Mead.
+- **`etendue-optics`**: the ecosystem's single home for lens and blur math (ADR 0012):
+  `CameraOptics` (thick lens, pupils, focus from the datum S, tilted sensor), the defocus
+  footprint (second moments and centroid, exact for an ideal lens, with a `PupilWeighting`), the
+  plane of best focus, Airy, the blur budget in calibration-rs's detector vocabulary (Σ in px²
+  including I/12), focus references and physical ↔ calibrated tilt. nalgebra and libm only, no
+  calibration-rs or etendue types; other workspaces depend on it from crates.io, so keep its API
+  small and plain: private modules, everything exported from the root, `#[non_exhaustive]` on
+  types that may grow. `etendue-core` re-exports it as `optics::*`.
 - **`etendue-scene`**: versioned JSON documents (scene frame tree, ADR 0002; scenario; baked
   scenario, ADR 0003; robot manifest; projects, library, procedures). No I/O, no kinematics.
   `schemas/` is committed and checked for drift.

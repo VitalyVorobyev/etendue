@@ -80,14 +80,16 @@ u_rend = K_r(n_u)            canonical camera, via the same chain
 ### Known limitation: Scheimpflug defocus
 
 This is documented and not fixed. Cycles depth of field assumes a focal plane
-parallel to the sensor, so Scheimpflug **defocus** is wrong in photometric
-renders.
+parallel to the sensor, so Scheimpflug **defocus** would be wrong in
+photometric renders.
 
-- For untilted cameras, Cycles DOF uses the camera's physical f-number and
-  focus distance. This is a thin-lens approximation that ignores the
-  principal-plane gap.
-- For tilted cameras, `etendue-core::optics::coc` remains the reference for
-  blur.
+- *Corrected 2026-12-12 (P25a):* renders are pinhole for every camera. The
+  Blender job sets `use_dof = False`, so no render carries defocus or
+  diffraction, tilted or not; an earlier version of this section said untilted
+  cameras get Cycles depth of field, which was never wired.
+- The blur reference is `etendue-optics` (ADR 0012): the exact defocus
+  footprint and the blur budget. Image blur is applied to the remapped image in
+  P25b, not by Cycles.
 
 ### Pending (P4-2): pixel-centre convention
 

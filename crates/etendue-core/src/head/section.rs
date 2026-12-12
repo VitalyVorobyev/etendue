@@ -136,12 +136,12 @@ impl Head {
                 direction: p2(Vector2::new(-n2.y, n2.x).normalize()),
             }
         };
-        let cp = *cam.cardinal_points();
-        let plane = cam.sensor_plane();
+        let cp = *cam.optics().cardinal_points();
+        let plane = cam.optics().sensor_plane();
         // The sensor segment: where the section's line on the sensor stays within the image.
         let along = plane.normal.cross(&t).normalize();
-        let pitch = cam.pixel_pitch_m();
-        let [cx, cy] = cam.principal_point();
+        let pitch = cam.optics().pixel_pitch_m();
+        let [cx, cy] = cam.optics().principal_point();
         let [w, h] = self.resolution.map(f64::from);
         let mut range = (f64::NEG_INFINITY, f64::INFINITY);
         for (axis, c, extent) in [(plane.x_axis, cx, w), (plane.y_axis, cy, h)] {
@@ -156,7 +156,8 @@ impl Head {
             to2(&Point3::from(range.0 * along)),
             to2(&Point3::from(range.1 * along)),
         ];
-        let (focus_point, focus_normal) = cam.plane_of_best_focus()?;
+        let focus_plane = cam.optics().plane_of_best_focus();
+        let (focus_point, focus_normal) = (focus_plane.point, focus_plane.normal);
         let focus = trace(&focus_point, &focus_normal);
         let laser_trace = trace(&self.origin, &self.normal);
         let line_at = |line: &Line2, z: f64| -> Option<P2> {
@@ -180,7 +181,7 @@ impl Head {
             }
         };
         let field = [field_ray(&sensor[0]), field_ray(&sensor[1])];
-        let r = cam.entrance_pupil_diameter_m() / 2.0;
+        let r = cam.optics().entrance_pupil_diameter_m() / 2.0;
         let mut rays = Vec::new();
         for &b in probes {
             let object = self.point(0.0, b);
@@ -222,7 +223,7 @@ impl Head {
             s_axis: [s.x, s.y, s.z],
             cardinal_points: cp,
             entrance_radius: r,
-            exit_radius: cam.exit_pupil_diameter_m() / 2.0,
+            exit_radius: cam.optics().exit_pupil_diameter_m() / 2.0,
             sensor,
             focus,
             laser_origin: to2(&self.origin),
@@ -247,12 +248,10 @@ impl Head {
         to2: &dyn Fn(&Point3<f64>) -> P2,
         s: &Vector3<f64>,
     ) -> [Vec<P2>; 2] {
-        let cam = &self.camera;
+        let cam = self.camera.optics();
         let pupil = Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
-        let (focus_point, focus_normal) = match cam.plane_of_best_focus() {
-            Ok(f) => f,
-            Err(_) => return [Vec::new(), Vec::new()],
-        };
+        let focus_plane = cam.plane_of_best_focus();
+        let (focus_point, focus_normal) = (focus_plane.point, focus_plane.normal);
         let airy_px = cam.airy_diameter_m(self.beam.wavelength) / cam.pixel_pitch_m();
         let blur = |p: &Point3<f64>| {
             cam.coc_px(p)

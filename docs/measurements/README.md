@@ -18,8 +18,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 and 1.1.0 did not re-run |
 | | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
 | | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
-| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_0) |
-| | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in calibration_rs_1_0) |
+| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in p25a_rerun) |
+| | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in p25a_rerun) |
 | | [g2_3_generator.md](g2_3_generator.md) | G2.3 sphere generator time | current |
 | Kinematics | [g1_1_fk.md](g1_1_fk.md), [g1_2_ik.md](g1_2_ik.md), [g1_3_robot_assets.md](g1_3_robot_assets.md), [g1_4_motion.md](g1_4_motion.md) | G1.1–G1.4 | current |
 | Studio | [g2_2_perf.md](g2_2_perf.md) | G2.2 playback frame time (GPU, local) | current |
@@ -37,8 +37,10 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [closed_loop_images.md](closed_loop_images.md), [p5_1c_saddle_point.md](p5_1c_saddle_point.md), [g5_2_laser_width.md](g5_2_laser_width.md) | P5-1b image loop, P5-1c, G5.2 | current (its gate is an open decision) |
 | Optics | [g9_1_g9_4_camera_model.md](g9_1_g9_4_camera_model.md) | G9.1, G9.4 physical camera | current |
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
-| | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
+| | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current (re-run in p25a_rerun) |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
+| | [g25_1_psf_model.md](g25_1_psf_model.md) | G25.1 the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace | current |
+| | [p25a_rerun.md](p25a_rerun.md) | P25a's re-runs: G0.1, G2.1, G10.1–G10.3, G11.1–G11.3 before and after the exact circle of confusion | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
@@ -78,6 +80,7 @@ uv run tools/fixtures/fk_fixture.py                                           # 
 cargo test -p etendue-synth --test g3_2 -- --nocapture                        # G3.2
 cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
 cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
+cargo test -p etendue-optics --test g25_1_psf_model -- --nocapture            # G25.1
 cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)
 
 # Blender (local; the pinned version is in etendue.toml)
