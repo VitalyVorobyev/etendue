@@ -4,7 +4,8 @@
 //! `etendue real twin` writes), and the planner's split-half check on its poses.
 //!
 //! The runs are kept in the datasets folder, `real/<dataset>/`: the real run in `real/`, the twin
-//! in `twin/` (with its report), the split-half check as `split_half.json`. A dataset or an export
+//! in `twin/` (with its report), the split-half check as `split_half.json`, and its replays under
+//! a light table in `replays/<name>/` (the `replay` module). A dataset or an export
 //! is read only when it is named by the data root's `local/datasets.toml` or was picked in
 //! [`pick_real`].
 
@@ -88,6 +89,8 @@ pub(crate) struct KeptReal {
     pub(crate) real: bool,
     pub(crate) twin: bool,
     pub(crate) split_half: bool,
+    /// The replays kept, by name.
+    pub(crate) replays: Vec<String>,
 }
 
 /// The folder a dataset's runs are kept in, under `datasets`.
@@ -202,6 +205,7 @@ fn kept(datasets: &Path) -> Vec<KeptReal> {
                 real: folder.join(REAL_RUN).join("config.json").is_file(),
                 twin: folder.join(TWIN_RUN).join(real::TWIN_REPORT).is_file(),
                 split_half: folder.join(SPLIT_HALF).is_file(),
+                replays: crate::replay::kept_replays(&folder),
                 folder,
             })
         })

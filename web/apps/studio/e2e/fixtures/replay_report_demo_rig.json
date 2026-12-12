@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "dataset": "demo_rig",
+  "real_workflow": "rig_handeye",
+  "workflow": "rig_handeye",
+  "views": 3,
+  "cell": {
+    "version": 1,
+    "table": {
+      "inner_radius_m": 0.125,
+      "outer_radius_m": 0.35,
+      "power_w": 2.0,
+      "placement": "auto"
+    },
+    "wavelength_nm": 405,
+    "lens_transmission": 0.9,
+    "sensor": {
+      "pixel_pitch_m": 5e-6,
+      "resolution": [640, 480],
+      "well_depth_e": 20000,
+      "read_noise_e": 7,
+      "peak_qe": 0.5
+    },
+    "optics": {
+      "f_number": 4
+    },
+    "exposure": {
+      "type": "auto",
+      "fill": 0.7,
+      "min_s": 1e-5,
+      "max_s": 0.1
+    },
+    "target": "as_captured",
+    "surface": "/repo/examples/library/targets/eink_ed103tc2_antiglare.json",
+    "render": {
+      "samples": 256,
+      "bits": 8,
+      "noise": "on"
+    }
+  },
+  "cover": {
+    "model": "none",
+    "cell_thickness_m": null
+  },
+  "station": {
+    "cameras": [
+      {
+        "camera": "cam0",
+        "axis_from_vertical_deg": 21.5,
+        "radius_m": 0.066
+      },
+      {
+        "camera": "cam1",
+        "axis_from_vertical_deg": 22.25,
+        "radius_m": 0.0655
+      }
+    ],
+    "looks_through_hole": true,
+    "target_height_m": [0.112, 0.141, 0.158],
+    "target_lowest_m": 0.0875,
+    "target_max_tilt_deg": 19.75,
+    "views_through_table": 0
+  },
+  "focus_distance_m": 0.182,
+  "focus_from_cell": false,
+  "cameras": [
+    {
+      "camera": "cam0",
+      "optics": {
+        "sensor": {
+          "pixel_pitch_m": 5e-6
+        },
+        "lens": {
+          "focal_length_m": 0.0055,
+          "f_number": 4.0,
+          "principal_gap_m": 0.0,
+          "entrance_pupil_m": 0.0,
+          "focusing": {
+            "type": "unit"
+          }
+        },
+        "focus_distance_m": 0.182
+      },
+      "exposure": {
+        "exposure_s": 0.0125
+      },
+      "saturated_fraction": 0.0,
+      "white_dn": 152.5,
+      "black_dn": 21.75,
+      "michelson": 0.750359,
+      "features_detected": 44,
+      "features_expected": 48,
+      "detection_rms_px": 0.0612
+    },
+    {
+      "camera": "cam1",
+      "optics": {
+        "sensor": {
+          "pixel_pitch_m": 5e-6
+        },
+        "lens": {
+          "focal_length_m": 0.00552,
+          "f_number": 4.0,
+          "principal_gap_m": 0.0,
+          "entrance_pupil_m": 0.0,
+          "focusing": {
+            "type": "unit"
+          }
+        },
+        "focus_distance_m": 0.182
+      },
+      "exposure": {
+        "exposure_s": 0.0131
+      },
+      "saturated_fraction": 0.0,
+      "white_dn": 148.25,
+      "black_dn": 23.5,
+      "michelson": 0.726346,
+      "features_detected": 47,
+      "features_expected": 48,
+      "detection_rms_px": 0.0587
+    }
+  ],
+  "calibration": {
+    "residuals": {
+      "count": 91,
+      "mean_px": 0.0312,
+      "rms_px": 0.0362,
+      "rms_axis_px": 0.0256
+    },
+    "cameras": [
+      {
+        "camera": "cam0",
+        "intrinsics_px": [0.084, 0.091, -0.023, 0.047],
+        "distortion": [0.00012, -0.0009, 0.0, 0.0, 0.0],
+        "tilt_deg": [0.0012, -0.0003],
+        "extrinsics": [0.0, 0.0]
+      },
+      {
+        "camera": "cam1",
+        "intrinsics_px": [-0.052, -0.047, 0.031, -0.018],
+        "distortion": [-8e-5, 0.0006, 0.0, 0.0, 0.0],
+        "tilt_deg": [-0.0007, 0.0004],
+        "extrinsics": [0.0085, 0.0123]
+      }
+    ],
+    "handeye": [0.0061, 0.412],
+    "handeye_position_mm": 0.0383,
+    "handeye_lever_m": 0.712,
+    "target": [0.0041, 0.0275],
+    "cover_thickness_m": null
+  },
+  "real": {
+    "count": 93,
+    "mean_px": 0.094,
+    "rms_px": 0.117,
+    "rms_axis_px": 0.0827
+  }
+}

@@ -54,18 +54,10 @@ const NO_CELLS: readonly Cell[] = [];
 
 /**
  * The workspaces. Calibrate is in a browser too, as a preview of what a calibration observes; Real
- * (a real dataset against its twin) is the desktop app's only.
+ * (a real dataset against its twin, and its replay) runs in the desktop app, and a browser edits
+ * a replay's cell there.
  */
-const MODES: Mode[] = [
-  "library",
-  "optics",
-  "rigs",
-  "setup",
-  "motion",
-  "images",
-  "dataset",
-  ...(isTauri() ? (["real"] as const) : []),
-];
+const MODES: Mode[] = ["library", "optics", "rigs", "setup", "motion", "images", "dataset", "real"];
 
 function storedMode(modes: Mode[]): Mode {
   try {
@@ -372,8 +364,8 @@ export function App() {
   const optics = useOpticsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
   const rigs = useRigsWorkspace({ studio, project, current, loading, parent: placeParent, onPlaced });
 
-  // The Real workspace (a real dataset against its twin, desktop only).
-  const real = useRealWorkspace(realRunner);
+  // The Real workspace (a real dataset against its twin, and its replay; desktop only but the cell).
+  const real = useRealWorkspace(realRunner, project);
   const left = mode === "setup" ? setup.left : mode === "real" ? real.left : null;
   const right = mode === "setup" ? setup.right : mode === "motion" ? motion.right : mode === "real" ? real.right : null;
 
@@ -434,7 +426,7 @@ export function App() {
             : mode === "optics" || mode === "rigs"
               ? "Design"
               : mode === "real"
-                ? "Real dataset"
+                ? real.leftLabel
                 : "Scene frames"
         }
         main={guarded(
@@ -465,7 +457,7 @@ export function App() {
               : mode === "motion"
                 ? "Program"
                 : mode === "real"
-                  ? "Planner"
+                  ? real.rightLabel
                   : "Inspector"
         }
         rightSize={{ defaultSize: 380, minSize: 260, maxSize: "50%" }}

@@ -106,6 +106,7 @@ fn a_cancelled_run_is_not_a_failure() {
             real: true,
             twin: false,
             split_half: false,
+            replays: vec![],
         },
     })
     .unwrap();

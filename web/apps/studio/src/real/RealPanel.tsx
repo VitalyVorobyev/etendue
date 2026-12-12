@@ -198,16 +198,17 @@ export function RealPanel({
           <ul className="flex flex-col gap-1 text-xs" data-testid="real-kept">
             {state.kept.map((k) => (
               <li key={k.name} className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={running !== null || !k.twin}
-                  onClick={() => void runner.show(k)}
-                >
+                <Button variant="ghost" size="sm" disabled={running !== null} onClick={() => void runner.show(k)}>
                   {k.name}
                 </Button>
                 <span className="text-fg-muted">
-                  {[k.twin ? "twin" : "no twin", k.split_half ? "split-half" : null].filter(Boolean).join(", ")}
+                  {[
+                    k.twin ? "twin" : "no twin",
+                    k.split_half ? "split-half" : null,
+                    k.replays.length > 0 ? `${k.replays.length} replay${k.replays.length === 1 ? "" : "s"}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   {state.shown === k.name ? " · shown" : ""}
                 </span>
               </li>

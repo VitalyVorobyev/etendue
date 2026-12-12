@@ -104,7 +104,6 @@ export function SurfaceEditor({
   /** Apply a change of `field`; `null` for a read-only view. */
   set: ((t: TargetSpec, field: string) => void) | null;
 }) {
-  const surface = target.surface ?? null;
   const put = (next: SurfaceSpec | null, field: string) => {
     if (!set) return;
     if (next) set({ ...target, surface: next }, field);
@@ -113,143 +112,166 @@ export function SurfaceEditor({
       set(rest, field);
     }
   };
+  return (
+    <Section title="Surface">
+      <SurfaceFields surface={target.surface ?? null} put={set ? put : null} optional />
+    </Section>
+  );
+}
+
+/**
+ * The fields of a surface (`SurfaceEditor`'s, and a replay cell's, P24e): its reflectances, its
+ * specular interface and its cover. `optional`: the surface itself may be turned off (a target's;
+ * a cell always has one).
+ */
+export function SurfaceFields({
+  surface,
+  put,
+  optional = false,
+}: {
+  surface: SurfaceSpec | null;
+  /** Apply a change of `field` (`null`: no surface); `null` for a read-only view. */
+  put: ((next: SurfaceSpec | null, field: string) => void) | null;
+  optional?: boolean;
+}) {
   const specular = surface?.specular ?? null;
   const cover = surface?.cover ?? null;
+  const set = (next: SurfaceSpec | null, field: string) => put?.(next, field);
   const setSpecular = (s: Specular | null, field: string) => {
     if (!surface) return;
     const { specular: _, ...rest } = surface;
-    put(s ? { ...rest, specular: s } : rest, field);
+    set(s ? { ...rest, specular: s } : rest, field);
   };
   const setCover = (c: Cover | null, field: string) => {
     if (!surface) return;
     const { cover: _, ...rest } = surface;
-    put(c ? { ...rest, cover: c } : rest, field);
+    set(c ? { ...rest, cover: c } : rest, field);
   };
-  const disabled = set === null;
+  const disabled = put === null;
   return (
-    <Section title="Surface">
-      <div className="space-y-2">
+    <div className="space-y-2">
+      {optional && (
         <Switch
           checked={surface !== null}
           disabled={disabled}
-          onCheckedChange={(on) => put(on ? DEFAULT_SURFACE : null, "surface")}
+          onCheckedChange={(on) => set(on ? DEFAULT_SURFACE : null, "surface")}
           label="Surface optics"
           description="Reflectances at the cell's wavelength; off, renders use fixed ink and paper."
         />
-        {surface && (
-          <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
-            <Num
-              disabled={disabled}
-              label="white"
-              title="White reflectance (diffuse)"
-              value={surface.white_reflectance}
-              min={0}
-              max={1}
-              precision={3}
-              onChange={(v) => put(setReflectance(surface, "white", v), "white reflectance")}
-            />
-            <Num
-              disabled={disabled}
-              label="black"
-              title="Black reflectance (diffuse), at most the white"
-              value={surface.black_reflectance}
-              min={0}
-              max={1}
-              precision={3}
-              onChange={(v) => put(setReflectance(surface, "black", v), "black reflectance")}
-            />
-          </div>
-        )}
-        {surface && (
-          <Switch
-            checked={specular !== null}
+      )}
+      {surface && (
+        <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
+          <Num
             disabled={disabled}
-            onCheckedChange={(on) => setSpecular(on ? DEFAULT_SPECULAR : null, "specular")}
-            label="Specular interface"
-            description="The surface's own glossy front (a film, a laminate)."
+            label="white"
+            title="White reflectance (diffuse)"
+            value={surface.white_reflectance}
+            min={0}
+            max={1}
+            precision={3}
+            onChange={(v) => set(setReflectance(surface, "white", v), "white reflectance")}
           />
-        )}
-        {specular && (
-          <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
-            <Num
+          <Num
+            disabled={disabled}
+            label="black"
+            title="Black reflectance (diffuse), at most the white"
+            value={surface.black_reflectance}
+            min={0}
+            max={1}
+            precision={3}
+            onChange={(v) => set(setReflectance(surface, "black", v), "black reflectance")}
+          />
+        </div>
+      )}
+      {surface && (
+        <Switch
+          checked={specular !== null}
+          disabled={disabled}
+          onCheckedChange={(on) => setSpecular(on ? DEFAULT_SPECULAR : null, "specular")}
+          label="Specular interface"
+          description="The surface's own glossy front (a film, a laminate)."
+        />
+      )}
+      {specular && (
+        <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
+          <Num
+            disabled={disabled}
+            label="index"
+            title="Specular refractive index"
+            value={specular.refractive_index}
+            min={1.001}
+            max={4}
+            precision={3}
+            onChange={(refractive_index) => setSpecular({ ...specular, refractive_index }, "specular index")}
+          />
+          <Lobe
+            disabled={disabled}
+            label="Specular lobe"
+            value={specular.lobe_fwhm_rad}
+            onChange={(lobe_fwhm_rad) => setSpecular({ ...specular, lobe_fwhm_rad }, "specular lobe")}
+          />
+        </div>
+      )}
+      {surface && (
+        <Switch
+          checked={cover !== null}
+          disabled={disabled}
+          onCheckedChange={(on) => setCover(on ? DEFAULT_COVER : null, "cover")}
+          label="Cover"
+          description="A transparent protective layer over the pattern."
+        />
+      )}
+      {cover && (
+        <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
+          <Num
+            disabled={disabled}
+            label="thickness"
+            title="Cover thickness"
+            value={cover.thickness_m}
+            scale={1000}
+            unit="mm"
+            min={0.01}
+            precision={2}
+            onChange={(thickness_m) => setCover({ ...cover, thickness_m }, "cover thickness")}
+          />
+          <Num
+            disabled={disabled}
+            label="index"
+            title="Cover refractive index"
+            value={cover.refractive_index ?? 1.5}
+            min={1.001}
+            max={4}
+            precision={3}
+            onChange={(refractive_index) => setCover({ ...cover, refractive_index }, "cover index")}
+          />
+          <Row label="finish">
+            <Select
+              aria-label="Cover finish"
+              value={cover.finish.type}
               disabled={disabled}
-              label="index"
-              title="Specular refractive index"
-              value={specular.refractive_index}
-              min={1.001}
-              max={4}
-              precision={3}
-              onChange={(refractive_index) => setSpecular({ ...specular, refractive_index }, "specular index")}
+              options={[
+                { value: "clear", label: "Clear" },
+                { value: "anti_glare", label: "Anti-glare" },
+              ]}
+              onValueChange={(type) =>
+                type !== "" &&
+                type !== cover.finish.type &&
+                setCover({ ...cover, finish: type === "clear" ? { type: "clear" } : ANTI_GLARE }, "cover finish")
+              }
             />
+          </Row>
+          {cover.finish.type === "anti_glare" && (
             <Lobe
               disabled={disabled}
-              label="Specular lobe"
-              value={specular.lobe_fwhm_rad}
-              onChange={(lobe_fwhm_rad) => setSpecular({ ...specular, lobe_fwhm_rad }, "specular lobe")}
+              label="Anti-glare lobe"
+              value={cover.finish.lobe_fwhm_rad}
+              onChange={(lobe_fwhm_rad) =>
+                setCover({ ...cover, finish: { type: "anti_glare", lobe_fwhm_rad } }, "cover lobe")
+              }
             />
-          </div>
-        )}
-        {surface && (
-          <Switch
-            checked={cover !== null}
-            disabled={disabled}
-            onCheckedChange={(on) => setCover(on ? DEFAULT_COVER : null, "cover")}
-            label="Cover"
-            description="A transparent protective layer over the pattern."
-          />
-        )}
-        {cover && (
-          <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
-            <Num
-              disabled={disabled}
-              label="thickness"
-              title="Cover thickness"
-              value={cover.thickness_m}
-              scale={1000}
-              unit="mm"
-              min={0.01}
-              precision={2}
-              onChange={(thickness_m) => setCover({ ...cover, thickness_m }, "cover thickness")}
-            />
-            <Num
-              disabled={disabled}
-              label="index"
-              title="Cover refractive index"
-              value={cover.refractive_index ?? 1.5}
-              min={1.001}
-              max={4}
-              precision={3}
-              onChange={(refractive_index) => setCover({ ...cover, refractive_index }, "cover index")}
-            />
-            <Row label="finish">
-              <Select
-                aria-label="Cover finish"
-                value={cover.finish.type}
-                disabled={disabled}
-                options={[
-                  { value: "clear", label: "Clear" },
-                  { value: "anti_glare", label: "Anti-glare" },
-                ]}
-                onValueChange={(type) =>
-                  type !== "" &&
-                  type !== cover.finish.type &&
-                  setCover({ ...cover, finish: type === "clear" ? { type: "clear" } : ANTI_GLARE }, "cover finish")
-                }
-              />
-            </Row>
-            {cover.finish.type === "anti_glare" && (
-              <Lobe
-                disabled={disabled}
-                label="Anti-glare lobe"
-                value={cover.finish.lobe_fwhm_rad}
-                onChange={(lobe_fwhm_rad) =>
-                  setCover({ ...cover, finish: { type: "anti_glare", lobe_fwhm_rad } }, "cover lobe")
-                }
-              />
-            )}
-          </div>
-        )}
-      </div>
-    </Section>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -5,7 +5,26 @@
 
 import { describe, expect, it } from "vitest";
 
-import { deg, metres, mm, mW, percent, px, seconds, um, us, withUnit } from "./units";
+import {
+  deg,
+  fromDeg,
+  fromMm,
+  fromMs,
+  fromUm,
+  metres,
+  mm,
+  mW,
+  percent,
+  px,
+  seconds,
+  toDeg,
+  toMm,
+  toMs,
+  toUm,
+  um,
+  us,
+  withUnit,
+} from "./units";
 
 const sources = import.meta.glob(["./**/*.ts", "./**/*.tsx", "!./**/*.test.ts", "!./**/*.d.ts", "!./units.ts"], {
   query: "?raw",
@@ -35,6 +54,27 @@ describe("units", () => {
     expect(mm(-1e-6)).toBe("0.0 mm");
     expect(px(Number.NaN)).toBe("—");
     expect(withUnit(Number.POSITIVE_INFINITY, 1, "mm")).toBe("—");
+  });
+
+  it("converts a field's display unit to SI and back, landing on the document's doubles", () => {
+    // A typed value is the double its decimal reads as (the cells' radii, pitch, exposure, lobe).
+    expect(fromMm(125)).toBe(0.125);
+    expect(fromMm(350)).toBe(0.35);
+    expect(fromMm(1.6)).toBe(0.0016);
+    expect(fromUm(5)).toBe(0.000005);
+    expect(fromMs(0.01)).toBe(0.00001);
+    expect(fromDeg(15)).toBe(0.2617993877991494);
+    expect(fromDeg(30)).toBe(0.5235987755982988);
+    // And a document's value shows as its decimal, and comes back unchanged.
+    for (const m of [0.125, 0.35, 0.0016, 0.2, 1.5]) {
+      expect(fromMm(toMm(m))).toBe(m);
+    }
+    expect(toMm(0.35)).toBe(350);
+    expect(toUm(0.000005)).toBe(5);
+    expect(fromUm(toUm(0.00000586))).toBe(0.00000586);
+    expect(toMs(0.1)).toBe(100);
+    expect(fromMs(toMs(0.1))).toBe(0.1);
+    expect(fromDeg(toDeg(0.2617993877991494))).toBe(0.2617993877991494);
   });
 
   it("is the only place a unit is appended to a number", () => {

@@ -112,6 +112,8 @@ export interface KeptReal {
   real: boolean;
   twin: boolean;
   split_half: boolean;
+  /** The replays kept under `replays/`, by name (P24e). */
+  replays: string[];
 }
 
 /** How a native run ended. */
