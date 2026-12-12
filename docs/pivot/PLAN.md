@@ -94,7 +94,8 @@ under light it did not have.
     every cell; not identified.
   - The biased "direct" cover transport was prototyped and dropped: 10 % low on the paper after
     its exact n² correction.
-- **Next:** P24e, the studio's replay panel (in progress).
+- **P24e — the studio's replay panel** (#109): the Real workspace's Replay view, a real run replayed
+  under a light table from the studio.
 
 ### P22a — Robot self-occlusion
 
