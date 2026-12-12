@@ -260,7 +260,11 @@ uniform disc on an untilted sensor and the projective image of one on a tilted s
 operator draws that shape: from the footprint's covariance and centroid it recovers the
 projective disc with those moments (`B u / (1 − γ·u)` for `u` in the unit disc), then corrects it
 by an affine map so its first two moments are exact. A Gaussian of the same σ would round every
-edge off differently: a disc's edge spread is steeper.
+edge off differently: a disc's edge spread is steeper. The centroid moves for two reasons, drawn
+differently: perspective (a tilted sensor pushes the footprint's edge to one side) shapes the
+disc, and the pupil's uneven fill (a Lambertian target is brighter through one side of the pupil)
+is a density ramp across an unmoved disc. On an untilted sensor the offset is all fill; drawn as
+perspective, it moved ring centres by 0.006 px at σ 4 px.
 
 **Which point, at which depth.**
 - **The target**, where the pixel's ray meets a flat target (a printed board or ring grid, within
@@ -306,8 +310,8 @@ centroid offset, and the detector may move it further on an asymmetric PSF. That
 what the images show, never folded into `gt.json`: it is measured as the detector's bias.
 
 API: `etendue-synth::blur` (feature `images`): `BlurCamera` (the field of a camera from its
-optics and calibrated model), `PsfField` (a per-pixel covariance and centroid, which another
-simulator can fill with its own), `BlurOperator::apply` / `apply_supersampled`,
+optics and calibrated model), `PsfField` (a per-pixel covariance and centroid, with the fill's
+part of the centroid if known, which another simulator can fill with its own), `BlurOperator::apply` / `apply_supersampled`,
 `remap_subpixels`, `remap_depth`; `blur::reference::Planar` (the exact image of a planar target).
 
 API: `etendue-optics` (re-exported by `etendue-core::optics`) `CameraOptics::coc_px`,

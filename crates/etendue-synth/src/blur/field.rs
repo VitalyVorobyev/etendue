@@ -13,12 +13,22 @@ use crate::{Error, Result};
 /// `etendue-optics`'s `CameraOptics::defocus_footprint` gives both numbers for a point; a
 /// consumer with its own depth map and camera fills the field from it ([`PsfField::set`]), or
 /// lets [`crate::blur::BlurCamera`] do it for a calibrated camera and its scene.
+///
+/// The centroid moves for two reasons the kernel draws differently: perspective (a tilted
+/// sensor's footprint is a projected disc, its edge pushed and its density thinned on one side)
+/// and the pupil's uneven fill (a Lambertian target or a point source: the same disc, brighter on
+/// one side). [`PsfField::set`] takes the whole offset as perspective, right for a tilted sensor
+/// and a uniformly filled pupil; [`PsfField::set_with_fill`] names the part that is the fill's.
+/// On an untilted sensor the offset is all fill, and drawing it as perspective moves the
+/// footprint's edges by about three times the offset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PsfField {
     width: u32,
     height: u32,
     covariance: Vec<[f64; 3]>,
     centroid: Vec<[f64; 2]>,
+    /// The part of `centroid` the pupil's uneven fill gives.
+    fill: Vec<[f64; 2]>,
 }
 
 impl PsfField {
@@ -31,6 +41,7 @@ impl PsfField {
             height,
             covariance: vec![[0.0; 3]; n],
             centroid: vec![[0.0; 2]; n],
+            fill: vec![[0.0; 2]; n],
         }
     }
 
@@ -64,6 +75,24 @@ impl PsfField {
         covariance_px2: [f64; 3],
         centroid_px: [f64; 2],
     ) -> Result<()> {
+        self.set_with_fill(x, y, covariance_px2, centroid_px, [0.0; 2])
+    }
+
+    /// [`PsfField::set`], with `fill_px` the part of the centroid's offset that the pupil's
+    /// uneven fill gives (type docs): the kernel draws it as a density ramp across the
+    /// footprint, the rest as perspective.
+    ///
+    /// # Errors
+    ///
+    /// As [`PsfField::set`], and for a fill offset that is not finite.
+    pub fn set_with_fill(
+        &mut self,
+        x: u32,
+        y: u32,
+        covariance_px2: [f64; 3],
+        centroid_px: [f64; 2],
+        fill_px: [f64; 2],
+    ) -> Result<()> {
         if x >= self.width || y >= self.height {
             return Err(Error::InvalidInput(format!(
                 "pixel ({x}, {y}) is outside a {}×{} PSF field",
@@ -74,6 +103,7 @@ impl PsfField {
         let finite = covariance_px2
             .iter()
             .chain(&centroid_px)
+            .chain(&fill_px)
             .all(|v| v.is_finite());
         let psd = a >= -1e-12 && d >= -1e-12 && a * d - b * b >= -1e-12 * (1.0 + a * d);
         if !(finite && psd) {
@@ -85,6 +115,7 @@ impl PsfField {
         let i = self.index(x, y);
         self.covariance[i] = [a.max(0.0), b, d.max(0.0)];
         self.centroid[i] = centroid_px;
+        self.fill[i] = fill_px;
         Ok(())
     }
 
@@ -100,12 +131,24 @@ impl PsfField {
         (self.covariance[i], self.centroid[i])
     }
 
-    /// The PSF of the pixel nearest `(x, y)` (coordinates clamped to the image).
-    pub(crate) fn clamped(&self, x: i64, y: i64) -> ([f64; 3], [f64; 2]) {
+    /// Pixel `(x, y)`'s fill offset (px; [`PsfField::set_with_fill`]).
+    ///
+    /// # Panics
+    ///
+    /// For a pixel outside the image.
+    #[must_use]
+    pub fn fill(&self, x: u32, y: u32) -> [f64; 2] {
+        assert!(x < self.width && y < self.height, "pixel outside the field");
+        self.fill[self.index(x, y)]
+    }
+
+    /// The PSF of the pixel nearest `(x, y)` (coordinates clamped to the image): covariance,
+    /// centroid offset, fill offset.
+    pub(crate) fn clamped(&self, x: i64, y: i64) -> ([f64; 3], [f64; 2], [f64; 2]) {
         let x = x.clamp(0, i64::from(self.width) - 1) as usize;
         let y = y.clamp(0, i64::from(self.height) - 1) as usize;
         let i = y * self.width as usize + x;
-        (self.covariance[i], self.centroid[i])
+        (self.covariance[i], self.centroid[i], self.fill[i])
     }
 
     /// The largest reach of any pixel's kernel: twice the largest σ of an eigen-direction (the
@@ -157,6 +200,14 @@ mod tests {
         assert!(
             (f.max_reach() - (2.0 * (1.5 + (0.25 + 0.25f64).sqrt()).sqrt() + 0.2)).abs() < 1e-12
         );
-        assert_eq!(f.clamped(-3, 9), f.get(0, 2));
+        let (cov, c) = f.get(0, 2);
+        assert_eq!(f.clamped(-3, 9), (cov, c, [0.0; 2]));
+        f.set_with_fill(2, 1, [1.0, 0.0, 1.0], [0.1, 0.0], [0.04, 0.0])
+            .unwrap();
+        assert_eq!(f.fill(2, 1), [0.04, 0.0]);
+        assert!(
+            f.set_with_fill(2, 1, [1.0, 0.0, 1.0], [0.1, 0.0], [f64::NAN, 0.0])
+                .is_err()
+        );
     }
 }

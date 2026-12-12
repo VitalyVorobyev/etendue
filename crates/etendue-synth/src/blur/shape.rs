@@ -17,9 +17,10 @@
 //! `B = Σ^(½) R M^(−½)` with `R` the rotation turning `e₁` onto `Σ^(−½) c`.
 //!
 //! A pupil filled unevenly (a Lambertian target, a point source) moves the centroid too, by a
-//! density ramp without the edge's move; this shape reads that as perspective. It is two orders
-//! below the perspective term for a tilted sensor (`etendue-optics`'s `PupilWeighting` docs) and,
-//! for an untilted one, moves the edge by `≈ 4|c|`, a few thousandths of a pixel.
+//! density ramp without the edge's move. Read as perspective it would move the edge by `≈ 4|c|`;
+//! so the shape is built from the perspective part of the offset only, and the kernel adds the
+//! fill's part as a ramp ([`crate::blur::PsfField::set_with_fill`]). On an untilted sensor the
+//! offset is all fill: G25.2 measured 0.006 px of ring-centre bias at σ 4 px before the split.
 
 /// The largest `|γ|` the shape takes: a centroid offset beyond it gets this `|γ|` (and its
 /// moments from the affine correction of [`crate::blur::kernel`]).

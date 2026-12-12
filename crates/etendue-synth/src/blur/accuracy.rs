@@ -223,3 +223,90 @@ mod against_reference {
         }
     }
 }
+
+mod reference_fill {
+    use super::super::reference::{Fill, Planar};
+    use etendue_core::optics::{Lens, PhysicalCamera, PupilWeighting};
+    use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
+    use vision_calibration_core::{
+        CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
+    };
+
+    fn centroid(img: &[f64], w: u32) -> [f64; 2] {
+        let (mut s, mut sx, mut sy) = (0.0, 0.0, 0.0);
+        for (k, v) in img.iter().enumerate() {
+            let (x, y) = ((k % w as usize) as f64, (k / w as usize) as f64);
+            s += v;
+            sx += v * x;
+            sy += v * y;
+        }
+        [sx / s, sy / s]
+    }
+
+    /// A small spot on a plane turned 20°, focused before and beyond it: the reference's
+    /// Lambertian image moves its centroid from the uniform one's by the footprint's centroid
+    /// shift, which flips with the side of focus. (Normalising each receiving pixel by its own
+    /// pupil weight instead added a shift of the same sign on both sides.)
+    #[test]
+    fn the_references_lambertian_fill_moves_a_spot_as_the_footprint_does() {
+        let (w, h) = (48u32, 40u32);
+        let as_built = CameraParams::new(
+            ProjectionParams::Pinhole,
+            DistortionParams::None,
+            SensorParams::Identity,
+            FxFyCxCy {
+                fx: 1.0,
+                fy: 1.0,
+                cx: 23.5,
+                cy: 19.5,
+            },
+        );
+        let rot = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), 0.35);
+        let proj_se3_plane = Isometry3::from_parts(Translation3::new(0.0, 0.0, 0.4), rot);
+        let spot = |p: [f64; 2]| {
+            if p[0].abs() < 5e-5 && p[1].abs() < 5e-5 {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        for focus in [0.33, 0.55] {
+            let cam =
+                PhysicalCamera::new(Lens::new(0.012, 2.0), 5e-6, focus, [0.0, 0.0], &as_built)
+                    .unwrap();
+            let optics = cam.optics().clone();
+            let planar = |fill| Planar {
+                optics: &optics,
+                mech_se3_plane: optics.mech_se3_projection() * proj_se3_plane,
+                radiance: &spot,
+                fill,
+            };
+            let sharp = planar(Fill::Uniform)
+                .raster(w, h, 16, 3, 16)
+                .unwrap()
+                .sharp(16)
+                .unwrap();
+            let u = centroid(&planar(Fill::Uniform).image(&sharp, 4096, 0.0).unwrap(), w);
+            let l = centroid(
+                &planar(Fill::Lambertian).image(&sharp, 4096, 0.0).unwrap(),
+                w,
+            );
+            let point = optics.mech_se3_projection() * (proj_se3_plane * Point3::origin());
+            let shift = |weighting| {
+                optics
+                    .defocus_footprint(&point, &weighting)
+                    .unwrap()
+                    .centroid_offset_px
+            };
+            let want = shift(PupilWeighting::Lambertian {
+                normal: -((optics.mech_se3_projection() * proj_se3_plane) * Vector3::z()),
+            }) - shift(PupilWeighting::Uniform);
+            let got = [l[0] - u[0], l[1] - u[1]];
+            assert!(want.norm() > 1e-3, "focus {focus}: a shift of {want:?}");
+            assert!(
+                (got[0] - want.x).abs() < 2e-4 && (got[1] - want.y).abs() < 2e-4,
+                "focus {focus}: {got:?} vs {want:?}"
+            );
+        }
+    }
+}

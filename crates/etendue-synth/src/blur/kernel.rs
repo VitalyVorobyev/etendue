@@ -138,37 +138,77 @@ pub(crate) fn sqrt_psd(c: [f64; 3]) -> ([f64; 3], f64) {
     ([s1 * cc + s2 * ss, (s1 - s2) * cs, s1 * ss + s2 * cc], l1)
 }
 
-/// The discrete defocus kernel of one pixel: the projective disc with covariance `cov` (px²)
-/// whose centroid lies `centroid` (px) from the chief ray ([`crate::blur::shape`]), integrated
-/// against the Keys cubic. Written into `out` (row-major, `size × size`, the chief ray at the
-/// centre tap `(size/2, size/2)`); returns `size`.
-///
-/// The disc rule's nodes are mapped onto the shape, then moved by the affine map that gives
-/// their weighted mean and covariance exactly `centroid` and `cov` (the map is non-linear, so the
-/// rule alone has them only to its quadrature error): the kernel's first two moments are exact.
-/// `rule` must sample the unit disc at the spacing the shape needs ([`node_counts`]).
-pub(crate) fn defocus_kernel(
-    shape: &Shape,
-    cov: [f64; 3],
-    centroid: [f64; 2],
-    rule: &DiscRule,
-    nodes: &mut Vec<[f64; 2]>,
-    out: &mut Vec<f64>,
-) -> usize {
-    nodes.clear();
+/// The buffers [`defocus_kernel`] reuses: the nodes on the image, their weights, the kernel.
+#[derive(Default)]
+pub(crate) struct KernelScratch {
+    nodes: Vec<[f64; 2]>,
+    weights: Vec<f64>,
+    pub(crate) kernel: Vec<f64>,
+}
+
+/// The weighted mean and covariance `[xx, xy, yy]` of `nodes`.
+fn node_moments(nodes: &[[f64; 2]], weights: &[f64]) -> ([f64; 2], [f64; 3]) {
     let mut mean = [0.0; 2];
-    for (u, &w) in rule.points.iter().zip(&rule.weight) {
-        let x = shape.map(*u);
+    for (x, &w) in nodes.iter().zip(weights) {
         mean[0] += w * x[0];
         mean[1] += w * x[1];
-        nodes.push(x);
     }
     let mut c = [0.0; 3];
-    for (x, &w) in nodes.iter().zip(&rule.weight) {
+    for (x, &w) in nodes.iter().zip(weights) {
         let (dx, dy) = (x[0] - mean[0], x[1] - mean[1]);
         c[0] += w * dx * dx;
         c[1] += w * dx * dy;
         c[2] += w * dy * dy;
+    }
+    (mean, c)
+}
+
+/// The discrete defocus kernel of one pixel: the projective disc ([`crate::blur::shape`],
+/// `shape`, built from the covariance and the perspective part of the offset), brightened along
+/// the fill offset `fill` (px) by a linear density ramp, with covariance `cov` (px²) and centroid
+/// `centroid` (px) from the chief ray, integrated against the Keys cubic. Written into
+/// `scratch.kernel` (row-major, `size × size`, the chief ray at the centre tap
+/// `(size/2, size/2)`); returns `size`.
+///
+/// The disc rule's nodes are mapped onto the shape; the ramp `1 + a·(x − x̄)` that moves their
+/// mean by `fill` reweights them (`a = Σ_n⁻¹ fill`, clamped to stay positive); then the affine
+/// map that gives their weighted mean and covariance exactly `centroid` and `cov` moves them (the
+/// map is non-linear, so the rule alone has them only to its quadrature error): the kernel's
+/// first two moments are exact. `rule` must sample the unit disc at the spacing the shape needs
+/// ([`node_counts`]).
+pub(crate) fn defocus_kernel(
+    shape: &Shape,
+    cov: [f64; 3],
+    centroid: [f64; 2],
+    fill: [f64; 2],
+    rule: &DiscRule,
+    scratch: &mut KernelScratch,
+) -> usize {
+    let KernelScratch {
+        nodes,
+        weights,
+        kernel: out,
+    } = scratch;
+    nodes.clear();
+    nodes.extend(rule.points.iter().map(|u| shape.map(*u)));
+    weights.clear();
+    weights.extend_from_slice(&rule.weight);
+    let (mut mean, mut c) = node_moments(nodes, weights);
+    let det = c[0] * c[2] - c[1] * c[1];
+    if fill != [0.0; 2] && det > 1e-12 * (c[0] + c[2]).powi(2) && det > 0.0 {
+        let a = [
+            (c[2] * fill[0] - c[1] * fill[1]) / det,
+            (c[0] * fill[1] - c[1] * fill[0]) / det,
+        ];
+        let mut total = 0.0;
+        for (x, w) in nodes.iter().zip(weights.iter_mut()) {
+            *w *= (1.0 + a[0] * (x[0] - mean[0]) + a[1] * (x[1] - mean[1])).max(0.0);
+            total += *w;
+        }
+        for w in weights.iter_mut() {
+            *w /= total;
+        }
+        (mean, c) = node_moments(nodes, weights);
     }
     // L = Σ_t^½ Σ_n^(−½), when the nodes span the plane.
     let (target_root, _) = sqrt_psd(cov);
@@ -208,7 +248,7 @@ pub(crate) fn defocus_kernel(
     out.clear();
     out.resize(size * size, 0.0);
     let half = reach as f64;
-    for (x, &w) in nodes.iter().zip(&rule.weight) {
+    for (x, &w) in nodes.iter().zip(weights.iter()) {
         let (bx, wx) = keys_taps(half + x[0]);
         let (by, wy) = keys_taps(half + x[1]);
         for (dy, &vy) in wy.iter().enumerate() {
@@ -302,10 +342,18 @@ mod tests {
         let (a, _) = (2.0 * sqrt_psd(cov).1.sqrt(), 0);
         let (n_r, n_t) = node_counts(a, DEFAULT_NODE_SPACING_PX);
         let rule = DiscRule::new(n_r, n_t);
-        let (mut out, mut nodes) = (Vec::new(), Vec::new());
-        for c in [[0.0, 0.0], [0.07, -0.11], [-0.2, 0.15], [0.37, -0.81]] {
-            let shape = Shape::from_moments(cov, c);
-            let size = defocus_kernel(&shape, cov, c, &rule, &mut nodes, &mut out);
+        let mut scratch = KernelScratch::default();
+        for (c, fill) in [
+            ([0.0, 0.0], [0.0, 0.0]),
+            ([0.07, -0.11], [0.0, 0.0]),
+            ([-0.2, 0.15], [0.0, 0.0]),
+            ([0.37, -0.81], [0.0, 0.0]),
+            ([0.05, -0.02], [0.05, -0.02]),
+            ([0.3, 0.1], [-0.04, 0.03]),
+        ] {
+            let shape = Shape::from_moments(cov, [c[0] - fill[0], c[1] - fill[1]]);
+            let size = defocus_kernel(&shape, cov, c, fill, &rule, &mut scratch);
+            let out = &scratch.kernel;
             let half = (size / 2) as f64;
             let mut m = [0.0; 6];
             for (i, w) in out.iter().enumerate() {

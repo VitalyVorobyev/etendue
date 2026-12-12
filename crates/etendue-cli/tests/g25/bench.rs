@@ -34,7 +34,8 @@ pub const SCALE: u32 = 4;
 /// The reference's raster: nodes per pixel side, N-rooks points per node side; pupil samples.
 pub const FINE: u32 = 16;
 pub const SUB: u32 = 3;
-pub const SAMPLES: u64 = 4096;
+/// 16384 antithetic pupil samples: ring centres within 0.002 px of 65536 samples' at σ 2–4 px.
+pub const SAMPLES: u64 = 16384;
 
 pub struct Target {
     pub name: &'static str,

@@ -241,7 +241,9 @@ impl BlurCamera {
     /// A surface fills the pupil as a Lambertian element facing the camera
     /// ([`PupilWeighting::Lambertian`]): the uniform footprint is exact at every pixel, and the
     /// weighting's correction to it is interpolated bilinearly from a grid of
-    /// [`GRID_STEP_PX`]. A depth-map point fills it uniformly (its normal is unknown).
+    /// [`GRID_STEP_PX`]; the correction's centroid shift is the field's fill offset
+    /// ([`PsfField::set_with_fill`]). A depth-map point fills it uniformly (its normal is
+    /// unknown).
     ///
     /// # Errors
     ///
@@ -294,14 +296,18 @@ impl BlurCamera {
                         })
                     });
                 let psf = if let Some((k, (point, _))) = hit {
-                    let mut psf = self.uniform(&point);
-                    if let Some((c, cov)) = psf.as_mut() {
+                    let mut psf = self
+                        .uniform(&point)
+                        .map(|(c, cov)| (c, cov, Vector2::zeros()));
+                    if let Some((c, cov, fill)) = psf.as_mut() {
                         let corners = corrections[k].corners(px.x, px.y);
                         if corners.iter().all(|(v, _)| v.is_some()) {
                             for (v, w) in corners {
                                 let v = v.expect("checked");
                                 c[0] += w * v[0];
                                 c[1] += w * v[1];
+                                fill[0] += w * v[0];
+                                fill[1] += w * v[1];
                                 cov[(0, 0)] += w * v[2];
                                 cov[(0, 1)] += w * v[3];
                                 cov[(1, 0)] += w * v[3];
@@ -314,21 +320,21 @@ impl BlurCamera {
                     match (ray, z) {
                         (Some(d), Some(z)) if z.is_finite() && z > 0.0 => self
                             .uniform(&Point3::from(d * (z / d.z)))
-                            .map(|p| (p, false)),
+                            .map(|(c, cov)| ((c, cov, Vector2::zeros()), false)),
                         _ => None,
                     }
                 };
                 match psf {
-                    Some(((c, cov), on_surface)) => {
+                    Some(((c, cov, fill), on_surface)) => {
                         let j = self.jacobian.at(px.x, px.y);
                         let j = Matrix2::new(j[0], j[1], j[2], j[3]);
-                        let (c, cov) = (j * c, j * cov * j.transpose());
+                        let (c, cov, fill) = (j * c, j * cov * j.transpose(), j * fill);
                         // The interpolated weighting correction can leave a covariance that is
                         // a rounding below zero where the footprint vanishes (the plane of best
                         // focus): the nearest positive semi-definite one.
                         let cov =
                             psd([cov[(0, 0)], 0.5 * (cov[(0, 1)] + cov[(1, 0)]), cov[(1, 1)]]);
-                        field.set(x, y, cov, [c.x, c.y])?;
+                        field.set_with_fill(x, y, cov, [c.x, c.y], [fill.x, fill.y])?;
                         if on_surface {
                             sources.surface += 1;
                         } else {

@@ -387,11 +387,20 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   focus plane 9.0e-15; the old circle of confusion 13.7 % RMS, 47.6 % max as σ;
   [record](../measurements/g25_1_psf_model.md)); G0.1, G10, G11 re-run
   ([record](../measurements/p25a_rerun.md)).
-- **P25b — image blur in the replay.** A per-pixel PSF from `etendue-optics` (the defocus
-  footprint's moments and centroid, Airy, the camera's floor), applied in linear radiance to the
-  remapped sensor image before the sensor model; depth analytic from the target plane, from the
-  Z pass elsewhere. Its reference: pupil sampling, each pupil sample a homography of one sharp
-  render (exact for a planar target). Rendering, so in `etendue-synth`, the math in the crate.
+- **P25b — image blur in the replay** (`p25b/image-blur`, PR 1 in review). A per-pixel PSF from
+  `etendue-optics` (the defocus footprint's moments and centroid, Airy, the camera's floor),
+  applied in linear radiance to the remapped sensor image before the sensor model; depth analytic
+  from the target plane, from the Z pass elsewhere (occluders by the Z pass). The kernel is the
+  footprint's shape (a projective disc, moments made exact), drawn by a polar rule through the
+  Keys cubic (moments exact at every sub-pixel phase), scattered at the coarsest supersampling
+  level that resolves it. Its reference: pupil sampling, each pupil sample a homography of one
+  sharp render (exact for a planar target). `etendue-synth::blur` (`BlurCamera`, `PsfField`,
+  `BlurOperator`, `blur::reference`); the photometric document's `blur`; the replay cell's
+  version 2 `blur` (each camera keeps its calibrated projection, `blur_optics`). Blur off is byte
+  for byte. PLAN_G25_2. **G25.4 pass** (Cycles' depth of field, σ within 0.51 %;
+  [record](../measurements/g25_4_cycles_dof.md)); **G25.6 pass** (|c| ≤ 0.014;
+  [record](../measurements/g25_6_blur_shift.md)). PR 2 (`etendue real blur`, G25.5, eye-in-hand
+  `placement: auto`) waits for review.
 - **P25c — release** of the crate and the blur (etendue's version train). 0.4.0 breaks
   `etendue-core`'s optics API (the CHANGELOG lists it): `PhysicalCamera` without `Deref`
   (`optics()`), `plane_of_best_focus` infallible (a `FocusPlane`), `tilt()` → `physical_tilt()`,

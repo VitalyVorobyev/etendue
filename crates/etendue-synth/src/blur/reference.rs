@@ -22,7 +22,7 @@
 //!
 //! The integral over the pupil and the Gaussian is a quasi-Monte-Carlo rule of `samples` points
 //! (a Halton sequence: the pupil by the concentric map of the unit square onto the disc, the
-//! Gaussian by Box–Muller). `S` is integrated over the pixel by the trapezoid rule on a grid of
+//! Gaussian by Box–Muller), in antithetic pairs so that the rule's odd moments vanish exactly. `S` is integrated over the pixel by the trapezoid rule on a grid of
 //! `fine` points per pixel side and read between its nodes bilinearly. Its accuracy is measured
 //! by convergence (doubling both) in the G25.2 record.
 
@@ -222,6 +222,64 @@ fn homography(a: &[Point2<f64>; 4], b: &[Point2<f64>; 4]) -> Option<Matrix3<f64>
     ))
 }
 
+/// A source's mean pupil weight W, on a grid of pixels (every [`MeanWeight::STEP`] px, a margin
+/// of [`MeanWeight::MARGIN`] px around the image), read bilinearly: W varies by parts in 10⁴ per
+/// pixel, smoothly.
+struct MeanWeight {
+    columns: usize,
+    rows: usize,
+    values: Vec<f64>,
+}
+
+impl MeanWeight {
+    const STEP: f64 = 8.0;
+    const MARGIN: f64 = 64.0;
+
+    /// `w(q)` at the grid's pixels; a node where it is `None` takes the mean of the others.
+    fn new(width: u32, height: u32, w: impl Fn(&Point2<f64>) -> Option<f64> + Sync) -> Self {
+        let span =
+            |n: u32| ((f64::from(n) - 1.0 + 2.0 * Self::MARGIN) / Self::STEP).ceil() as usize + 1;
+        let (columns, rows) = (span(width), span(height));
+        let values: Vec<Option<f64>> = parallel_rows(rows, |j| {
+            (0..columns)
+                .map(|i| {
+                    w(&Point2::new(
+                        i as f64 * Self::STEP - Self::MARGIN,
+                        j as f64 * Self::STEP - Self::MARGIN,
+                    ))
+                })
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        let known: Vec<f64> = values.iter().flatten().copied().collect();
+        let fallback = if known.is_empty() {
+            1.0
+        } else {
+            known.iter().sum::<f64>() / known.len() as f64
+        };
+        Self {
+            columns,
+            rows,
+            values: values.into_iter().map(|v| v.unwrap_or(fallback)).collect(),
+        }
+    }
+
+    fn at(&self, x: f64, y: f64) -> f64 {
+        let fx = ((x + Self::MARGIN) / Self::STEP).clamp(0.0, (self.columns - 1) as f64);
+        let fy = ((y + Self::MARGIN) / Self::STEP).clamp(0.0, (self.rows - 1) as f64);
+        let (i, j) = (
+            (fx as usize).min(self.columns - 2),
+            (fy as usize).min(self.rows - 2),
+        );
+        let (u, t) = (fx - i as f64, fy - j as f64);
+        let v = |i: usize, j: usize| self.values[j * self.columns + i];
+        (1.0 - t) * ((1.0 - u) * v(i, j) + u * v(i + 1, j))
+            + t * ((1.0 - u) * v(i, j + 1) + u * v(i + 1, j + 1))
+    }
+}
+
 fn apply(h: &Matrix3<f64>, x: f64, y: f64) -> (f64, f64, f64) {
     let w = h[(2, 0)] * x + h[(2, 1)] * y + h[(2, 2)];
     (
@@ -350,11 +408,15 @@ impl Planar<'_> {
         ];
         // Each sample: the homographies q → plane point and q → chief pixel, its Gaussian offset.
         let mut rules = Vec::with_capacity(samples as usize);
+        // Antithetic pairs: point k + 1 of the sequences, then its mirror through the pupil's and
+        // the Gaussian's centre. The sample set's odd moments are then exactly zero: a pupil set's
+        // own centroid (of order log² n / n of the pupil's radius) would shift the whole image.
         for k in 0..samples {
-            let i = k + 1;
-            let u = concentric(halton(i, 2), halton(i, 3));
+            let i = k / 2 + 1;
+            let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let u = concentric(halton(i, 2), halton(i, 3)).map(|v| sign * v);
             let (a, b) = (halton(i, 5), halton(i, 7));
-            let r = (-2.0 * libm::log(1.0 - a)).sqrt() * gaussian_sigma_px;
+            let r = sign * (-2.0 * libm::log(1.0 - a)).sqrt() * gaussian_sigma_px;
             let g = [
                 r * libm::cos(std::f64::consts::TAU * b),
                 r * libm::sin(std::f64::consts::TAU * b),
@@ -402,36 +464,37 @@ impl Planar<'_> {
                 }
             }
         };
-        // The weight's mean over the pupil, per source, by the samples' own pupil points.
+        // Each source's light is normalised over the pupil by its own mean weight W (the sharp
+        // image is each source's whole flux): W of the source a sample reaches is read at its
+        // chief pixel from a grid of W at the chief-ray points of the pixels, by the samples' own
+        // pupil points. (Normalising by the receiving pixel's W instead blurs W's gradient into
+        // the image: 0.007 px of shift at σ 4 px on a plane turned 20°.)
+        let mean_weight = MeanWeight::new(sharp.width, sharp.height, |q| {
+            let x = tracer.source(q, &Point3::new(0.0, 0.0, points.exit_pupil))?;
+            let x = mech_se3_plane * Point3::new(x.x, x.y, 0.0);
+            let w = rules.iter().map(|r| weight(&x, &r.3)).sum::<f64>() / rules.len() as f64;
+            (w > 0.0).then_some(w)
+        });
         let rows = parallel_rows(sharp.height as usize, |j| {
             (0..sharp.width)
                 .map(|i| {
                     let (qx, qy) = (f64::from(i), j as f64);
                     let mut acc = 0.0;
-                    let mut norm = 0.0;
-                    let x0 = tracer.source(
-                        &Point2::new(qx, qy),
-                        &Point3::new(0.0, 0.0, points.exit_pupil),
-                    );
-                    let x0 = x0.map(|p| mech_se3_plane * Point3::new(p.x, p.y, 0.0));
                     for (to_plane, to_chief, det, entrance, g) in &rules {
                         let (x, y) = (qx - g[0], qy - g[1]);
                         let (px, py, _) = apply(to_plane, x, y);
                         let (cx, cy, cw) = apply(to_chief, x, y);
                         let jac = (det / (cw * cw * cw)).abs();
-                        let wt = match (&x0, self.fill) {
-                            (_, Fill::Uniform) => 1.0,
-                            (Some(x0), Fill::Lambertian) => {
-                                norm += weight(x0, entrance);
+                        let wt = match self.fill {
+                            Fill::Uniform => 1.0,
+                            Fill::Lambertian => {
                                 weight(&(mech_se3_plane * Point3::new(px, py, 0.0)), entrance)
+                                    / mean_weight.at(cx, cy)
                             }
-                            (None, Fill::Lambertian) => 1.0,
                         };
                         acc += wt * jac * sharp.at(cx, cy);
                     }
-                    let n = rules.len() as f64;
-                    let norm = if norm > 0.0 { norm / n } else { 1.0 };
-                    acc / n / norm
+                    acc / rules.len() as f64
                 })
                 .collect::<Vec<f64>>()
         });

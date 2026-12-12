@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::PsfField;
 use super::kernel::{
-    DEFAULT_NODE_SPACING_PX, DiscRule, defocus_kernel, gaussian_taps, node_counts,
+    DEFAULT_NODE_SPACING_PX, DiscRule, KernelScratch, defocus_kernel, gaussian_taps, node_counts,
 };
 use super::shape::Shape;
 use crate::images::LinearImage;
@@ -93,8 +93,9 @@ impl Level<'_> {
         self.levels[(py * i64::from(self.field.width()) + px) as usize] == self.index
     }
 
-    /// The PSF of sub-pixel `(x, y)`, in sub-pixels: the field's, bilinear at its centre.
-    fn psf(&self, x: i64, y: i64) -> ([f64; 3], [f64; 2]) {
+    /// The PSF of sub-pixel `(x, y)`, in sub-pixels: the field's (covariance, centroid offset,
+    /// fill offset), bilinear at its centre.
+    fn psf(&self, x: i64, y: i64) -> ([f64; 3], [f64; 2], [f64; 2]) {
         let s = f64::from(self.scale);
         if self.scale == 1 {
             return self.field.clamped(x, y);
@@ -109,6 +110,7 @@ impl Level<'_> {
         let (u, t) = (fx - fx.floor(), fy - fy.floor());
         let mut cov = [0.0; 3];
         let mut c = [0.0; 2];
+        let mut fill = [0.0; 2];
         for (di, dj, wt) in [
             (0, 0, (1.0 - u) * (1.0 - t)),
             (1, 0, u * (1.0 - t)),
@@ -116,16 +118,21 @@ impl Level<'_> {
             (1, 1, u * t),
         ] {
             if wt != 0.0 {
-                let (pc, pm) = self.field.clamped(i + di, j + dj);
+                let (pc, pm, pf) = self.field.clamped(i + di, j + dj);
                 for k in 0..3 {
                     cov[k] += wt * pc[k];
                 }
                 for k in 0..2 {
                     c[k] += wt * pm[k];
+                    fill[k] += wt * pf[k];
                 }
             }
         }
-        (cov.map(|v| v * s * s), c.map(|v| v * s))
+        (
+            cov.map(|v| v * s * s),
+            c.map(|v| v * s),
+            fill.map(|v| v * s),
+        )
     }
 }
 
@@ -284,7 +291,7 @@ impl BlurOperator {
             for _ in 0..threads.min(bands as usize) {
                 sc.spawn(|| {
                     let mut rules: HashMap<(usize, usize), DiscRule> = HashMap::new();
-                    let mut kernel = (Vec::new(), Vec::new());
+                    let mut kernel = KernelScratch::default();
                     loop {
                         let b = next.fetch_add(1, Ordering::Relaxed) as i64;
                         if b >= bands {
@@ -342,7 +349,7 @@ impl BlurOperator {
         rows: (i64, i64),
         buf: &mut [f64],
         rules: &mut HashMap<(usize, usize), DiscRule>,
-        (nodes, kernel): &mut (Vec<[f64; 2]>, Vec<f64>),
+        scratch: &mut KernelScratch,
     ) {
         let image = level.image;
         let (w, h) = (i64::from(image.width), i64::from(image.height));
@@ -356,7 +363,7 @@ impl BlurOperator {
         if v == [0.0; 3] {
             return;
         }
-        let (cov, centroid) = level.psf(x, y);
+        let (cov, centroid, fill) = level.psf(x, y);
         let deposit = |buf: &mut [f64], ox: i64, oy: i64, weight: f64| {
             if (0..w).contains(&ox) && (rows.0..rows.1).contains(&oy) {
                 let i = 3 * ((oy - rows.0) * w + ox) as usize;
@@ -369,12 +376,14 @@ impl BlurOperator {
             deposit(buf, x, y, 1.0);
             return;
         }
-        let shape = Shape::from_moments(cov, centroid);
+        // The perspective part of the offset shapes the disc; the fill's is a density ramp.
+        let shape = Shape::from_moments(cov, [centroid[0] - fill[0], centroid[1] - fill[1]]);
         let counts = node_counts(shape.reach(), self.node_spacing_px);
         let rule = rules
             .entry(counts)
             .or_insert_with(|| DiscRule::new(counts.0, counts.1));
-        let size = defocus_kernel(&shape, cov, centroid, rule, nodes, kernel) as i64;
+        let size = defocus_kernel(&shape, cov, centroid, fill, rule, scratch) as i64;
+        let kernel = &scratch.kernel;
         let half = size / 2;
         for j in 0..size {
             for i in 0..size {
