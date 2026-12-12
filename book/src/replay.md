@@ -33,9 +33,9 @@ etendue real replay runs/real --cell examples/cell_table.json -o runs/replay
 The images of the real dataset must still be where `real calibrate` found them: the replay takes
 its views from the run's detections. Rendering needs Blender ([Installation](installation.md)).
 A replay renders every view of every camera, so it takes minutes: a 19-view, six-camera rig at
-256 samples per pixel renders in about 6 minutes on an Apple M4 Pro under a clear cover, and the
-calibration takes a few minutes more. Under a cover, use at least 1 024 samples (about 25
-minutes for that rig, 40 with an anti-glare cover): see [Samples under a
+256 samples per pixel renders in about 8 minutes on an Apple M4 Pro under a clear cover, and the
+calibration takes several minutes more. Under a cover, use at least 1 024 samples (about 35
+minutes for that rig, 50 with an anti-glare cover): see [Samples under a
 cover](#samples-under-a-cover).
 
 ## What it builds
@@ -46,9 +46,10 @@ cover](#samples-under-a-cover).
   may draw another board at the same place.
 - **The light** is an annular light table and, if you want, a uniform white surround. With
   `"placement": "auto"` (rigs that look at a target the robot holds), the table lies under the
-  cameras with its hole on their mean axis, so they look up through the hole at the target. The
-  report says how high the target is above the table in each view and whether a view's target
-  reaches below it.
+  cameras with its hole on their mean axis, so they look up through the hole at the target. A
+  rig on the robot (eye-in-hand) takes the same table fixed to the rig:
+  `{"frame": "rig", "pose": …}`, the pose of that station in the rig. The report says how high
+  the target is above the table in each view and whether a view's target reaches below it.
 - **The images** are photometric renders: radiance from the table and the surface, through each
   camera's lens and sensor, to digital numbers, with an automatic exposure per camera.
 - **The calibration** is the real run's: the same detector, the same workflow, the same
@@ -123,6 +124,12 @@ A replay that closes tells you the cell, the detector and the calibration agree.
 not points at the detector on this cell's images: the report's detection RMS against the true
 pixels says by how much.
 
+With few views, a hand-eye error over those limits can still be what the views allow: etendue's
+own closure gate (G24.4) judges each pose set against its own uncertainty under the detector's
+random error, and counts what is beyond it as the detector's bias. One such bias is known: large
+rings on a strongly distorting lens have their centres pulled towards the image centre, so use
+smaller rings on such lenses.
+
 ## Covers
 
 A protective cover over the target (a glass or plastic slab) changes the images in three ways:
@@ -144,33 +151,37 @@ Where the table's mirror image falls on the target, and why the print is darker,
 
 ### What a cover does over the light table
 
-A six-camera rig looking up through the recommended table's hole (125–350 mm, 2 W) at an E-Ink
-ring grid 0.1–0.16 m above it, replayed under no cover, a 0.7 mm and a 1.6 mm clear cover and a
-1.6 mm anti-glare cover:
+A six-camera rig on the robot, the recommended table (125–350 mm, 2 W) fixed under it, looking
+up through the hole at an E-Ink ring grid 0.11–0.19 m above it, replayed under no cover, a 0.7 mm
+and a 1.6 mm clear cover and a 1.6 mm anti-glare cover:
 
-- **With the cover stated or estimated, every cover calibrates as well as the bare target.**
-  The rig's position in the robot base came within 0.015–0.026 mm of the truth under a cover,
-  0.025 mm bare; the hand-eye within 0.003° under a cover, 0.0045° bare.
-- **Ignoring the cover costs the most.** Its refraction goes into the focal lengths (up to 4 px
-  off for 1.6 mm) and the poses: hand-eye and rig position 0.15–0.27 mm off, five to ten times
-  the modelled cover's. `estimate` recovers a clear cover's thickness to within 1 %.
-- **The cost of a clear cover is features.** About a third of the target lies in the table's
-  mirror image on this station; there fewer rings are found (62 % of those visible, 69 % bare),
-  and overall 70 % against 75 %. The rings that are found are found as accurately as bare.
+- **With the cover stated or estimated, every cover calibrates as well as the bare target**:
+  the hand-eye within 0.018–0.022 mm and 0.0023–0.0045° of the truth under a cover, 0.023 mm
+  and 0.0043° bare.
+- **Ignoring the cover costs the most.** Its refraction goes into the focal lengths (up to 2.7 px
+  off for 1.6 mm) and the poses: the hand-eye 0.02–0.05°, 6 to 24 times the modelled
+  cover's. `estimate` recovers a clear cover's thickness to within 1 %.
+- **The cost of a clear cover is features.** About 43 % of the target lies in the table's mirror
+  image on this station; there fewer rings are found (62–63 % of those visible, 70 % bare), and
+  overall 66–67 % against 72 %. The rings that are found are found as accurately as elsewhere.
 - **An anti-glare cover loses no features**: its finish spreads the table's image thin. Its
-  contrast is the lowest, and its calibration was the best of the study.
+  contrast is the lowest, and it calibrated as well as the bare target.
 - **The automatic exposure follows the glare**: under a cover it is set by the bright mirror
-  image, so the print ends about a quarter darker than bare. Keep the table bright enough that
-  the exposure does not reach its maximum: a smaller table, or half the power, clamps it and
-  costs features.
+  image, so the print ends about a sixth darker than bare.
+- **A plain ring grid can be misassigned where the glare's edge crosses its anchor.** In one view
+  of the 1.6 mm clear cover the edge of the table's mirror image runs across the grid's anchor
+  dots, and the detector anchored the grid wrongly in 3 of 10 renders of it (and not at all in
+  5): every ring of that image was assigned to the wrong ring, and that one image stopped the
+  calibration. More samples did not help. A coded ring grid needs no anchor: the same rig's
+  coded target under the same cover found no wrong ring and calibrated as bare, so it is the
+  safer target under a cover.
 
 ### Samples under a cover
 
 Light reaches a covered print only through the glass, which a path tracer samples poorly: at 256
 samples per pixel a covered render's paper is about 10 % noise per pixel, ten times a real
-sensor's. With the sensor's noise on top, a ring near the edge of the table's mirror image can be
-assigned to the wrong ring, and a handful of such rings in one image can stop the calibration.
-The noise halves for every four times the samples:
+sensor's, and the detections are about 0.06 px from the truth against 0.03 bare. The noise halves
+for every four times the samples:
 
 | Samples per pixel | Paper noise per pixel | Detection error (RMS) |
 |---|---|---|
@@ -179,5 +190,7 @@ The noise halves for every four times the samples:
 | 4 096 | 2.6 % | 0.025 px |
 | 16 384 | 1.4 % | 0.024 px (the bare target's) |
 
-A replay that fails under a cover at 256 samples says little about the cover; replay it at
-1 024 or more before drawing conclusions.
+Replay a covered cell at 1 024 samples or more (`examples/cell_table_cover.json` does; the report
+notes a covered cell rendered with fewer). A failed calibration under a cover is worth a look at
+the report's detections first: a whole image of misassigned rings (above) is not a sample-count
+problem.

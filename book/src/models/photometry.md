@@ -116,7 +116,7 @@ the light table's angles: the paper is less than half as bright as without the c
 renderer gives 0.46 over the light table, against the display's own glossy front). The
 automatic exposure makes up much of the level, but it is set by the brightest pixels, and under
 a cover those are the table's mirror image: over the recommended table the exposure grows by
-about 1.4 times, not 2.2, and the paper ends about a quarter darker in the image.
+about 1.5 times, not 2.2, and the paper ends about a sixth darker in the image.
 
 ### The cover mirrors the table
 

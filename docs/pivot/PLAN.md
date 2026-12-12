@@ -24,7 +24,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
-| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 pass on two rigs, fail on the three-camera rig |
+| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12) pass on `kuka_1` and the six-camera rig, fail on the three-camera rig (detector bias) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
 
@@ -50,39 +50,50 @@ under light it did not have.
   dataset and calibrated the way the real data was (`real calibrate --config/--device-spec`,
   the cover per `--cover-model`). `replay_report.json`: levels, contrast and detections per
   camera, the calibration against its truth, the real run's residuals.
-  - **G24.4** ([record](../measurements/g24_4_replay_closure.md)): closure with no cover and no
-    noise (≤ 0.1 px, ≤ 0.1 mm, ≤ 0.01°). **PASS** on `kuka_1` (0.0977 px, 0.087 mm, 0.0017°)
-    and the six-camera tilted rig (0.019 px, 0.053 mm, 0.0045°). **FAIL** on the three-camera
-    rig: 0.293 mm with large rings, 0.0181° with small (eye-to-hand; the rig's lever-arm-free
-    position error, reported beside the gate, 0.24 and 0.13 mm). Fed the true pixels of the same
-    features, the same calibration recovers its truth to 4e-7 mm: the failure is the detector,
-    off by 0.04–0.09 px on those rings, a quarter of its variance the rings' inner-edge offset
-    at slope 1, the rest unexplained. Unbiased noise at the six-camera rig's detection level
-    passes 8 views × 3 cameras only just. The coded six-camera dataset has no truth:
-    calibration-rs 1.1.0 diverges on it (`vcal run` too).
-  - Characterisation (no gate), the six-camera rig in `examples/cell_table.json`. The station
-    puts its cameras a few centimetres off the table's axis, looking up through the hole, and the
-    target 0.1–0.16 m above the table. With no cover: Michelson 0.57, detections 0.025 px, hand-eye
-    0.050 mm and 0.0044°, noise on. Under the 1.6 mm clear cover, each view mirrors the table and
-    the calibration fails at Zhang's initialisation, the cover stated or ignored: a prediction
-    for P24f.
+  - **G24.4** ([record](../measurements/g24_4_replay_closure.md)), revised on 2026-12-12 by the
+    owner's decision after the first measurements (the original gate and verdicts kept in the
+    record): (i) the replay calibrated from its true pixels recovers its truth (≤ 1e-3 px, mm;
+    ≤ 1e-4°); (ii) with the detector, reprojection ≤ 0.1 px and the hand-eye within
+    max(0.1 mm, 3σ_t) and max(0.01°, 3σ_r), σ the pose set's hand-eye error under the detector's
+    random error (its repeatability across two renders); the rest of the detection error is
+    bias. **(i) PASS** on all (1e-7 to 1e-8). **(ii) PASS** on `kuka_1` (0.087 mm, 0.0017°) and
+    the six-camera tilted rig, re-measured eye-in-hand (0.024 mm, 0.0043°; its coded dataset
+    0.066 mm, 0.0037°, original gate); **FAIL** on the three-camera rig, on bias: 0.293 mm with
+    large rings (27 σ_t), 0.0181° with small (12 σ_r). The cause: calibration-rs 1.1.0 fits ring
+    centres photometrically without the camera's distortion, which pulls large rings on a
+    strongly distorting lens towards the principal point (0.086 px RMS at 40 px rings; 0.004 px
+    with the distortion zeroed). The owner's remedy: smaller rings on such lenses
+    (calibration-rs's backlog).
+  - The six-camera rig is eye-in-hand: its first rows, measured on an eye-to-hand calibration
+    (the bench entry's mode, wrong for it), are superseded; so is the characterisation below,
+    which the cover study re-measures. With the right mode the coded dataset converges; the only
+    calibration-rs issue left is the wrong mode's 4e20 px instead of a typed failure.
+  - Characterisation (no gate, superseded by G24.5), the six-camera rig in
+    `examples/cell_table.json` on the eye-to-hand truth: with no cover, Michelson 0.57,
+    detections 0.025 px; under the 1.6 mm clear cover the calibration failed at Zhang's
+    initialisation (256 samples): a prediction for P24f.
 - **P24f — the cover study** (`p24f/cover-study`, in review). **G24.5** (characterisation, no
-  gate; [record](../measurements/g24_5_cover_study.md)): the six-camera rig over the light table
-  under no cover, 0.7 and 1.6 mm clear and 1.6 mm anti-glare, calibrated with the cover ignored,
-  stated and estimated, the table's size and power varied. Test-only harnesses
-  (`real::replay::glare`, `real::replay::recalibrate`); the book's
-  [replay page](../../book/src/replay.md) and the cover's glare geometry in the camera-equation
-  page.
-  - P24d's failure under the clear cover was **render noise**, not physics: it needs 256 samples
-    and the sensor's noise, and one image's 39 misassigned rings (of 55 421) wreck the rig
-    hand-eye (a calibration-rs robustness finding, not acted on). Converged (4 096–16 384
-    samples), the covered detections are as accurate as bare (0.024 px), in the glare as out.
-  - With the cover stated or estimated every cover calibrates as well as the bare target (rig
-    position 0.015–0.026 mm, bare 0.025 mm); ignored, it costs 0.15–0.27 mm and 1.8–4.1 px of
-    focal length. A clear cover costs features in the table's mirror image (70 % found, bare 75 %);
-    anti-glare loses none and calibrates best. A smaller table or less power clamps the exposure.
+  gate; [record](../measurements/g24_5_cover_study.md)), on the six-camera rig's eye-in-hand
+  truth with the light table fixed to the rig: no cover, 0.7 and 1.6 mm clear, 1.6 mm anti-glare,
+  calibrated with the cover ignored, stated and estimated; the coded dataset bare and under
+  1.6 mm clear. Test-only harnesses (`real::replay::{glare, recalibrate, geometry,
+  repeatability}`); a report note for a covered cell under 1 024 samples, and
+  `cell_table_cover.json` at 1 024; the book's [replay page](../../book/src/replay.md) and the
+  cover's glare geometry in the camera-equation page.
+  - With the cover stated or estimated every cover calibrates as well as the bare target;
+    ignored, it costs up to 2.7 px of focal length and 6 to 24 times the hand-eye angle. A
+    clear cover costs features in the table's mirror image (43 % of the target here; 66–67 %
+    found against 72 % bare). Anti-glare loses none and had no misassigned view.
+  - P24d's failure under the clear cover is the plain ring grid's anchoring, not render noise:
+    where the mirror image's edge crosses the anchor dots, one view anchors wrongly in 3 of 10
+    renders at any sample count, and one such image wrecks the rig hand-eye (calibration-rs
+    screens no such image; whether that is an upstream item is the owner's call). The real cell
+    had no table under its cover. The coded ring grid (no anchor) under the same cover: no
+    gross detection in 120 images, calibrated as bare.
+  - Open: in 15 of 95 views the replay's renders anchor no grid where the real images did, in
+    every cell; not identified.
   - The biased "direct" cover transport was prototyped and dropped: 10 % low on the paper after
-    its exact n² correction (the light the top face reflects back onto the print).
+    its exact n² correction.
 - **Next:** P24e, the studio's replay panel (in progress).
 
 ### P22a — Robot self-occlusion
