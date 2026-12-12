@@ -24,5 +24,5 @@
     "specular": { "refractive_index": 1.57, "lobe_fwhm_rad": 0.2617993877991494 },
     "cover": { "thickness_m": 0.0016, "refractive_index": 1.5, "finish": { "type": "clear" } }
   },
-  "render": { "samples": 256, "bits": 8, "noise": "on" }
+  "render": { "samples": 1024, "bits": 8, "noise": "on" }
 }
