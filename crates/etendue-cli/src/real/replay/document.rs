@@ -205,8 +205,9 @@ fn bits() -> u32 {
 
 /// The fewest samples per pixel a covered cell renders cleanly with: light reaches a print under
 /// a cover only through the glass, which Cycles samples poorly, and below this the render's
-/// noise (about 10 % per pixel at 256) can make the detector misassign rings near the edge of
-/// the table's mirror image (G24.5, `docs/measurements/g24_5_cover_study.md`).
+/// noise is several times a sensor's (about 10 % per pixel at 256), so the cell's photometric
+/// numbers (contrast, detection rate, detection error) are the render's, not the cell's (G24.5,
+/// `docs/measurements/g24_5_cover_study.md`). A misassigned image is not a sample-count effect.
 pub const COVER_MIN_SAMPLES: u32 = 1024;
 
 /// The note a replay's report carries when a cell with a cover renders with fewer than
@@ -216,9 +217,10 @@ pub fn cover_samples_note(covered: bool, samples: u32) -> Option<String> {
     (covered && samples < COVER_MIN_SAMPLES).then(|| {
         format!(
             "the cell has a cover and renders with {samples} samples per pixel: under a cover the \
-             render's noise is several times a sensor's below {COVER_MIN_SAMPLES}, and can make \
-             the detector misassign rings where the table's mirror image falls; replay with \
-             `--samples {COVER_MIN_SAMPLES}` or more before drawing conclusions about the cover"
+             render's noise is several times a sensor's below {COVER_MIN_SAMPLES} (about 10 % per \
+             pixel at 256), so its contrast, detection rate and detection error are the \
+             render's, not the cell's; replay with `--samples {COVER_MIN_SAMPLES}` or more for \
+             those"
         )
     })
 }

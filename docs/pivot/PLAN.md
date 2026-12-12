@@ -90,8 +90,14 @@ under light it did not have.
     screens no such image; whether that is an upstream item is the owner's call). The real cell
     had no table under its cover. The coded ring grid (no anchor) under the same cover: no
     gross detection in 120 images, calibrated as bare.
-  - Open: in 15 of 95 views the replay's renders anchor no grid where the real images did, in
-    every cell; not identified.
+  - **Open items from P24f:**
+    - `placement: auto` for an eye-in-hand rig: today it refuses, and the cell needs an
+      explicit `{"frame": "rig", "pose": …}`; proposed, the table at the station pose in the rig.
+    - In 15 of 95 views (two cameras) the replay's renders anchor no grid where the real images
+      gave about 300 rings, in every cell, the closure included; the cause is not identified.
+    - **Open decision (owner):** whether calibration-rs should screen a whole-image
+      misassignment of a plain grid before the joint solve (one such image is not screened
+      today); no upstream issue filed.
   - The biased "direct" cover transport was prototyped and dropped: 10 % low on the paper after
     its exact n² correction.
 - **P24e — the studio's replay panel** (#109): the Real workspace's Replay view, a real run replayed

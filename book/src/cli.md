@@ -508,7 +508,8 @@ is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cov
 rendered at 1 024 samples per pixel, and `examples/cell_closure.json` the noise-free, ambient-lit
 cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples (its own or
 `--samples`) is noted in the report's `notes`: under a cover the render's noise is several times a
-sensor's below that.
+sensor's below that (about 10 % per pixel at 256), so the cell's contrast, detection rate and
+detection error are the render's. (A misassigned image does not depend on the samples: G24.5.)
 
 The output folder:
 

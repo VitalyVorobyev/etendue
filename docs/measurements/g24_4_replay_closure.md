@@ -233,7 +233,8 @@ it.
    detections' error, so the error is systematic: the solve absorbs it into the focal lengths
    (all three up by 0.4–0.8 px) and the hand-eye.
 
-   **The cause** (the G24.4 investigation, on the scratch commit `1f706de`, not merged). It is
+   **The cause** (the G24.4 investigation; its harness, an ideal analytic image of the views and
+   a ring-by-ring comparison, was not kept, and the evidence is stated here). It is
    not the render: an ideal analytic image of the same views gives the same detector error
    (0.088 px against the render's 0.086 px RMS, per-ring correlation 0.98), and 0.004 px with
    the distortion set to zero. calibration-rs 1.1.0 calls ringgrid's photometric centre fit
