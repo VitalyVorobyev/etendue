@@ -100,9 +100,24 @@ pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
     type Found = (Vec<[f64; 2]>, Vec<[f64; 3]>);
     let mut per: HashMap<[u64; 3], Found> = HashMap::new();
     let mut any = 0;
-    for d in 0..DITHERS {
-        let offset = (f64::from(d) + 0.5) / f64::from(DITHERS) - 0.5;
-        let features = detect_offset(target, image, offset);
+    // The offsets on every core, in offset order.
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let mut results: Vec<Vec<Feature>> = (0..DITHERS).map(|_| Vec::new()).collect();
+    std::thread::scope(|s| {
+        for (t, chunk) in results
+            .chunks_mut(DITHERS.div_ceil(threads as u32) as usize)
+            .enumerate()
+        {
+            let first = t * DITHERS.div_ceil(threads as u32) as usize;
+            s.spawn(move || {
+                for (i, out) in chunk.iter_mut().enumerate() {
+                    let d = (first + i) as f64;
+                    *out = detect_offset(target, image, (d + 0.5) / f64::from(DITHERS) - 0.5);
+                }
+            });
+        }
+    });
+    for features in results {
         if features.is_empty() {
             continue;
         }

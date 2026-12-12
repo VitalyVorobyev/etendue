@@ -136,8 +136,9 @@ What it models, and what not:
 - **Not modelled:** aberrations (they belong in the floor, measured), vignetting of the
   footprint by the lens's barrel, chromatic effects, and a blur-dependent shift of the feature
   centres beyond the ideal footprint's centroid: calibration-rs can estimate one per camera (its
-  blur-shift model), and ideal optics give none (gate G25.6), so a replay's shift is whatever the
-  ideal footprint and the detector make of it, not a real lens's.
+  blur-shift model); on ideal optics it estimates a small one, within gate G25.6's 0.02 px per px
+  of σ (the tilted footprint's centroid and what the detector makes of its shape), so a replay's
+  shift is whatever the ideal footprint and the detector make of it, not a real lens's.
 
 The auto exposure is set on the sharp images: blur keeps the light, so it moves only the
 brightest pixels a little.

@@ -291,7 +291,13 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
 - The Gaussian part is separable, taps $(g * \varphi)(n)$ to ±6σ.
 - On a supersampled render the scatter runs at the render's sub-pixels: each source at the
   coarsest level of the supersampling where its total σ spans at least 4 sub-pixels, and the
-  levels are summed after boxing down. A small blur is drawn finely; a large one cheaply.
+  levels are summed after boxing down. A small blur is drawn finely; a large one cheaply. Each
+  sub-pixel takes its pixel's PSF (the nearest, never interpolated across a depth edge).
+- **The frame's edges.** Light reaches the frame from beyond it. The render covers a margin
+  around the frame (`margin_px`, 32 by default), the field is computed over it, and the frame is
+  cut out after the blur; a blur that would reach past the margin is refused. Without a margin
+  (`apply_supersampled`) the scene is continued beyond the frame by its edge pixels, which is
+  exact only for a scene uniform across its edge.
 
 Measured against the exact image (gate G25.2: every pupil sample a homography, the target
 planar, sensors tilted up to 15°), the error is 0.27 % of the contrast at most over σ 0.5–4 px
@@ -317,8 +323,10 @@ what the images show, never folded into `gt.json`: it is measured as the detecto
 
 API: `etendue-synth::blur` (feature `images`): `BlurCamera` (the field of a camera from its
 optics and calibrated model), `PsfField` (a per-pixel covariance and centroid, with the fill's
-part of the centroid if known, which another simulator can fill with its own), `BlurOperator::apply` / `apply_supersampled`,
-`remap_subpixels`, `remap_depth`; `blur::reference::Planar` (the exact image of a planar target).
+part of the centroid if known, which another simulator can fill with its own), `BlurCamera::with_margin`,
+`BlurOperator::apply` / `apply_supersampled` / `apply_with_margin`, `remap_subpixels`,
+`remap_depth`; `blur::reference::Planar` (feature `blur-reference`: the exact image of a planar
+target, for tests and gates).
 
 API: `etendue-optics` (re-exported by `etendue-core::optics`) `CameraOptics::coc_px`,
 `airy_diameter_m`, `depth_of_field`, `defocus_footprint` (with a `PupilWeighting`),

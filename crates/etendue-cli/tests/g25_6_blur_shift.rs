@@ -1,5 +1,5 @@
 //! Gate G25.6 (P25b): ideal optics through render → blur → detect → calibrate, with
-//! calibration-rs's blur-shift model on, estimate no blur shift: |c| ≤ 0.02 per camera.
+//! calibration-rs's blur-shift model on, estimate a blur shift |c| ≤ 0.02 per camera.
 //!
 //! The cell is `examples/closed_loop_ur5e` (a two-camera rig on a UR5e's flange, a 6×9 chessboard
 //! of 20 mm squares on the table, 24 captures) with ideal optics: no distortion, a thin lens of

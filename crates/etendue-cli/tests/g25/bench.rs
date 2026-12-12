@@ -65,7 +65,9 @@ pub fn targets() -> Vec<Target> {
     let rings: DetectorSpec =
         serde_json::from_value(json!({ "ringgrid": { "center_method": "photometric" } })).unwrap();
     // Rings large enough to be found up to a σ of 4 px (about 5 px per mm on the target).
-    let plain = TargetSpec::ringgrid_plain(RinggridLatticeSpec::Rect, 0.012, 5, 7, 0.0048, 0.0024);
+    // On a hexagonal lattice: calibration-rs 1.1.0 finds the rectangular one (the same rings) in
+    // none of the 15° cases and in only some of the 5° ones; the hexagonal one in all 24.
+    let plain = TargetSpec::ringgrid_plain(RinggridLatticeSpec::Hex, 0.012, 5, 7, 0.0048, 0.0024);
     let coded = TargetSpec::ringgrid(0.012, 7, 7, 0.0072, 0.0048, 0.001728);
     let chess = serde_json::from_value(json!({
         "type": "board",
