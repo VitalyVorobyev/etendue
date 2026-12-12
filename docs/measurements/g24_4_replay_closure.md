@@ -91,8 +91,8 @@
   row is the measurement of this rig. The coded dataset, calibrated eye-in-hand, converges
   (note 3).
 - Measured: 2026-12-12, on etendue commit `df6d99b` (branch `p24d/real-replay`; the six-camera
-  rows on the eye-in-hand truth at `87f1f42`, and (i) and σ of the revised gate with
-  `replay::diagnose` and `replay::repeatability` at `7005a33`, branch `p24f/cover-study`, a
+  rows on the eye-in-hand truth at `55fcad6`, and (i) and σ of the revised gate with
+  `replay::diagnose` and `replay::repeatability` at `40c4296`, branch `p24f/cover-study`, a
   release build), calibration-rs
   1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro), 256 samples per pixel, a debug build
   (dependencies at `opt-level = 2`); the diagnostics of note 2 with `f4ef50c` (which only adds

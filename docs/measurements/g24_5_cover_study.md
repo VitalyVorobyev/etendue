@@ -26,8 +26,8 @@
   calibrates as well as the bare one, provided the calibration models the cover (stated or
   estimated) and no image is misassigned. What the cover costs is features and light; ignoring
   it costs 6 to 24 times the hand-eye angle. See "Findings".
-- Measured: 2026-12-12, etendue commit `87f1f42` (the `etendue` binary: replay, render) with the
-  test-only harnesses of `p24f/cover-study` at `6dfe65d` (`real::replay::glare`,
+- Measured: 2026-12-12, etendue commit `55fcad6` (the `etendue` binary: replay, render) with the
+  test-only harnesses of `p24f/cover-study` at `8778209` (`real::replay::glare`,
   `real::replay::recalibrate`, `real::replay::geometry`), calibration-rs 1.1.0, Blender 5.2.2
   (Cycles, Metal, Apple M4 Pro), adaptive sampling off.
 
