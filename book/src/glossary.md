@@ -1,8 +1,9 @@
 # Glossary
 
 **Airy disc.** The blur spot diffraction makes at a lens's aperture: its diameter is about
-$2.44\,\lambda N$ for wavelength $\lambda$ and working f-number $N$. It sets a floor on blur that
-stopping down raises. See [Defocus and the blur budget](models/blur.md).
+$2.44\,\lambda N$ for wavelength $\lambda$ and working f-number $N$, and its best-fit Gaussian
+has $\sigma = 0.42\,\lambda N$. It sets a floor on blur that stopping down raises. See
+[Defocus and the blur budget](models/blur.md).
 
 **Bake.** To compile a scenario into the pose of every frame at every sample, `dt` apart. The
 result is a **baked scenario**. See [Scenes and scenarios](scenes.md#the-scenario).
@@ -17,7 +18,8 @@ datasets (`base_se3_tool`) are given in it. See [Robots](robots.md#base-and-tool
 **Cell.** A calibration setup: a scene and its scenario, kept as a folder in a project.
 
 **Circle of confusion (CoC).** The blur spot a point out of focus makes on the sensor: the cone of
-light from the lens's aperture, cut by the sensor before or after it converges. See
+light from the lens's aperture, cut by the sensor before or after it converges. etendue gives it
+as a diameter, four times the spot's second-moment σ. See
 [Defocus and the blur budget](models/blur.md).
 
 **Closed loop.** Making a dataset from a known truth, calibrating it, and comparing the result
