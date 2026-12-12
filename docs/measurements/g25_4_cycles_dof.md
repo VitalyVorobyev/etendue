@@ -3,13 +3,14 @@
 - **Gate G25.4** (P25b, a rung that needs a local Blender), threshold set by the owner before
   measuring: an untilted camera's depth of field rendered by Cycles against the production blur
   of the same scene's sharp render, the detector's σ **within 3 %**.
-- **Result: PASS.** The σ calibration-rs measures on the production image is 1.0057 times the one
-  on Cycles' at a model σ of 1.5 px (per feature 1.0032–1.0092, SD 0.0014, 48 corners) and 1.0058
-  times at 3 px (1.0043–1.0069, SD 0.0006, 48 corners): **0.58 % at worst**. The images differ by
-  0.88 % and 0.73 % of the contrast at most (0.067 % RMS each), Cycles' sampling noise at 1 024
-  samples per render pixel. The detected σ: 1.66 and 3.32 px.
-- Measured 2026-12-12 on branch `p25b/image-blur` at `44e56f2`, Blender 5.2.2 (the pinned 5.2
-  series), Cycles on the CPU, calibration-rs 1.1.0, Apple M4 Pro; four renders in 177 s.
+- **Result: PASS.** The σ calibration-rs measures on the production image is 1.0052 times the one
+  on Cycles' at a model σ of 1.5 px (per corner 1.0032–1.0080, SD 0.0013, 48 corners) and 1.0058
+  times at 3 px (1.0043–1.0069, SD 0.0006, 48 corners): **0.58 % at worst**, against 3 %. The
+  images differ by 0.89 % and 0.74 % of the contrast at most (0.067 % RMS each), Cycles' sampling
+  noise at 1 024 samples per render pixel. The detected σ: 1.66 and 3.32 px.
+- Measured 2026-12-13 on branch `p25b/image-blur` at `f8b1f05`, Blender 5.2.2 (the pinned 5.2
+  series), Cycles on the CPU, calibration-rs 1.1.0, Apple M4 Pro; four renders in 206 s (the
+  machine shared). The run at `44e56f2`, before the review's operator rewrite: 1.0057 and 1.0058.
 
 ## Procedure
 
@@ -42,9 +43,13 @@ cargo test --release -p etendue-cli --test g25_4_blender -- --ignored --nocaptur
 ## Reading
 
 Cycles samples the pupil uniformly; the production field weights it as a Lambertian target fills
-it, which moves σ only at second order (here below 0.1 %). The 0.6 % excess, the same at both σ,
-is within the noise of a 1 024-sample render and of the detector's 8-bit input (G25.2's record);
-the gate does not resolve it further. The first run compared both depths of field with one sharp
-render (the first focus's pinhole): 1.0051 and 0.9989, the second off by its 0.7 % smaller fx,
-which the per-focus renders remove (1.0051 and 1.0045 at `e6c7fb7`, before the kernel drew the
-pupil fill as a density ramp and the operator's levels moved to 4 samples).
+it, which moves σ only at second order (here below 0.1 %). The excess of 0.52 % and 0.58 % is
+**systematic, not noise**: the standard error of each mean ratio is about 0.0002 (SD 0.0013 and
+0.0006 over 48 corners), so both are some 25–60 standard errors from 1, and the same at both σ.
+Its cause is not identified; the gate's 3 % does not resolve it further. Candidates: Cycles'
+pixel filter and texture sampling, which the sharp render and the depth-of-field render may not
+share exactly, and the detector's response to the two PSFs' shapes (a uniform disc against the
+Lambertian one). The first run compared both depths of field with one sharp render (the first
+focus's pinhole): 1.0051 and 0.9989, the second off by its 0.7 % smaller fx, which the per-focus
+renders remove (1.0051 and 1.0045 at `e6c7fb7`, before the kernel drew the pupil fill as a
+density ramp and the operator's levels moved to 4 samples).

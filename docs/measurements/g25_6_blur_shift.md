@@ -1,16 +1,19 @@
-# G25.6: ideal optics estimate no blur shift
+# G25.6: the blur shift ideal optics estimate
 
 - **Gate G25.6** (P25b, `docs/pivot/PLAN.md`), threshold set by the owner before measuring: a
   synthetic tilted rig with ideal optics, through render → blur → detect → calibrate with
   calibration-rs's blur-shift model on, with a blur spread of at least 5 %, estimates a blur shift
   **|c| ≤ 0.02** per camera (`c = (u, v)`, px of centre shift per px of blur σ).
-- **Result: PASS.** |c| = 0.0015 (`cam_left`, c = (−0.0015, 0.0004)) and 0.0146 (`cam_right`,
-  c = (0.0105, −0.0102)); blur spread (the relative standard deviation of the σ calibration-rs
-  measures) 57 % and 49 %. All 24 views used, no detection rejected.
-- Measured 2026-12-12 on branch `p25b/image-blur` at `44e56f2`, calibration-rs 1.1.0, Apple M4
-  Pro, release build, 710 s (most of it the 48 analytic renders; the blur, field and operator,
-  12.9 s per 1280×1024 image at 2× with the machine shared). An earlier run, before the kernel
-  drew the pupil fill as a density ramp (`f20da66`), gave |c| = 0.0037 and 0.0137.
+- **Result: PASS.** |c| = 0.0027 (`cam_left`, c = (−0.0007, 0.0026)) and 0.0137 (`cam_right`,
+  c = (0.0097, −0.0097)); blur spread (the relative standard deviation of the σ calibration-rs
+  measures) 57 % and 49 %. All 24 views used, no detection rejected. `cam_right`'s is 69 % of the
+  limit.
+- Measured 2026-12-13 on branch `p25b/image-blur` at `f8b1f05` (the production path with the
+  frame's margin, `apply_with_margin`), calibration-rs 1.1.0, Apple M4 Pro, release build, 207 s;
+  the blur, field and operator, 2.9 s per 1280×1024 image at 2× with the machine shared.
+  Earlier runs: 0.0015 and 0.0146 at `44e56f2` (the edge replicated instead of a margin, the
+  operator before the review's rewrite); 0.0037 and 0.0137 at `f20da66`, before the kernel drew
+  the pupil fill as a density ramp.
 
 ## Procedure
 
@@ -40,9 +43,18 @@ cargo test --release -p etendue-cli --test g25_6_blur_shift -- --ignored --nocap
 
 ## Reading
 
-An ideal lens moves a blurred feature only by its footprint's centroid offset (a fraction
-`tan τ / (4 N_w)` of σ on a tilted sensor, and the Lambertian weighting's, both in the field the
-operator draws) and by what the detector makes of an asymmetric PSF; the model's per-camera `c`
-absorbs neither as a constant. Both cameras' `c` are well inside 0.02. The real cameras' measured
-shifts (20–60× the ideal value, P25 study) are therefore not a property of ideal optics, and a
-replay does not reproduce them: `c` stays open (PLAN.md, P25).
+An ideal lens moves a blurred feature by its footprint's centroid offset, and the detector may
+move it further on an asymmetric PSF. On a tilted sensor the centroid alone is a fraction
+`tan τ / (4 N_w)` of σ along the tilt: about 0.0054 for `cam_left` (|τ| = 0.063 rad) and 0.0043
+for `cam_right` (0.050 rad) at f/2.8, so |c| ≈ 0.004–0.006 if `c` absorbed that term whole.
+`cam_left` estimates half of it; `cam_right`'s 0.0137 is about 3 times it. Where the rest comes
+from is not settled. One cheap check did not resolve it: the same rig untilted
+(`G25_6_UNTILTED=1`, a diagnostic) has a blur spread of only 9 % (the board at one depth, σ 1.50 px
+at its centre in every view), and `c` is then not identified (|c| = 1.11 and 0.68, both far
+outside any plausible value), so it says nothing about the tilted rig's remainder. The candidates
+are the Lambertian weighting's centroid (in the field), the detector's response to the projective
+disc's asymmetry, and what the calibration's other parameters leave to `c`.
+
+The real cameras' measured shifts (20–60× the ideal value, P25 study) are well beyond both
+cameras' values here, so they are not a property of ideal optics, and a replay does not reproduce
+them: `c` stays open (PLAN.md, P25).

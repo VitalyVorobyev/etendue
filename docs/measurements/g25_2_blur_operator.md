@@ -26,42 +26,53 @@
 
 ```bash
 cargo test --release -p etendue-cli --test g25_2_blur -- --ignored --nocapture --test-threads 1
+cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocapture --test-threads 1
 ```
 
-`crates/etendue-cli/tests/g25_2_blur.rs` and `tests/g25/bench.rs`:
+`crates/etendue-cli/tests/g25_2_blur.rs`, `g25_3_detector.rs`, `tests/g25/bench.rs` and
+`tests/g25/detect.rs`:
 
 - **The scene**: a planar print 0.55 m in front of a 12 mm f/2.8 lens (`m_p = 1`) on 5 µm pixels,
   480×400, the print turned 20° about its vertical so the blur varies across it; the sensor tilted
   0°, 5° or 15° about x; focused before or beyond the print so the print's centre has a defocus σ
   of 0.5, 1, 2 or 4 px; a Gaussian of 0.3 px (Airy at 550 nm and f/2.8, about). The prints: a
-  plain ring grid (calibration-rs `TargetSpec::ringgrid_plain(Rect, 0.012, 5, 7, 0.0048, 0.0024)`),
-  a coded ring grid (`TargetSpec::ringgrid(0.012, 7, 7, 0.0072, 0.0048, 0.001728)`), a chessboard
-  (6×8 inner corners, 8 mm squares); paper 0.8, ink 0.03, linear.
-- **The exact image** (`blur::reference::Planar`): the print's radiance integrated over each pixel
-  (16×16 nodes per pixel, 3×3 N-rooks points per node), then the pupil and the Gaussian sampled by
-  16 384 antithetic Halton points, each pupil point a homography of the sharp image, each source's
-  light normalised by its own mean Lambertian pupil weight. Converged: ring centres within
-  0.002 px of 65 536 samples' at σ 2–4 px, images within 0.17 % of the contrast.
-- **The production image**: the same print integrated over each sub-pixel at 4× (and at 1× and 2×
-  for the image metric), the PSF field of `BlurCamera` over the print's plane (Lambertian pupil
-  weighting), `BlurOperator::apply_supersampled` with the defaults (node spacing 1 sub-pixel,
-  levels where the blur spans 4 samples).
-- **The images** are compared over the pixels whose field σ is 0.5–4 px, less a 10 px border, as a
-  fraction of the contrast (paper − ink).
+  plain ring grid on a hexagonal lattice (calibration-rs
+  `TargetSpec::ringgrid_plain(Hex, 0.012, 5, 7, 0.0048, 0.0024)`; on the rectangular lattice of
+  the first run calibration-rs 1.1.0 found nothing in 12 of the 24 cases, all six at 15°), a coded
+  ring grid (`TargetSpec::ringgrid(0.012, 7, 7, 0.0072, 0.0048, 0.001728)`), a chessboard (6×8
+  inner corners, 8 mm squares); paper 0.8, ink 0.03, linear.
+- **The exact image** (`blur::reference::Planar`, feature `blur-reference`): the print's radiance
+  integrated over each pixel (16×16 nodes per pixel, 3×3 N-rooks points per node), then the pupil
+  and the Gaussian sampled by 65 536 points (8 192 Halton points under the square's 8 symmetries),
+  each pupil point a homography of the sharp image, each source's light normalised by its own
+  mean Lambertian pupil weight. Its convergence is below.
+- **The production image**: the same print over the frame and a margin around it (2.5 σ_max +
+  5 σ_g + 8 px, checked to hold every kernel's reach), integrated over each sub-pixel at 1×, 2×
+  and 4×, the PSF field of `BlurCamera::with_margin` over the print's plane (Lambertian pupil
+  weighting), `BlurOperator::apply_with_margin` with the defaults (node spacing 1 sub-pixel,
+  levels where the blur spans 4 samples), the frame cut out.
+- **The images** are compared over the pixels whose field σ is 0.5–4 px, the whole frame
+  (borders included; at the first run a 10 px border was left out), as a fraction of the contrast
+  (paper − ink); also over every pixel, whatever its σ.
 - **The detector**: calibration-rs 1.1.0 `detect_target` on 8-bit images, blur measurement on
-  (`measure_blur`; the ring grids with photometric centres). It reads 8 bits, and a few hundredths
-  of a DN move a ring centre by up to 0.015 px, so each image is detected at 16 offsets across one
-  DN before the rounding, and each feature's centre and σ averaged over the offsets that found it;
-  an image's detection set is the features found at 8 offsets or more. A case where neither image
-  yields a feature measures nothing (`tested: false`).
-- **Per case, beside the gate's numbers**: the least-squares shift of the whole production image
-  against the exact one (what their difference is as a geometric shift, whatever a detector makes
-  of it); the centres' median difference and the count above 0.005 px; and the detector's own
-  floor, the centres it moves when ±0.02 % of the contrast of uniform noise (about the RMS
-  difference of the two images) is added to the exact image.
+  (`measure_blur`; the ring grids with photometric centres). Each image is detected at 32 offsets
+  across one DN before the rounding; a feature's centre and PSF are the **medians** over the
+  offsets that found it, and an image's detection set the features found at 16 offsets or more.
+- **Per case and supersampling (2× and 4×), three tables**:
+  - **(i)** the gate's criteria as approved, with that statistic;
+  - **(ii)** the same without the exact image's *unstable* features (a coordinate's centres over
+    the 32 offsets split at their largest gap into two groups of at least 10 % each, the gap wider
+    than 0.002 px and than 4 times the larger group's robust SD, 1.4826·MAD) and *marginal* ones
+    (found at 25–75 % of the offsets), with their counts; no verdict;
+  - **(iii)** the centre differences fitted as a translation and an affine map about the centres'
+    mean (`d ≈ t + A (x − x̄)`): |t|, the residual's RMS and largest, beside the detector's floor,
+    the same numbers for the exact image against itself with uniform noise of the production
+    image's RMS difference (over every pixel) added, two seeds; no verdict.
 - **G25.3**: the exact images (no Gaussian) of each print, untilted, focused beyond it, at σ 0.5,
   0.75, 1, 1.5, 2, 3 and 4 px; per feature `k = √(σ_det² − 1/12) / σ_model`, `σ_det` the detector's
-  `√(tr Σ/2)` (which holds the pixel's 1/12) and `σ_model` the field's at the feature.
+  `√(tr Σ/2)` (which holds the pixel's 1/12) and `σ_model` the field's at the feature. Beside it,
+  for the boards, k on the defocus term only at Gaussians of 0, 0.3 and 0.6 px, and those tables
+  tested on held-out conditions (below).
 
 ## G25.2 results
 

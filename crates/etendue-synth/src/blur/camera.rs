@@ -211,7 +211,7 @@ impl BlurCamera {
     /// A surface fills the pupil as a Lambertian element facing the camera
     /// ([`PupilWeighting::Lambertian`]): the uniform footprint is exact at every pixel, and the
     /// weighting's correction to it is interpolated bilinearly from a grid of
-    /// [`super::grid::GRID_STEP_PX`]; the correction's centroid shift is the field's fill offset
+    /// 16 px nodes; the correction's centroid shift is the field's fill offset
     /// ([`PsfField::set_with_fill`]). A depth-map point fills it uniformly (its normal is
     /// unknown).
     ///
