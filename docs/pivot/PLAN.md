@@ -53,13 +53,17 @@ under light it did not have.
   - **G24.4** ([record](../measurements/g24_4_replay_closure.md)): closure with no cover and no
     noise (≤ 0.1 px, ≤ 0.1 mm, ≤ 0.01°). **PASS** on `kuka_1` (0.0977 px, 0.087 mm, 0.0017°)
     and the six-camera tilted rig (0.019 px, 0.053 mm, 0.0045°). **FAIL** on the three-camera
-    rig: 0.293 mm with large rings, 0.0181° with small. Its detector is biased by 0.04–0.09 px on
-    those rings, and 8 views do not average it out. The coded six-camera dataset has no truth:
+    rig: 0.293 mm with large rings, 0.0181° with small (eye-to-hand; the rig's lever-arm-free
+    position error, reported beside the gate, 0.24 and 0.13 mm). Fed the true pixels of the same
+    features, the same calibration recovers its truth to 4e-7 mm: the failure is the detector,
+    off by 0.04–0.09 px on those rings, a quarter of its variance the rings' inner-edge offset
+    at slope 1, the rest unexplained. Unbiased noise at the six-camera rig's detection level
+    passes 8 views × 3 cameras only just. The coded six-camera dataset has no truth:
     calibration-rs 1.1.0 diverges on it (`vcal run` too).
   - Characterisation (no gate), the six-camera rig in `examples/cell_table.json`. The station
-    puts its cameras 66 mm off the table's axis, looking up through the hole, and the target
-    112–157 mm above the table. With no cover: Michelson 0.57, detections 0.025 px, hand-eye
-    0.050 mm and 0.0045°, noise on. Under the 1.6 mm clear cover, each view mirrors the table and
+    puts its cameras a few centimetres off the table's axis, looking up through the hole, and the
+    target 0.1–0.16 m above the table. With no cover: Michelson 0.57, detections 0.025 px, hand-eye
+    0.050 mm and 0.0044°, noise on. Under the 1.6 mm clear cover, each view mirrors the table and
     the calibration fails at Zhang's initialisation, the cover stated or ignored: a prediction
     for P24f.
 - **Next:** P24e, the studio's replay panel; P24f, a cover study (stated, estimated and ignored
