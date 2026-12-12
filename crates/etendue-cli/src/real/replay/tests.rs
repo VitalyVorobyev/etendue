@@ -16,8 +16,9 @@ use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::TargetSpec;
 
 use super::cell::{BASE, TCP, replay_scene};
-use super::document::{LightTable, Placement, PlacementFrame};
+use super::document::{LightTable, Noise, Placement, PlacementFrame};
 use super::poses::bake;
+use super::report::{Closure, CoverModel, ReplayCalibration, ResidualStats, handeye_errors};
 use super::target::replay_target;
 
 fn params(fx: f64, aspect: f64, tilt: [f64; 2]) -> CameraParams {
@@ -255,4 +256,88 @@ fn the_photometric_sensor_takes_a_calibrated_camera() {
         lo.is_finite() && hi.is_finite() && lo > 0.5 && hi < 1.1,
         "{lo} … {hi}"
     );
+}
+
+fn handeye(eye_to_hand: bool, pose: Isometry3<f64>) -> GtHandeye {
+    let (robot, tcp_link) = ("real".to_owned(), "tcp".to_owned());
+    if eye_to_hand {
+        GtHandeye::EyeToHand {
+            robot,
+            tcp_link,
+            rig_se3_base: pose,
+            gripper_se3_target: Isometry3::identity(),
+        }
+    } else {
+        GtHandeye::EyeInHand {
+            robot,
+            tcp_link,
+            gripper_se3_rig: pose,
+            base_se3_target: Isometry3::identity(),
+        }
+    }
+}
+
+/// Eye-to-hand, `rig_se3_base`'s distance carries the rotation error times the base-to-rig
+/// distance; the rig's position in the base does not. Hand-eyes of different kinds are refused.
+#[test]
+fn a_hand_eye_error_and_its_lever_arm() {
+    let truth = pose(0.1, -0.2, 0.3, [0.4, -0.3, 1.2]);
+    // The rig turned 0.01° about its own origin: `base_se3_rig`'s translation does not move.
+    let turn = Isometry3::rotation(Vector3::new(0.0, 0.0, 0.01_f64.to_radians()));
+    let estimate = turn * truth;
+    let e = handeye_errors(
+        Some(&handeye(true, estimate)),
+        Some(&handeye(true, truth)),
+        false,
+    )
+    .unwrap();
+    let lever = truth.translation.vector.norm();
+    assert!((e.handeye[0] - 0.01).abs() < 1e-9);
+    // The base moves in the rig by the turn of its distance from the Z axis.
+    let t = truth.translation.vector;
+    let arm = t.x.hypot(t.y) * 2.0 * (0.005_f64.to_radians()).sin() * 1e3;
+    assert!((e.handeye[1] - arm).abs() < 1e-9, "{} {arm}", e.handeye[1]);
+    assert!(e.position_mm < 1e-9, "{}", e.position_mm);
+    assert_eq!(e.lever_m, Some(lever));
+    // Eye-in-hand, the distance is the rig's position in the gripper already.
+    let e = handeye_errors(
+        Some(&handeye(false, estimate)),
+        Some(&handeye(false, truth)),
+        false,
+    )
+    .unwrap();
+    assert_eq!(e.position_mm, e.handeye[1]);
+    assert_eq!(e.lever_m, None);
+    for (a, b) in [(true, false), (false, true)] {
+        let error =
+            handeye_errors(Some(&handeye(a, truth)), Some(&handeye(b, truth)), false).unwrap_err();
+        assert!(error.to_string().contains("do not compare"), "{error}");
+    }
+    assert!(handeye_errors(Some(&handeye(true, truth)), None, false).is_err());
+}
+
+/// G24.4's check is made only for a cell without a cover, calibrated without one, rendered
+/// without noise.
+#[test]
+fn the_closure_is_checked_without_a_cover_and_noise_only() {
+    let calibration = ReplayCalibration {
+        residuals: ResidualStats {
+            count: 1,
+            mean_px: 0.0,
+            rms_px: 0.01,
+            rms_axis_px: 0.01 / std::f64::consts::SQRT_2,
+        },
+        cameras: Vec::new(),
+        handeye: [0.001, 0.01],
+        handeye_position_mm: 0.01,
+        handeye_lever_m: None,
+        target: None,
+        cover_thickness_m: None,
+    };
+    let c = Some(&calibration);
+    assert!(Closure::of_cell(c, CoverModel::None, false, Noise::Off).is_some_and(|c| c.pass));
+    assert!(Closure::of_cell(c, CoverModel::None, true, Noise::Off).is_none());
+    assert!(Closure::of_cell(c, CoverModel::Stated, true, Noise::Off).is_none());
+    assert!(Closure::of_cell(c, CoverModel::None, false, Noise::On).is_none());
+    assert!(Closure::of_cell(None, CoverModel::None, false, Noise::Off).is_none());
 }

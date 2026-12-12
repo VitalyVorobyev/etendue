@@ -8,11 +8,16 @@
 //!   (`cam_se3_rig`: rotation angle in degrees, translation distance in mm);
 //! - the hand-eye (`gripper_se3_rig` eye-in-hand, `rig_se3_base` eye-to-hand) and the target
 //!   (`base_se3_target`, `gripper_se3_target`; not with a cell's own print), as angle and
-//!   distance;
+//!   distance. Eye-to-hand, `rig_se3_base`'s distance carries the rotation error times the
+//!   base-to-rig distance (its lever arm), so the rig's position in the base (`base_se3_rig`'s
+//!   translation) is reported too, with that lever arm. A hand-eye of another kind than the
+//!   truth's is an error, never compared;
 //! - an estimated cover's thickness against the cell's.
 //!
-//! [`Closure`] is gate G24.4's check, made when the replay has neither a cover nor sensor noise.
+//! [`Closure`] is gate G24.4's check, made when the replay has neither a cover nor sensor noise
+//! ([`Closure::of_cell`]); its hand-eye distance is `handeye`'s (`rig_se3_base`'s eye-to-hand).
 
+use anyhow::{Result, bail};
 use etendue_scene::OpticsSpec;
 use etendue_synth::dataset::GtHandeye;
 use etendue_synth::photometry::ResolvedExposure;
@@ -21,7 +26,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::document::PhotometricCell;
+use super::document::{Noise, PhotometricCell};
 use super::poses::StationGeometry;
 use crate::calibrate::{Residuals, Workflow, difference};
 use crate::real::twin::Calibrated;
@@ -150,8 +155,14 @@ impl From<&Residuals> for ResidualStats {
 pub struct ReplayCalibration {
     pub residuals: ResidualStats,
     pub cameras: Vec<CameraErrors>,
-    /// Hand-eye error: degrees, mm.
+    /// Hand-eye error: degrees, mm (`gripper_se3_rig` eye-in-hand, `rig_se3_base` eye-to-hand).
     pub handeye: [f64; 2],
+    /// The rig's position error, mm, free of the hand-eye rotation's lever arm: eye-in-hand
+    /// `gripper_se3_rig`'s translation (`handeye`'s distance), eye-to-hand `base_se3_rig`'s.
+    pub handeye_position_mm: f64,
+    /// Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s
+    /// distance.
+    pub handeye_lever_m: Option<f64>,
     /// Target pose error: degrees, mm (as captured only).
     pub target: Option<[f64; 2]>,
     /// An estimated cover's thickness, metres, and the cell's.
@@ -184,6 +195,20 @@ pub struct Closure {
 }
 
 impl Closure {
+    /// The check of a replay's calibration, made only for a closure: a cell without a cover
+    /// (`cell_cover`), calibrated as such (`model`), rendered without sensor noise.
+    #[must_use]
+    pub fn of_cell(
+        calibration: Option<&ReplayCalibration>,
+        model: CoverModel,
+        cell_cover: bool,
+        noise: Noise,
+    ) -> Option<Self> {
+        calibration
+            .filter(|_| model == CoverModel::None && !cell_cover && noise == Noise::Off)
+            .map(Self::of)
+    }
+
     #[must_use]
     pub fn of(c: &ReplayCalibration) -> Self {
         let [deg, mm] = c.handeye;
@@ -199,14 +224,17 @@ impl Closure {
 }
 
 /// `estimate` against `truth`, both calibrations of cameras in the same order.
-#[must_use]
+///
+/// # Errors
+///
+/// Hand-eyes of different kinds (eye-in-hand against eye-to-hand), or one on one side only.
 pub fn compare(
     estimate: &Calibrated,
     truth: &Calibrated,
     same_target: bool,
     residuals: ResidualStats,
     cover_thickness_m: Option<[f64; 2]>,
-) -> ReplayCalibration {
+) -> Result<ReplayCalibration> {
     let cameras = estimate
         .cameras
         .iter()
@@ -231,24 +259,94 @@ pub fn compare(
             }
         })
         .collect();
-    let (handeye, target) = match (&estimate.handeye, &truth.handeye) {
+    let HandeyeErrors {
+        handeye,
+        position_mm,
+        lever_m,
+        target,
+    } = handeye_errors(
+        estimate.handeye.as_ref(),
+        truth.handeye.as_ref(),
+        same_target,
+    )?;
+    Ok(ReplayCalibration {
+        residuals,
+        cameras,
+        handeye,
+        handeye_position_mm: position_mm,
+        handeye_lever_m: lever_m,
+        target,
+        cover_thickness_m,
+    })
+}
+
+/// A hand-eye's errors ([`ReplayCalibration`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct HandeyeErrors {
+    pub handeye: [f64; 2],
+    pub position_mm: f64,
+    pub lever_m: Option<f64>,
+    pub target: Option<[f64; 2]>,
+}
+
+/// The hand-eye `estimate` against `truth` ([`compare`]).
+///
+/// # Errors
+///
+/// Hand-eyes of different kinds, or one on one side only.
+pub(super) fn handeye_errors(
+    estimate: Option<&GtHandeye>,
+    truth: Option<&GtHandeye>,
+    same_target: bool,
+) -> Result<HandeyeErrors> {
+    Ok(match (estimate, truth) {
         (Some(e), Some(t)) => {
+            let eye_to_hand = match (e, t) {
+                (GtHandeye::EyeInHand { .. }, GtHandeye::EyeInHand { .. }) => false,
+                (GtHandeye::EyeToHand { .. }, GtHandeye::EyeToHand { .. }) => true,
+                _ => bail!(
+                    "the replay's hand-eye is {}, the truth's {}: they do not compare",
+                    kind(e),
+                    kind(t)
+                ),
+            };
             let ([he, te], [ht, tt]) = (poses(e), poses(t));
             let (a, d) = difference(&he, &ht);
+            let (position_mm, lever_m) = if eye_to_hand {
+                let (_, p) = difference(&he.inverse(), &ht.inverse());
+                (p, Some(ht.translation.vector.norm()))
+            } else {
+                (d, None)
+            };
             let target = same_target.then(|| {
                 let (a, d) = difference(&te, &tt);
                 [a, d]
             });
-            ([a, d], target)
+            HandeyeErrors {
+                handeye: [a, d],
+                position_mm,
+                lever_m,
+                target,
+            }
         }
-        _ => ([f64::NAN, f64::NAN], None),
-    };
-    ReplayCalibration {
-        residuals,
-        cameras,
-        handeye,
-        target,
-        cover_thickness_m,
+        (None, None) => HandeyeErrors {
+            handeye: [f64::NAN, f64::NAN],
+            position_mm: f64::NAN,
+            lever_m: None,
+            target: None,
+        },
+        (e, t) => bail!(
+            "a hand-eye on one side only (replay {}, truth {})",
+            e.map_or("none", kind),
+            t.map_or("none", kind)
+        ),
+    })
+}
+
+fn kind(h: &GtHandeye) -> &'static str {
+    match h {
+        GtHandeye::EyeInHand { .. } => "eye-in-hand",
+        GtHandeye::EyeToHand { .. } => "eye-to-hand",
     }
 }
 

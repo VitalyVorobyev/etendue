@@ -24,6 +24,7 @@ mod cell;
 mod dataset;
 mod document;
 mod images;
+mod patch;
 mod poses;
 mod report;
 mod target;
@@ -50,6 +51,7 @@ pub use document::{
     AsCaptured, Auto, CELL_VERSION, CellOptics, CellRender, CellSurface, CellTarget, LightTable,
     Noise, PhotometricCell, Placement, PlacementFrame, ReadCell, read_cell,
 };
+pub use patch::{ReplayPatch, replay_patch};
 pub use poses::{StationCamera, StationGeometry};
 pub use report::{
     CLOSURE_HANDEYE_DEG, CLOSURE_HANDEYE_MM, CLOSURE_REPROJECTION_RMS_PX, CameraErrors, Closure,
@@ -161,8 +163,8 @@ pub fn replay(
         ProblemKind::RigHandeyeLaserline => {
             notes.push(
                 "a laser workflow: the replay renders and calibrates the target images only \
-                 (rig hand-eye), not the laser images; the run's configuration is its laser \
-                 workflow's and is not applied"
+                 (rig hand-eye), not the laser images, with the hand-eye part of the run's \
+                 configuration changes"
                     .to_owned(),
             );
             ProblemKind::RigHandeye
@@ -194,17 +196,7 @@ pub fn replay(
             TargetCoverSpec::estimated(c.thickness_m).with_refractive_index(c.refractive_index),
         ),
     };
-    let (patch, run_cover) = match real.config.clone() {
-        Some(_) if workflow != real.spec.topology => (None, None),
-        Some(mut patch) => {
-            let cover = patch
-                .get_mut("target")
-                .and_then(Value::as_object_mut)
-                .and_then(|t| t.remove("cover"));
-            (Some(patch), cover)
-        }
-        None => (None, None),
-    };
+    let ReplayPatch { patch, run_cover } = replay_patch(real.spec.topology, real.config.as_ref());
 
     // The scene, its captures and its truth.
     let captured = replay_target(&real.spec.target)?;
@@ -397,10 +389,12 @@ pub fn replay(
     } else {
         None
     };
-    let closure = calibration
-        .as_ref()
-        .filter(|_| model == CoverModel::None && cell.render.noise == Noise::Off)
-        .map(Closure::of);
+    let closure = Closure::of_cell(
+        calibration.as_ref(),
+        model,
+        cell_cover.is_some(),
+        cell.render.noise,
+    );
     let focus_from_cell = cell.optics.focus_distance_m.is_some();
     let report = ReplayReport {
         version: REPLAY_REPORT_VERSION,
@@ -453,6 +447,17 @@ fn calibrate_replay(
     let device_spec = real.device_spec.as_deref();
     let replayed = calibrate_with(source, patch, device_spec, run_dir, ctl)?;
     write_configured_run(run_dir, source, None, patch, device_spec, &replayed)?;
+    compare_replay(real, &replayed, workflow, same_target, cell_cover_m)
+}
+
+/// A calibration of the replay (`replayed`) against the truth, the real run's calibration.
+fn compare_replay(
+    real: &RealRun,
+    replayed: &Run,
+    workflow: ProblemKind,
+    same_target: bool,
+    cell_cover_m: Option<f64>,
+) -> Result<ReplayCalibration> {
     let replay = replayed
         .reports
         .first()
@@ -465,13 +470,13 @@ fn calibrate_replay(
             .and_then(Value::as_f64)
             .map(|e| [e, cell])
     });
-    Ok(report::compare(
+    report::compare(
         &estimate,
         &real.truth,
         same_target,
         (&replay.residuals).into(),
         cover_thickness_m,
-    ))
+    )
 }
 
 /// The board of a drawn target.

@@ -93,12 +93,22 @@ export interface ReplayCalibration {
    */
   cover_thickness_m?: [number, number] | null;
   /**
-   * Hand-eye error: degrees, mm.
+   * Hand-eye error: degrees, mm (`gripper_se3_rig` eye-in-hand, `rig_se3_base` eye-to-hand).
    *
    * @minItems 2
    * @maxItems 2
    */
   handeye: [number, number];
+  /**
+   * Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s
+   * distance.
+   */
+  handeye_lever_m?: number | null;
+  /**
+   * The rig's position error, mm, free of the hand-eye rotation's lever arm: eye-in-hand
+   * `gripper_se3_rig`'s translation (`handeye`'s distance), eye-to-hand `base_se3_rig`'s.
+   */
+  handeye_position_mm: number;
   residuals: ResidualStats;
   /**
    * Target pose error: degrees, mm (as captured only).

@@ -478,7 +478,8 @@ where it found them (the views are read from its detection cache).
   given; the default with one) or `estimate` (its thickness estimated). The run's own cover
   setting is replaced, and the report states both. calibration-rs 1.1.0's single-camera hand-eye
   workflow takes no cover. A laser workflow's run is replayed by its target images (rig
-  hand-eye), and the report says so.
+  hand-eye) with the `handeye` part of its `--config` changes (the rig hand-eye's configuration:
+  hand-eye mode, camera model, reference camera), and the report says so.
 
 The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
 

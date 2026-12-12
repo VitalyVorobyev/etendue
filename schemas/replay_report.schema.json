@@ -1118,7 +1118,7 @@
           "minItems": 2
         },
         "handeye": {
-          "description": "Hand-eye error: degrees, mm.",
+          "description": "Hand-eye error: degrees, mm (`gripper_se3_rig` eye-in-hand, `rig_se3_base` eye-to-hand).",
           "type": "array",
           "items": {
             "type": "number",
@@ -1126,6 +1126,19 @@
           },
           "maxItems": 2,
           "minItems": 2
+        },
+        "handeye_lever_m": {
+          "description": "Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s\ndistance.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "handeye_position_mm": {
+          "description": "The rig's position error, mm, free of the hand-eye rotation's lever arm: eye-in-hand\n`gripper_se3_rig`'s translation (`handeye`'s distance), eye-to-hand `base_se3_rig`'s.",
+          "type": "number",
+          "format": "double"
         },
         "residuals": {
           "$ref": "#/$defs/ResidualStats"
@@ -1148,7 +1161,8 @@
       "required": [
         "residuals",
         "cameras",
-        "handeye"
+        "handeye",
+        "handeye_position_mm"
       ]
     },
     "ReplayCamera": {
