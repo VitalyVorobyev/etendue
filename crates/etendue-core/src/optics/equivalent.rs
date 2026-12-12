@@ -147,31 +147,31 @@ mod tests {
             FxFyCxCy {
                 fx,
                 fy,
-                cx: 361.5,
-                cy: 268.25,
+                cx: 320.5,
+                cy: 240.25,
             },
         )
     }
 
     #[test]
     fn a_calibrated_pinhole_with_an_aspect_and_a_tilt_has_a_thin_lens() {
-        // kuka_1's aspect (2.6e-4) and a tilted rig's Scheimpflug angles.
-        let params = calibrated(1160.0, 1160.0 * (1.0 + 2.6e-4), [0.031, -0.012]);
-        let optics = thin_lens_optics(&params, 6.9e-6, 4.0, 0.45).unwrap();
+        // A pixel aspect and a Scheimpflug tilt, round values.
+        let params = calibrated(1200.0, 1200.0 * (1.0 + 3e-4), [0.03, -0.01]);
+        let optics = thin_lens_optics(&params, 5e-6, 4.0, 0.45).unwrap();
         let f_px = (params.intrinsics.fx * params.intrinsics.fy).sqrt();
-        let v0 = f_px * 6.9e-6;
+        let v0 = f_px * 5e-6;
         let d = 0.45 - v0;
         assert!((optics.lens.focal_length_m - v0 * d / (v0 + d)).abs() < 1e-15);
-        assert_eq!(optics.tilt_rad, [0.031, -0.012]);
+        assert_eq!(optics.tilt_rad, [0.03, -0.01]);
         // The photometric sensor builds its camera the same way and keeps the principal point.
         let camera = physical_camera(&optics, &params).unwrap();
-        assert_eq!(camera.principal_point(), [361.5, 268.25]);
+        assert_eq!(camera.principal_point(), [320.5, 240.25]);
         assert!((camera.image_distance_m() - v0).abs() < 1e-15);
     }
 
     #[test]
     fn an_untilted_camera_and_bad_inputs() {
-        let params = calibrated(2058.4, 2058.9, [0.0, 0.0]);
+        let params = calibrated(2000.0, 2000.5, [0.0, 0.0]);
         assert_eq!(
             thin_lens_optics(&params, 5.5e-6, 8.0, 1.2)
                 .unwrap()

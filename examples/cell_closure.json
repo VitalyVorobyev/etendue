@@ -10,8 +10,8 @@
   "ambient_radiance": 1.0,
   "wavelength_nm": 550,
   "sensor": {
-    "pixel_pitch_m": 0.0000069,
-    "resolution": [720, 540],
+    "pixel_pitch_m": 0.000005,
+    "resolution": [640, 480],
     "well_depth_e": 20000,
     "read_noise_e": 7,
     "peak_qe": 0.6

@@ -28,7 +28,7 @@ fn params(fx: f64, aspect: f64, tilt: [f64; 2]) -> CameraParams {
             "iters": 8
         },
         "sensor": {"type": "scheimpflug", "tilt_x": tilt[0], "tilt_y": tilt[1]},
-        "intrinsics": {"fx": fx, "fy": fx * (1.0 + aspect), "cx": 362.3, "cy": 268.9}
+        "intrinsics": {"fx": fx, "fy": fx * (1.0 + aspect), "cx": 322.3, "cy": 238.9}
     }))
     .unwrap()
 }
@@ -43,8 +43,8 @@ fn pose(rx: f64, ry: f64, rz: f64, t: [f64; 3]) -> Isometry3<f64> {
 fn cameras() -> Vec<TwinCamera> {
     let camera = |id: &str, cam_se3_rig: Isometry3<f64>, tilt| TwinCamera {
         id: id.to_owned(),
-        params: params(1180.0, 2.6e-4, tilt),
-        resolution: [720, 540],
+        params: params(1200.0, 3e-4, tilt),
+        resolution: [640, 480],
         cam_se3_rig,
         laser_plane: None,
     };
@@ -215,10 +215,10 @@ fn the_ground_truth_is_the_calibrations_projection_for_every_kind() {
 #[test]
 fn the_photometric_sensor_takes_a_calibrated_camera() {
     // kuka_1's aspect, a tilted rig's Scheimpflug angles.
-    let calibrated = params(1180.0, 2.6e-4, [0.02, -0.01]);
-    let optics = thin_lens_optics(&calibrated, 6.9e-6, 4.0, 0.45).unwrap();
+    let calibrated = params(1200.0, 3e-4, [0.02, -0.01]);
+    let optics = thin_lens_optics(&calibrated, 5e-6, 4.0, 0.45).unwrap();
     let sensor: SensorPart = serde_json::from_value(serde_json::json!({
-        "pixel_pitch_m": 6.9e-6, "resolution": [720, 540], "well_depth_e": 20000,
+        "pixel_pitch_m": 5e-6, "resolution": [640, 480], "well_depth_e": 20000,
         "read_noise_e": 7, "peak_qe": 0.6
     }))
     .unwrap();
@@ -243,8 +243,8 @@ fn the_photometric_sensor_takes_a_calibrated_camera() {
         serde_json::to_value(&pinhole.sensor).unwrap(),
         serde_json::to_value(&calibrated.sensor).unwrap()
     );
-    assert_eq!(photometry.camera().principal_point(), [362.3, 268.9]);
-    let falloff = photometry.falloff_map([720, 540], PixelCentre::Integer);
+    assert_eq!(photometry.camera().principal_point(), [322.3, 238.9]);
+    let falloff = photometry.falloff_map([640, 480], PixelCentre::Integer);
     let (lo, hi) = falloff
         .iter()
         .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &f| {

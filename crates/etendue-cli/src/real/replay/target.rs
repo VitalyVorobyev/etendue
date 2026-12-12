@@ -184,11 +184,11 @@ mod tests {
     #[test]
     fn a_charuco_board_and_ring_grids_map_exactly() {
         check(&TargetSpec::charuco(5, 7, 0.03, 0.022, "DICT_4X4_50"));
-        // The six-camera tilted rig's two grids' shapes (coded hex; plain rect with dots).
-        check(&TargetSpec::ringgrid(0.004, 9, 7, 0.0024, 0.0016, 0.000575));
+        // A coded grid on a hex lattice, and a plain one on a rect lattice with origin dots.
+        check(&TargetSpec::ringgrid(0.005, 9, 7, 0.002, 0.0012, 0.0005));
         let plain: TargetSpec = serde_json::from_value(serde_json::json!({
-            "kind": "ringgrid", "pitch_m": 0.00338, "rows": 9, "long_row_cols": 8,
-            "marker_outer_radius_m": 0.001352, "marker_inner_radius_m": 0.000676,
+            "kind": "ringgrid", "pitch_m": 0.004, "rows": 9, "long_row_cols": 8,
+            "marker_outer_radius_m": 0.0015, "marker_inner_radius_m": 0.00075,
             "lattice": "rect", "coding": {"plain": {"origin_dots": true}}
         }))
         .unwrap();

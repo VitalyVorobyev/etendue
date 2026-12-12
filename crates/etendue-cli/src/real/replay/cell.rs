@@ -221,10 +221,10 @@ mod tests {
                 "projection": {"type": "pinhole"},
                 "distortion": {"type": "none"},
                 "sensor": {"type": "identity"},
-                "intrinsics": {"fx": 1000.0, "fy": 1000.0, "cx": 360.0, "cy": 270.0}
+                "intrinsics": {"fx": 1000.0, "fy": 1000.0, "cx": 320.0, "cy": 240.0}
             }))
             .unwrap(),
-            resolution: [720, 540],
+            resolution: [640, 480],
             cam_se3_rig: rig_se3_cam.inverse(),
             laser_plane: None,
         }

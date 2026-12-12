@@ -489,7 +489,7 @@ The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
   "ambient_radiance": 0,
   "wavelength_nm": 405,
   "lens_transmission": 0.9,
-  "sensor": { "pixel_pitch_m": 6.9e-6, "resolution": [720, 540], "well_depth_e": 20000, "read_noise_e": 7, "peak_qe": 0.5 },
+  "sensor": { "pixel_pitch_m": 5e-6, "resolution": [640, 480], "well_depth_e": 20000, "read_noise_e": 7, "peak_qe": 0.5 },
   "optics": { "f_number": 4 },
   "exposure": { "type": "auto", "fill": 0.7, "min_s": 1e-5, "max_s": 0.1 },
   "target": "as_captured",
