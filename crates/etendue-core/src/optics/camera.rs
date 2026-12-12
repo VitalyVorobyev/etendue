@@ -26,10 +26,14 @@
 //! `m_p ≠ 1`:
 //! - for a tilt about one axis, `tan τ′ = tan τ / m_p`, and that axis's focal length scales by
 //!   `cos τ′ / cos τ`;
-//! - for a tilt about both axes, `K` would carry a lower-left term that calibration-rs's
-//!   upper-triangular K cannot hold. Rolling P about its axis removes it, but leaves a skew, and
-//!   calibration-rs's intrinsics have none (since 0.10). Such a camera has no exact equivalent
-//!   pinhole, so [`PhysicalCamera::new`] refuses it.
+//! - for a tilt about both axes, the camera has a skew, and calibration-rs's intrinsics have
+//!   none (since 0.10). With `H_phys = K_A · R_s · diag(1/m_p, 1/m_p, 1)` (`R_s` the sensor's
+//!   rotation, `K_A` skew-free), `Ω = H_phys H_physᵀ` has the skew term
+//!   `(1 − 1/m_p²) · u · v / m_p²`, `(u, v)` the lens axis's components along the sensor's rows
+//!   and columns. Ω does not change when P is rotated, and calibration-rs's `K · H(τ′)` is a
+//!   skew-free K times a rotation, so by the uniqueness of the RQ decomposition no frame and no
+//!   tilt reproduce the camera. [`PhysicalCamera::new`] refuses it. Its optics, blur included,
+//!   are still [`CameraOptics`]'s, which accepts any tilt.
 //!
 //! The decomposition is exact for every camera it accepts. The tests compare it with an
 //! independent paraxial trace ([`crate::optics::paraxial`]).
@@ -213,5 +217,50 @@ impl PhysicalCamera {
     pub fn object_pixel_m(&self, z: f64) -> f64 {
         let params = &self.pinhole.intrinsics;
         (z - self.cardinal_points().entrance_pupil) / params.fx
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The skew of the camera whose map from P's normalised coordinates to pixels is `h`, relative
+    /// to its focal length: from the RQ decomposition `h = U · Q` (U upper triangular, Q a
+    /// rotation), through `Ω = h hᵀ = U Uᵀ`. Ω, and so the skew, is the same for `h · R` with any
+    /// rotation R: no rotation of the projection frame changes it.
+    fn relative_skew(h: &Matrix3<f64>) -> f64 {
+        let o = h * h.transpose();
+        let fy = (o[(1, 1)] - o[(1, 2)] * o[(1, 2)] / o[(2, 2)]).sqrt();
+        let skew = (o[(0, 1)] - o[(0, 2)] * o[(1, 2)] / o[(2, 2)]) / fy;
+        skew / fy
+    }
+
+    #[test]
+    fn a_compound_tilt_behind_unequal_pupils_has_a_skew_whatever_the_frame() {
+        // Ω's skew term is (1 − 1/m_p²) · u · v / m_p² in the sensor's axes, (u, v) the lens axis's
+        // components along the sensor's rows and columns: zero only for m_p = 1 or a tilt about
+        // one axis. calibration-rs's K · H(τ′) is a skew-free K times a rotation, so it cannot
+        // hold such a camera exactly, and `PhysicalCamera::new` refuses it.
+        let f = 0.025;
+        let skew = |mp: f64, tilt: [f64; 2]| {
+            let lens = Lens {
+                focal_length_m: f,
+                f_number: 4.0,
+                principal_gap_m: 0.0,
+                entrance_pupil_m: f * (1.0 - 1.0 / mp),
+                focusing: Focusing::default(),
+            };
+            let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
+            relative_skew(&sensor_homography(&optics))
+        };
+        assert!(skew(1.0, [0.26, 0.1]).abs() < 1e-15);
+        assert!(skew(2.3, [0.26, 0.0]).abs() < 1e-15);
+        assert!(skew(2.3, [0.0, 0.26]).abs() < 1e-15);
+        // A small second angle is enough: 1.6e-3 of fy at (15°, 0.46°), about 0.9 px at 540 px
+        // from the centre; 3.5e-4 at (5°, 0.29°).
+        let small = skew(2.3, [0.26, 0.008]);
+        assert!(small.abs() > 1e-3, "skew {small}");
+        assert!(skew(2.3, [0.26, 0.1]).abs() > 1e-2);
+        assert!(skew(0.5, [-0.1, 0.2]).abs() > 1e-2);
     }
 }

@@ -156,7 +156,8 @@ impl Head {
             to2(&Point3::from(range.0 * along)),
             to2(&Point3::from(range.1 * along)),
         ];
-        let (focus_point, focus_normal) = cam.plane_of_best_focus()?;
+        let focus_plane = cam.plane_of_best_focus();
+        let (focus_point, focus_normal) = (focus_plane.point, focus_plane.normal);
         let focus = trace(&focus_point, &focus_normal);
         let laser_trace = trace(&self.origin, &self.normal);
         let line_at = |line: &Line2, z: f64| -> Option<P2> {
@@ -249,10 +250,8 @@ impl Head {
     ) -> [Vec<P2>; 2] {
         let cam = &self.camera;
         let pupil = Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
-        let (focus_point, focus_normal) = match cam.plane_of_best_focus() {
-            Ok(f) => f,
-            Err(_) => return [Vec::new(), Vec::new()],
-        };
+        let focus_plane = cam.plane_of_best_focus();
+        let (focus_point, focus_normal) = (focus_plane.point, focus_plane.normal);
         let airy_px = cam.airy_diameter_m(self.beam.wavelength) / cam.pixel_pitch_m();
         let blur = |p: &Point3<f64>| {
             cam.coc_px(p)

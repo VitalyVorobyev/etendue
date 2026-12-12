@@ -1,17 +1,20 @@
-//! Blur on a [`CameraOptics`]: the geometric circle of confusion, the plane of best focus, the
-//! depth of field and the Airy disc.
+//! Blur on a [`CameraOptics`]: the circle of confusion, the plane of best focus, the depth of
+//! field and the Airy disc. These are the design tool's diameters; [`crate::optics::BlurBudget`]
+//! gives the same blur as a covariance, in the detectors' vocabulary.
 //!
-//! The geometric circle of confusion is the exit pupil (diameter `m_p · f / N`) projected from
-//! the image point onto the sensor. It uses the sensor's axial position at the image's lateral
-//! position (the thick-lens formulas of `docs/derivations/scheimpflug_pobf.md` do the same; with
-//! `e = 0` and `g = 0` the two agree).
-//!
-//! - **Exact:** without tilt; and with tilt, its zero locus (the plane of best focus, the
-//!   conjugate of the sensor plane) and the blur's centre (the chief ray).
-//! - **First order with tilt, off that plane:** the oblique chief ray meets the tilted sensor
-//!   beside the paraxial image's position. Over a ±0.2 rad field the diameter is within
-//!   `0.6 · tan θ` (relative) of the traced ellipse's mean diameter, θ the sensor's tilt from the
-//!   axis: about 5 % at 5°.
+//! - **The circle of confusion** ([`CameraOptics::coc_m`]) is the diameter of the uniform disc
+//!   with the defocus footprint's second moment, `4 σ` ([`crate::optics::DefocusFootprint`]).
+//!   Without tilt the footprint is that disc: the exit pupil (diameter `m_p · f / N`) projected
+//!   from the image point onto the sensor. With tilt it is an ellipse-like footprint, and `4 σ`
+//!   is exact for its second moment. (Until P25a it was the disc at the sensor's axial position
+//!   under the image, first order in the tilt: 6.5 % RMS, 15 % at worst, at 15°; G25.1.)
+//! - **The plane of best focus** ([`CameraOptics::plane_of_best_focus`]) is the conjugate of the
+//!   sensor plane, in closed form: the Scheimpflug and hinge rule. It depends on the conjugates
+//!   only, not on the pupils.
+//! - **The depth of field** ([`CameraOptics::depth_of_field`]) is along the axis, for the
+//!   untilted disc. With a sensor tilted by θ the footprint on the axis is larger by about
+//!   `θ² / 4` (relative; 1.7 % at 15°).
+//! - **The Airy disc** ([`CameraOptics::airy_diameter_m`]) is the diameter to its first zero.
 
 use nalgebra::{Point3, Vector3};
 
@@ -19,29 +22,35 @@ use super::camera_optics::{CameraOptics, invalid};
 use super::lens::DepthOfField;
 use crate::Result;
 
+/// The plane of best focus, in the mechanical frame (m): where the sensor plane's conjugate lies,
+/// so that a point on it has no defocus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusPlane {
+    /// Where it crosses the lens axis: the focus point, `focus_distance_m` from the datum.
+    pub point: Point3<f64>,
+    /// Its unit normal, toward `+z`.
+    pub normal: Vector3<f64>,
+}
+
+impl FocusPlane {
+    /// The signed distance of `point` from the plane (m), positive on the far side (`+z`).
+    #[must_use]
+    pub fn signed_distance(&self, point: &Point3<f64>) -> f64 {
+        self.normal.dot(&(point - self.point))
+    }
+}
+
 impl CameraOptics {
-    /// The geometric circle-of-confusion diameter at the sensor (m) of a point in the mechanical
-    /// frame: the exit pupil projected from the point's image onto the sensor, at the sensor's
-    /// axial position at the image's lateral position.
+    /// The circle-of-confusion diameter at the sensor (m) of a point in the mechanical frame:
+    /// `4 σ` of its defocus footprint, the diameter of the uniform disc with the same second
+    /// moment (module docs).
     ///
     /// # Errors
     ///
-    /// [`crate::Error::InvalidInput`] for a point at or inside the front focal plane (no real
-    /// image).
+    /// As [`CameraOptics::defocus_footprint`].
     pub fn coc_m(&self, point: &Point3<f64>) -> Result<f64> {
-        let f = self.lens().focal_length_m;
-        let points = self.cardinal_points();
-        if (point.z - points.front_principal).partial_cmp(&f) != Some(std::cmp::Ordering::Greater) {
-            return Err(invalid(format!(
-                "a point at z = {} m forms no real image (front focal plane at {} m)",
-                point.z, points.front_focal
-            )));
-        }
-        let image = self.image_of(point)?;
-        let n = &self.sensor_plane().normal;
-        let sensor_z = -(n.x * image.x + n.y * image.y) / n.z;
-        Ok(self.exit_pupil_diameter_m() * (image.z - sensor_z).abs()
-            / (points.exit_pupil - image.z))
+        let footprint = self.footprint(point)?;
+        Ok(4.0 * (footprint.covariance.trace() / 2.0).sqrt())
     }
 
     /// [`CameraOptics::coc_m`] in pixels.
@@ -53,21 +62,25 @@ impl CameraOptics {
         Ok(self.coc_m(point)? / self.pixel_pitch_m())
     }
 
-    /// The plane of best focus in the mechanical frame: a point on it (the focus point on the
-    /// axis) and its unit normal (toward `+z`). It is the conjugate of the sensor plane, so a
-    /// point on it has zero blur.
+    /// The plane of best focus: the conjugate of the sensor plane.
     ///
-    /// # Errors
-    ///
-    /// Propagates [`CameraOptics::object_of`] (a sensor tilted through the rear focal plane).
-    pub fn plane_of_best_focus(&self) -> Result<(Point3<f64>, Vector3<f64>)> {
-        let step = 1e-3;
-        let s = self.sensor_plane();
-        let p0 = self.object_of(&Point3::origin())?;
-        let px = self.object_of(&Point3::from(step * s.x_axis))?;
-        let py = self.object_of(&Point3::from(step * s.y_axis))?;
-        let normal = (px - p0).cross(&(py - p0)).normalize();
-        Ok((p0, if normal.z < 0.0 { -normal } else { normal }))
+    /// The sensor `n · Q = 0` meets the rear principal plane `z = v0` in the line
+    /// `n_x x + n_y y = −n_z v0`. The principal planes are conjugate at unit magnification, so
+    /// the plane of best focus meets the front principal plane in the same line (the hinge
+    /// rule), and it passes through the focus point `(0, 0, z_H + d)`. Hence its normal is
+    /// `(−n_x, −n_y, n_z · m0)` normalised, `m0 = v0 / d`.
+    #[must_use]
+    pub fn plane_of_best_focus(&self) -> FocusPlane {
+        let n = &self.sensor_plane().normal;
+        let normal = Vector3::new(-n.x, -n.y, n.z * self.magnification()).normalize();
+        FocusPlane {
+            point: Point3::new(
+                0.0,
+                0.0,
+                self.cardinal_points().front_principal + self.object_distance_m(),
+            ),
+            normal,
+        }
     }
 
     /// The axial depth of field for a blur limit `coc_limit_m` (m, at the sensor), as `z` in

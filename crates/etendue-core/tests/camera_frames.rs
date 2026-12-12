@@ -141,7 +141,8 @@ fn backprojection_is_the_chief_ray() {
 fn the_plane_of_best_focus_is_sharp_and_where_the_trace_converges() {
     for (g, e, tilt) in cases() {
         let cam = camera(g, e, 0.3, tilt);
-        let (p0, n) = cam.plane_of_best_focus().unwrap();
+        let focus = cam.plane_of_best_focus();
+        let (p0, n) = (focus.point, focus.normal);
         assert!(
             (p0 - Point3::new(0.0, 0.0, 0.3)).norm() < 1e-12,
             "focus point {p0}"
@@ -192,13 +193,13 @@ fn blur_matches_the_traced_rim_without_tilt() {
 }
 
 #[test]
-fn tilted_blur_is_first_order_in_the_tilt() {
-    // The model reads the sensor's axial position at the image's lateral position; the trace
-    // intersects the cone with the tilted plane, an ellipse, where the oblique chief ray meets
-    // it. Over a field of ±0.2 rad the model's diameter is within 0.6·tanθ (relative) of the
-    // traced mean diameter, θ the sensor normal's angle to the axis (measured: 0.48 at most, the
-    // wider cone of a pupil behind H). The plane of best focus and the blur's centre are exact
-    // (the tests above).
+fn tilted_blur_matches_the_traced_rim() {
+    // The circle of confusion is 4σ of the exact defocus footprint (`optics::psf`); the trace
+    // intersects the cone with the tilted plane, an ellipse about where the chief ray meets it.
+    // Over a field of ±0.2 rad the model's diameter is within 0.01·tanθ (relative) of the traced
+    // rim's mean diameter about the chief ray, θ the sensor normal's angle to the axis (the two
+    // are different measures of an ellipse; the second moments themselves are gate G25.1). Until
+    // P25a the model read the sensor's axial position under the image: within 0.6·tanθ.
     let mut worst: f64 = 0.0;
     for (g, e, tilt) in cases() {
         if tilt == [0.0, 0.0] {
@@ -225,8 +226,8 @@ fn tilted_blur_is_first_order_in_the_tilt() {
             }
         }
     }
-    println!("tilted blur: |model − traced| / traced ≤ {worst:.3} · tanθ");
-    assert!(worst < 0.6, "coefficient {worst}");
+    println!("tilted blur: |model − traced| / traced ≤ {worst:.4} · tanθ");
+    assert!(worst < 0.01, "coefficient {worst}");
 }
 
 #[test]
@@ -319,7 +320,8 @@ fn refocusing_moves_the_optics_not_the_body() {
     assert!(near.cardinal_points().entrance_pupil > far.cardinal_points().entrance_pupil);
     for cam in [&far, &near] {
         let z = cam.focus_distance_m();
-        let (p0, n) = cam.plane_of_best_focus().unwrap();
+        let focus = cam.plane_of_best_focus();
+        let (p0, n) = (focus.point, focus.normal);
         assert!((p0.z - z).abs() < 1e-12);
         let on_plane = p0 + 0.03 * n.cross(&nalgebra::Vector3::y()).normalize();
         assert!(cam.coc_m(&on_plane).unwrap() < 1e-15);

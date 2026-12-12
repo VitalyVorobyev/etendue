@@ -347,7 +347,8 @@ fn the_solid_is_the_camera_in_three_dimensions() {
         );
     }
     // The plane of best focus is the camera's own.
-    let (point, normal) = cam.plane_of_best_focus().unwrap();
+    let focus = cam.plane_of_best_focus();
+    let (point, normal) = (focus.point, focus.normal);
     assert_eq!(solid.focus.point, <[f64; 3]>::from(point.coords));
     assert_eq!(solid.focus.normal, <[f64; 3]>::from(normal));
 }
