@@ -7,6 +7,9 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+readme = "README.md"
+keywords = ["optics", "lens", "depth-of-field", "scheimpflug", "blur"]
+categories = ["science", "mathematics", "computer-vision"]
 
 [features]
 # Serde derives for the plain data types (the lens, its cardinal points, depth of field).
