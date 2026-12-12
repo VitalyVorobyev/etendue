@@ -32,7 +32,7 @@ across the whole workspace.
 
 | Crate | Features | Notes |
 |---|---|---|
-| `etendue-optics` | `serde` | the lens and blur model (ADR 0012), a leaf on nalgebra and libm only; `serde` = derives on its plain data types (etendue-core turns it on) |
+| `etendue-optics` | `serde` | the lens and blur model (ADR 0012), a leaf on nalgebra and libm only; `serde` = derives on every public data type, with nalgebra's serde (etendue-core turns it on) |
 | `etendue-core` | none | the head optimiser runs on an in-tree deterministic Nelder–Mead (`solver::nelder_mead`), no `getrandom` (G9.3) |
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
@@ -67,16 +67,19 @@ up front. The module map is `docs/kernel.md`; the design records are `docs/adrs/
 
 What each part owns, and the invariants that are easy to break:
 - **`etendue-core`**: the optics kernel. `PhysicalCamera` (ADR 0008) is the camera model: an
-  `etendue-optics` `CameraOptics` plus the calibration-rs pinhole (`decompose` into K·H(τ′));
+  `etendue-optics` `CameraOptics` (`optics()`; no `Deref`, so the physical and the calibrated tilt
+  stay apart) plus the calibration-rs pinhole (`decompose` into K·H(τ′));
   `from_scene::resolve` turns a scene into projection frames (cameras at their entrance pupils),
   so nothing downstream of the CLI's `load` and the wasm session sees optics. Also lasers,
   triangulation heads, rig coverage, a deterministic Nelder–Mead.
 - **`etendue-optics`**: the ecosystem's single home for lens and blur math (ADR 0012):
   `CameraOptics` (thick lens, pupils, focus from the datum S, tilted sensor), the defocus
-  footprint (exact second moments and centroid), the plane of best focus, Airy, and the blur
-  budget in calibration-rs's detector vocabulary (Σ in px² including I/12). nalgebra and libm
-  only, no calibration-rs or etendue types; other workspaces depend on it, so keep its API small
-  and plain. `etendue-core` re-exports it as `optics::*`.
+  footprint (second moments and centroid, exact for an ideal lens, with a `PupilWeighting`), the
+  plane of best focus, Airy, the blur budget in calibration-rs's detector vocabulary (Σ in px²
+  including I/12), focus references and physical ↔ calibrated tilt. nalgebra and libm only, no
+  calibration-rs or etendue types; other workspaces depend on it from crates.io, so keep its API
+  small and plain: private modules, everything exported from the root, `#[non_exhaustive]` on
+  types that may grow. `etendue-core` re-exports it as `optics::*`.
 - **`etendue-scene`**: versioned JSON documents (scene frame tree, ADR 0002; scenario; baked
   scenario, ADR 0003; robot manifest; projects, library, procedures). No I/O, no kinematics.
   `schemas/` is committed and checked for drift.

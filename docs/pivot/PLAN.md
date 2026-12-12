@@ -341,17 +341,27 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   sensor, the plane of best focus, the exact defocus footprint (second moments and centroid, in
   closed form, any tilt and m_p), Airy as σ = 0.42·λ·N_w, the pixel's 1/12, and the blur budget
   in the detectors' vocabulary, `Σ = k_d² Σ_defocus + (σ_airy² + σ_floor² + 1/12) I`.
-  `etendue-core` keeps the calibration-rs bridge and re-exports it. A compound tilt behind
-  m_p ≠ 1 has optics and blur; its pinhole stays refused (a skew no frame removes). The book's
-  blur page states the vocabulary. **G25.1 pass** (σ 1.7e-14 RMS, centroid 2.4e-12 px, focus
-  plane 7.5e-14; the old circle of confusion 13.7 % RMS, 47.6 % max as σ;
-  [record](../measurements/g25_1_psf_model.md)).
+  The pupil is filled uniformly (closed form), by an isotropic point source or by a Lambertian
+  surface (`PupilWeighting`; a quadrature exact to rounding). The crate converts the focus
+  distance between the datum, the front principal plane and the entrance pupil, and calibrated
+  against physical tilt (exact about one axis; about both, the camera's skew as the error, at most
+  1.3e-2 of f over 15°/1°, m_p 0.5–3). Its API is the crate root, its growing types
+  `#[non_exhaustive]`. `etendue-core` keeps the calibration-rs bridge and re-exports it;
+  `PhysicalCamera` no longer dereferences to its optics. A compound tilt behind m_p ≠ 1 has
+  optics and blur; its pinhole stays refused (a skew no frame removes). The book's blur page
+  states the vocabulary. **G25.1 pass**, every weighting (σ 2.3e-12 max, centroid 2.5e-12 px,
+  focus plane 9.0e-15; the old circle of confusion 13.7 % RMS, 47.6 % max as σ;
+  [record](../measurements/g25_1_psf_model.md)); G0.1, G10, G11 re-run
+  ([record](../measurements/p25a_rerun.md)).
 - **P25b — image blur in the replay.** A per-pixel PSF from `etendue-optics` (the defocus
   footprint's moments and centroid, Airy, the camera's floor), applied in linear radiance to the
   remapped sensor image before the sensor model; depth analytic from the target plane, from the
   Z pass elsewhere. Its reference: pupil sampling, each pupil sample a homography of one sharp
   render (exact for a planar target). Rendering, so in `etendue-synth`, the math in the crate.
-- **P25c — release** of the crate and the blur (etendue's version train).
+- **P25c — release** of the crate and the blur (etendue's version train). 0.4.0 breaks
+  `etendue-core`'s optics API (the CHANGELOG lists it): `PhysicalCamera` without `Deref`
+  (`optics()`), `plane_of_best_focus` infallible (a `FocusPlane`), `tilt()` → `physical_tilt()`,
+  `#[non_exhaustive]` lenses and results with builders, `CardinalPoints` without `sensor`.
 - **P25d — calib-light and vision-guidance adopt the crate.** calib-light-physics's
   `defocus_coc_px` / `effective_psf_*` become adapters over it (its focus reference is the lens,
   `e = 0`); `vg-sim` bumps its pins and takes per-pixel depth of field (its F41).
@@ -370,6 +380,13 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
 
 **Open, not gated.** The origin of the measured blur shift c (20–60× the ideal-optics value, of
 constant sign); the floor's origin (lens or display); the f-number, which only `k_d · A` fixes.
+One candidate is now sized: a point near the lens fills the pupil unevenly (by solid angle), which
+moves the blur's centroid by `Δ/σ ≈ (3/4) (f/N) sin θ / L` for a point source at field angle θ
+and distance L (`(f/N) sin θ / L` for a Lambertian surface facing the lens): about 1.5e-3 for
+16 mm at f/8, 0.3 rad, 0.3 m; up to 3.7e-2 only on G25.1's widest, closest points (f/2 at half
+the focus distance). It points along the field direction and changes sign across the plane of
+best focus, so on its own it is neither large nor of constant sign for a small-aperture
+close-range camera.
 
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 

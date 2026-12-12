@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue-optics`** (P25a, ADR 0012): the lens and blur model in a leaf crate (`nalgebra` 0.34
+  and `libm`; `serde` optional), published with the workspace from 0.4.0 for calib-light and
+  vision-guidance to call. `CameraOptics` (an ideal thick lens with pupils, focused, behind a
+  sensor tilted up to 45° about either axis or both); the defocus footprint of a point
+  (`defocus_footprint`: its covariance in px² and its centroid's offset from the chief ray), exact
+  for an ideal lens at any tilt and pupil magnification, with the entrance pupil filled uniformly,
+  by an isotropic point source or by a Lambertian surface (`PupilWeighting`); the plane of best
+  focus in closed form; the blur budget in calibration-rs's detector vocabulary (`blur_budget`:
+  `Σ = k_d² Σ_defocus + (σ_airy² + σ_floor² + 1/12) I`, `σ_airy = 0.42 λ N_w`); the focus distance
+  from the datum, the front principal plane or the entrance pupil (`FocusReference`); calibrated
+  against physical sensor tilt (`physical_tilt_from_model`, `model_tilt_from_physical`). Gate
+  G25.1 checks the footprint and the focus plane against a pupil ray trace
+  ([record](docs/measurements/g25_1_psf_model.md)).
+
 - **The studio's Real workspace** (desktop, P20e): a real dataset (an id of `local/datasets.toml`
   or a picked folder) calibrated by etendue or read from calibration-rs's export of it, twinned
   with progress and Cancel, and shown against its twin: the noise the twin was observed with,
@@ -103,6 +117,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vcal's again (gate R1; [record](docs/measurements/calibration_rs_1_1_0.md)).
 
 ### Changed
+
+- **Breaking (`etendue-core`, P25a):** the optics moved to `etendue-optics`, which
+  `etendue_core::optics` re-exports.
+  - `PhysicalCamera` no longer dereferences to its optics: `camera.optics().coc_px(…)`.
+  - `tilt()` is `physical_tilt()`, beside `model_tilt()` (calibration-rs's tilt).
+  - `plane_of_best_focus()` is infallible and returns a `FocusPlane` (point and normal).
+  - `Lens`, `Focusing`, `BlurSettings` and the result types are `#[non_exhaustive]`: build a lens
+    with `Lens::new(f, N)` and `with_principal_gap_m`, `with_entrance_pupil_m` or
+    `with_pupil_magnification`.
+  - `CardinalPoints` has no `sensor` field (it was always 0, the datum); the wasm `headSection`'s
+    `cardinal_points` loses it too.
+  - `coc_m`/`coc_px` are `4σ` of the exact footprint: unchanged without tilt, and with a tilted
+    sensor up to 13.7 % RMS (47.6 % at worst, as σ) off the old first-order disc. The head's and
+    rig's blur figures move with them ([record](docs/measurements/p25a_rerun.md)).
+  - A sensor tilt beyond 45° about either axis is refused.
 
 - **calibration-rs 1.1.0** (was 1.0.0-rc.3; the `vision-calibration` wheel of `tools/closed-loop`
   likewise). It is additive: the examples' reports are byte-identical, and the schemas are

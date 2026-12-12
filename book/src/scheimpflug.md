@@ -100,11 +100,14 @@ always pivoting on the hinge. Press "Scheimpflug" to put it on the laser plane.
 
 - **Ideal, paraxial lens.** The plane of best focus is exact for that model. Real lenses have
   field curvature, so the sharp surface is not quite a plane.
-- **Blur off the plane is exact** for an ideal lens: etendue computes the second moments of the
-  footprint the tilted sensor cuts from the cone of light, in closed form, and they agree with a
-  ray trace through the pupils to rounding ([Defocus and the blur budget](models/blur.md)).
+- **Blur off the plane is exact** for an ideal lens in geometric optics: etendue computes the
+  second moments of the footprint the tilted sensor cuts from the cone of light (in closed form
+  for a uniformly filled pupil, by a quadrature exact to rounding for a point source or a
+  Lambertian surface), and they agree with a ray trace through the pupils to rounding
+  ([Defocus and the blur budget](models/blur.md)).
 - **The tilt that sets the plane is the physical one.** A calibration reports a model tilt, which
-  is smaller by the pupil magnification ($\tan\tau' = \tan\tau / m_p$ about one axis); see
+  is smaller by the pupil magnification ($\tan\tau' = \tan\tau / m_p$ about one axis;
+  `physical_tilt_from_model` converts, about both axes too, with a bounded error); see
   [the plane of best focus and pupil magnification](models/blur.md#the-plane-of-best-focus-and-pupil-magnification).
 - **Mounts limit the tilt.** A Scheimpflug mount or tilt adapter allows only so much.
   etendue's optimiser keeps tilts below 0.5 rad (28.6°); whether your mount reaches the tilt it

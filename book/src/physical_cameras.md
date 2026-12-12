@@ -208,8 +208,9 @@ along +Z. A hand-eye result can then be compared with a mount drawing in either 
   intersections only) checks the model over five lenses (thin, thick, crossed principal planes,
   the pupil in front of and behind H) and five sensor tilts, at 200 points each: the projection
   agrees to $8.3 \times 10^{-13}$ px, and the plane of best focus is exact. A second trace, of
-  rays through the whole pupil, checks the blur's second moments and centre to rounding, for
-  tilts up to 15° about one axis or both and pupil magnifications 0.5–2.3 (gate G25.1).
+  rays through the whole pupil, each carrying its flux, checks the blur's second moments and
+  centre to rounding, for tilts up to 15° about one axis or both, pupil magnifications 0.5–2.3,
+  and a uniformly filled pupil, a point source and a Lambertian surface (gate G25.1).
 
 API: `etendue-core` `optics::camera::PhysicalCamera`, built on `etendue-optics`'s
 `CameraOptics`; `@etendue/wasm` `deriveOptics`.
