@@ -3,14 +3,17 @@
 //!
 //! A replay is kept beside the run it replays, as its twin is: `real/<dataset>/replays/<name>/`,
 //! the folder `etendue real replay -o` writes, with the cell it ran (`cell.json`). Replaying under
-//! a name kept before replaces that replay. The cell's library files (`sensor`, `surface` given
+//! a name kept before (in any case) replaces that replay once the new one has its report; until
+//! then the kept one is set aside beside it, and a replay that fails or is cancelled puts it back.
+//! The replay is written where it is kept, so the paths its run's documents name stay true. The
+//! cell's library files (`sensor`, `surface` given
 //! as paths) are relative to the file the cell was read from, or for a cell the studio made, to
 //! the data root's `examples/` (where the example cells are); the studio's `cell.json` names them
 //! by their absolute paths, and each must be readable.
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use etendue_cli::progress::{Control, Progress};
 use etendue_cli::real::{self, CoverModel, ReplayImage, ReplayOptions, ReplayReport};
 use etendue_cli::render::Blender;
@@ -58,25 +61,51 @@ pub(crate) struct Replayed {
     pub(crate) report: ReplayReport,
 }
 
-/// The folder of the replay `name` of the run in `run`: `../replays/<name>`. A name is a folder
-/// name of letters, digits, `-`, `_` and `.`, not starting with a dot.
-pub(crate) fn replay_folder(run: &Path, name: &str) -> Result<PathBuf, String> {
-    let ok = !name.is_empty()
+/// Windows' reserved device names: no file or folder is named one, with or without an extension.
+const RESERVED: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+
+/// Why `name` is not a replay's name, if it is not: a folder name of up to 64 letters, digits,
+/// `-`, `_` and `.`, neither starting nor ending with a dot, and not a Windows device name.
+pub(crate) fn name_problem(name: &str) -> Option<String> {
+    let plain = !name.is_empty()
         && name.len() <= 64
         && !name.starts_with('.')
+        && !name.ends_with('.')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    if !ok {
-        return Err(format!(
-            "`{name}`: a replay's name is up to 64 letters, digits, `-`, `_` or `.`, not starting \
-             with a dot"
+    if !plain {
+        return Some(format!(
+            "`{name}`: a replay's name is up to 64 letters, digits, `-`, `_` or `.`, neither \
+             starting nor ending with a dot"
         ));
     }
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    let device = RESERVED.contains(&stem.as_str())
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.ends_with(|c: char| ('1'..='9').contains(&c)));
+    device.then(|| format!("`{name}`: {stem} is a device name on Windows"))
+}
+
+/// The folder of the replay `name` of the run in `run`, `../replays/<name>`, and its name: a
+/// kept replay's (`kept`) when `name` is one of them in another case.
+pub(crate) fn replay_folder(
+    run: &Path,
+    name: &str,
+    kept: &[String],
+) -> Result<(PathBuf, String), String> {
+    if let Some(problem) = name_problem(name) {
+        return Err(problem);
+    }
+    let name = kept
+        .iter()
+        .find(|k| k.eq_ignore_ascii_case(name))
+        .map_or(name, String::as_str);
     let dataset = run
         .parent()
         .ok_or_else(|| format!("{}: no folder", run.display()))?;
-    Ok(dataset.join(REPLAYS).join(name))
+    Ok((dataset.join(REPLAYS).join(name), name.to_owned()))
 }
 
 /// `cell` with its library files (`sensor`, `surface` given as paths) named by absolute paths:
@@ -113,8 +142,8 @@ pub(crate) fn replay_options(request: &ReplayRequest, out: PathBuf) -> ReplayOpt
     }
 }
 
-/// Write `cell` into `out` (`cell.json`, replacing a replay kept there) and replay the run in
-/// `run` under it, rendering with `blender`.
+/// Write `cell` into `out` (`cell.json`) and replay the run in `run` under it, rendering with
+/// `blender`; a replay kept in `out` is replaced only when this one has its report.
 pub(crate) fn replay_real(
     run: &Path,
     cell: &Value,
@@ -123,19 +152,63 @@ pub(crate) fn replay_real(
     blender: &Blender,
     ctl: &Control,
 ) -> Result<Replayed> {
-    // A replay kept under this name is replaced whole: a calibration that fails now must not
-    // leave the last one's run beside its report.
-    if out.join(real::REPLAY_REPORT).is_file() || out.join(CELL).is_file() {
-        std::fs::remove_dir_all(out)?;
-    }
-    std::fs::create_dir_all(out)?;
-    let cell_path = out.join(CELL);
-    std::fs::write(&cell_path, serde_json::to_string_pretty(cell)? + "\n")?;
-    let report = real::replay(run, &cell_path, options, blender, ctl)?;
-    Ok(Replayed {
-        folder: out.to_owned(),
-        report,
+    replacing(out, || {
+        std::fs::create_dir_all(out)?;
+        let cell_path = out.join(CELL);
+        std::fs::write(&cell_path, serde_json::to_string_pretty(cell)? + "\n")?;
+        let report = real::replay(run, &cell_path, options, blender, ctl)?;
+        Ok(Replayed {
+            folder: out.to_owned(),
+            report,
+        })
     })
+}
+
+/// Run `replay`, which writes `out`, keeping what `out` held until it succeeds: a folder there is
+/// set aside beside it (`.<name>.previous-…`), removed when `replay` succeeds, and put back, what
+/// `replay` wrote removed, when it fails or is cancelled.
+pub(crate) fn replacing<T>(out: &Path, replay: impl FnOnce() -> Result<T>) -> Result<T> {
+    let aside = match out.file_name() {
+        Some(name) if out.exists() => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let aside = out.with_file_name(format!(
+                ".{}.previous-{}-{stamp}",
+                name.to_string_lossy(),
+                std::process::id()
+            ));
+            std::fs::rename(out, &aside)
+                .with_context(|| format!("setting aside {}", out.display()))?;
+            Some(aside)
+        }
+        _ => None,
+    };
+    match replay() {
+        Ok(value) => {
+            if let Some(aside) = aside {
+                std::fs::remove_dir_all(&aside)
+                    .with_context(|| format!("removing {}", aside.display()))?;
+            }
+            Ok(value)
+        }
+        Err(e) => {
+            if out.exists() {
+                std::fs::remove_dir_all(out)
+                    .with_context(|| format!("{e:#}; removing {}", out.display()))?;
+            }
+            if let Some(aside) = aside {
+                std::fs::rename(&aside, out).with_context(|| {
+                    format!(
+                        "{e:#}; putting {} back from {}",
+                        out.display(),
+                        aside.display()
+                    )
+                })?;
+            }
+            Err(e)
+        }
+    }
 }
 
 /// What `real_replay` runs on its worker thread: Blender found and checked (as the pipeline
@@ -152,7 +225,8 @@ pub(crate) fn find_and_replay(
     replay_real(run, cell, out, options, &blender, ctl)
 }
 
-/// The replays kept in a dataset's folder, by name: the folders under `replays/` with a report.
+/// The replays kept in a dataset's folder, by name: the folders under `replays/` with a report
+/// (not one set aside while a replay runs).
 pub(crate) fn kept_replays(dataset: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dataset.join(REPLAYS)) else {
         return Vec::new();
@@ -160,10 +234,8 @@ pub(crate) fn kept_replays(dataset: &Path) -> Vec<String> {
     let mut names: Vec<String> = entries
         .filter_map(|e| {
             let folder = e.ok()?.path();
-            if !folder.join(real::REPLAY_REPORT).is_file() {
-                return None;
-            }
-            Some(folder.file_name()?.to_string_lossy().into_owned())
+            let name = folder.file_name()?.to_string_lossy().into_owned();
+            (!name.starts_with('.') && folder.join(real::REPLAY_REPORT).is_file()).then_some(name)
         })
         .collect();
     names.sort();
@@ -184,7 +256,11 @@ pub(crate) async fn real_replay(
     root: State<'_, Option<DataRoot>>,
 ) -> Result<RealOutcome<Replayed>, String> {
     let run = access.readable(&request.run)?;
-    let out = access.writable(&replay_folder(&run, &request.name)?)?;
+    let dataset = run
+        .parent()
+        .ok_or_else(|| format!("{}: no folder", run.display()))?;
+    let (folder, _) = replay_folder(&run, &request.name, &kept_replays(dataset))?;
+    let out = access.writable(&folder)?;
     let base = match &request.origin {
         Some(origin) => {
             let origin = access.readable(origin)?;
@@ -216,9 +292,9 @@ pub(crate) async fn real_replay(
     result.map_err(|e| format!("replay panicked: {e}"))
 }
 
-/// The images of the replay kept in `folder` (readable), with their detections and, when its
-/// calibration ran, the estimate's projections; on a worker thread (a detection the cache does
-/// not hold runs again).
+/// The images of the replay kept in `folder` (readable: nothing is written), with their
+/// detections as the replay's cache holds them and, when its calibration ran, the estimate's
+/// projections; on a worker thread.
 #[tauri::command]
 pub(crate) async fn real_replay_images(
     folder: PathBuf,

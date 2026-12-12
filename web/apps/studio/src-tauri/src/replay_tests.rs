@@ -23,25 +23,50 @@ fn allow(p: &Path) -> Result<PathBuf, String> {
 fn a_replay_is_kept_beside_its_run_under_a_plain_name() {
     let run = Path::new("/data/real/kuka_1/real");
     assert_eq!(
-        replay_folder(run, "table-125_350.b").unwrap(),
-        Path::new("/data/real/kuka_1/replays/table-125_350.b")
+        replay_folder(run, "table-125_350.b", &[]).unwrap(),
+        (
+            PathBuf::from("/data/real/kuka_1/replays/table-125_350.b"),
+            "table-125_350.b".to_owned()
+        )
     );
     for name in [
         "",
         ".hidden",
         "..",
+        "trailing.",
         "a/b",
         "a\\b",
         "with space",
         &"x".repeat(65),
     ] {
-        assert!(
-            replay_folder(run, name)
-                .unwrap_err()
-                .contains("a replay's name"),
-            "{name:?}"
+        let err = replay_folder(run, name, &[]).unwrap_err();
+        assert!(err.contains("a replay's name"), "{name:?}: {err}");
+    }
+    for name in [
+        "CON", "con", "Nul.json", "aux.x.y", "COM1", "lpt9.txt", "prn",
+    ] {
+        let err = replay_folder(run, name, &[]).unwrap_err();
+        assert!(err.contains("device name on Windows"), "{name:?}: {err}");
+    }
+    for name in ["CONSOLE", "COM0", "COM10", "LPT", "nul_2", "connect.json"] {
+        assert_eq!(name_problem(name), None, "{name:?}");
+    }
+}
+
+#[test]
+fn a_name_is_a_kept_replays_in_any_case() {
+    let run = Path::new("/data/real/kuka_1/real");
+    let kept = ["Table".to_owned(), "closure".to_owned()];
+    for name in ["table", "TABLE", "Table"] {
+        assert_eq!(
+            replay_folder(run, name, &kept).unwrap(),
+            (
+                PathBuf::from("/data/real/kuka_1/replays/Table"),
+                "Table".to_owned()
+            )
         );
     }
+    assert_eq!(replay_folder(run, "table2", &kept).unwrap().1, "table2");
 }
 
 #[test]
@@ -96,13 +121,68 @@ fn kept_replays_are_the_folders_with_a_report() {
     assert!(kept_replays(&dir.path().join("none")).is_empty());
 }
 
-#[test]
-fn a_replay_under_a_kept_name_replaces_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let out = dir.path().join(REPLAYS).join("table");
+/// A replay kept in `dir/replays/table`, with a marker file.
+fn kept_replay(dir: &Path) -> PathBuf {
+    let out = dir.join(REPLAYS).join("table");
     std::fs::create_dir_all(out.join("run")).unwrap();
-    std::fs::write(out.join(real::REPLAY_REPORT), "{}").unwrap();
+    std::fs::write(out.join(real::REPLAY_REPORT), "{\"old\": true}").unwrap();
     std::fs::write(out.join("run/report.json"), "{}").unwrap();
+    std::fs::write(out.join("mine.json"), "kept").unwrap();
+    out
+}
+
+/// The names in `dir/replays`.
+fn replays(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir.join(REPLAYS))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_replay_that_succeeds_replaces_the_kept_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = kept_replay(dir.path());
+    replacing(&out, || {
+        // The kept replay is not where the new one is written.
+        assert!(!out.exists());
+        std::fs::create_dir_all(&out)?;
+        std::fs::write(out.join(real::REPLAY_REPORT), "{\"new\": true}")?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(out.join(real::REPLAY_REPORT)).unwrap(),
+        "{\"new\": true}"
+    );
+    assert!(!out.join("mine.json").exists() && !out.join("run").exists());
+    assert_eq!(replays(dir.path()), ["table"]);
+    assert_eq!(kept_replays(dir.path()), ["table"]);
+}
+
+#[test]
+fn a_replay_cancelled_or_failing_keeps_the_kept_one_and_leaves_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = kept_replay(dir.path());
+    let cancelled = replacing::<()>(&out, || {
+        std::fs::create_dir_all(out.join("dataset"))?;
+        std::fs::write(out.join("cell.json"), "{}")?;
+        // While it runs the kept one is set aside, and not listed.
+        assert_eq!(replays(dir.path()).len(), 2);
+        assert_eq!(kept_replays(dir.path()), Vec::<String>::new());
+        Err(etendue_cli::progress::Cancelled.into())
+    })
+    .unwrap_err();
+    assert!(cancelled.is::<etendue_cli::progress::Cancelled>());
+    for path in [real::REPLAY_REPORT, "run/report.json", "mine.json"] {
+        assert!(out.join(path).is_file(), "{path}");
+    }
+    assert!(!out.join("cell.json").exists() && !out.join("dataset").exists());
+    assert_eq!(replays(dir.path()), ["table"]);
+
+    // A cell the library refuses, or a run it cannot read: the same.
     let examples = repo().join("examples");
     let mut cell: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(examples.join("cell_table.json")).unwrap())
@@ -119,22 +199,35 @@ fn a_replay_under_a_kept_name_replaces_it() {
         version: "5.2.0".into(),
         pin: None,
     };
-    // No real run there: the replay fails before rendering, the kept one already gone.
-    let err = replay_real(
-        &dir.path().join("real"),
-        &cell,
-        &out,
-        &options,
-        &blender,
-        &Control::new(&nothing, None),
-    )
+    let ctl = Control::new(&nothing, None);
+    let mut refused = cell.clone();
+    refused["table"]["inner_radius_m"] = json!(0.4);
+    for (cell, run, why) in [
+        (
+            &refused,
+            dir.path().join("real"),
+            "inner_radius_m < outer_radius_m",
+        ),
+        (&cell, dir.path().join("real"), "run config"),
+    ] {
+        let err = replay_real(&run, cell, &out, &options, &blender, &ctl).unwrap_err();
+        assert!(format!("{err:#}").contains(why), "{err:#}");
+        assert_eq!(
+            std::fs::read_to_string(out.join(real::REPLAY_REPORT)).unwrap(),
+            "{\"old\": true}"
+        );
+        assert!(out.join("mine.json").is_file() && !out.join(CELL).exists());
+        assert_eq!(replays(dir.path()), ["table"]);
+    }
+
+    // With nothing kept, a failed replay leaves nothing.
+    let fresh = dir.path().join(REPLAYS).join("fresh");
+    replacing::<()>(&fresh, || {
+        std::fs::create_dir_all(&fresh)?;
+        anyhow::bail!("refused")
+    })
     .unwrap_err();
-    assert!(format!("{err:#}").contains("run config"), "{err:#}");
-    assert!(!out.join(real::REPLAY_REPORT).exists());
-    assert!(!out.join("run").exists());
-    let written: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(out.join(CELL)).unwrap()).unwrap();
-    assert_eq!(written, cell);
+    assert_eq!(replays(dir.path()), ["table"]);
 }
 
 #[test]
@@ -178,7 +271,7 @@ fn a_request_is_the_studios_shape() {
 #[ignore = "needs Blender and a kept real run (ETENDUE_REPLAY_RUN)"]
 fn a_kept_run_replays_through_the_shells_path() {
     let (run, cell) = blender_replay_setup();
-    let out = replay_folder(&run, "shell-closure").unwrap();
+    let (out, _) = replay_folder(&run, "shell-closure", &[]).unwrap();
     let request = ReplayRequest {
         run: run.clone(),
         name: "shell-closure".into(),
@@ -236,14 +329,22 @@ fn a_kept_run_replays_through_the_shells_path() {
     assert_eq!(r.calibration.is_some(), projected > 0);
 }
 
-/// As above, cancelled once the first image is rendered: the replay ends `Cancelled`, is not
-/// listed as kept, and what it left on disk is printed. Writes `<dataset>/replays/shell-cancel`.
+/// As above, cancelled once the first image is rendered, under the name of a kept replay: the
+/// replay ends `Cancelled`, and the kept one is left as it was, with nothing beside it.
+/// Writes and removes `<dataset>/replays/shell-cancel`.
 #[test]
 #[ignore = "needs Blender and a kept real run (ETENDUE_REPLAY_RUN)"]
 fn a_replay_cancelled_after_its_first_image() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let (run, cell) = blender_replay_setup();
-    let out = replay_folder(&run, "shell-cancel").unwrap();
+    let (out, _) = replay_folder(&run, "shell-cancel", &[]).unwrap();
+    // A replay kept under the name (and only it), which the cancelled one leaves as it was.
+    if out.exists() {
+        std::fs::remove_dir_all(&out).unwrap();
+    }
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join(real::REPLAY_REPORT), "{}").unwrap();
+    std::fs::write(out.join("mine.json"), "kept").unwrap();
     let request = ReplayRequest {
         run: run.clone(),
         name: "shell-cancel".into(),
@@ -272,11 +373,16 @@ fn a_replay_cancelled_after_its_first_image() {
     ));
     eprintln!("ended in {:.1} s", started.elapsed().as_secs_f64());
     assert!(matches!(outcome, RealOutcome::Cancelled));
-    assert!(!out.join(real::REPLAY_REPORT).exists());
-    assert!(!kept_replays(run.parent().unwrap()).contains(&"shell-cancel".to_owned()));
-    for entry in walk(&out) {
-        eprintln!("left: {}", entry.strip_prefix(&out).unwrap().display());
+    assert_eq!(
+        std::fs::read_to_string(out.join("mine.json")).unwrap(),
+        "kept"
+    );
+    for entry in walk(out.parent().unwrap()) {
+        eprintln!("left: {}", entry.display());
     }
+    let left = walk(&out);
+    assert_eq!(left.len(), 2, "{left:?}");
+    std::fs::remove_dir_all(&out).unwrap();
 }
 
 /// `ETENDUE_REPLAY_RUN` and `examples/cell_closure.json` at `ETENDUE_REPLAY_SAMPLES` samples.
