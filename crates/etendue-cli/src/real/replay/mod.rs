@@ -25,9 +25,13 @@ mod dataset;
 #[cfg(test)]
 mod diagnose;
 mod document;
+#[cfg(test)]
+mod glare;
 mod images;
 mod patch;
 mod poses;
+#[cfg(test)]
+mod recalibrate;
 mod report;
 mod target;
 #[cfg(test)]
