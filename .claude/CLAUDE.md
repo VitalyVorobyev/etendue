@@ -116,10 +116,10 @@ What each part owns, and the invariants that are easy to break:
   `meshes/*.glb` are git-ignored and rebuilt byte-identically by `tools/robot-assets`.
 
 **calibration-rs dependency: crates.io only**
-- `vision-calibration-{core,dataset,pipeline,detect} = "=1.1.0"` (root `Cargo.toml`, an exact
+- `vision-calibration-{core,dataset,pipeline,detect} = "=1.2.0"` (root `Cargo.toml`, an exact
   pin). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
-  (PEP 440 spelling, `1.1.0`).
+  (PEP 440 spelling, `1.2.0`).
 - Bump calibration-rs in one change: the four requirements, the shell's lock, the wheel, a
   measurement record (`docs/measurements/calibration_rs_<v>.md`).
 - To try an unreleased calibration-rs, pass a local `[patch.crates-io]` file with
@@ -146,12 +146,15 @@ match calibration-rs exactly.
 **One exception** (ADR 0001 amendment of 2026-10-19, user decision):
 - `vision-calibration-pipeline` (in `etendue-cli`, for `etendue calibrate`) pulls calibration-rs's
   detectors. The detector stack (calib-targets, projective-grid, ringgrid) runs on nalgebra 0.35, as
-  it does in calibration-rs (1.1.0: calib-targets 0.17.0, ringgrid 0.19; etendue's own calib-targets-* stay at 0.16.1, so both are in the tree).
+  it does in calibration-rs (1.2.0: calib-targets 0.18.0 on projective-grid 0.15, ringgrid 0.19.3;
+  etendue's own calib-targets-* stay at 0.16.1 on projective-grid 0.14.6, so both are in the tree).
 - Its points cross into etendue only as plain arrays (`etendue-cli::detect`).
-- `cargo xtask check-layering` allows the second nalgebra for those crates only.
-- If a `cargo update` drags `projective-grid` back to 0.34, the detectors stop compiling. Re-resolve
-  with `cargo update -p nalgebra@0.35.0 --precise 0.34.2` (it fails, but re-resolves), then
-  `cargo update -p projective-grid`, in the root and in `web/apps/studio/src-tauri`.
+- `cargo xtask check-layering` allows the second nalgebra for those crates only, and reads the lock
+  without changing it (`--locked`).
+- calib-targets and projective-grid accept nalgebra 0.34 or 0.35, ringgrid only 0.35. If a lock
+  re-resolution drags part of the stack back to 0.34, it stops compiling and `check-layering`
+  fails. Re-resolve with `cargo update -p nalgebra@0.34.2` (the solvers keep 0.34.2, the stack
+  takes 0.35 again), in the root and in `web/apps/studio/src-tauri`.
 
 ## Conventions
 
