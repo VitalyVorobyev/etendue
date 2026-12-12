@@ -16,18 +16,28 @@
 //! truth), the share of them in the glare, the detections in and out of it, their RMS distance
 //! from the true pixels, and those more than 1 px off (gross mismatches); then the views by the
 //! share of their features in the glare.
+//!
+//! `ETENDUE_GLARE_IMAGES` reads the images of another render of the replay's scene instead
+//! (`etendue render scene.json <baked> --photometric <document> -o <dir>`: `<dir>`; the views it
+//! does not hold are skipped), detected into `<dir>/.detections`. `ETENDUE_GLARE_PAIR` names the
+//! same render at another seed: the white patch's relative noise, `√(Σ(a − b)²/2n) / mean(a)`,
+//! over the paper about the features out of the glare (each feature's window, as the replay's
+//! levels take it; its pixels at or above the window's 75th percentile). `ETENDUE_GLARE_VIEWS`
+//! prints each view.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use etendue_synth::dataset::GroundTruth;
+use etendue_synth::images::read_png_raw;
+use etendue_synth::sensor::RawImage;
 use nalgebra::{Point3, Vector3};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::{Detection, detection_detail};
 
 use super::DETECTIONS;
-use super::images::Lookup;
+use super::images::{Lookup, half_spacing};
 use super::report::ReplayReport;
 use super::target::replay_target;
 use crate::load::read_json;
@@ -149,7 +159,18 @@ fn glare_and_detections() {
     let gt: GroundTruth = read_json(&out.join("gt.json"), "ground truth").unwrap();
     let target = replay_target(&spec.target).unwrap();
     let lookup = Lookup::new(&target);
-    let cache = FsDetectionCache::new(out.join("run").join(DETECTIONS));
+    // Another render of (some of) the same views, and a second seed of it for the noise.
+    let images = std::env::var("ETENDUE_GLARE_IMAGES")
+        .ok()
+        .map(PathBuf::from);
+    let pair = std::env::var("ETENDUE_GLARE_PAIR").ok().map(PathBuf::from);
+    let root = images.clone().unwrap_or_else(|| data.clone());
+    let cache = FsDetectionCache::new(match &images {
+        Some(r) => r.join(DETECTIONS),
+        None => out.join("run").join(DETECTIONS),
+    });
+    let per_view = std::env::var("ETENDUE_GLARE_VIEWS").is_ok();
+    let mut noise = vec![[0.0f64; 3]; gt.cameras.len()];
 
     let cams = gt.cameras.len();
     let mut per_camera = vec![Tally::default(); cams];
@@ -157,6 +178,9 @@ fn glare_and_detections() {
     for capture in &gt.captures {
         let normal = capture.world_se3_target.rotation * Vector3::z();
         for (c, view) in capture.views.iter().enumerate() {
+            if !root.join(&view.image).is_file() {
+                continue;
+            }
             let eye = Point3::from(view.world_se3_camera.translation.vector);
             let mut glare: HashMap<usize, bool> = HashMap::new();
             for p in view
@@ -172,9 +196,27 @@ fn glare_and_detections() {
             for g in glare.values() {
                 t.expected[usize::from(*g)] += 1;
             }
+            if let Some(pair) = &pair {
+                let visible: Vec<usize> = (0..view.points.len())
+                    .filter(|&i| view.points[i].visible() && view.points[i].pixel.is_some())
+                    .collect();
+                let r = half_spacing(view, &visible);
+                let a = read_png_raw(&root.join(&view.image)).unwrap();
+                let b = read_png_raw(&pair.join(&view.image)).unwrap();
+                for &i in &visible {
+                    let p = &view.points[i];
+                    if glare.get(&p.point) != Some(&false) {
+                        continue;
+                    }
+                    let [d2, sum, n] = paper_noise(&a, &b, p.pixel.unwrap(), r);
+                    noise[c][0] += d2;
+                    noise[c][1] += sum;
+                    noise[c][2] += n;
+                }
+            }
             let detail = detection_detail(
                 &spec,
-                &data,
+                &root,
                 c,
                 Path::new(&view.image),
                 Detection::Cached(&cache),
@@ -202,6 +244,17 @@ fn glare_and_detections() {
                 t.gross[k] += usize::from(e > GROSS_PX);
             }
             let n = t.expected[0] + t.expected[1];
+            if per_view {
+                println!(
+                    "view {} {}: glare {:.2}, found {}/{}, >1px {}",
+                    capture.id,
+                    view.camera,
+                    t.expected[1] as f64 / n.max(1) as f64,
+                    t.detected[0] + t.detected[1],
+                    n,
+                    t.gross[0] + t.gross[1]
+                );
+            }
             views.push((
                 t.expected[1] as f64 / n.max(1) as f64,
                 t.detected[0] + t.detected[1],
@@ -227,6 +280,22 @@ fn glare_and_detections() {
         all.add(t);
     }
     println!("{}", all.line("all"));
+    if pair.is_some() {
+        let line = |[d2, sum, n]: [f64; 3]| (d2 / (2.0 * n)).sqrt() / (sum / n);
+        let mut total = [0.0; 3];
+        for (c, z) in noise.iter().enumerate() {
+            println!(
+                "white-patch noise {}: {:.2}% ({} px)",
+                gt.cameras[c].id,
+                100.0 * line(*z),
+                z[2]
+            );
+            for k in 0..3 {
+                total[k] += z[k];
+            }
+        }
+        println!("white-patch noise, all: {:.2}%", 100.0 * line(total));
+    }
     // Views by their share of features in the glare.
     let bins = [0.0, 1e-9, 0.1, 0.25, 0.5, 0.75, 1.0 + 1e-9];
     println!("views (camera × capture) by glare share: share | views | found/visible | >1px");
@@ -245,6 +314,32 @@ fn glare_and_detections() {
             gross
         );
     }
+}
+
+/// Over the paper of the window of half-width `r` about `pixel` (its pixels at or above the
+/// window's 75th percentile of the two images' mean), `[Σ(a − b)², Σa, n]`.
+fn paper_noise(a: &RawImage, b: &RawImage, pixel: [f64; 2], r: f64) -> [f64; 3] {
+    let (w, h) = (f64::from(a.width), f64::from(a.height));
+    let (x0, x1) = ((pixel[0] - r).round(), (pixel[0] + r).round());
+    let (y0, y1) = ((pixel[1] - r).round(), (pixel[1] + r).round());
+    if x0 < 0.0 || y0 < 0.0 || x1 >= w || y1 >= h {
+        return [0.0; 3];
+    }
+    let mut px = Vec::new();
+    for y in y0 as u32..=y1 as u32 {
+        for x in x0 as u32..=x1 as u32 {
+            let k = (y * a.width + x) as usize;
+            px.push((f64::from(a.dn[k]), f64::from(b.dn[k])));
+        }
+    }
+    let mut mean: Vec<f64> = px.iter().map(|(p, q)| p + q).collect();
+    mean.sort_by(f64::total_cmp);
+    let cut = mean[(mean.len() - 1) * 3 / 4];
+    px.iter()
+        .filter(|(p, q)| p + q >= cut)
+        .fold([0.0; 3], |acc, (p, q)| {
+            [acc[0] + (p - q) * (p - q), acc[1] + p, acc[2] + 1.0]
+        })
 }
 
 #[cfg(test)]
