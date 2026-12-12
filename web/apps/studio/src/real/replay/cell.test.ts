@@ -21,7 +21,6 @@ import {
   defaultCoverModel,
   libraryRef,
   moveCell,
-  nameProblem,
   parseCell,
   replayRefusal,
 } from "./cell";
@@ -142,11 +141,6 @@ describe("the panel's checks", () => {
     expect(coverModelRefusal("estimate", true, "rig_handeye")).toBeNull();
     // A surface file not read here: the native side decides.
     expect(coverModelRefusal("stated", null, "single_cam_handeye")).toBeNull();
-  });
-
-  it("name a replay as its folder is named", () => {
-    for (const ok of ["table", "table-125_350.b", "A1"]) expect(nameProblem(ok)).toBeNull();
-    for (const bad of ["", ".x", "a/b", "a b", "x".repeat(65)]) expect(nameProblem(bad)).not.toBeNull();
   });
 });
 

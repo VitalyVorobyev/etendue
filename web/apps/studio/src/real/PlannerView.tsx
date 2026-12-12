@@ -15,7 +15,9 @@ import { formatValue } from "../calibrate/ParamStatsView";
 import type { GroupRow, SplitHalfView } from "../kernel/real";
 import type { RealRunner, RealState } from "../state/realRun";
 import { deg, mm, px } from "../units";
+import { parentDir } from "../io/tauri";
 import { Num, Ratio } from "./Figures";
+import { REPLAY_IN_FLIGHT } from "./RealPanel";
 
 function Result({ s }: { s: SplitHalfView }) {
   const m = s.model;
@@ -88,12 +90,27 @@ function Result({ s }: { s: SplitHalfView }) {
   );
 }
 
-export function PlannerView({ runner, state }: { runner: RealRunner; state: RealState }) {
+export function PlannerView({
+  runner,
+  state,
+  replaying,
+}: {
+  runner: RealRunner;
+  state: RealState;
+  /** The folder of the dataset a replay in flight replays, if any. */
+  replaying: string | null;
+}) {
   const [random, setRandom] = useState(8);
   const [seed, setSeed] = useState(0);
   const running = state.running;
   const mine = running?.step === "split_half" ? running : null;
   const p = mine?.progress;
+  const calibrated = state.calibrated;
+  const blocked = !calibrated
+    ? "Calibrate a dataset first"
+    : replaying !== null && parentDir(calibrated.run) === replaying
+      ? REPLAY_IN_FLIGHT
+      : null;
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-auto p-4" data-testid="planner-panel">
       <h2 className="text-sm font-medium">The planner on these poses</h2>
@@ -115,14 +132,19 @@ export function PlannerView({ runner, state }: { runner: RealRunner; state: Real
         ) : (
           <Button
             icon={<Play className="size-4" />}
-            disabled={running !== null || !state.calibrated}
-            title={state.calibrated ? undefined : "Calibrate a dataset first"}
+            disabled={running !== null || blocked !== null}
+            title={blocked ?? undefined}
             onClick={() => void runner.checkPlanner(random, seed)}
           >
             Check the planner
           </Button>
         )}
       </div>
+      {blocked === REPLAY_IN_FLIGHT && (
+        <p className="text-[11px] text-fg-muted" data-testid="planner-blocked">
+          {blocked}
+        </p>
+      )}
       {mine && (
         <ProgressBar
           fraction={p && p.total > 0 ? p.done / p.total : 0}

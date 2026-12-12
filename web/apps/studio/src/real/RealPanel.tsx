@@ -31,6 +31,12 @@ export const REAL_FORM: RealForm = { dataset: "", source: "etendue", exportPath:
 
 const name = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
+/** What a replay in flight on this dataset says of a run that would rewrite it. */
+export const REPLAY_IN_FLIGHT = "A replay of this dataset is in flight.";
+
+/** The folder a dataset (an id, or a picked folder) is kept in under `real/`, as the shell names it. */
+export const keptFolderName = (dataset: string): string => name(dataset).replace(/[^\p{L}\p{N}._-]/gu, "_");
+
 function progressLabel(state: RealState): string {
   const r = state.running;
   if (!r) return "";
@@ -47,11 +53,14 @@ export function RealPanel({
   state,
   form,
   onForm,
+  replaying,
 }: {
   runner: RealRunner;
   state: RealState;
   form: RealForm;
   onForm: Dispatch<SetStateAction<RealForm>>;
+  /** The folder of the dataset a replay in flight replays, if any. */
+  replaying: string | null;
 }) {
   const [datasets, setDatasets] = useState<LocalDataset[]>([]);
   const { dataset, source, exportPath, trials, seed } = form;
@@ -79,7 +88,13 @@ export function RealPanel({
     ...(picked ? [{ value: dataset, label: name(dataset), note: "folder" }] : []),
   ];
   const blocked =
-    dataset === "" ? "Choose a dataset" : source === "export" && exportPath === null ? "Choose the export" : null;
+    dataset === ""
+      ? "Choose a dataset"
+      : source === "export" && exportPath === null
+        ? "Choose the export"
+        : replaying !== null && name(replaying) === keptFolderName(dataset)
+          ? REPLAY_IN_FLIGHT
+          : null;
   const p = running?.progress;
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-auto p-4" data-testid="real-panel">
@@ -176,6 +191,11 @@ export function RealPanel({
           >
             Twin
           </Button>
+        )}
+        {blocked === REPLAY_IN_FLIGHT && (
+          <p className="mt-1 text-[11px] text-fg-muted" data-testid="real-blocked">
+            {blocked}
+          </p>
         )}
       </div>
       {twinning && (

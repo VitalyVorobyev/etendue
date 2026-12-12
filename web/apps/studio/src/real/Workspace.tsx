@@ -9,14 +9,14 @@
  */
 
 import { Empty, SegmentedControl } from "@vitavision/ui";
-import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from "react";
 
-import { isTauri } from "../io/tauri";
+import { isTauri, parentDir } from "../io/tauri";
 import type { Project } from "../io/project";
 import { readText } from "../kernel/real";
-import type { RealRunner } from "../state/realRun";
+import type { RealRunner, RealState } from "../state/realRun";
 import { useRealRun } from "../state/realRun";
-import { ReplayRunner, useReplayRun } from "../state/replayRun";
+import { ReplayRunner, type ReplayShown, useReplayRun } from "../state/replayRun";
 import { PlannerView } from "./PlannerView";
 import { REAL_FORM, type RealForm, RealPanel } from "./RealPanel";
 import { CellPanel } from "./replay/CellPanel";
@@ -80,11 +80,20 @@ function Left({
 }) {
   const state = useRealRun(runner);
   const replayState = useReplayRun(replay.runner);
+  // One dataset's replay is never shown beside another's run.
+  const dataset = datasetOf(state);
+  useEffect(() => replay.runner.keepTo(dataset), [replay.runner, dataset]);
   return (
     <div className="flex h-full min-h-0 flex-col">
       {native && <ViewSwitch view={view} onView={onView} />}
       {view === "twin" ? (
-        <RealPanel runner={runner} state={state} form={form} onForm={onForm} />
+        <RealPanel
+          runner={runner}
+          state={state}
+          form={form}
+          onForm={onForm}
+          replaying={replayState.running?.dataset ?? null}
+        />
       ) : (
         <CellPanel
           form={replay.form}
@@ -98,6 +107,16 @@ function Left({
       )}
     </div>
   );
+}
+
+/** The folder of the dataset the real run shown is kept in (`real/<dataset>`), if one is shown. */
+function datasetOf(state: RealState): string | null {
+  return state.calibrated ? parentDir(state.calibrated.run) : null;
+}
+
+/** The replay shown, if it replays the dataset shown (a replay may end while another is). */
+function shownWith(shown: ReplayShown | null, state: RealState): ReplayShown | null {
+  return shown !== null && shown.dataset === datasetOf(state) ? shown : null;
 }
 
 /** The camera the replay views show: the one chosen, if the replay has it, else its first. */
@@ -116,8 +135,9 @@ function Main({
   replay: Replay;
   native: boolean;
 }) {
-  const { report } = useRealRun(runner);
-  const { shown } = useReplayRun(replay.runner);
+  const state = useRealRun(runner);
+  const { report } = state;
+  const shown = shownWith(useReplayRun(replay.runner).shown, state);
   if (view === "replay") {
     if (!native) {
       return (
@@ -162,8 +182,12 @@ function Main({
 
 function Right({ runner, view, replay }: { runner: RealRunner; view: RealView; replay: Replay }) {
   const state = useRealRun(runner);
-  const { shown, running } = useReplayRun(replay.runner);
-  if (view === "twin") return <PlannerView runner={runner} state={state} />;
+  const replayState = useReplayRun(replay.runner);
+  const running = replayState.running;
+  const shown = shownWith(replayState.shown, state);
+  if (view === "twin") {
+    return <PlannerView runner={runner} state={state} replaying={running?.dataset ?? null} />;
+  }
   if (!shown) {
     return (
       <div className="grid h-full place-items-center p-4">

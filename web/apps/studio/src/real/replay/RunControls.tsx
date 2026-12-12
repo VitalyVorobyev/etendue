@@ -52,6 +52,7 @@ export function RunControls({
   name,
   onName,
   nameError,
+  replaces,
   blocked,
   blender,
   native,
@@ -62,6 +63,8 @@ export function RunControls({
   name: string;
   onName: (name: string) => void;
   nameError: string | null;
+  /** The kept replay the name is (in any case), which this one replaces. */
+  replaces: string | null;
   /** Why the replay cannot start now (the first reason), or `null`. */
   blocked: string | null;
   blender: BlenderStatus | null;
@@ -118,6 +121,11 @@ export function RunControls({
           {blocked !== null && (
             <p className="text-[11px] text-fg-muted" data-testid="replay-blocked">
               {blocked}
+            </p>
+          )}
+          {native && blocked === null && replaces !== null && (
+            <p className="text-[11px] text-warn" data-testid="replay-replaces">
+              Replaces the replay kept as <span className="font-mono">{replaces}</span> once this one has its report.
             </p>
           )}
           {native && blocked === null && (

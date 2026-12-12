@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { parentDir } from "../io/tauri";
 import { type Progress, type Stage, cancelRun } from "../kernel/native";
 import {
   REPLAY_REPORT,
@@ -26,6 +27,8 @@ const STAGE_LINE = "calibration-rs: ";
 export interface ReplayRunning {
   id: string;
   name: string;
+  /** The folder of the dataset it replays (`real/<dataset>`). */
+  dataset: string;
   /** `Date.now()` when it started. */
   startedAt: number;
   /** The last step counted, and the calibration-rs stage running after it, if any. */
@@ -39,6 +42,8 @@ export interface ReplayRunning {
 export interface ReplayShown {
   folder: string;
   name: string;
+  /** The folder of the dataset it replays (`real/<dataset>`; the replay is in its `replays/`). */
+  dataset: string;
   report: ReplayReport;
   images: ReplayImage[] | null;
   /** Why the images did not read. */
@@ -130,16 +135,22 @@ export class ReplayRunner {
     if (this.#state.running !== null) return;
     const id = `replay-${Date.now()}`;
     this.#set({
-      running: { id, name: request.name, startedAt: Date.now(), progress: null, calibrating: null, log: [] },
+      running: {
+        id,
+        name: request.name,
+        dataset: parentDir(request.run),
+        startedAt: Date.now(),
+        progress: null,
+        calibrating: null,
+        log: [],
+      },
       failure: null,
     });
     let failure: string | null = null;
     try {
       const out = await realReplay(id, request, (p) => this.#progress(id, p));
       if (out.kind === "ok") {
-        this.#set({
-          shown: { folder: out.folder, name: request.name, report: out.report, images: null, imagesError: null },
-        });
+        this.#set({ shown: shownOf(out.folder, out.report) });
       } else if (out.kind === "failed") failure = out.message;
     } catch (e) {
       failure = message(e);
@@ -154,7 +165,7 @@ export class ReplayRunner {
     const dir = folder.replace(/[\\/]+$/, "");
     try {
       const report = JSON.parse(await this.#read(`${dir}/${REPLAY_REPORT}`)) as ReplayReport;
-      this.#set({ shown: { folder: dir, name, report, images: null, imagesError: null }, failure: null });
+      this.#set({ shown: { ...shownOf(dir, report), name }, failure: null });
     } catch (e) {
       this.#set({ failure: message(e) });
       return;
@@ -162,9 +173,13 @@ export class ReplayRunner {
     await this.#images();
   };
 
-  /** Show nothing (another dataset was chosen). */
-  readonly clear = (): void => {
-    if (this.#state.shown !== null) this.#set({ shown: null });
+  /**
+   * Show nothing of a dataset but `dataset` (the one now shown): its replay shown and a failure
+   * go; a replay in flight stays, and is shown again with its dataset.
+   */
+  readonly keepTo = (dataset: string | null): void => {
+    const shown = this.#state.shown;
+    if (shown !== null && shown.dataset !== dataset) this.#set({ shown: null, failure: null });
   };
 
   async #images(): Promise<void> {
@@ -183,6 +198,19 @@ export class ReplayRunner {
   readonly cancel = (): void => {
     const r = this.#state.running;
     if (r !== null) void cancelRun(r.id);
+  };
+}
+
+/** A replay's folder (`<dataset>/replays/<name>`) shown with its report, its images to read. */
+function shownOf(folder: string, report: ReplayReport): ReplayShown {
+  const dir = folder.replace(/[\\/]+$/, "");
+  return {
+    folder: dir,
+    name: dir.split(/[\\/]/).at(-1) ?? dir,
+    dataset: parentDir(parentDir(dir)),
+    report,
+    images: null,
+    imagesError: null,
   };
 }
 

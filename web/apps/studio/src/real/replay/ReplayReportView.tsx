@@ -113,7 +113,7 @@ function Calibration({ report, twin }: { report: ReplayReport; twin: TwinReport 
   if (!c) return null;
   const [heDeg, heMm] = c.handeye;
   const eyeToHand = c.handeye_lever_m != null;
-  const sigma = (i: number, name: string) => twin?.estimate.find((e) => e.label === `camera${i} ${name}`)?.sigma;
+  const sigma = (camera: string, name: string) => twin?.estimate.find((e) => e.label === `${camera} ${name}`)?.sigma;
   return (
     <>
       <section aria-label="Against the real run" className="flex flex-col gap-1">
@@ -212,11 +212,11 @@ function Calibration({ report, twin }: { report: ReplayReport; twin: TwinReport 
               </tr>
             </thead>
             <tbody>
-              {c.cameras.map((e, i) => (
+              {c.cameras.map((e) => (
                 <tr key={e.camera} className="border-t border-line align-top" data-camera={e.camera}>
                   <td className="px-1.5 py-1">{e.camera}</td>
                   {(["fx", "fy", "cx", "cy"] as const).map((n, j) => {
-                    const s = sigma(i, n);
+                    const s = sigma(e.camera, n);
                     return (
                       <td key={n} className={TD}>
                         <Num value={e.intrinsics_px[j]}>{signed(e.intrinsics_px[j]!, 3)}</Num>
@@ -283,12 +283,11 @@ export function ReplayReportView({
 }: {
   name: string;
   report: ReplayReport;
-  /** The real run's twin report, if the dataset was twinned (its σ). */
+  /** The twin report of the real run replayed, if it was twinned (its σ). */
   twin: TwinReport | null;
   /** Edit the cell this replay ran; `null` while a replay is in flight. */
   onUseCell: (() => void) | null;
 }) {
-  const sameTwin = twin?.dataset === report.dataset ? twin : null;
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-auto p-3" data-testid="replay-report">
       <div className="flex flex-col gap-1 text-xs">
@@ -338,7 +337,7 @@ export function ReplayReportView({
       )}
       <ClosureView report={report} />
       <Levels report={report} />
-      <Calibration report={report} twin={sameTwin} />
+      <Calibration report={report} twin={twin} />
       {!report.calibration && (
         <p className="text-xs text-fg-muted">
           The real run: reprojection RMS <Num value={report.real.rms_px}>{residualPx(report.real.rms_px)}</Num> over{" "}

@@ -32,6 +32,8 @@ export async function installShell(page: Page): Promise<void> {
     // The replays (P24e): each request; a test sets `__replayReport`, `__replayImages`.
     w.__replays = [];
     w.__replayFolders = [];
+    // Each save dialog asked for (none is answered).
+    w.__saveDialogs = [];
     // What `export_motion` and `check_project` were asked; a test may set `__projectCheck`.
     w.__exports = [];
     w.__checks = [];
@@ -179,6 +181,9 @@ export async function installShell(page: Page): Promise<void> {
             const folder = `${request.run.replace(/\/real$/, "")}/replays/${request.name}`;
             return { kind: "ok", folder, report: w.__replayReport };
           }
+          case "save_dialog":
+            (w.__saveDialogs as unknown[]).push(args);
+            return null;
           case "real_replay_images":
             (w.__replayFolders as unknown[]).push(args.folder);
             return w.__replayImages ?? [];

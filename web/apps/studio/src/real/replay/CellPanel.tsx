@@ -23,12 +23,12 @@ import {
   coverModelRefusal,
   defaultCoverModel,
   moveCell,
-  nameProblem,
   parseCell,
   replayRefusal,
 } from "./cell";
 import { LensFold, SensorFold, TableFold } from "./CellFolds";
 import { type ReplayForm, cellFolder, useResolved } from "./form";
+import { keptName, nameProblem } from "./names";
 import { KeptReplays, RunControls } from "./RunControls";
 import { RenderFold, TargetFold } from "./TargetFolds";
 
@@ -37,6 +37,8 @@ export const DESKTOP_ONLY = "Replays run in the desktop app.";
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 const trim = (path: string) => path.replace(/[\\/]+$/, "");
+/** Whether `path` is in a replay's folder (`…/replays/<name>/…`). */
+const inReplay = (path: string) => /[\\/]replays[\\/][^\\/]+[\\/]/.test(path);
 
 /** The examples folder and Blender, looked up once (the desktop app). */
 function useNative(native: boolean): { examples: string | null; blender: BlenderStatus | null } {
@@ -90,21 +92,29 @@ export function CellPanel({
   const coverRefusal = topology === null ? null : coverModelRefusal(effective, hasCover, topology);
   const problems = cellProblems(cell, resolved.surface ?? null);
   const nameError = nameProblem(name);
-  const running = replay.running !== null;
-  const blocked = !native
-    ? DESKTOP_ONLY
-    : calibrated === null
-      ? "Show a real dataset first: calibrate one, or show one kept (Twin)."
-      : (replayRefusal(calibrated.topology) ??
-        (real.running !== null
-          ? "A real run is in flight."
-          : Object.keys(problems).length > 0
-            ? "The cell has fields to fix (marked in red)."
-            : (nameError ?? coverRefusal ?? (blender?.found === false ? "Blender not found." : null))));
-  const onCell = running ? null : (next: typeof cell) => set({ cell: next });
-
   const dataset = calibrated ? trim(parentDir(calibrated.run)) : null;
   const kept = dataset ? (real.kept.find((k) => trim(k.folder) === dataset)?.replays ?? []) : [];
+  const replaces = nameError === null ? keptName(name, kept) : null;
+  // A replay in flight is this panel's only when it replays the dataset shown.
+  const other = replay.running !== null && replay.running.dataset !== dataset ? replay.running : null;
+  const state: ReplayState = other ? { ...replay, running: null } : replay;
+  const running = state.running !== null;
+  const blocked = !native
+    ? DESKTOP_ONLY
+    : other !== null
+      ? `A replay of ${fileName(other.dataset)} is in flight.`
+      : calibrated === null
+        ? "Show a real dataset first: calibrate one, or show one kept (Twin)."
+        : (replayRefusal(calibrated.topology) ??
+          (real.running !== null
+            ? "A real run is in flight."
+            : Object.keys(problems).length > 0
+              ? "The cell has fields to fix (marked in red)."
+              : (nameError ?? coverRefusal ?? (blender?.found === false ? "Blender not found." : null))));
+  const onCell = running ? null : (next: typeof cell) => set({ cell: next });
+  // Where a saved cell goes by default: beside the file it came from, unless that is a replay's
+  // folder (which the next replay under its name replaces), else the dataset's folder.
+  const saveIn = origin !== null && !inReplay(origin) ? parentDir(origin) : (dataset ?? folder);
 
   const load = async () => {
     setFileError(null);
@@ -127,7 +137,7 @@ export function CellPanel({
       return;
     }
     try {
-      const path = await saveDialog("Save the photometric cell", "cell.json", ["json"], folder);
+      const path = await saveDialog("Save the photometric cell", "cell.json", ["json"], saveIn);
       if (path === null) return;
       const moved = folder === null ? cell : moveCell(cell, folder, parentDir(path));
       await writeText(path, cellText(moved));
@@ -232,20 +242,24 @@ export function CellPanel({
         />
       </div>
       <RunControls
-        state={replay}
+        state={state}
         name={name}
+        replaces={replaces}
         onName={(n) => set({ name: n })}
         nameError={nameError}
         blocked={blocked}
         blender={blender}
         native={native}
-        onStart={() => calibrated && void runner.start({ run: calibrated.run, name, cell, origin, cpu, coverModel })}
+        onStart={() =>
+          calibrated &&
+          void runner.start({ run: calibrated.run, name: replaces ?? name, cell, origin, cpu, coverModel })
+        }
         onCancel={runner.cancel}
       />
       {native && dataset && (
         <KeptReplays
           names={kept}
-          shown={replay.shown?.folder === `${dataset}/replays/${replay.shown?.name}` ? replay.shown.name : null}
+          shown={replay.shown?.dataset === dataset ? replay.shown.name : null}
           disabled={running}
           onShow={(n) => void runner.show(`${dataset}/replays/${n}`, n)}
         />

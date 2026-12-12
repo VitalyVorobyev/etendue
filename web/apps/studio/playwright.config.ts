@@ -16,6 +16,7 @@ export default defineConfig({
     "optics_snr.spec.ts",
     "real.spec.ts",
     "replay.spec.ts",
+    "replay_guards.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: 60_000,

@@ -74,6 +74,7 @@ describe("a replay in flight", () => {
   const running: ReplayRunning = {
     id: "r",
     name: "table",
+    dataset: "/data/real/demo_rig",
     startedAt: 0,
     progress: null,
     calibrating: null,

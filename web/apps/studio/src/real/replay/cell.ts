@@ -207,10 +207,3 @@ export function moveCell(cell: PhotometricCell, from: string, to: string): Photo
   if (typeof out.surface === "string") out.surface = absoluteFile(out.surface, from);
   return out;
 }
-
-/** A replay's name: a folder name of letters, digits, `-`, `_` and `.`, not starting with a dot. */
-export function nameProblem(name: string): string | null {
-  return /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(name)
-    ? null
-    : "Up to 64 letters, digits, -, _ or ., not starting with a dot.";
-}
