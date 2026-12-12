@@ -385,3 +385,64 @@ pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
     out.sort_by_key(|f| f.key);
     (out, found)
 }
+
+/// The least-squares shift `δ` (px) that best explains `a − b` as `b` moved by `δ`
+/// (`a ≈ b − δ·∇b`), over the image less a 10 px border: what the difference of two images is as
+/// a shift of the whole picture, whatever a detector makes of it.
+pub fn image_shift(a: &[f64], b: &[f64]) -> [f64; 2] {
+    let (w, h) = (SIZE[0] as usize, SIZE[1] as usize);
+    let (mut sxx, mut sxy, mut syy, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for y in 10..h - 10 {
+        for x in 10..w - 10 {
+            let k = y * w + x;
+            let gx = 0.5 * (b[k + 1] - b[k - 1]);
+            let gy = 0.5 * (b[k + w] - b[k - w]);
+            let d = a[k] - b[k];
+            sxx += gx * gx;
+            sxy += gx * gy;
+            syy += gy * gy;
+            bx -= d * gx;
+            by -= d * gy;
+        }
+    }
+    let det = sxx * syy - sxy * sxy;
+    [(syy * bx - sxy * by) / det, (sxx * by - sxy * bx) / det]
+}
+
+/// `image` with a deterministic uniform noise of ± `fraction` of the contrast added: the
+/// detector's repeatability on a change of that size, which carries no geometry.
+pub fn perturbed(image: &[f64], fraction: f64) -> Vec<f64> {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    image
+        .iter()
+        .map(|v| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let u = (state >> 11) as f64 / (1_u64 << 53) as f64;
+            v + (2.0 * u - 1.0) * fraction * (PAPER - INK)
+        })
+        .collect()
+}
+
+/// The centre differences (px) of the features `a` and `b` share: largest, median, and how many
+/// exceed `limit`.
+pub fn centre_differences(a: &[MeanFeature], b: &[MeanFeature], limit: f64) -> (f64, f64, usize) {
+    let by: std::collections::HashMap<_, _> = b.iter().map(|f| (f.key, f)).collect();
+    let mut d: Vec<f64> = a
+        .iter()
+        .filter_map(|f| {
+            let g = by.get(&f.key)?;
+            Some((f.image_xy[0] - g.image_xy[0]).hypot(f.image_xy[1] - g.image_xy[1]))
+        })
+        .collect();
+    d.sort_by(f64::total_cmp);
+    if d.is_empty() {
+        return (0.0, 0.0, 0);
+    }
+    (
+        d[d.len() - 1],
+        d[d.len() / 2],
+        d.iter().filter(|v| **v > limit).count(),
+    )
+}

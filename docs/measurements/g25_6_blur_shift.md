@@ -4,12 +4,13 @@
   synthetic tilted rig with ideal optics, through render → blur → detect → calibrate with
   calibration-rs's blur-shift model on, with a blur spread of at least 5 %, estimates a blur shift
   **|c| ≤ 0.02** per camera (`c = (u, v)`, px of centre shift per px of blur σ).
-- **Result: PASS.** |c| = 0.0037 (`cam_left`, c = (0.0016, 0.0033)) and 0.0137 (`cam_right`,
-  c = (0.0090, −0.0103)); blur spread (the relative standard deviation of the σ calibration-rs
-  measures) 57 % and 49 %. All 24 views used, no detection rejected, reprojection 0.068 px mean
-  (0.072 and 0.065 per camera).
-- Measured 2026-12-12 on branch `p25b/image-blur` at `SHA_G25_6`, calibration-rs 1.1.0, Apple M4
-  Pro, release build, 828 s (most of it the 48 analytic renders).
+- **Result: PASS.** |c| = 0.0015 (`cam_left`, c = (−0.0015, 0.0004)) and 0.0146 (`cam_right`,
+  c = (0.0105, −0.0102)); blur spread (the relative standard deviation of the σ calibration-rs
+  measures) 57 % and 49 %. All 24 views used, no detection rejected.
+- Measured 2026-12-12 on branch `p25b/image-blur` at `44e56f2`, calibration-rs 1.1.0, Apple M4
+  Pro, release build, 710 s (most of it the 48 analytic renders; the blur, field and operator,
+  12.9 s per 1280×1024 image at 2× with the machine shared). An earlier run, before the kernel
+  drew the pupil fill as a density ramp (`f20da66`), gave |c| = 0.0037 and 0.0137.
 
 ## Procedure
 

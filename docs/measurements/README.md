@@ -41,8 +41,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
 | | [g25_1_psf_model.md](g25_1_psf_model.md) | G25.1 the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace | current |
 | | [g25_2_blur_operator.md](g25_2_blur_operator.md) | G25.2 the production blur against the exact (pupil-sampled) image; G25.3 the detector constant per target kind; the operator's time per image | STATUS_G25_2 |
-| | [g25_4_cycles_dof.md](g25_4_cycles_dof.md) | G25.4 Cycles' thin-lens depth of field against the production blur (Blender) | STATUS_G25_4 |
-| | [g25_6_blur_shift.md](g25_6_blur_shift.md) | G25.6 ideal optics through render, blur, detection and calibration estimate no blur shift | current: PASS, \|c\| ≤ 0.014 |
+| | [g25_4_cycles_dof.md](g25_4_cycles_dof.md) | G25.4 Cycles' thin-lens depth of field against the production blur (Blender) | current: PASS, σ within 0.58 % |
+| | [g25_6_blur_shift.md](g25_6_blur_shift.md) | G25.6 ideal optics through render, blur, detection and calibration estimate no blur shift | current: PASS, \|c\| ≤ 0.015 (0.0015, 0.0146) |
 | | [p25a_rerun.md](p25a_rerun.md) | P25a's re-runs: G0.1, G2.1, G10.1–G10.3, G11.1–G11.3 before and after the exact circle of confusion | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |

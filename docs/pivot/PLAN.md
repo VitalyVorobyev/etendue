@@ -397,8 +397,8 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   sharp render (exact for a planar target). `etendue-synth::blur` (`BlurCamera`, `PsfField`,
   `BlurOperator`, `blur::reference`); the photometric document's `blur`; the replay cell's
   version 2 `blur` (each camera keeps its calibrated projection, `blur_optics`). Blur off is byte
-  for byte. PLAN_G25_2. **G25.4 pass** (Cycles' depth of field, σ within 0.51 %;
-  [record](../measurements/g25_4_cycles_dof.md)); **G25.6 pass** (|c| ≤ 0.014;
+  for byte. PLAN_G25_2. **G25.4 pass** (Cycles' depth of field, σ within 0.58 %;
+  [record](../measurements/g25_4_cycles_dof.md)); **G25.6 pass** (|c| ≤ 0.015;
   [record](../measurements/g25_6_blur_shift.md)). PR 2 (`etendue real blur`, G25.5, eye-in-hand
   `placement: auto`) waits for review.
 - **P25c — release** of the crate and the blur (etendue's version train). 0.4.0 breaks

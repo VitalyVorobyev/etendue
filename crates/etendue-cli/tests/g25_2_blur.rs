@@ -19,7 +19,11 @@
 //! (`bench::detect_mean`); the sets compared are the features found at half the offsets or more
 //! (the offsets where the detector found anything are printed as `dithers_found`, and whether the
 //! sets found once, undithered, are the same as `same_once`). A case where neither image yields a
-//! feature is printed with `"tested": false`: it measures nothing.
+//! feature is printed with `"tested": false`: it measures nothing. Each case also prints what
+//! separates the operator from the detector: the least-squares shift of the whole production
+//! image against the reference (`image_shift_px`), the centres' median difference and how many
+//! exceed 0.005 px, and the detector's own floor, the centres it moves when ±0.02 % of the
+//! contrast of noise is added to the reference (`detector_floor_px`, largest and median).
 //!
 //! **G25.3**: on the exact images (no Gaussian), the ratio `k_d = √(σ_det² − 1/12) / σ_model` of
 //! the detector's σ (`FeatureBlur::psf_px`, which holds the pixel's 1/12) to the model's
@@ -113,6 +117,14 @@ fn g25_2_production_against_reference() {
                         }
                     }
                     let same = matched == r.len() && matched == p.len();
+                    // What the detector does with a change that carries no geometry: the
+                    // reference with ±0.02 % of the contrast of noise (about the production
+                    // image's RMS difference from it).
+                    let (noisy, _) =
+                        bench::detect_mean(target, &bench::perturbed(&images.reference, 2e-4));
+                    let (_, centre_median, over) = bench::centre_differences(&r, &p, CENTRE_PX);
+                    let (floor_max, floor_median, _) =
+                        bench::centre_differences(&r, &noisy, CENTRE_PX);
                     let mean_ratio = ratios.iter().sum::<f64>() / ratios.len().max(1) as f64;
                     let pass_image = n == 0 || max < IMAGE_FRACTION;
                     let pass = pass_image && same && centre <= CENTRE_PX && ratio <= SIGMA_FRACTION;
@@ -122,7 +134,11 @@ fn g25_2_production_against_reference() {
                         "features": {"reference": r.len(), "production": p.len(), "matched": matched,
                                      "same_once": same_once,
                                      "dithers_found": [r_found, p_found]},
-                        "centre_max_px": centre, "sigma_ratio_max": ratio,
+                        "centre_max_px": centre, "centre_median_px": centre_median,
+                        "centres_over": over,
+                        "image_shift_px": bench::image_shift(production, &images.reference),
+                        "detector_floor_px": [floor_max, floor_median],
+                        "sigma_ratio_max": ratio,
                         "sigma_ratio_mean": mean_ratio, "sigma_features": in_range,
                         "seconds": images.seconds, "pass": pass,
                         "tested": !(r.is_empty() && p.is_empty()),
