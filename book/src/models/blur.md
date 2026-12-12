@@ -154,8 +154,8 @@ $$
   (least squares, peaks matched). The Airy pattern's own second moment is infinite (its rings
   fall off too slowly), so a fit is the only Gaussian equivalent.
 - $\sigma_{\text{floor}}$ is a per-camera floor that ideal optics leave out: lens aberrations, the
-  target's print or display. On real cameras it is about 0.45–0.8 px; it is measured, not
-  predicted, and is 0 by default.
+  target's print or display. It is measured on a camera's real images, not predicted, and is 0
+  by default.
 - $1/12$ px² is the pixel: a square pixel integrates over a unit box.
 - $k_d$ is the **detector constant**, the ratio of the σ a detector reads to the footprint's
   second-moment σ. A defocus disc has sharp edges, and a Gaussian fitted to its edge is wider

@@ -70,7 +70,7 @@ sigma_px = √(tr Σ_det / 2)                                       (as PointBlu
 - `σ_airy = 0.42 · λ · N_w`: the least-squares Gaussian fit to the peak-normalised paraxial Airy
   intensity (0.4206; `0.21 λ/NA`, Zhang, Zerubia and Olivo-Marin 2007). The Airy pattern has no
   finite second moment, so a fit is the only Gaussian equivalent. A unit test re-derives it.
-- `σ_floor`: a per-camera floor measured on real images (0.45–0.8 px on the study's rigs),
+- `σ_floor`: a per-camera floor measured on real images (aberrations, the print or display),
   default 0.
 - `1/12`: a square pixel's aperture.
 - `k_d`: the detector constant, the ratio of the σ a detector reads to the footprint's
