@@ -16,6 +16,11 @@
 //!   stack ([`DETECTORS`]: calib-targets, its grid and ringgrid), which may use
 //!   a second one; their points cross into etendue as plain arrays (ADR 0001,
 //!   amendment of 2026-10-19). Never the `k` crate (it requires nalgebra ^0.30).
+//!   With two nalgebras in the graph, no detector-stack crate may be on the
+//!   solvers' one: calib-targets and projective-grid accept both, and a lock
+//!   re-resolution can drag them back, where they no longer compile.
+//! - The check reads `Cargo.lock` as committed (`cargo metadata --locked`) and
+//!   never rewrites it; a lock that needs updating is an error.
 //! - calibration-rs comes from crates.io at one version: the
 //!   `vision-calibration-*` requirements in `Cargo.toml` agree, the
 //!   closed-loop wheel pin is the same release, and no workflow clones a
@@ -62,10 +67,14 @@ const SCENE_EXTERNAL: &[&str] = &[
     "vision-calibration-dataset",
 ];
 
+/// The graph `Cargo.lock` holds, read-only: `--locked` makes cargo fail rather than re-resolve a
+/// lock that does not satisfy the manifests (one written under a `--config` patch this process
+/// does not see, or a `Cargo.toml` edited since), which would rewrite `Cargo.lock` and check a
+/// graph nobody committed.
 fn metadata(root: &Path, manifest: Option<&Path>) -> Result<Value> {
     let mut command = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     command
-        .args(["metadata", "--format-version", "1"])
+        .args(["metadata", "--format-version", "1", "--locked"])
         .current_dir(root);
     if let Some(m) = manifest {
         command.arg("--manifest-path").arg(m);
@@ -73,7 +82,8 @@ fn metadata(root: &Path, manifest: Option<&Path>) -> Result<Value> {
     let output = command.output().context("running cargo metadata")?;
     if !output.status.success() {
         bail!(
-            "cargo metadata failed: {}",
+            "cargo metadata --locked failed (the check never updates Cargo.lock; if the lock is \
+             stale, update it with cargo first): {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
@@ -141,6 +151,21 @@ fn check_graph(meta: &Value, errors: &mut Vec<String>) -> String {
     }
     for (version, crates) in &users {
         if *version == solvers {
+            // A detector-stack crate on the solvers' nalgebra while the rest of the stack is on
+            // the second one is a drag-back (calib-targets and projective-grid accept both;
+            // ringgrid only the newer): the stack no longer compiles.
+            let dragged: Vec<&&str> = crates
+                .iter()
+                .filter(|c| DETECTORS.iter().any(|d| c.starts_with(d)))
+                .collect();
+            if users.len() > 1 && !dragged.is_empty() {
+                errors.push(format!(
+                    "{dragged:?} resolve onto the solvers' nalgebra {solvers}, the rest of the \
+                     detector stack {DETECTORS:?} onto another (a lock re-resolution dragged them \
+                     back); re-resolve with `cargo update -p nalgebra@{solvers}` (CLAUDE.md, \
+                     \"nalgebra HARD PIN\"), in the root and in web/apps/studio/src-tauri"
+                ));
+            }
             continue;
         }
         let strays: Vec<&&str> = crates
@@ -387,6 +412,54 @@ mod nalgebra_tests {
         assert_eq!(errors.len(), 1, "{errors:?}");
         let mut errors = Vec::new();
         check_graph(&graph("etendue-core", "0.34.2"), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    /// The solvers on 0.34.2, `users` each on its nalgebra.
+    fn stack(users: &[(&str, &str)]) -> Value {
+        let mut packages = vec![
+            serde_json::json!({"id": "nalgebra@0.34.2", "name": "nalgebra", "version": "0.34.2"}),
+            serde_json::json!({"id": "nalgebra@0.35.0", "name": "nalgebra", "version": "0.35.0"}),
+            serde_json::json!({"id": "vision-calibration-core@1.2.0", "name": "vision-calibration-core", "version": "1.2.0"}),
+        ];
+        let dep = |v: &str| serde_json::json!({"pkg": format!("nalgebra@{v}"), "dep_kinds": [{"kind": null}]});
+        let mut nodes = vec![
+            serde_json::json!({"id": "vision-calibration-core@1.2.0", "deps": [dep("0.34.2")]}),
+        ];
+        for (name, v) in users {
+            packages.push(serde_json::json!({"id": format!("{name}@1.0.0"), "name": name, "version": "1.0.0"}));
+            nodes.push(serde_json::json!({"id": format!("{name}@1.0.0"), "deps": [dep(v)]}));
+        }
+        serde_json::json!({"packages": packages, "resolve": {"nodes": nodes}})
+    }
+
+    #[test]
+    fn a_detector_crate_dragged_back_onto_the_solvers_nalgebra_fails_with_the_recipe() {
+        let mut errors = Vec::new();
+        let good = [
+            ("ringgrid", "0.35.0"),
+            ("calib-targets-core", "0.35.0"),
+            ("projective-grid", "0.35.0"),
+        ];
+        check_graph(&stack(&good), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        let dragged = [
+            ("ringgrid", "0.35.0"),
+            ("calib-targets-core", "0.34.2"),
+            ("projective-grid", "0.34.2"),
+        ];
+        check_graph(&stack(&dragged), &mut errors);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("calib-targets-core"), "{}", errors[0]);
+        assert!(errors[0].contains("projective-grid"), "{}", errors[0]);
+        assert!(
+            errors[0].contains("cargo update -p nalgebra@0.34.2"),
+            "{}",
+            errors[0]
+        );
+        // One nalgebra for everything is no drag-back.
+        let mut errors = Vec::new();
+        check_graph(&stack(&[("calib-targets-core", "0.34.2")]), &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
     }
 }
