@@ -290,7 +290,7 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
   pixels. No pixel locking, and no extra $1/12$.
 - The Gaussian part is separable, taps $(g * \varphi)(n)$ to ±6σ.
 - On a supersampled render the scatter runs at the render's sub-pixels: each source at the
-  coarsest level of the supersampling where its total σ spans at least 2.5 sub-pixels, and the
+  coarsest level of the supersampling where its total σ spans at least 4 sub-pixels, and the
   levels are summed after boxing down. A small blur is drawn finely; a large one cheaply.
 
 Measured against the exact image (gate G25.2: every pupil sample a homography, the target

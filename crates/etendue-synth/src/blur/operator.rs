@@ -18,7 +18,7 @@ const BAND_ROWS: i64 = 16;
 
 /// The default σ a source's blur must have, in the sub-pixels of the level it is scattered at
 /// ([`BlurOperator::level_sigma_px`]).
-pub const DEFAULT_LEVEL_SIGMA_PX: f64 = 2.5;
+pub const DEFAULT_LEVEL_SIGMA_PX: f64 = 4.0;
 
 /// Blurs a linear-radiance image by a per-pixel defocus PSF and a Gaussian (module docs of
 /// [`crate::blur`]).
@@ -36,9 +36,9 @@ pub const DEFAULT_LEVEL_SIGMA_PX: f64 = 2.5;
 /// against the Keys cubic, whose reconstruction adds no blur, and have exactly the continuous
 /// PSF's weight, centroid and covariance at every sub-pixel offset ([`crate::blur::keys`]).
 ///
-/// A sampled image has lost the edges finer than its samples, and no kernel recovers them: at a
-/// blur σ of half a sample the result is off by a few per cent of the contrast next to a sharp
-/// edge, falling to a few tenths of a per cent at σ ≈ 2.5 samples. So the operator takes the image
+/// A sampled image has lost the edges finer than its samples, and no kernel recovers them: next
+/// to a sharp edge the result is off by 4 % of the contrast at a blur σ of half a sample, 1.5 %
+/// at one, 0.6 % at two and 0.2 % at four (an analytic edge, `blur::accuracy`). So the operator takes the image
 /// supersampled ([`BlurOperator::apply_supersampled`]) and scatters each source at the coarsest
 /// level (a divisor of the supersampling) at which its total σ spans
 /// [`BlurOperator::level_sigma_px`] sub-pixels: sharp and slightly blurred sources at the finest
