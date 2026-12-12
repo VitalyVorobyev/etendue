@@ -22,6 +22,8 @@
 
 mod cell;
 mod dataset;
+#[cfg(test)]
+mod diagnose;
 mod document;
 mod images;
 mod patch;

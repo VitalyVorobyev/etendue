@@ -6,7 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::Value;
 use vision_calibration_dataset::{DatasetSpec, DeviceSpec};
-use vision_calibration_detect::FsDetectionCache;
+use vision_calibration_detect::{DetectionCache, FsDetectionCache};
 use vision_calibration_pipeline::dataset_runner::{
     CalibrateDatasetError, CalibrationExport, DatasetRun,
 };
@@ -53,6 +53,23 @@ pub fn calibrate_with(
     out: &Path,
     ctl: &Control,
 ) -> Result<Run> {
+    let cache = FsDetectionCache::new(out.join(DETECTIONS));
+    calibrate_cached(source, config, device_spec, out, &cache, ctl)
+}
+
+/// [`calibrate_with`] on the detections `cache` holds or makes.
+///
+/// # Errors
+///
+/// As [`calibrate_with`].
+pub(super) fn calibrate_cached(
+    source: &DatasetSource,
+    config: Option<&Value>,
+    device_spec: Option<&Path>,
+    out: &Path,
+    cache: &dyn DetectionCache,
+    ctl: &Control,
+) -> Result<Run> {
     let spec = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
     let config = config
@@ -60,10 +77,9 @@ pub fn calibrate_with(
         .transpose()?;
     let seed = device_spec.map(read_seed).transpose()?;
     let base = source.base_dir();
-    let cache = FsDetectionCache::new(out.join(DETECTIONS));
     let run = with_upstream(ctl, |rc| {
         let mut run = DatasetRun::new(spec.clone(), &base)
-            .cache(&cache)
+            .cache(cache)
             .laser_extractor(&StripeExtractor)
             .control(rc);
         if let Some(config) = config.clone() {

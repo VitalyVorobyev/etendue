@@ -161,7 +161,7 @@ fn window_levels(
 type Cells = HashMap<(i64, i64), Vec<(usize, Point3<f64>)>>;
 
 /// The drawn points by position, on a 10 µm grid.
-struct Lookup {
+pub(super) struct Lookup {
     cells: Cells,
 }
 
@@ -175,7 +175,7 @@ impl Lookup {
         )
     }
 
-    fn new(target: &ReplayTarget) -> Self {
+    pub(super) fn new(target: &ReplayTarget) -> Self {
         let mut cells = Cells::new();
         for (i, p) in target.points.iter().enumerate() {
             let xyz = p.xyz();
@@ -185,7 +185,7 @@ impl Lookup {
     }
 
     /// The drawn point within [`MATCH_M`] of `p`.
-    fn find(&self, p: &Point3<f64>) -> Option<usize> {
+    pub(super) fn find(&self, p: &Point3<f64>) -> Option<usize> {
         let (kx, ky) = Self::key(p);
         (-1..=1)
             .flat_map(|dx| (-1..=1).map(move |dy| (kx + dx, ky + dy)))
