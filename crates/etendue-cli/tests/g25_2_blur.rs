@@ -17,9 +17,9 @@
 //! 8 bits, and a few hundredths of a DN move a ring centre by up to 0.015 px: each image is
 //! detected at 16 dither offsets across one DN and the centres and σ averaged
 //! (`bench::detect_mean`); the sets compared are the features found at half the offsets or more
-//! of those where the detector found anything (the plain ring grid's finds nothing at all at
-//! some; the counts are printed as `dithers_found`, and the sets found once, undithered, as
-//! `same_once`).
+//! (the offsets where the detector found anything are printed as `dithers_found`, and whether the
+//! sets found once, undithered, are the same as `same_once`). A case where neither image yields a
+//! feature is printed with `"tested": false`: it measures nothing.
 //!
 //! **G25.3**: on the exact images (no Gaussian), the ratio `k_d = √(σ_det² − 1/12) / σ_model` of
 //! the detector's σ (`FeatureBlur::psf_px`, which holds the pixel's 1/12) to the model's
@@ -125,6 +125,7 @@ fn g25_2_production_against_reference() {
                         "centre_max_px": centre, "sigma_ratio_max": ratio,
                         "sigma_ratio_mean": mean_ratio, "sigma_features": in_range,
                         "seconds": images.seconds, "pass": pass,
+                        "tested": !(r.is_empty() && p.is_empty()),
                     });
                     println!("G25 {line}");
                     if !pass {

@@ -258,7 +258,7 @@ fn g25_6_ideal_optics_estimate_no_blur_shift() {
     );
 
     // Detect and calibrate.
-    let mut spec = DatasetSpec::from_path(&dir.join("dataset.json")).unwrap();
+    let mut spec = DatasetSpec::from_path(dir.join("dataset.json")).unwrap();
     spec.detector =
         Some(serde_json::from_value::<DetectorSpec>(json!({"measure_blur": true})).unwrap());
     let patch = json!({
@@ -331,7 +331,7 @@ fn find<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 /// from its detection cache.
 fn blur_spreads(dir: &Path, gt: &GroundTruth) -> Vec<f64> {
     use vision_calibration_pipeline::dataset_runner::detect_target;
-    let spec = DatasetSpec::from_path(&dir.join("dataset.json")).unwrap();
+    let spec = DatasetSpec::from_path(dir.join("dataset.json")).unwrap();
     let detector: DetectorSpec = serde_json::from_value(json!({"measure_blur": true})).unwrap();
     gt.cameras
         .iter()

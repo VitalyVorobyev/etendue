@@ -21,7 +21,7 @@
 //! - [`BlurCamera`]: the PSF field of a calibrated camera (it projects with its calibrated model,
 //!   distortion included, and takes only its blur from its optics) over planar targets and a
 //!   depth map.
-//! - [`reference`]: the exact image of a planar target by pupil sampling, which the operator is
+//! - [`reference`](mod@reference): the exact image of a planar target by pupil sampling, which the operator is
 //!   measured against (gate G25.2).
 //!
 //! Ground truth is not touched: a feature's true pixel stays its chief ray's projection, and a

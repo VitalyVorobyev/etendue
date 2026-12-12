@@ -78,7 +78,7 @@ fn blur_time_per_image() {
         let mut image = LinearImage::black(w, h);
         for (k, v) in image.rgb.iter_mut().enumerate() {
             let p = k / 3;
-            *v = if ((p % w as usize) / 8 + (p / w as usize) / 8) % 2 == 0 {
+            *v = if ((p % w as usize) / 8 + (p / w as usize) / 8).is_multiple_of(2) {
                 0.8
             } else {
                 0.03

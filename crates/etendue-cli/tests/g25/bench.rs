@@ -90,7 +90,7 @@ pub fn targets() -> Vec<Target> {
             name: "chessboard",
             pattern: Pattern::new(layout_of(&chess)),
             spec: TargetSpec::chessboard(6, 8, 0.008),
-            detector: blur.clone(),
+            detector: blur,
         },
         Target {
             name: "puzzleboard",
@@ -339,15 +339,17 @@ pub struct MeanFeature {
 
 /// The features detected in the image at [`DITHERS`] offsets `(d + ½)/DITHERS − ½` DN before
 /// the 8-bit rounding, their centres and PSFs averaged over the offsets that found them; a
-/// feature counts if at least half the offsets that found anything found it. Also the number of
-/// offsets that found anything: the plain ring grid's detector finds nothing at all at some. The detector reads 8 bits; a change of a
+/// feature counts if at least half the offsets found it. Also the number of offsets that found
+/// anything: the plain ring grid's detector finds nothing at all at some. The detector reads 8 bits; a change of a
 /// few hundredths of a DN flips the rounding of many pixels and moves a ring centre by up to
 /// 0.015 px. Over a
 /// uniform dither of one DN the quantiser's mean is the image itself, so the average is what the
 /// detector makes of the image, not of its rounding.
 pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
     use std::collections::HashMap;
-    let mut sums: HashMap<[u64; 3], (u32, [f64; 2], [f64; 3], u32)> = HashMap::new();
+    // Per feature: the offsets that found it, its centres' and PSFs' sums, the PSFs found.
+    type Sums = (u32, [f64; 2], [f64; 3], u32);
+    let mut sums: HashMap<[u64; 3], Sums> = HashMap::new();
     let mut found = 0;
     for d in 0..DITHERS {
         let offset = (f64::from(d) + 0.5) / f64::from(DITHERS) - 0.5;
@@ -373,7 +375,7 @@ pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
     }
     let mut out: Vec<MeanFeature> = sums
         .into_iter()
-        .filter(|(_, e)| 2 * e.0 >= found)
+        .filter(|(_, e)| 2 * e.0 >= DITHERS)
         .map(|(key, (n, c, p, b))| MeanFeature {
             key,
             image_xy: [c[0] / f64::from(n), c[1] / f64::from(n)],
