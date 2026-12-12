@@ -15,6 +15,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraParams;
 
+use super::ReplayBlur;
+
 /// The default supersampling of a blurred replay: the canonical render's pixels per camera pixel
 /// (and the operator's sub-pixels per side). At 2 the blur's error is under 0.5 % of the contrast
 /// from a σ of about 1.2 px up, and 1 % at 0.6 px (G25.2's record).
@@ -237,6 +239,29 @@ impl CellBlur {
             })
             .collect()
     }
+}
+
+/// A camera's blur for the report: its optics, its Gaussian σ at `wavelength_nm`, its floor and
+/// ratio.
+pub(super) fn replay_blur(
+    resolved: &ResolvedBlur,
+    params: &vision_calibration_core::CameraParams,
+    wavelength_nm: f64,
+) -> Result<ReplayBlur> {
+    let blur = &resolved.blur;
+    let k = &params.intrinsics;
+    let optics = etendue_core::from_scene::camera_optics(&blur.optics, [k.cx, k.cy])?;
+    let airy = etendue_core::optics::AIRY_SIGMA_PER_LAMBDA_N
+        * wavelength_nm
+        * 1e-9
+        * optics.working_f_number()
+        / optics.pixel_pitch_m();
+    Ok(ReplayBlur {
+        optics: blur.optics.clone(),
+        gaussian_sigma_px: airy.hypot(blur.floor_sigma_px),
+        floor_sigma_px: blur.floor_sigma_px,
+        detector_ratio: resolved.detector_ratio,
+    })
 }
 
 #[cfg(test)]

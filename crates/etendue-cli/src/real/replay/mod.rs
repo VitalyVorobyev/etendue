@@ -22,6 +22,7 @@
 
 mod blur;
 mod cell;
+mod compare;
 mod dataset;
 #[cfg(test)]
 mod diagnose;
@@ -58,10 +59,14 @@ use vision_calibration_dataset::{DatasetSpec, ProblemKind, TargetCoverSpec};
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
+use blur::replay_blur;
 pub use blur::{
     CameraBlurOverride, CellBlur, CellFocus, DEFAULT_BLUR_SUPERSAMPLE, FocusFrom, ResolvedBlur,
 };
 pub use cell::station_se3_rig;
+use compare::calibrate_replay;
+#[cfg(test)]
+use compare::compare_replay;
 pub use document::{
     AsCaptured, Auto, CELL_VERSION, COVER_MIN_SAMPLES, CellOptics, CellRender, CellSurface,
     CellTarget, LightTable, Noise, PhotometricCell, Placement, PlacementFrame, ReadCell,
@@ -78,9 +83,7 @@ pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
 pub use views::{DetectedFeature, ReplayImage, replay_images};
 
 use super::{DETECTIONS, DatasetSource, calibrate_with, twin};
-use crate::calibrate::{
-    RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, Workflow, write_configured_run,
-};
+use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, Workflow};
 use crate::load::{load, read_json};
 use crate::progress::{Cancelled, Control};
 use crate::render::photometric::{PhotometricDocument, PhotometricReport, SensorSource};
@@ -489,54 +492,6 @@ pub fn replay(
     Ok(report)
 }
 
-/// Calibrate the replay's dataset (`source`) as the real run was, keep the run in `run_dir`, and
-/// set it against the truth. `cell_cover_m`: an estimated cover's thickness in the cell.
-#[allow(clippy::too_many_arguments)]
-fn calibrate_replay(
-    real: &RealRun,
-    source: &DatasetSource,
-    patch: Option<&Value>,
-    run_dir: &Path,
-    workflow: ProblemKind,
-    same_target: bool,
-    cell_cover_m: Option<f64>,
-    ctl: &Control,
-) -> Result<ReplayCalibration> {
-    let device_spec = real.device_spec.as_deref();
-    let replayed = calibrate_with(source, patch, device_spec, run_dir, ctl)?;
-    write_configured_run(run_dir, source, None, patch, device_spec, &replayed)?;
-    compare_replay(real, &replayed, workflow, same_target, cell_cover_m)
-}
-
-/// A calibration of the replay (`replayed`) against the truth, the real run's calibration.
-fn compare_replay(
-    real: &RealRun,
-    replayed: &Run,
-    workflow: ProblemKind,
-    same_target: bool,
-    cell_cover_m: Option<f64>,
-) -> Result<ReplayCalibration> {
-    let replay = replayed
-        .reports
-        .first()
-        .context("the replay has no report")?;
-    let estimate = twin::calibrated(workflow, &real.ids, &real.sizes, &replay.export)?;
-    let cover_thickness_m = cell_cover_m.and_then(|cell| {
-        replay
-            .export
-            .pointer("/target_cover/thickness_m")
-            .and_then(Value::as_f64)
-            .map(|e| [e, cell])
-    });
-    report::compare(
-        &estimate,
-        &real.truth,
-        same_target,
-        (&replay.residuals).into(),
-        cover_thickness_m,
-    )
-}
-
 /// The board of a drawn target.
 fn drawn_board(t: &ReplayTarget) -> Result<&vision_calibration_dataset::TargetSpec> {
     match &t.geometry {
@@ -549,27 +504,4 @@ fn write<T: serde::Serialize>(dir: &Path, name: &str, value: &T) -> Result<()> {
     let path = dir.join(name);
     std::fs::write(&path, serde_json::to_string_pretty(value)? + "\n")
         .with_context(|| format!("writing {}", path.display()))
-}
-
-/// A camera's blur for the report: its optics, its Gaussian σ at `wavelength_nm`, its floor and
-/// ratio.
-fn replay_blur(
-    resolved: &ResolvedBlur,
-    params: &vision_calibration_core::CameraParams,
-    wavelength_nm: f64,
-) -> Result<ReplayBlur> {
-    let blur = &resolved.blur;
-    let k = &params.intrinsics;
-    let optics = etendue_core::from_scene::camera_optics(&blur.optics, [k.cx, k.cy])?;
-    let airy = etendue_core::optics::AIRY_SIGMA_PER_LAMBDA_N
-        * wavelength_nm
-        * 1e-9
-        * optics.working_f_number()
-        / optics.pixel_pitch_m();
-    Ok(ReplayBlur {
-        optics: blur.optics.clone(),
-        gaussian_sigma_px: airy.hypot(blur.floor_sigma_px),
-        floor_sigma_px: blur.floor_sigma_px,
-        detector_ratio: resolved.detector_ratio,
-    })
 }
