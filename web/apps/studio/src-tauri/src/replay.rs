@@ -102,6 +102,17 @@ pub(crate) fn rebase_cell(
     Ok(())
 }
 
+/// The library's options for `request`, written to `out`: the samples are the cell's own
+/// (`render.samples`), the CPU switch and the cover model the request's.
+pub(crate) fn replay_options(request: &ReplayRequest, out: PathBuf) -> ReplayOptions {
+    ReplayOptions {
+        output: out,
+        samples: None,
+        cpu: request.cpu,
+        cover_model: request.cover_model,
+    }
+}
+
 /// Write `cell` into `out` (`cell.json`, replacing a replay kept there) and replay the run in
 /// `run` under it, rendering with `blender`.
 pub(crate) fn replay_real(
@@ -125,6 +136,20 @@ pub(crate) fn replay_real(
         folder: out.to_owned(),
         report,
     })
+}
+
+/// What `real_replay` runs on its worker thread: Blender found and checked (as the pipeline
+/// does, with the pin read from `search`), then [`replay_real`].
+pub(crate) fn find_and_replay(
+    run: &Path,
+    cell: &Value,
+    out: &Path,
+    options: &ReplayOptions,
+    search: &[&Path],
+    ctl: &Control,
+) -> Result<Replayed> {
+    let blender = Blender::checked(None, false, search, |w| ctl.log(w))?;
+    replay_real(run, cell, out, options, &blender, ctl)
 }
 
 /// The replays kept in a dataset's folder, by name: the folders under `replays/` with a report.
@@ -172,15 +197,10 @@ pub(crate) async fn real_replay(
             .root
             .join(EXAMPLES),
     };
+    let options = replay_options(&request, out.clone());
     let mut cell = request.cell;
     rebase_cell(&mut cell, &base, |p| access.readable(p))?;
     let pin_dir = root.inner().as_ref().map(|r| r.root.clone());
-    let options = ReplayOptions {
-        output: out.clone(),
-        samples: None,
-        cpu: request.cpu,
-        cover_model: request.cover_model,
-    };
     access.allow_write(&app, out.parent().unwrap_or(&out));
     let cancel = runs.start(&run_id);
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -189,10 +209,7 @@ pub(crate) async fn real_replay(
         };
         let ctl = Control::new(&report, Some(&cancel));
         let search: Vec<&Path> = pin_dir.iter().map(PathBuf::as_path).collect();
-        RealOutcome::from(
-            Blender::checked(None, false, &search, |w| ctl.log(w))
-                .and_then(|blender| replay_real(&run, &cell, &out, &options, &blender, &ctl)),
-        )
+        RealOutcome::from(find_and_replay(&run, &cell, &out, &options, &search, &ctl))
     })
     .await;
     runs.finish(&run_id);

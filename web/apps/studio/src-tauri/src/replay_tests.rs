@@ -149,6 +149,18 @@ fn a_request_is_the_studios_shape() {
     }))
     .unwrap();
     assert_eq!(request.cover_model, Some(CoverModel::Estimate));
+    // The CPU switch and the cover model reach the library; the samples are the cell's.
+    let options = replay_options(
+        &ReplayRequest {
+            cpu: true,
+            ..request.clone()
+        },
+        "/out".into(),
+    );
+    assert_eq!(options.output, Path::new("/out"));
+    assert_eq!(options.cover_model, Some(CoverModel::Estimate));
+    assert!(options.cpu);
+    assert_eq!(options.samples, None);
     assert!(
         serde_json::from_value::<ReplayRequest>(json!({
             "run": "/r", "name": "t", "cell": {}, "origin": null, "cpu": false,
@@ -156,4 +168,161 @@ fn a_request_is_the_studios_shape() {
         }))
         .is_err()
     );
+}
+
+/// A kept real run (`ETENDUE_REPLAY_RUN`: `<dataset>/real`, e.g. kuka_1's) replayed under
+/// `examples/cell_closure.json` at `ETENDUE_REPLAY_SAMPLES` samples (default 16), through
+/// `real_replay`'s own code path with a real Blender; then read back as `real_replay_images`
+/// reads it. Writes `<dataset>/replays/shell-closure`.
+#[test]
+#[ignore = "needs Blender and a kept real run (ETENDUE_REPLAY_RUN)"]
+fn a_kept_run_replays_through_the_shells_path() {
+    let (run, cell) = blender_replay_setup();
+    let out = replay_folder(&run, "shell-closure").unwrap();
+    let request = ReplayRequest {
+        run: run.clone(),
+        name: "shell-closure".into(),
+        cell: cell.clone(),
+        origin: None,
+        cpu: false,
+        cover_model: None,
+    };
+    let started = std::time::Instant::now();
+    let report = |p: Progress| log_progress(started, &p);
+    let ctl = Control::new(&report, None);
+    let replayed = find_and_replay(
+        &run,
+        &cell,
+        &out,
+        &replay_options(&request, out.clone()),
+        &[repo().as_path()],
+        &ctl,
+    )
+    .unwrap();
+    eprintln!("replayed in {:.1} s", started.elapsed().as_secs_f64());
+    assert_eq!(replayed.folder, out);
+    let r = &replayed.report;
+    assert!(r.views > 0 && !r.cameras.is_empty());
+    eprintln!(
+        "{} views; calibration {}; closure {}",
+        r.views,
+        match &r.calibration {
+            Some(c) => format!("rms {:.4} px", c.residuals.rms_px),
+            None => format!("failed: {}", r.calibration_error.as_deref().unwrap_or("?")),
+        },
+        r.closure
+            .as_ref()
+            .map_or("none".into(), |c| format!("pass {}", c.pass))
+    );
+    assert!(out.join(real::REPLAY_REPORT).is_file() && out.join(CELL).is_file());
+    assert_eq!(
+        kept_replays(run.parent().unwrap()),
+        vec!["shell-closure".to_owned()]
+    );
+    let images = real::replay_images(&out).unwrap();
+    assert_eq!(images.len(), r.views * r.cameras.len());
+    assert!(images.iter().all(|i| out.join(&i.image).is_file()));
+    let detected: usize = images.iter().map(|i| i.detected.len()).sum();
+    let projected = images
+        .iter()
+        .flat_map(|i| &i.detected)
+        .filter(|f| f.projected.is_some())
+        .count();
+    eprintln!(
+        "{} images, {detected} detected, {projected} with a projection",
+        images.len()
+    );
+    assert!(detected > 0);
+    assert_eq!(r.calibration.is_some(), projected > 0);
+}
+
+/// As above, cancelled once the first image is rendered: the replay ends `Cancelled`, is not
+/// listed as kept, and what it left on disk is printed. Writes `<dataset>/replays/shell-cancel`.
+#[test]
+#[ignore = "needs Blender and a kept real run (ETENDUE_REPLAY_RUN)"]
+fn a_replay_cancelled_after_its_first_image() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (run, cell) = blender_replay_setup();
+    let out = replay_folder(&run, "shell-cancel").unwrap();
+    let request = ReplayRequest {
+        run: run.clone(),
+        name: "shell-cancel".into(),
+        cell: cell.clone(),
+        origin: None,
+        cpu: false,
+        cover_model: None,
+    };
+    let cancel = AtomicBool::new(false);
+    let started = std::time::Instant::now();
+    let report = |p: Progress| {
+        log_progress(started, &p);
+        if matches!(p, Progress::Step { stage: etendue_cli::progress::Stage::Render, done, .. } if done >= 1)
+        {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    };
+    let ctl = Control::new(&report, Some(&cancel));
+    let outcome = RealOutcome::from(find_and_replay(
+        &run,
+        &cell,
+        &out,
+        &replay_options(&request, out.clone()),
+        &[repo().as_path()],
+        &ctl,
+    ));
+    eprintln!("ended in {:.1} s", started.elapsed().as_secs_f64());
+    assert!(matches!(outcome, RealOutcome::Cancelled));
+    assert!(!out.join(real::REPLAY_REPORT).exists());
+    assert!(!kept_replays(run.parent().unwrap()).contains(&"shell-cancel".to_owned()));
+    for entry in walk(&out) {
+        eprintln!("left: {}", entry.strip_prefix(&out).unwrap().display());
+    }
+}
+
+/// `ETENDUE_REPLAY_RUN` and `examples/cell_closure.json` at `ETENDUE_REPLAY_SAMPLES` samples.
+fn blender_replay_setup() -> (PathBuf, serde_json::Value) {
+    let run = PathBuf::from(std::env::var("ETENDUE_REPLAY_RUN").expect("ETENDUE_REPLAY_RUN"));
+    let samples: u32 = std::env::var("ETENDUE_REPLAY_SAMPLES")
+        .map_or(16, |s| s.parse().expect("ETENDUE_REPLAY_SAMPLES"));
+    let examples = repo().join("examples");
+    let mut cell: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(examples.join("cell_closure.json")).unwrap())
+            .unwrap();
+    cell["render"]["samples"] = json!(samples);
+    rebase_cell(&mut cell, &examples, allow).unwrap();
+    (run, cell)
+}
+
+fn log_progress(started: std::time::Instant, p: &Progress) {
+    let t = started.elapsed().as_secs_f64();
+    match p {
+        Progress::Step { stage, done, total } => eprintln!("{t:7.1} s {stage:?} {done}/{total}"),
+        Progress::Log { line } if line.starts_with("calibration-rs") => {
+            eprintln!("{t:7.1} s {line}")
+        }
+        Progress::Log { .. } => {}
+    }
+}
+
+/// The files under `dir`, folders summarised by their file count past the second level.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    let mut entries: Vec<PathBuf> = entries.filter_map(|e| Some(e.ok()?.path())).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            let inner = walk(&path);
+            if inner.len() > 6 {
+                out.push(path.join(format!("({} files)", inner.len())));
+            } else {
+                out.extend(inner);
+            }
+        } else {
+            out.push(path);
+        }
+    }
+    out
 }
