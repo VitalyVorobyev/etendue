@@ -244,7 +244,10 @@ fn the_photometric_sensor_takes_a_calibrated_camera() {
         serde_json::to_value(&pinhole.sensor).unwrap(),
         serde_json::to_value(&calibrated.sensor).unwrap()
     );
-    assert_eq!(photometry.camera().principal_point(), [322.3, 238.9]);
+    assert_eq!(
+        photometry.camera().optics().principal_point(),
+        [322.3, 238.9]
+    );
     let falloff = photometry.falloff_map([640, 480], PixelCentre::Integer);
     let (lo, hi) = falloff
         .iter()

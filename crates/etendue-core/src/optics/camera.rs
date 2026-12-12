@@ -2,7 +2,7 @@
 //!
 //! This is the camera model of ADR 0008. The optics (the lens, its points in the camera's
 //! mechanical frame M, the sensor, the blur) are `etendue-optics`'s [`CameraOptics`] (ADR 0012),
-//! which a [`PhysicalCamera`] dereferences to. This module adds the bridge to calibration-rs: the
+//! which [`PhysicalCamera::optics`] gives. This module adds the bridge to calibration-rs: the
 //! equivalent pinhole about the entrance pupil, and projection through it.
 //!
 //! # Projection
@@ -38,8 +38,6 @@
 //! The decomposition is exact for every camera it accepts. The tests compare it with an
 //! independent paraxial trace ([`crate::optics::paraxial`]).
 
-use std::ops::Deref;
-
 use nalgebra::{Matrix3, Point2, Point3, Vector3};
 use vision_calibration_core::{
     CameraModel, CameraParams, FxFyCxCy, ScheimpflugParams, SensorParams,
@@ -56,20 +54,12 @@ fn invalid(reason: impl Into<String>) -> Error {
 }
 
 /// A camera body with a sensor and a thick lens, focused at a distance, and its equivalent
-/// calibration-rs pinhole. It dereferences to its [`CameraOptics`]. See the module docs.
+/// calibration-rs pinhole. Its optics are [`PhysicalCamera::optics`]. See the module docs.
 #[derive(Clone, Debug)]
 pub struct PhysicalCamera {
     optics: CameraOptics,
     pinhole: CameraParams,
     model: CameraModel,
-}
-
-impl Deref for PhysicalCamera {
-    type Target = CameraOptics;
-
-    fn deref(&self) -> &CameraOptics {
-        &self.optics
-    }
 }
 
 /// The model tilt τ′ whose tilted-sensor homography has `row` as its last row (up to scale), and
@@ -139,7 +129,7 @@ impl PhysicalCamera {
         let built = &as_built.intrinsics;
         let (cx, cy) = (built.cx, built.cy);
         let optics = CameraOptics::new(lens, pixel_pitch_m, focus_distance_m, tilt, [cx, cy])?;
-        let [tilt_x, tilt_y] = optics.tilt();
+        let [tilt_x, tilt_y] = optics.physical_tilt();
         let pupil_magnification = optics.pupil_magnification();
         let h_phys = sensor_homography(&optics);
 
@@ -200,8 +190,12 @@ impl PhysicalCamera {
     /// The pixel of a point given in the mechanical frame; `None` behind the entrance pupil.
     #[must_use]
     pub fn project(&self, point: &Point3<f64>) -> Option<Point2<f64>> {
-        self.model
-            .project_point(&self.mech_se3_projection().inverse_transform_point(point))
+        self.model.project_point(
+            &self
+                .optics()
+                .mech_se3_projection()
+                .inverse_transform_point(point),
+        )
     }
 
     /// The ray of a pixel in the mechanical frame: its origin (the entrance pupil) and a
@@ -209,7 +203,7 @@ impl PhysicalCamera {
     #[must_use]
     pub fn backproject(&self, pixel: &Point2<f64>) -> (Point3<f64>, Vector3<f64>) {
         let ray = self.model.backproject_pixel(pixel);
-        let mech_se3_projection = self.mech_se3_projection();
+        let mech_se3_projection = self.optics().mech_se3_projection();
         (
             mech_se3_projection.translation.vector.into(),
             mech_se3_projection.rotation * ray.direction,
@@ -221,7 +215,7 @@ impl PhysicalCamera {
     #[must_use]
     pub fn object_pixel_m(&self, z: f64) -> f64 {
         let params = &self.pinhole.intrinsics;
-        (z - self.cardinal_points().entrance_pupil) / params.fx
+        (z - self.optics().cardinal_points().entrance_pupil) / params.fx
     }
 }
 
@@ -248,13 +242,7 @@ mod tests {
         // hold such a camera exactly, and `PhysicalCamera::new` refuses it.
         let f = 0.025;
         let skew = |mp: f64, tilt: [f64; 2]| {
-            let lens = Lens {
-                focal_length_m: f,
-                f_number: 4.0,
-                principal_gap_m: 0.0,
-                entrance_pupil_m: f * (1.0 - 1.0 / mp),
-                focusing: Focusing::default(),
-            };
+            let lens = Lens::new(f, 4.0).with_pupil_magnification(mp);
             let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
             relative_skew(&sensor_homography(&optics))
         };
@@ -267,5 +255,36 @@ mod tests {
         assert!(small.abs() > 1e-3, "skew {small}");
         assert!(skew(2.3, [0.26, 0.1]).abs() > 1e-2);
         assert!(skew(0.5, [-0.1, 0.2]).abs() > 1e-2);
+    }
+
+    #[test]
+    fn the_decomposed_tilt_is_the_optics_model_tilt() {
+        // The decomposition's tilt is the homography's last row, which is what
+        // `CameraOptics::model_tilt` (and `physical_tilt_from_model`'s inverse) are defined by:
+        // equal whether or not the camera has a skew-free pinhole.
+        for (mp, tilt) in [
+            (1.0, [0.26, 0.1]),
+            (2.3, [0.26, 0.0]),
+            (0.5, [0.0, -0.2]),
+            (2.3, [0.26, 0.008]),
+            (0.5, [-0.1, 0.2]),
+        ] {
+            let lens = Lens::new(0.025, 4.0).with_pupil_magnification(mp);
+            let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
+            let (decomposed, _) = decompose(&sensor_homography(&optics)).unwrap();
+            let model = optics.model_tilt();
+            assert!(
+                (decomposed[0] - model[0]).abs() < 1e-14,
+                "{decomposed:?} vs {model:?}"
+            );
+            assert!(
+                (decomposed[1] - model[1]).abs() < 1e-14,
+                "{decomposed:?} vs {model:?}"
+            );
+            let back =
+                etendue_optics::physical_tilt_from_model(model, optics.pupil_magnification())
+                    .unwrap();
+            assert!((back[0] - tilt[0]).abs() < 1e-15 && (back[1] - tilt[1]).abs() < 1e-15);
+        }
     }
 }

@@ -12,7 +12,7 @@ use std::f64::consts::PI;
 use etendue_core::calibration::{
     CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
 };
-use etendue_core::optics::camera::{Focusing, Lens, PhysicalCamera};
+use etendue_core::optics::camera::{Lens, PhysicalCamera};
 use etendue_core::photometry::{
     electrons_per_radiance_s, irradiance_per_radiance, relative_illumination,
 };
@@ -34,13 +34,9 @@ fn camera(g: f64, e: f64, tilt: [f64; 2]) -> PhysicalCamera {
             cy: 608.0,
         },
     );
-    let lens = Lens {
-        focal_length_m: 0.025,
-        f_number: 4.0,
-        principal_gap_m: g,
-        entrance_pupil_m: e,
-        focusing: Focusing::Unit,
-    };
+    let lens = Lens::new(0.025, 4.0)
+        .with_principal_gap_m(g)
+        .with_entrance_pupil_m(e);
     PhysicalCamera::new(lens, PITCH, 0.35, tilt, &as_built).unwrap()
 }
 
@@ -100,21 +96,21 @@ fn sensor_points_lie_on_the_image_side_chief_rays() {
         thick([0.08, 0.0]),
         camera(0.003, 0.0, [0.05, -0.01]),
     ] {
-        let pts = cam.cardinal_points();
+        let pts = cam.optics().cardinal_points();
         let exit = Point3::new(0.0, 0.0, pts.exit_pupil);
-        let mp = cam.pupil_magnification();
+        let mp = cam.optics().pupil_magnification();
         for object in [
             Point3::new(0.0, 0.0, 0.4),
             Point3::new(0.03, -0.02, 0.35),
             Point3::new(-0.05, 0.04, 0.5),
         ] {
             let pixel = cam.project(&object).unwrap();
-            let p = cam.sensor_point(&pixel);
+            let p = cam.optics().sensor_point(&pixel);
             let q = object - Point3::new(0.0, 0.0, pts.entrance_pupil);
             let along = -Vector3::new(q.x / (q.z * mp), q.y / (q.z * mp), 1.0);
             let miss = (p - exit).cross(&along.normalize()).norm();
             assert!(miss < 1e-14, "{miss}");
-            assert!(cam.sensor_plane().normal.dot(&p.coords).abs() < 1e-15);
+            assert!(cam.optics().sensor_plane().normal.dot(&p.coords).abs() < 1e-15);
         }
     }
 }
@@ -122,8 +118,8 @@ fn sensor_points_lie_on_the_image_side_chief_rays() {
 #[test]
 fn on_the_axis_it_is_the_paraxial_camera_equation() {
     for cam in [thin(), thick([0.0, 0.0])] {
-        let [cx, cy] = cam.principal_point();
-        let n_w = cam.working_f_number();
+        let [cx, cy] = cam.optics().principal_point();
+        let n_w = cam.optics().working_f_number();
         let got = irradiance_per_radiance(&cam, &Point2::new(cx, cy));
         let want = PI / (4.0 * n_w * n_w);
         println!("N_w = {n_w:.6}: E/L = {got:.9e} sr, π/(4N_w²) = {want:.9e}");
@@ -131,8 +127,8 @@ fn on_the_axis_it_is_the_paraxial_camera_equation() {
     }
     // A thin lens: N_w = N (1 + m).
     let cam = thin();
-    let n_w = 4.0 * (1.0 + cam.magnification());
-    assert!(rel(cam.working_f_number(), n_w) < 1e-15);
+    let n_w = 4.0 * (1.0 + cam.optics().magnification());
+    assert!(rel(cam.optics().working_f_number(), n_w) < 1e-15);
 }
 
 /// The same electrons as the P22b chain for a Lambertian patch on the axis, at any distance.
@@ -147,12 +143,13 @@ fn on_the_axis_it_counts_what_the_stripe_chain_counts() {
     let (wavelength, t) = (532e-9, 2e-3);
     for cam in [thin(), thick([0.0, 0.0])] {
         let rate = electrons_per_radiance_s(&cam, &sensor, wavelength, 1.0);
-        let pupil = cam.cardinal_points().entrance_pupil;
+        let pupil = cam.optics().cardinal_points().entrance_pupil;
         for z in [0.2, 0.35, 1.0, 3.0] {
             // P22b: radiance × the pixel's footprint × the entrance pupil's solid angle.
             let radiance = lambertian_radiance(0.8, 120.0);
             let footprint = cam.object_pixel_m(z);
-            let omega = pupil_solid_angle_sr(cam.entrance_pupil_diameter_m(), z - pupil, 1.0);
+            let omega =
+                pupil_solid_angle_sr(cam.optics().entrance_pupil_diameter_m(), z - pupil, 1.0);
             let p22b = signal(
                 radiance * footprint * footprint * omega,
                 wavelength,
@@ -175,7 +172,7 @@ fn on_the_axis_it_counts_what_the_stripe_chain_counts() {
 #[test]
 fn untilted_it_falls_off_as_cos4_of_the_image_side_angle() {
     for cam in [thin(), thick([0.0, 0.0])] {
-        let mp = cam.pupil_magnification();
+        let mp = cam.optics().pupil_magnification();
         let mut worst: f64 = 0.0;
         for pixel in pixels() {
             let [x, y] = normalised(&cam, &pixel);
@@ -197,8 +194,8 @@ fn untilted_it_falls_off_as_cos4_of_the_image_side_angle() {
 fn tilted_it_is_the_pixels_object_space_etendue() {
     // The tilt of examples/laser_scheimpflug_ur5e's cameras, behind a thick lens with m_p = 1.
     let cam = camera(0.003, 0.0, [0.05, -0.01]);
-    assert_eq!(cam.pupil_magnification(), 1.0);
-    let [cx, cy] = cam.principal_point();
+    assert_eq!(cam.optics().pupil_magnification(), 1.0);
+    let [cx, cy] = cam.optics().principal_point();
     let axis = object_etendue(&cam, &Point2::new(cx, cy));
     let (mut worst, mut max_ri): (f64, f64) = (0.0, 0.0);
     for pixel in pixels() {
@@ -211,14 +208,14 @@ fn tilted_it_is_the_pixels_object_space_etendue() {
     // On the axis, any tilt and pupil magnification: the image side's `cos τ` is the object
     // side's footprint.
     for cam in [thick([0.08, 0.0]), thick([0.0, -0.06]), cam] {
-        let pitch = cam.pixel_pitch_m();
+        let pitch = cam.optics().pixel_pitch_m();
         let image = irradiance_per_radiance(&cam, &Point2::new(cx, cy)) * pitch * pitch;
-        let d = cam.entrance_pupil_diameter_m();
+        let d = cam.optics().entrance_pupil_diameter_m();
         let object = PI * d * d / 4.0 * object_etendue(&cam, &Point2::new(cx, cy));
-        let cos_tau = cam.sensor_plane().normal.z;
+        let cos_tau = cam.optics().sensor_plane().normal.z;
         println!(
             "tilt {:?}: on-axis image/object {:.3e}, cos τ {cos_tau:.6}",
-            cam.tilt(),
+            cam.optics().physical_tilt(),
             rel(image, object)
         );
         assert!(rel(image, object) < 1e-8);

@@ -35,7 +35,7 @@ fn on_sensor(
     from: &Point3<f64>,
     through: &Point3<f64>,
 ) -> Result<Point3<f64>> {
-    let n = &camera.sensor_plane().normal;
+    let n = &camera.optics().sensor_plane().normal;
     let dir: Vector3<f64> = through - from;
     let denom = n.dot(&dir);
     if denom.abs() < 1e-300 {
@@ -55,10 +55,10 @@ pub fn ray_through(
     object: &Point3<f64>,
     pupil: [f64; 2],
 ) -> Result<TracedRay> {
-    let z_e = camera.cardinal_points().entrance_pupil;
+    let z_e = camera.optics().cardinal_points().entrance_pupil;
     let entrance = Point3::new(pupil[0], pupil[1], z_e);
-    let exit = camera.image_of(&entrance)?;
-    let image = camera.image_of(object)?;
+    let exit = camera.optics().image_of(&entrance)?;
+    let image = camera.optics().image_of(object)?;
     if (image.z - exit.z).abs() < 1e-300 {
         return Err(Error::Numerical(
             "the object images onto the exit pupil".into(),
@@ -93,7 +93,7 @@ pub fn rim_rays(
     object: &Point3<f64>,
     count: usize,
 ) -> Result<Vec<TracedRay>> {
-    let r = camera.entrance_pupil_diameter_m() / 2.0;
+    let r = camera.optics().entrance_pupil_diameter_m() / 2.0;
     (0..count)
         .map(|i| {
             let a = std::f64::consts::TAU * i as f64 / count as f64;
@@ -106,5 +106,5 @@ pub fn rim_rays(
 /// upright: pixel `u` grows against the sensor's physical `x`.
 #[must_use]
 pub fn sensor_pixel(camera: &PhysicalCamera, point: &Point3<f64>) -> Point2<f64> {
-    camera.sensor_pixel(point)
+    camera.optics().sensor_pixel(point)
 }

@@ -134,7 +134,7 @@ fn g24_2_camera_equation_on_blender_renders() {
             }
             sum / f64::from(PATCH * PATCH)
         };
-        let [cx, cy] = cam.principal_point();
+        let [cx, cy] = cam.optics().principal_point();
         let patches = [
             ("centre", [cx as u32 - PATCH / 2, cy as u32 - PATCH / 2]),
             ("top-left", [0, 0]),

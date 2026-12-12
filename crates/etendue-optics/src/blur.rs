@@ -4,29 +4,36 @@
 //!
 //! - **The circle of confusion** ([`CameraOptics::coc_m`]) is the diameter of the uniform disc
 //!   with the defocus footprint's second moment, `4 σ` ([`crate::DefocusFootprint`]).
-//!   Without tilt the footprint is that disc: the exit pupil (diameter `m_p · f / N`) projected
-//!   from the image point onto the sensor. With tilt it is an ellipse-like footprint, and `4 σ`
-//!   is exact for its second moment. (Until P25a it was the disc at the sensor's axial position
-//!   under the image, first order in the tilt: as σ, 3.9 % RMS at 5° and 12 % RMS, 17 % at worst
-//!   at 15° with `m_p = 1`, and worse for a wider exit cone; gate G25.1.)
+//!   It is the uniformly filled pupil's ([`crate::PupilWeighting::Uniform`]); a point near the
+//!   lens changes σ only at second order. Without tilt the footprint is that disc: the exit pupil
+//!   (diameter `m_p · f / N`) projected from the image point onto the sensor. With tilt it is an
+//!   ellipse-like footprint, and `4 σ` is its second moment's, exactly for an ideal lens with a
+//!   uniformly filled pupil. (Until P25a it was the disc at the sensor's axial position under
+//!   the image, first order in the tilt: as σ, with `m_p = 1`, 3.9 % RMS (5.2 % max) at ≤ 5°,
+//!   and 11.9 % RMS (16.6 % max) about one axis and 13.4 % RMS (26.4 % max) about both at
+//!   10–15°; worse for a wider exit cone, 13.7 % RMS and 47.6 % max over gate G25.1's set.)
 //! - **The plane of best focus** ([`CameraOptics::plane_of_best_focus`]) is the conjugate of the
 //!   sensor plane, in closed form: the Scheimpflug and hinge rule. It depends on the conjugates
 //!   only, not on the pupils.
 //! - **The depth of field** ([`CameraOptics::depth_of_field`]) is along the axis, for the
 //!   untilted disc. With a sensor tilted by θ the footprint on the axis is larger by about
 //!   `θ² / 4` (relative; 1.7 % at 15°).
-//! - **The Airy disc** ([`CameraOptics::airy_diameter_m`]) is the diameter to its first zero.
+//! - **The Airy disc** ([`CameraOptics::airy_diameter_m`]) is the diameter to its first zero,
+//!   `2.44 λ N_w`. It is a design-tool size, not a σ: the blur budget takes diffraction as the
+//!   Airy pattern's best-fit Gaussian instead ([`crate::AIRY_SIGMA_PER_LAMBDA_N`]).
 
 use nalgebra::{Point3, Vector3};
 
-use crate::CameraOptics;
-use crate::Result;
 use crate::error::invalid;
 use crate::lens::DepthOfField;
+use crate::pupil::PupilWeighting;
+use crate::{CameraOptics, Result};
 
 /// The plane of best focus, in the mechanical frame (m): where the sensor plane's conjugate lies,
 /// so that a point on it has no defocus.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct FocusPlane {
     /// Where it crosses the lens axis: the focus point, `focus_distance_m` from the datum.
     pub point: Point3<f64>,
@@ -44,14 +51,14 @@ impl FocusPlane {
 
 impl CameraOptics {
     /// The circle-of-confusion diameter at the sensor (m) of a point in the mechanical frame:
-    /// `4 σ` of its defocus footprint, the diameter of the uniform disc with the same second
-    /// moment (module docs).
+    /// `4 σ` of its defocus footprint with a uniformly filled pupil, the diameter of the uniform
+    /// disc with the same second moment (the circle of confusion).
     ///
     /// # Errors
     ///
     /// As [`CameraOptics::defocus_footprint`].
     pub fn coc_m(&self, point: &Point3<f64>) -> Result<f64> {
-        let footprint = self.footprint(point)?;
+        let footprint = self.footprint(point, &PupilWeighting::Uniform)?;
         Ok(4.0 * (footprint.covariance.trace() / 2.0).sqrt())
     }
 

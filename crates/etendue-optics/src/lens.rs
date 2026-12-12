@@ -8,6 +8,7 @@ use nalgebra::{Matrix3, Vector3};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum Focusing {
     /// The whole lens moves along its axis; its focal length does not change.
     #[default]
@@ -15,15 +16,20 @@ pub enum Focusing {
 }
 
 /// An ideal thick lens with its entrance pupil.
+///
+/// Build one with [`Lens::new`] (a thin lens, its pupils at its principal planes) and the
+/// `with_*` methods; the fields are public to read and to change.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
+#[non_exhaustive]
 pub struct Lens {
     /// Effective focal length `f` (m).
     pub focal_length_m: f64,
     /// f-number `N = f / D_E`, with `D_E` the entrance pupil diameter.
     pub f_number: f64,
     /// Signed `g = z_H − z_H′` (m): positive when H lies on the object side of H′.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub principal_gap_m: f64,
     /// Signed `e = z_E − z_H` (m): the entrance pupil's position relative to H. The pupil
     /// magnification is `m_p = f / (f − e)`, so `e = f (1 − 1/m_p)`.
@@ -34,12 +40,61 @@ pub struct Lens {
     pub focusing: Focusing,
 }
 
-/// The optical points of a camera, as `z` coordinates in its mechanical frame (m).
+impl Lens {
+    /// A thin lens of focal length `f` (m) at f-number `N`: no principal-plane gap, its pupils
+    /// at its principal planes (`m_p = 1`), focusing as a unit.
+    #[must_use]
+    pub fn new(focal_length_m: f64, f_number: f64) -> Self {
+        Self {
+            focal_length_m,
+            f_number,
+            principal_gap_m: 0.0,
+            entrance_pupil_m: 0.0,
+            focusing: Focusing::Unit,
+        }
+    }
+
+    /// The lens with principal-plane gap `g = z_H − z_H′` (m).
+    #[must_use]
+    pub fn with_principal_gap_m(mut self, principal_gap_m: f64) -> Self {
+        self.principal_gap_m = principal_gap_m;
+        self
+    }
+
+    /// The lens with its entrance pupil at `e = z_E − z_H` (m).
+    #[must_use]
+    pub fn with_entrance_pupil_m(mut self, entrance_pupil_m: f64) -> Self {
+        self.entrance_pupil_m = entrance_pupil_m;
+        self
+    }
+
+    /// The lens with pupil magnification `m_p`: its entrance pupil at `e = f (1 − 1/m_p)`.
+    #[must_use]
+    pub fn with_pupil_magnification(self, pupil_magnification: f64) -> Self {
+        let f = self.focal_length_m;
+        self.with_entrance_pupil_m(f * (1.0 - 1.0 / pupil_magnification))
+    }
+
+    /// The lens focusing as `focusing` says.
+    #[must_use]
+    pub fn with_focusing(mut self, focusing: Focusing) -> Self {
+        self.focusing = focusing;
+        self
+    }
+
+    /// The pupil magnification `m_p = f / (f − e)`.
+    #[must_use]
+    pub fn pupil_magnification(&self) -> f64 {
+        self.focal_length_m / (self.focal_length_m - self.entrance_pupil_m)
+    }
+}
+
+/// The optical points of a camera, as `z` coordinates in its mechanical frame (m). The sensor
+/// pivot and image-plane datum S is the origin, `z = 0`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct CardinalPoints {
-    /// S, the sensor pivot and image-plane datum: always `0`.
-    pub sensor: f64,
     /// H′, the rear principal point.
     pub rear_principal: f64,
     /// H, the front principal point.
@@ -54,8 +109,10 @@ pub struct CardinalPoints {
     pub front_focal: f64,
 }
 
-/// The sensor plane in the mechanical frame: through the origin S.
+/// The physical sensor plane in the mechanical frame: through the origin S.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SensorPlane {
     /// Unit normal, toward the lens.
     pub normal: Vector3<f64>,
@@ -66,9 +123,9 @@ pub struct SensorPlane {
 }
 
 impl SensorPlane {
-    /// The physical sensor for tilt `(τx, τy)`, in the rotation calibration-rs's (OpenCV's)
-    /// tilted-sensor model uses (`Ry · Rx`), so that a lens with unit pupil magnification has a
-    /// model tilt equal to the physical one.
+    /// The physical sensor for physical tilt `(τx, τy)`, in the rotation calibration-rs's
+    /// (OpenCV's) tilted-sensor model uses (`Ry · Rx`), so that a lens with unit pupil
+    /// magnification has a model tilt equal to the physical one.
     pub(crate) fn tilted(tilt_x: f64, tilt_y: f64) -> Self {
         let rot = sensor_rotation(tilt_x, tilt_y);
         Self {
@@ -82,6 +139,7 @@ impl SensorPlane {
 /// Depth-of-field limits along the axis, as `z` in the mechanical frame (m).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct DepthOfField {
     /// The nearest point whose blur is within the limit.
     pub near: f64,
@@ -91,9 +149,8 @@ pub struct DepthOfField {
     pub hyperfocal: f64,
 }
 
-/// The physical sensor's orientation for tilt `(τx, τy)`: rows are its `x` axis, `y` axis and
-/// normal.
-fn sensor_rotation(tilt_x: f64, tilt_y: f64) -> Matrix3<f64> {
+/// The sensor's orientation for tilt `(τx, τy)`: rows are its `x` axis, `y` axis and normal.
+pub(crate) fn sensor_rotation(tilt_x: f64, tilt_y: f64) -> Matrix3<f64> {
     // `Ry · Rx` with OpenCV's sensor-frame signs. Sines and cosines come from `libm`, so native
     // and wasm builds agree to the bit.
     let (sx, cx) = (libm::sin(tilt_x), libm::cos(tilt_x));

@@ -114,7 +114,7 @@ impl Head {
     fn stripe_at(&self, a: f64, b: f64, sample: &Sample, exposure: &Exposure) -> Stripe {
         let cam = &self.camera;
         let p = self.point(a, b);
-        let pupil = nalgebra::Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
+        let pupil = nalgebra::Point3::new(0.0, 0.0, cam.optics().cardinal_points().entrance_pupil);
         let to_pupil = pupil - p;
         let distance = to_pupil.norm();
         // The surface faces the laser: its normal is the central ray's reverse.
@@ -126,7 +126,8 @@ impl Head {
             .radius_at((p - self.origin).norm())
             .map_or(f64::NAN, |w| gaussian_peak_w_per_m2(density, w));
         let fraction = pixel_fraction(0.5 * libm::hypot(sample.beam_px, sample.blur_px));
-        let omega = pupil_solid_angle_sr(cam.entrance_pupil_diameter_m(), distance, cos_axis);
+        let omega =
+            pupil_solid_angle_sr(cam.optics().entrance_pupil_diameter_m(), distance, cos_axis);
         let pixel_power_w = lambertian_radiance(exposure.reflectance, density)
             * cos_surface
             * omega

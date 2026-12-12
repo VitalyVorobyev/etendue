@@ -251,10 +251,8 @@ export interface EtendueError extends Error {
  */
 export function expandRig(layout: RigLayout | string, rigId: string): { cameras: CameraSpec[]; lasers: LaserSpec[] };
 
-/** The lens's points on a camera body's axis: metres from the image-plane datum, `+z` toward the object. */
+/** The lens's points on a camera body's axis: metres from the image-plane datum (the sensor pivot, `z = 0`), `+z` toward the object. */
 export interface CardinalPoints {
-  /** The sensor pivot and image-plane datum: `0`. */
-  sensor: number;
   /** H′. */
   rear_principal: number;
   /** H. */

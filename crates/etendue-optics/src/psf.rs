@@ -1,53 +1,63 @@
 //! The geometric defocus footprint of a point: the second moments of its ray density on the
 //! (tilted) sensor, in closed form.
-//!
-//! # The footprint
-//!
-//! Every ray from an object point X that passes the entrance pupil leaves the exit pupil E′ and
-//! passes through X's image X′ (the lens is ideal: a collineation). A uniformly filled entrance
-//! pupil maps to a uniformly filled exit pupil, a disc of radius `ρ = m_p · f / (2N)` about E′
-//! in the plane `z = z_E′`. The footprint is that disc projected from X′ onto the sensor plane
-//! `n · Q = 0`. With `w = ρ (α, β, 0)` a point of the disc (`u = (α, β)` uniform in the unit
-//! disc), the ray through `E′ + w` meets the sensor at
-//!
-//! ```text
-//! Q(u) − Q_c = (h / δ) · L w / (1 − γ · u),     L = I − D₀ nᵀ / δ,
-//! D₀ = X′ − E′,   δ = n · D₀,   h = n · X′,   γ = ρ (n_x, n_y) / δ,
-//! ```
-//!
-//! where `Q_c = X′ − h D₀ / δ` is the chief ray's hit: the projection. Read out as pixels,
-//! `Q(u) − Q_c` is `B u / (1 − γ · u)` with a 2×2 matrix `B`. Over the unit disc, with
-//! `s = √(1 − |γ|²)`,
-//!
-//! ```text
-//! E[u / (1 − γ·u)]       = γ / (1 + s)²
-//! E[u uᵀ / (1 − γ·u)²]   = (I + 2 γγᵀ / (s (1 + s))) / (1 + s)²
-//! ```
-//!
-//! (rotate γ onto the first axis; the marginal of `u₁` is `(2/π)√(1 − x²)`, and
-//! `∫ √(1 − x²) / (1 − g x) dx = π (1 − √(1 − g²)) / g²` and its derivative give the rest). So
-//! the centroid's offset from the chief ray is `B γ / (1 + s)²`, and the covariance is
-//! `B (E[u uᵀ/(1 − γ·u)²] − m mᵀ) Bᵀ` with `m` the first moment.
-//!
-//! This is exact for an ideal lens with a uniformly filled, unvignetted pupil, for any sensor
-//! tilt and any pupil magnification; gate G25.1 checks it against a brute-force ray trace. Its
-//! zero locus is the plane of best focus (`h = 0`), and the centroid's offset changes sign
-//! across it. `|γ|` is at most `sin θ / (2 N_w)`-ish (θ the sensor's tilt); the model refuses
-//! `|γ| ≥ 1`, an image so close to the exit pupil that the pupil straddles the plane through it
-//! parallel to the sensor.
-//!
-//! Without tilt `γ = 0` and the footprint is a uniform disc of diameter
-//! `c = m_p (f/N) |h| / |δ|`, whose second-moment σ is `c / 4`.
 
 use nalgebra::{Matrix2, Point3, Vector2, Vector3};
 
-use crate::CameraOptics;
-use crate::Result;
 use crate::error::invalid;
+use crate::pupil::{PupilWeighting, Weight};
+use crate::{CameraOptics, Result};
 
 /// The geometric defocus footprint of a point on the sensor, in pixels: the moments of the
-/// density of its rays (module docs). Pixel axes: `u` right, `v` down.
+/// density of its rays (docs below). Pixel axes: `u` right, `v` down.
+///
+/// # The footprint
+///
+/// Every ray from an object point X that passes the entrance pupil leaves the exit pupil E′ and
+/// passes through X's image X′ (the lens is ideal: a collineation). A uniformly filled entrance
+/// pupil maps to a uniformly filled exit pupil, a disc of radius `ρ = m_p · f / (2N)` about E′
+/// in the plane `z = z_E′`. The footprint is that disc projected from X′ onto the sensor plane
+/// `n · Q = 0`. With `w = ρ (α, β, 0)` a point of the disc (`u = (α, β)` uniform in the unit
+/// disc), the ray through `E′ + w` meets the sensor at (the exit pupil is the entrance pupil's
+/// upright image, so the same ray entered at `E + ρ_E u`, `ρ_E = f / (2N)`)
+///
+/// ```text
+/// Q(u) − Q_c = (h / δ) · L w / (1 − γ · u),     L = I − D₀ nᵀ / δ,
+/// D₀ = X′ − E′,   δ = n · D₀,   h = n · X′,   γ = ρ (n_x, n_y) / δ,
+/// ```
+///
+/// where `Q_c = X′ − h D₀ / δ` is the chief ray's hit: the projection. Read out as pixels,
+/// `Q(u) − Q_c` is `B u / (1 − γ · u)` with a 2×2 matrix `B`. Over the unit disc, with
+/// `s = √(1 − |γ|²)`,
+///
+/// ```text
+/// E[u / (1 − γ·u)]       = γ / (1 + s)²
+/// E[u uᵀ / (1 − γ·u)²]   = (I + 2 γγᵀ / (s (1 + s))) / (1 + s)²
+/// ```
+///
+/// (rotate γ onto the first axis; the marginal of `u₁` is `(2/π)√(1 − x²)`, and
+/// `∫ √(1 − x²) / (1 − g x) dx = π (1 − √(1 − g²)) / g²` and its derivative give the rest). So
+/// the centroid's offset from the chief ray is `B γ / (1 + s)²`, and the covariance is
+/// `B (E[u uᵀ/(1 − γ·u)²] − m mᵀ) Bᵀ` with `m` the first moment.
+///
+/// With [`PupilWeighting::Uniform`] this is exact for an ideal lens whose entrance pupil is
+/// uniformly filled and unvignetted, at any sensor tilt and pupil magnification: the far-field
+/// limit, where every element of the pupil carries the same flux. A real object point near the
+/// lens fills the pupil unevenly (a point source by solid angle, a surface also by its emission
+/// angle); [`PupilWeighting`] names the weighting, and for the other weightings the same two
+/// moments are taken under the weight, by a quadrature of the integrand above whose error is
+/// bounded ([`PupilWeighting`]). Gate G25.1 checks every weighting against a
+/// brute-force ray trace. The weighting moves the centroid at first order and σ only at second.
+///
+/// The footprint's zero locus is the plane of best focus (`h = 0`), and the centroid's offset
+/// changes sign across it. `|γ|` is at most `sin θ / (2 N_w)`-ish (θ the sensor's tilt); the
+/// model refuses `|γ| ≥ 1` (`> 1/2` when weighted), an image so close to the exit pupil that the
+/// pupil nearly straddles the plane through it parallel to the sensor.
+///
+/// Without tilt `γ = 0` and the uniform footprint is a disc of diameter
+/// `c = m_p (f/N) |h| / |δ|`, whose second-moment σ is `c / 4`.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct DefocusFootprint {
     /// The footprint's centroid minus where the chief ray meets the sensor (the projection), px.
     pub centroid_offset_px: Vector2<f64>,
@@ -79,15 +89,22 @@ pub(crate) struct Footprint {
 }
 
 impl CameraOptics {
-    /// The geometric defocus footprint of a point given in the mechanical frame (module docs).
+    /// The geometric defocus footprint of a point given in the mechanical frame, with its
+    /// entrance pupil filled as `weighting` says ([`DefocusFootprint`], [`PupilWeighting`]).
     ///
     /// # Errors
     ///
     /// [`crate::Error::InvalidInput`] for a point at or inside the front focal plane (no real
     /// image), or one whose image is so close to the exit pupil that the pupil straddles the
-    /// plane through the image parallel to the sensor.
-    pub fn defocus_footprint(&self, point: &Point3<f64>) -> Result<DefocusFootprint> {
-        let m = self.footprint(point)?;
+    /// plane through the image parallel to the sensor; for a weighted pupil, a point within four
+    /// pupil radii of the entrance pupil, or a Lambertian surface the pupil is not wholly in
+    /// front of.
+    pub fn defocus_footprint(
+        &self,
+        point: &Point3<f64>,
+        weighting: &PupilWeighting,
+    ) -> Result<DefocusFootprint> {
+        let m = self.footprint(point, weighting)?;
         // Pixels grow against the sensor's physical axes; the sign flips the centroid only.
         let pitch = self.pixel_pitch_m();
         Ok(DefocusFootprint {
@@ -96,7 +113,11 @@ impl CameraOptics {
         })
     }
 
-    pub(crate) fn footprint(&self, point: &Point3<f64>) -> Result<Footprint> {
+    pub(crate) fn footprint(
+        &self,
+        point: &Point3<f64>,
+        weighting: &PupilWeighting,
+    ) -> Result<Footprint> {
         let f = self.lens().focal_length_m;
         let points = self.cardinal_points();
         if (point.z - points.front_principal).partial_cmp(&f) != Some(std::cmp::Ordering::Greater) {
@@ -120,7 +141,18 @@ impl CameraOptics {
                 point.z
             )));
         }
-        let s = (1.0 - g2).sqrt();
+        let weight = Weight::new(
+            weighting,
+            point,
+            points.entrance_pupil,
+            self.entrance_pupil_diameter_m() / 2.0,
+        )?;
+        if weight.is_some() && g2 > 0.25 {
+            return Err(invalid(format!(
+                "the image of z = {} m lies too close to the exit pupil for a weighted footprint",
+                point.z
+            )));
+        }
         // The pupil's two in-plane directions through L, in the sensor's axes, scaled by h ρ / δ.
         let k = h * rho / delta;
         let c0 = Vector3::x() - d0 * (n.x / delta);
@@ -131,11 +163,18 @@ impl CameraOptics {
             sensor.y_axis.dot(&c0),
             sensor.y_axis.dot(&c1),
         ) * k;
-        let a = 1.0 / ((1.0 + s) * (1.0 + s));
-        let first = gamma * a;
-        let second = (Matrix2::identity() + gamma * gamma.transpose() * (2.0 / (s * (1.0 + s))))
-            * a
-            - first * first.transpose();
+        let (first, second) = match weight {
+            None => {
+                let s = (1.0 - g2).sqrt();
+                let a = 1.0 / ((1.0 + s) * (1.0 + s));
+                let first = gamma * a;
+                let second =
+                    (Matrix2::identity() + gamma * gamma.transpose() * (2.0 / (s * (1.0 + s)))) * a;
+                (first, second)
+            }
+            Some(weight) => weight.moments(&gamma),
+        };
+        let second = second - first * first.transpose();
         Ok(Footprint {
             centroid: b * first,
             covariance: b * second * b.transpose(),
@@ -146,18 +185,15 @@ impl CameraOptics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lens::{Focusing, Lens};
+    use crate::Lens;
+
+    const UNIFORM: PupilWeighting = PupilWeighting::Uniform;
 
     /// A 25 mm lens at f/`n` whose pupil magnification is `mp`, focused at 0.3 m.
     fn optics(n: f64, mp: f64, tilt: [f64; 2]) -> CameraOptics {
-        let f = 0.025;
-        let lens = Lens {
-            focal_length_m: f,
-            f_number: n,
-            principal_gap_m: 0.004,
-            entrance_pupil_m: f * (1.0 - 1.0 / mp),
-            focusing: Focusing::default(),
-        };
+        let lens = Lens::new(0.025, n)
+            .with_principal_gap_m(0.004)
+            .with_pupil_magnification(mp);
         CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).expect("valid optics")
     }
 
@@ -175,7 +211,7 @@ mod tests {
                 let c = cam.exit_pupil_diameter_m() * image.z.abs()
                     / (exit - image.z).abs()
                     / cam.pixel_pitch_m();
-                let fp = cam.defocus_footprint(&p).unwrap();
+                let fp = cam.defocus_footprint(&p, &UNIFORM).unwrap();
                 let disc = Matrix2::identity() * (c * c / 16.0);
                 assert!(
                     (fp.covariance_px2 - disc).norm() <= 1e-12 * c * c,
@@ -197,14 +233,18 @@ mod tests {
             let v = focus.normal.cross(&u);
             for (a, b) in [(0.0, 0.0), (0.04, -0.02), (-0.05, 0.06)] {
                 let on = focus.point + a * u + b * v;
-                let fp = cam.defocus_footprint(&on).unwrap();
+                let fp = cam.defocus_footprint(&on, &UNIFORM).unwrap();
                 assert!(
                     fp.sigma_px() < 1e-9,
                     "σ {} on the focus plane",
                     fp.sigma_px()
                 );
-                let near = cam.defocus_footprint(&(on - 0.03 * focus.normal)).unwrap();
-                let far = cam.defocus_footprint(&(on + 0.03 * focus.normal)).unwrap();
+                let near = cam
+                    .defocus_footprint(&(on - 0.03 * focus.normal), &UNIFORM)
+                    .unwrap();
+                let far = cam
+                    .defocus_footprint(&(on + 0.03 * focus.normal), &UNIFORM)
+                    .unwrap();
                 assert!(near.sigma_px() > 1.0 && far.sigma_px() > 1.0);
                 assert!(near.centroid_offset_px.dot(&far.centroid_offset_px) < 0.0);
             }
@@ -233,11 +273,11 @@ mod tests {
         let cam = optics(1.0, 1.0, [0.26, 0.0]);
         let front = cam.cardinal_points().front_focal;
         assert!(
-            cam.defocus_footprint(&Point3::new(0.0, 0.0, front))
+            cam.defocus_footprint(&Point3::new(0.0, 0.0, front), &UNIFORM)
                 .is_err()
         );
         let exit = cam.cardinal_points().exit_pupil;
         let object = cam.object_of(&Point3::new(0.0, 0.0, exit)).unwrap();
-        assert!(cam.defocus_footprint(&object).is_err());
+        assert!(cam.defocus_footprint(&object, &UNIFORM).is_err());
     }
 }

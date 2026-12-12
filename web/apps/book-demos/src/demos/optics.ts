@@ -48,7 +48,8 @@ const fxOf = (d: DerivedOptics): number => {
 function axisDrawing(d: DerivedOptics): SVGSVGElement {
   const cp = d.cardinal_points;
   const marks: [string, number][] = [
-    ["sensor", cp.sensor],
+    // The sensor pivot is the datum itself.
+    ["sensor", 0],
     ["H′", cp.rear_principal],
     ["H", cp.front_principal],
     ["E", cp.entrance_pupil],

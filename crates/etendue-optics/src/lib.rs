@@ -20,60 +20,80 @@
 //!   principal-plane gap `g = z_H − z_H′`, and entrance pupil position `e = z_E − z_H`. The pupil
 //!   magnification is `m_p = f / (f − e)`; for a lens known by its `m_p`, `e = f (1 − 1/m_p)`.
 //! - **The focus distance** `D` is measured from S to the plane in focus on the axis, as a lens's
-//!   focus scale is, not from the lens or a pupil. For a thin lens at the projection centre
-//!   (`g = e = 0`) focused at `s₀` from the lens, `D = s₀ + v₀` with `v₀ = f s₀ / (s₀ − f)`.
-//! - **The tilt** `[τx, τy]` is the physical sensor's tilt about S: its axes are the rows of
-//!   `Ry(τy) · Rx(τx)` with OpenCV's sensor-frame signs, the rotation calibration-rs's
-//!   `ScheimpflugParams` uses ([`SensorPlane`]). With `m_p = 1` it equals calibration-rs's
-//!   (model) tilt; with `m_p ≠ 1` and a tilt about one axis, `tan τ′ = tan τ / m_p`. So a
-//!   calibrated tilt τ′ is a physical tilt `atan(m_p tan τ′)`: pupil magnification moves the
-//!   plane of best focus through the tilt.
+//!   focus scale is, not from the lens or a pupil. Thin-lens users measure the object distance
+//!   `d` from the front principal plane H, simulators often from the entrance pupil E;
+//!   [`Lens::datum_focus_distance_m`] converts either to `D` exactly ([`FocusReference`]), and
+//!   [`CameraOptics::focus_distance_from_m`] gives a camera's focus from any of the three. For a
+//!   thin lens (`g = e = 0`) focused at `d`, `D = d + v₀` with `v₀ = f d / (d − f)`.
+//! - **The tilt.** [`CameraOptics::physical_tilt`] `[τx, τy]` is the physical sensor's tilt about
+//!   S: its axes are the rows of `Ry(τy) · Rx(τx)` with OpenCV's sensor-frame signs, the rotation
+//!   calibration-rs's `ScheimpflugParams` uses ([`SensorPlane`]). [`CameraOptics::model_tilt`] is
+//!   the tilt a calibration recovers (calibration-rs's model tilt). With `m_p = 1` they are equal;
+//!   otherwise pupil magnification moves the plane of best focus through the tilt, and
+//!   [`model_tilt_from_physical`] and [`physical_tilt_from_model`] convert: exactly about one
+//!   axis (`tan τ = m_p tan τ′`), and about both with a bounded error (no skew-free model holds
+//!   such a camera exactly). Tilts are limited to [`MAX_SENSOR_TILT_RAD`] (45°) about each axis.
 //! - **Pixels.** The lens axis meets the sensor at the principal point; the image is read out
 //!   upright, so pixel `u` grows against the sensor's physical `x` ([`CameraOptics::sensor_point`]).
 //!   Distortion is not modelled here: a consumer that needs the footprint in distorted pixels maps
 //!   it through its distortion's Jacobian.
+//! - **nalgebra.** Points, vectors and matrices in this API are `nalgebra` 0.34 types, so a
+//!   consumer uses the same `nalgebra` 0.34 (a second, semver-incompatible `nalgebra` would make
+//!   them different types).
 //!
 //! # Blur
 //!
+//! What each result is exact for: an **ideal lens** (a collineation: no aberrations, no
+//! vignetting), **geometric optics** for defocus, and the **pupil weighting** named
+//! ([`PupilWeighting`]).
+//!
 //! - [`CameraOptics::defocus_footprint`]: the geometric defocus footprint of a point, its
-//!   covariance (px²) and its centroid's offset from the chief ray, exact in closed form for any
-//!   tilt and pupil magnification (gate G25.1).
-//! - [`CameraOptics::plane_of_best_focus`]: the conjugate of the sensor plane.
+//!   covariance (px²) and its centroid's offset from the chief ray, for any tilt and pupil
+//!   magnification. With a uniformly filled pupil it is in closed form; with a point source's or a
+//!   Lambertian surface's weighting, by a quadrature with a bounded error (gate G25.1 checks
+//!   both against a ray trace).
+//! - [`CameraOptics::plane_of_best_focus`]: the conjugate of the sensor plane, in closed form.
 //! - [`CameraOptics::blur_budget`]: the blur in calibration-rs's detector vocabulary,
 //!   `Σ_det = k_d² Σ_defocus + (σ_airy² + σ_floor² + 1/12) I` px², with
-//!   `sigma_px = √(tr Σ / 2)` as `PointBlur::sigma_px` (the [`budget`] module).
-//! - The design tool's diameters: [`CameraOptics::coc_m`] (4σ of the footprint),
-//!   [`CameraOptics::airy_diameter_m`] (to the first zero), [`CameraOptics::depth_of_field`].
+//!   `sigma_px = √(tr Σ / 2)` as `PointBlur::sigma_px` ([`BlurBudget`]). It is a model of a
+//!   Gaussian-fitting detector, not exact: diffraction enters as the Airy pattern's best-fit
+//!   Gaussian, and `k_d` scales the defocus term.
+//! - The design tool's diameters: [`CameraOptics::coc_m`] (4σ of the uniformly filled
+//!   footprint), [`CameraOptics::airy_diameter_m`] (to the first zero),
+//!   [`CameraOptics::depth_of_field`] (along the axis, untilted).
 //!
 //! ```
-//! use etendue_optics::{BlurSettings, CameraOptics, Focusing, Lens};
+//! use etendue_optics::{BlurSettings, CameraOptics, Lens, PupilWeighting};
 //! use nalgebra::Point3;
 //!
 //! // 8 mm at f/4 with pupil magnification 2.3, 3.45 µm pixels, focused at 150 mm from the
 //! // image plane, the sensor tilted 5° about x.
-//! let f = 0.008;
-//! let lens = Lens {
-//!     focal_length_m: f,
-//!     f_number: 4.0,
-//!     principal_gap_m: 0.0,
-//!     entrance_pupil_m: f * (1.0 - 1.0 / 2.3),
-//!     focusing: Focusing::Unit,
-//! };
+//! let lens = Lens::new(0.008, 4.0).with_pupil_magnification(2.3);
 //! let optics = CameraOptics::new(lens, 3.45e-6, 0.15, [0.087, 0.0], [720.0, 540.0])?;
-//! let budget = optics.blur_budget(&Point3::new(0.0, 0.01, 0.12), &BlurSettings::new(550e-9))?;
+//! let point = Point3::new(0.0, 0.01, 0.12);
+//! let budget = optics.blur_budget(&point, &BlurSettings::new(550e-9))?;
 //! assert!(budget.sigma_px() > budget.defocus.sigma_px());
+//!
+//! // The same point as an isotropic emitter: σ barely moves, the centroid does.
+//! let settings = BlurSettings::new(550e-9).with_pupil_weighting(PupilWeighting::PointSource);
+//! let emitter = optics.blur_budget(&point, &settings)?;
+//! assert!((emitter.sigma_px() / budget.sigma_px() - 1.0).abs() < 1e-3);
+//! assert!(emitter.defocus.centroid_offset_px != budget.defocus.centroid_offset_px);
 //! # Ok::<(), etendue_optics::Error>(())
 //! ```
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod blur;
-pub mod budget;
-pub mod camera_optics;
+mod blur;
+mod budget;
+mod camera_optics;
 mod error;
-pub mod lens;
-pub mod psf;
+mod focus;
+mod lens;
+mod psf;
+mod pupil;
+mod tilt;
 
 pub use blur::FocusPlane;
 pub use budget::{
@@ -82,5 +102,8 @@ pub use budget::{
 };
 pub use camera_optics::CameraOptics;
 pub use error::{Error, Result};
+pub use focus::FocusReference;
 pub use lens::{CardinalPoints, DepthOfField, Focusing, Lens, SensorPlane};
 pub use psf::DefocusFootprint;
+pub use pupil::PupilWeighting;
+pub use tilt::{MAX_SENSOR_TILT_RAD, model_tilt_from_physical, physical_tilt_from_model};

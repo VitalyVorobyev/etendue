@@ -13,7 +13,7 @@ use etendue_core::calibration::{
     CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
 };
 use etendue_core::head::{Beam, Exposure, Head, Window, summarise_stripes};
-use etendue_core::optics::camera::{Focusing, Lens, PhysicalCamera};
+use etendue_core::optics::camera::{Lens, PhysicalCamera};
 use etendue_core::radiometry::{LIGHT_SPEED_M_S, PLANCK_J_S, SensorNoise};
 use nalgebra::{Isometry3, Matrix3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 use std::f64::consts::PI;
@@ -48,13 +48,9 @@ struct Case {
 
 impl Case {
     fn camera(&self) -> PhysicalCamera {
-        let lens = Lens {
-            focal_length_m: 0.025,
-            f_number: self.f_number,
-            principal_gap_m: self.g,
-            entrance_pupil_m: self.e,
-            focusing: Focusing::Unit,
-        };
+        let lens = Lens::new(0.025, self.f_number)
+            .with_principal_gap_m(self.g)
+            .with_entrance_pupil_m(self.e);
         PhysicalCamera::new(lens, PITCH, 0.35, [0.0, 0.0], &as_built()).unwrap()
     }
 
@@ -94,7 +90,7 @@ fn by_hand(case: &Case, a: f64, b: f64, x: &Exposure) -> [f64; 5] {
     let central = case.central();
     let normal = Vector3::x().cross(&central);
     let p = case.origin + a * Vector3::x() + b * central;
-    let pupil = Point3::new(0.0, 0.0, cam.cardinal_points().entrance_pupil);
+    let pupil = Point3::new(0.0, 0.0, cam.optics().cardinal_points().entrance_pupil);
     let z = p.z - pupil.z; // depth in the projection frame (untilted: P is M shifted to E)
     let r_pupil = (p - pupil).norm();
     // The line laser.
@@ -110,9 +106,10 @@ fn by_hand(case: &Case, a: f64, b: f64, x: &Exposure) -> [f64; 5] {
     let dv_dn = k.fy * (normal.y * z - (p.y - pupil.y) * normal.z) / (z * z);
     let beam_px = 2.0 * w * dv_dn.abs();
     let blur_px = cam
+        .optics()
         .coc_px(&p)
         .unwrap()
-        .hypot(cam.airy_diameter_m(case.beam.wavelength) / PITCH);
+        .hypot(cam.optics().airy_diameter_m(case.beam.wavelength) / PITCH);
     let omega_px = 0.5 * beam_px.hypot(blur_px);
     let fraction = libm::erf(1.0 / (2f64.sqrt() * omega_px));
     let cos_axis = z / r_pupil;

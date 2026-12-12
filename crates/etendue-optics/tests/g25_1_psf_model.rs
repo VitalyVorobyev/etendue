@@ -8,19 +8,24 @@
 //! The trace knows the lens only as an ideal thick lens: its principal planes H and H′ (conjugate
 //! at unit magnification), its focal length (a ray at height y on H′ turns by −y/f), its entrance
 //! pupil (a disc of diameter f/N at `e` from H), and the sensor plane. It does not use the
-//! model's image points, exit pupil or pupil magnification. Each object point sends rays through
-//! a quadrature of the uniformly filled entrance pupil (Gauss–Legendre in r², 16 nodes, by 64
-//! angles); their hits on the sensor give the footprint's centroid and covariance. Backward, two
-//! rays through a sensor point give its conjugate object point, which must lie on the model's
-//! plane of best focus.
+//! model's image points, exit pupil or pupil magnification, nor its conjugates or sensor: it
+//! finds the image distance `v0` by bisection on the lens equation, and builds the sensor from
+//! the tilt with its own rotation (both are checked against the model's). Each object point sends
+//! rays through a quadrature of the entrance pupil (Gauss–Legendre in r², 16 nodes, by 64
+//! angles), each weighted from first principles by the flux it carries: uniform; an isotropic
+//! point source (the solid angle of its pupil element, `cos θ_p / r²` from the ray's own
+//! direction and length); a Lambertian surface element (that times `cos θ_s` of the ray against
+//! the surface's normal). Their hits on the sensor give the footprint's centroid and covariance.
+//! Backward, two rays through a sensor point give its conjugate object point, which must lie on
+//! the model's plane of best focus.
 //!
 //! Gates (fixed by the owner before measuring): second-moment σ within 1 % RMS and 3 % max;
-//! centroid within 0.002 px; plane of best focus within 1e-9 (m, and rad for its normal). The
-//! relative σ statistics are over points whose traced σ is at least 0.1 px; below that the
-//! absolute error is reported. The circle of confusion before P25a (the disc at the sensor's axial
-//! position under the image, ported below) is measured alongside.
+//! centroid within 0.002 px; plane of best focus within 1e-9 (m, and rad for its normal); for
+//! every weighting. The relative σ statistics are over points whose traced σ is at least 0.1 px;
+//! below that the absolute error is reported. The circle of confusion before P25a (the disc at the
+//! sensor's axial position under the image, ported below) is measured alongside.
 
-use etendue_optics::{CameraOptics, Focusing, Lens};
+use etendue_optics::{CameraOptics, Lens, PupilWeighting};
 use nalgebra::{Matrix2, Point3, Vector2, Vector3};
 
 const PITCH: f64 = 3.45e-6;
@@ -67,19 +72,48 @@ struct Bench {
 impl Bench {
     fn new(cam: &CameraOptics) -> Self {
         let lens = cam.lens();
-        let z_hp = cam.image_distance_m();
-        let z_h = z_hp + lens.principal_gap_m;
-        let s = cam.sensor_plane();
+        let f = lens.focal_length_m;
+        let g = lens.principal_gap_m;
+        // v0 (H′ to the datum) by bisection on 1/d + 1/v = 1/f with d + v = D − g, on the root
+        // nearer the lens (v ≤ d).
+        let t = cam.focus_distance_m() - g;
+        let (mut lo, mut hi) = (f, t / 2.0);
+        for _ in 0..200 {
+            let mid = (lo + hi) / 2.0;
+            if mid * (t - mid) < f * t {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let z_hp = (lo + hi) / 2.0;
+        let z_h = z_hp + g;
+        // The sensor: OpenCV's Ry(τy)·Rx(τx) is the right-handed rotation by −τy about y after
+        // −τx about x; its rows are the sensor's x axis, y axis and normal.
+        let [tx, ty] = cam.physical_tilt();
+        let rot = nalgebra::Rotation3::from_axis_angle(&Vector3::y_axis(), -ty)
+            * nalgebra::Rotation3::from_axis_angle(&Vector3::x_axis(), -tx);
+        let m = rot.matrix();
         Self {
-            f: lens.focal_length_m,
+            f,
             z_h,
             z_hp,
             z_e: z_h + lens.entrance_pupil_m,
-            pupil_radius: lens.focal_length_m / lens.f_number / 2.0,
-            n: s.normal,
-            x_axis: s.x_axis,
-            y_axis: s.y_axis,
+            pupil_radius: f / lens.f_number / 2.0,
+            n: m.row(2).transpose(),
+            x_axis: m.row(0).transpose(),
+            y_axis: m.row(1).transpose(),
         }
+    }
+
+    /// How far the bench's own `v0` and sensor are from the model's.
+    fn against_model(&self, cam: &CameraOptics) -> f64 {
+        let s = cam.sensor_plane();
+        (self.z_hp - cam.image_distance_m())
+            .abs()
+            .max((self.n - s.normal).norm())
+            .max((self.x_axis - s.x_axis).norm())
+            .max((self.y_axis - s.y_axis).norm())
     }
 
     fn pixel(&self, q: &Vector3<f64>) -> Vector2<f64> {
@@ -113,29 +147,76 @@ impl Bench {
         self.pixel(&q)
     }
 
-    /// The footprint: centroid offset from the chief ray (px) and covariance (px²).
-    fn footprint(
-        &self,
-        x: &Point3<f64>,
-        radial: &[(f64, f64)],
-        angles: usize,
-    ) -> (Vector2<f64>, Matrix2<f64>) {
+    /// The flux a ray from `x` through the entrance pupil point `a` carries, per unit pupil area,
+    /// relative: from the ray's own direction and length.
+    fn flux(&self, x: &Point3<f64>, a: [f64; 2], weighting: &Weighting) -> f64 {
+        let ray = [a[0] - x.x, a[1] - x.y, self.z_e - x.z];
+        let r = (ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]).sqrt();
+        // The pupil element's solid angle from x: its area projected on the ray, over r².
+        let solid_angle = ray[2].abs() / r / (r * r);
+        match weighting {
+            Weighting::Uniform => 1.0,
+            Weighting::PointSource => solid_angle,
+            Weighting::Lambertian(n) => {
+                let cos_s = (n.x * ray[0] + n.y * ray[1] + n.z * ray[2]) / r;
+                solid_angle * cos_s.max(0.0)
+            }
+        }
+    }
+
+    /// The rays of `x` through the pupil rule: each one's hit relative to the chief ray's (px),
+    /// its entrance pupil point, and its quadrature weight (pupil area).
+    fn rays(&self, x: &Point3<f64>, radial: &[(f64, f64)], angles: usize) -> Vec<Ray> {
         let chief = self.hit(x, [0.0, 0.0]);
-        let mut hits = Vec::with_capacity(radial.len() * angles);
+        let mut rays = Vec::with_capacity(radial.len() * angles);
         for &(t, w) in radial {
             let r = t.sqrt() * self.pupil_radius;
             for j in 0..angles {
                 let th = std::f64::consts::TAU * (j as f64 + 0.5) / angles as f64;
-                let h = self.hit(x, [r * th.cos(), r * th.sin()]) - chief;
-                hits.push((h, w / angles as f64));
+                let pupil = [r * th.cos(), r * th.sin()];
+                let h = self.hit(x, pupil) - chief;
+                let hit = [h.x, h.y];
+                rays.push(Ray {
+                    hit,
+                    pupil,
+                    area: w / angles as f64,
+                });
             }
         }
-        let mean: Vector2<f64> = hits.iter().map(|(h, w)| h * *w).sum();
-        let cov: Matrix2<f64> = hits
+        rays
+    }
+
+    /// The footprint of `rays` under `weighting`: centroid offset from the chief ray (px) and
+    /// covariance (px²).
+    fn footprint(
+        &self,
+        x: &Point3<f64>,
+        rays: &[Ray],
+        weighting: &Weighting,
+    ) -> (Vector2<f64>, Matrix2<f64>) {
+        // Scalars: this runs a million times per camera set.
+        let (mut total, mut mx, mut my) = (0.0, 0.0, 0.0);
+        let weights: Vec<f64> = rays
             .iter()
-            .map(|(h, w)| (h - mean) * (h - mean).transpose() * *w)
-            .sum();
-        (mean, cov)
+            .map(|ray| ray.area * self.flux(x, ray.pupil, weighting))
+            .collect();
+        for (ray, w) in rays.iter().zip(&weights) {
+            total += w;
+            mx += ray.hit[0] * w;
+            my += ray.hit[1] * w;
+        }
+        let (mx, my) = (mx / total, my / total);
+        let (mut cxx, mut cxy, mut cyy) = (0.0, 0.0, 0.0);
+        for (ray, w) in rays.iter().zip(&weights) {
+            let (dx, dy) = (ray.hit[0] - mx, ray.hit[1] - my);
+            cxx += dx * dx * w;
+            cxy += dx * dy * w;
+            cyy += dy * dy * w;
+        }
+        (
+            Vector2::new(mx, my),
+            Matrix2::new(cxx, cxy, cxy, cyy) / total,
+        )
     }
 
     /// The object point conjugate to the sensor point `q`: two image-space rays through it, from
@@ -181,6 +262,56 @@ fn focus_before_p25a(cam: &CameraOptics) -> (Point3<f64>, Vector3<f64>) {
     let py = cam.object_of(&Point3::from(step * s.y_axis)).unwrap();
     let normal = (px - p0).cross(&(py - p0)).normalize();
     (p0, if normal.z < 0.0 { -normal } else { normal })
+}
+
+/// A traced ray: its hit relative to the chief ray's (px), its entrance pupil point (m), and
+/// its quadrature weight.
+struct Ray {
+    hit: [f64; 2],
+    pupil: [f64; 2],
+    area: f64,
+}
+
+/// The trace's pupil weighting, with the Lambertian surface's unit normal (toward the lens).
+enum Weighting {
+    Uniform,
+    PointSource,
+    Lambertian(Vector3<f64>),
+}
+
+/// The weighted cases: the trace's weighting, the model's, and a label.
+fn weightings() -> Vec<(Weighting, PupilWeighting, &'static str)> {
+    let facing = Vector3::new(0.0, 0.0, -1.0);
+    let oblique = Vector3::new(-0.4, 0.25, -1.0).normalize();
+    vec![
+        (
+            Weighting::PointSource,
+            PupilWeighting::PointSource,
+            "point source",
+        ),
+        (
+            Weighting::Lambertian(facing),
+            PupilWeighting::Lambertian { normal: facing },
+            "Lambertian, facing the lens",
+        ),
+        (
+            Weighting::Lambertian(oblique),
+            PupilWeighting::Lambertian { normal: oblique },
+            "Lambertian, oblique",
+        ),
+    ]
+}
+
+/// A weighted case's statistics.
+#[derive(Default)]
+struct Weighted {
+    sigma: Stats,
+    small_abs: Stats,
+    centroid: Stats,
+    /// The traced weighted centroid's shift from the traced uniform one, px and per σ.
+    shift: Stats,
+    shift_per_sigma: Stats,
+    sigma_change: Stats,
 }
 
 #[derive(Default)]
@@ -231,13 +362,9 @@ fn cameras() -> Vec<(String, CameraOptics)> {
         for n in [2.0, 4.0, 8.0, 16.0] {
             for mp in [0.5, 1.0, 2.3] {
                 for tilt in tilts {
-                    let lens = Lens {
-                        focal_length_m: f,
-                        f_number: n,
-                        principal_gap_m: g,
-                        entrance_pupil_m: f * (1.0 - 1.0 / mp),
-                        focusing: Focusing::default(),
-                    };
+                    let lens = Lens::new(f, n)
+                        .with_principal_gap_m(g)
+                        .with_pupil_magnification(mp);
                     let cam = CameraOptics::new(lens, PITCH, focus, tilt.map(|t| t * DEG), CENTRE)
                         .expect("valid optics");
                     let size = if tilt[0].abs().max(tilt[1].abs()) <= 5.0 {
@@ -283,13 +410,32 @@ fn g25_1_the_psf_model_against_a_pupil_trace() {
     let radial = gauss_legendre(16);
     let angles = 64;
     let mut rows: std::collections::BTreeMap<String, Row> = Default::default();
+    let cases = weightings();
+    let mut weighted: Vec<Weighted> = cases.iter().map(|_| Weighted::default()).collect();
+    let mut bench_off = 0.0_f64;
     for (label, cam) in cameras() {
         let bench = Bench::new(&cam);
+        bench_off = bench_off.max(bench.against_model(&cam));
         let row = rows.entry(label).or_default();
         for p in points(&cam) {
-            let (centroid, cov) = bench.footprint(&p, &radial, angles);
+            let rays = bench.rays(&p, &radial, angles);
+            let (centroid, cov) = bench.footprint(&p, &rays, &Weighting::Uniform);
             let traced = (cov.trace() / 2.0).sqrt();
-            let model = cam.defocus_footprint(&p).unwrap();
+            let model = cam.defocus_footprint(&p, &PupilWeighting::Uniform).unwrap();
+            for ((trace_w, model_w, _), stats) in cases.iter().zip(&mut weighted) {
+                let (wc, wcov) = bench.footprint(&p, &rays, trace_w);
+                let w_traced = (wcov.trace() / 2.0).sqrt();
+                let w_model = cam.defocus_footprint(&p, model_w).unwrap();
+                if w_traced >= 0.1 {
+                    stats.sigma.add((w_model.sigma_px() - w_traced) / w_traced);
+                    stats.shift_per_sigma.add((wc - centroid).norm() / traced);
+                    stats.sigma_change.add((w_traced - traced) / traced);
+                } else {
+                    stats.small_abs.add(w_model.sigma_px() - w_traced);
+                }
+                stats.centroid.add((w_model.centroid_offset_px - wc).norm());
+                stats.shift.add((wc - centroid).norm());
+            }
             if traced >= 0.1 {
                 row.sigma.add((model.sigma_px() - traced) / traced);
                 row.sigma_before
@@ -369,6 +515,41 @@ fn g25_1_the_psf_model_against_a_pupil_trace() {
         100.0 * before.rms(),
         100.0 * before.max,
     );
+    println!("the bench's own v0 and sensor against the model's: ≤ {bench_off:.1e}");
+    println!(
+        "| weighting | σ RMS | σ max | σ below 0.1 px (px) | centroid max (px) | traced shift from uniform max (px) | shift / σ max | σ change max |"
+    );
+    println!("|---|---|---|---|---|---|---|---|");
+    for ((_, _, label), w) in cases.iter().zip(&weighted) {
+        println!(
+            "| {label} | {:.2e} | {:.2e} | {:.1e} | {:.1e} | {:.3} | {:.2e} | {:.2e} |",
+            w.sigma.rms(),
+            w.sigma.max,
+            w.small_abs.max,
+            w.centroid.max,
+            w.shift.max,
+            w.shift_per_sigma.max,
+            w.sigma_change.max,
+        );
+    }
+    assert!(
+        bench_off <= 1e-12,
+        "the bench's v0 or sensor is {bench_off} off the model's"
+    );
+    for ((_, _, label), w) in cases.iter().zip(&weighted) {
+        assert!(w.sigma.rms() <= 0.01, "{label}: σ RMS {}", w.sigma.rms());
+        assert!(w.sigma.max <= 0.03, "{label}: σ max {}", w.sigma.max);
+        assert!(
+            w.small_abs.max <= 1e-6,
+            "{label}: σ below 0.1 px off by {}",
+            w.small_abs.max
+        );
+        assert!(
+            w.centroid.max <= 0.002,
+            "{label}: centroid {} px",
+            w.centroid.max
+        );
+    }
     assert!(all.rms() <= 0.01, "σ RMS {}", all.rms());
     assert!(all.max <= 0.03, "σ max {}", all.max);
     assert!(small <= 1e-6, "σ below 0.1 px off by {small} px");

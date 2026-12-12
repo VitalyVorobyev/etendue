@@ -24,6 +24,7 @@ pub use camera::PhysicalCamera;
 pub use equivalent::thin_lens_optics;
 pub use etendue_optics::{
     AIRY_SIGMA_PER_LAMBDA_N, BlurBudget, BlurSettings, CameraOptics, CardinalPoints,
-    DEFAULT_DETECTOR_RATIO, DefocusFootprint, DepthOfField, FocusPlane, Focusing, Lens,
-    PIXEL_APERTURE_VARIANCE_PX2, SensorPlane,
+    DEFAULT_DETECTOR_RATIO, DefocusFootprint, DepthOfField, FocusPlane, FocusReference, Focusing,
+    Lens, MAX_SENSOR_TILT_RAD, PIXEL_APERTURE_VARIANCE_PX2, PupilWeighting, SensorPlane,
+    model_tilt_from_physical, physical_tilt_from_model,
 };

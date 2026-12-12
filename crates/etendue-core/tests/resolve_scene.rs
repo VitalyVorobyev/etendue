@@ -161,6 +161,7 @@ fn the_camera_moves_to_its_projection_frame_and_what_hangs_on_it_stays() {
                 &scene.cameras[0].params
             )
             .unwrap()
+            .optics()
             .cardinal_points()
             .entrance_pupil)
             .abs()

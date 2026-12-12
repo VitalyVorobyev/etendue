@@ -148,9 +148,13 @@ fn sharp_ranges_end_where_the_blur_is_the_limit() {
         };
         assert!(near < 0.35 && 0.35 < far, "{near} {far}");
         let cam = physical_camera(c.optics.as_ref().unwrap(), &c.params).unwrap();
-        let airy = cam.airy_diameter_m(550e-9) / cam.pixel_pitch_m();
+        let airy = cam.optics().airy_diameter_m(550e-9) / cam.optics().pixel_pitch_m();
         for z in [near, far] {
-            let blur = cam.coc_px(&Point3::new(0.0, 0.0, z)).unwrap().hypot(airy);
+            let blur = cam
+                .optics()
+                .coc_px(&Point3::new(0.0, 0.0, z))
+                .unwrap()
+                .hypot(airy);
             assert!((blur - 3.0).abs() < 1e-9, "blur {blur} px at {z} m");
         }
     }

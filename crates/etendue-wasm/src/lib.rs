@@ -795,15 +795,15 @@ pub fn derive_optics(optics_json: &str, params_json: &str) -> Result<DerivedOpti
     let camera = physical_camera(&optics, &params).map_err(|e| Error::Input(e.to_string()))?;
     Ok(DerivedOptics {
         params: camera.pinhole().clone(),
-        mech_se3_projection: *camera.mech_se3_projection(),
-        cardinal_points: *camera.cardinal_points(),
-        image_distance_m: camera.image_distance_m(),
-        object_distance_m: camera.object_distance_m(),
-        magnification: camera.magnification(),
-        pupil_magnification: camera.pupil_magnification(),
-        entrance_pupil_diameter_m: camera.entrance_pupil_diameter_m(),
-        exit_pupil_diameter_m: camera.exit_pupil_diameter_m(),
-        working_f_number: camera.working_f_number(),
+        mech_se3_projection: *camera.optics().mech_se3_projection(),
+        cardinal_points: *camera.optics().cardinal_points(),
+        image_distance_m: camera.optics().image_distance_m(),
+        object_distance_m: camera.optics().object_distance_m(),
+        magnification: camera.optics().magnification(),
+        pupil_magnification: camera.optics().pupil_magnification(),
+        entrance_pupil_diameter_m: camera.optics().entrance_pupil_diameter_m(),
+        exit_pupil_diameter_m: camera.optics().exit_pupil_diameter_m(),
+        working_f_number: camera.optics().working_f_number(),
     })
 }
 

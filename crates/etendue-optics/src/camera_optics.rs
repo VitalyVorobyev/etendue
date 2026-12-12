@@ -1,51 +1,52 @@
 //! A camera's optics: a sensor behind an ideal thick lens with pupils, placed by its body.
-//!
-//! [`CameraOptics`] owns every conversion between the camera's **mechanical frame** M (where a
-//! scene places the camera) and the optical points that the lens and its focus setting put on
-//! M's axis. Callers give points in M and get images, sensor points and blur back.
-//!
-//! # Frames
-//!
-//! M has its origin at the image-plane datum S (where the lens axis meets the nominal image
-//! plane) and the calibration-rs/OpenCV axes: `+z` along the lens axis toward the object, `+x`
-//! along the sensor rows, `+y` down. The optical points sit on M's `z` axis:
-//!
-//! | Point | `z` in M |
-//! |---|---|
-//! | S, the sensor pivot | `0` |
-//! | H′, the rear principal point | `v0` |
-//! | H, the front principal point | `v0 + g` |
-//! | E, the entrance pupil | `v0 + g + e` |
-//! | E′, the exit pupil | `v0 − s′E`, `s′E = f·e / (e − f)` |
-//! | F′, F, the focal points | `v0 − f`, `v0 + g + f` |
-//!
-//! `v0` is the image distance for the focus distance `D`, which is measured from S, as lens
-//! focus scales are. With `T = D − g`, the object distance `d` (from H) and `v0` (from H′) solve
-//! `d + v0 = T`, `1/d + 1/v0 = 1/f`:
-//!
-//! ```text
-//! v0 = (T − √(T² − 4fT)) / 2,     d = T − v0         (T ≥ 4f)
-//! ```
-//!
-//! The lens focuses as a unit: refocusing moves H, H′, E and E′ together, and the focal length
-//! in pixels changes with them (focus breathing).
-//!
-//! # Chief rays
-//!
-//! The chief ray of every object point passes through the entrance pupil E, so a pinhole's
-//! centre of projection is E. The projection frame P has its origin at E and M's axes. In image
-//! space the chief rays leave E′ with their slopes divided by the pupil magnification
-//! `m_p = f / (f − e)` and meet the sensor. The sensor is read out upright: pixel `u` grows
-//! against the sensor's physical `x`, from the principal point where the axis meets it.
 
 use nalgebra::{Isometry3, Point2, Point3, Translation3, UnitQuaternion};
 
 use crate::Result;
 use crate::error::invalid;
 use crate::lens::{CardinalPoints, Lens, SensorPlane};
+use crate::tilt::{MAX_SENSOR_TILT_RAD, to_model};
 
 /// A sensor behind a thick lens, focused at a distance, with the sensor possibly tilted. See the
-/// module docs.
+/// docs below.
+///
+/// [`CameraOptics`] owns every conversion between the camera's **mechanical frame** M (where a
+/// scene places the camera) and the optical points that the lens and its focus setting put on
+/// M's axis. Callers give points in M and get images, sensor points and blur back.
+///
+/// # Frames
+///
+/// M has its origin at the image-plane datum S (where the lens axis meets the nominal image
+/// plane) and the calibration-rs/OpenCV axes: `+z` along the lens axis toward the object, `+x`
+/// along the sensor rows, `+y` down. The optical points sit on M's `z` axis:
+///
+/// | Point | `z` in M |
+/// |---|---|
+/// | S, the sensor pivot | `0` |
+/// | H′, the rear principal point | `v0` |
+/// | H, the front principal point | `v0 + g` |
+/// | E, the entrance pupil | `v0 + g + e` |
+/// | E′, the exit pupil | `v0 − s′E`, `s′E = f·e / (e − f)` |
+/// | F′, F, the focal points | `v0 − f`, `v0 + g + f` |
+///
+/// `v0` is the image distance for the focus distance `D`, which is measured from S, as lens
+/// focus scales are. With `T = D − g`, the object distance `d` (from H) and `v0` (from H′) solve
+/// `d + v0 = T`, `1/d + 1/v0 = 1/f`:
+///
+/// ```text
+/// v0 = (T − √(T² − 4fT)) / 2,     d = T − v0         (T ≥ 4f)
+/// ```
+///
+/// The lens focuses as a unit: refocusing moves H, H′, E and E′ together, and the focal length
+/// in pixels changes with them (focus breathing).
+///
+/// # Chief rays
+///
+/// The chief ray of every object point passes through the entrance pupil E, so a pinhole's
+/// centre of projection is E. The projection frame P has its origin at E and M's axes. In image
+/// space the chief rays leave E′ with their slopes divided by the pupil magnification
+/// `m_p = f / (f − e)` and meet the sensor. The sensor is read out upright: pixel `u` grows
+/// against the sensor's physical `x`, from the principal point where the axis meets it.
 #[derive(Clone, Debug)]
 pub struct CameraOptics {
     lens: Lens,
@@ -71,14 +72,18 @@ fn finite(name: &str, x: f64) -> Result<f64> {
 
 impl CameraOptics {
     /// The optics of `lens` on a sensor of pitch `pixel_pitch_m`, focused at `focus_distance_m`
-    /// from the image-plane datum, with the sensor tilted by `tilt = [τx, τy]` (radians) about
-    /// the datum point, and the lens axis meeting the sensor at `principal_point` (px).
+    /// from the image-plane datum, with the sensor at physical tilt `tilt = [τx, τy]` (radians)
+    /// about the datum point, and the lens axis meeting the sensor at `principal_point` (px).
+    /// [`Lens::datum_focus_distance_m`] gives the focus distance for an in-focus plane measured
+    /// from H or E, and [`crate::physical_tilt_from_model`] the physical tilt for a calibrated
+    /// one.
     ///
     /// # Errors
     ///
-    /// [`crate::Error::InvalidInput`] for a non-positive focal length, f-number or pitch, a non-finite
-    /// value, an entrance pupil at or beyond the front focal point (`e ≥ f`), or a focus closer
-    /// than the lens can reach (`D − g < 4f`).
+    /// [`crate::Error::InvalidInput`] for a non-positive focal length, f-number or pitch, a
+    /// non-finite value, a tilt beyond [`MAX_SENSOR_TILT_RAD`] about either axis, an entrance pupil
+    /// at or beyond the front focal point (`e ≥ f`), or a focus closer than the lens can reach
+    /// (`D − g ≤ 4f`).
     pub fn new(
         lens: Lens,
         pixel_pitch_m: f64,
@@ -93,6 +98,14 @@ impl CameraOptics {
         finite("f-number", lens.f_number)?;
         finite("pixel pitch", pixel_pitch_m)?;
         let [tilt_x, tilt_y] = [finite("tilt x", tilt[0])?, finite("tilt y", tilt[1])?];
+        finite("principal point x", principal_point[0])?;
+        finite("principal point y", principal_point[1])?;
+        if tilt_x.abs() > MAX_SENSOR_TILT_RAD || tilt_y.abs() > MAX_SENSOR_TILT_RAD {
+            return Err(invalid(format!(
+                "the sensor tilt [{tilt_x}, {tilt_y}] rad exceeds {MAX_SENSOR_TILT_RAD} rad (45°) \
+                 about an axis"
+            )));
+        }
         if f <= 0.0 || lens.f_number <= 0.0 || pixel_pitch_m <= 0.0 {
             return Err(invalid(format!(
                 "focal length, f-number and pixel pitch must be positive, got {f}, {}, {pixel_pitch_m}",
@@ -119,7 +132,6 @@ impl CameraOptics {
         let pupil_magnification = f / (f - e);
         let exit_from_rear = f * e / (e - f);
         let points = CardinalPoints {
-            sensor: 0.0,
             rear_principal: v0,
             front_principal: v0 + g,
             entrance_pupil: v0 + g + e,
@@ -165,10 +177,19 @@ impl CameraOptics {
         self.focus_distance_m
     }
 
-    /// The physical sensor tilt `[τx, τy]` (radians).
+    /// The physical sensor tilt `[τx, τy]` (radians): the sensor's own, as built.
     #[must_use]
-    pub fn tilt(&self) -> [f64; 2] {
+    pub fn physical_tilt(&self) -> [f64; 2] {
         self.tilt
+    }
+
+    /// The calibrated (calibration-rs model) tilt `[τx′, τy′]` (radians) of this camera:
+    /// [`crate::model_tilt_from_physical`] of its physical tilt and pupil magnification. Exact for
+    /// a tilt about one axis or `m_p = 1`; about both axes with `m_p ≠ 1` no skew-free model holds
+    /// the camera, and this is the tilt of its homography's last row.
+    #[must_use]
+    pub fn model_tilt(&self) -> [f64; 2] {
+        to_model(self.tilt, self.pupil_magnification)
     }
 
     /// The image distance at the focus setting: H′ to the sensor (m).

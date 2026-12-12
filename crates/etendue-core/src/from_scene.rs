@@ -28,15 +28,8 @@ pub fn physical_camera(
     optics: &OpticsSpec,
     as_built: &CameraParams,
 ) -> crate::Result<PhysicalCamera> {
-    let lens = &optics.lens;
     PhysicalCamera::new(
-        Lens {
-            focal_length_m: lens.focal_length_m,
-            f_number: lens.f_number,
-            principal_gap_m: lens.principal_gap_m,
-            entrance_pupil_m: lens.entrance_pupil_m,
-            focusing: focusing(lens.focusing),
-        },
+        lens(optics),
         optics.sensor.pixel_pitch_m,
         optics.focus_distance_m,
         optics.tilt_rad,
@@ -45,10 +38,19 @@ pub fn physical_camera(
 }
 
 /// A scene's focusing mode as the optics crate's.
-pub(crate) fn focusing(mode: etendue_scene::Focusing) -> crate::optics::Focusing {
+fn focusing(mode: etendue_scene::Focusing) -> crate::optics::Focusing {
     match mode {
         etendue_scene::Focusing::Unit => crate::optics::Focusing::Unit,
     }
+}
+
+/// The lens of `optics` as the optics crate's.
+pub(crate) fn lens(optics: &OpticsSpec) -> Lens {
+    let lens = &optics.lens;
+    Lens::new(lens.focal_length_m, lens.f_number)
+        .with_principal_gap_m(lens.principal_gap_m)
+        .with_entrance_pupil_m(lens.entrance_pupil_m)
+        .with_focusing(focusing(lens.focusing))
 }
 
 /// What `optics` derive for a camera built as `as_built`: the equivalent pinhole about P (to
@@ -62,7 +64,10 @@ pub fn derive(
     as_built: &CameraParams,
 ) -> crate::Result<(CameraParams, Isometry3<f64>)> {
     let camera = physical_camera(optics, as_built)?;
-    Ok((camera.pinhole().clone(), *camera.mech_se3_projection()))
+    Ok((
+        camera.pinhole().clone(),
+        *camera.optics().mech_se3_projection(),
+    ))
 }
 
 /// Whether `a` is within `tolerance` of `b` (never for a NaN).

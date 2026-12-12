@@ -3,8 +3,10 @@
 //!
 //! The rig is a [`RigLayout`], expanded as the scene expands it. A camera with optics is a
 //! [`PhysicalCamera`] at its mechanical frame (ADR 0008): it sees a point when the point projects
-//! onto its sensor and the total blur there (circle of confusion and the Airy disc, together) is
-//! at most `max_blur_px`. A camera without optics is its pinhole and has no blur. A pair counts a
+//! onto its sensor and the total blur there is at most `max_blur_px`. The total blur is the
+//! design tool's diameter, as the head's ([`crate::head::Sample::blur_px`]): the circle of
+//! confusion (`4σ` of the uniformly filled defocus footprint) and the Airy disc's diameter to its
+//! first zero (`2.44 λ N_w`), root sum of squares. A camera without optics is its pinhole and has no blur. A pair counts a
 //! voxel when the voxel meets its laser's fan (the plane cuts the voxel, within the fan's angle
 //! and reach) and the laser's camera sees the voxel's centre.
 //!
@@ -70,7 +72,8 @@ impl Grid {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Criteria {
-    /// The most total blur a camera may have at a point it sees (px).
+    /// The most total blur a camera may have at a point it sees (px): a diameter, the circle of
+    /// confusion and the Airy disc's first-zero diameter in root sum of squares (module docs).
     pub max_blur_px: f64,
     /// The wavelength of a camera's Airy disc when no laser of its own sets it (nm).
     pub wavelength_nm: f64,
@@ -135,7 +138,8 @@ impl Eye {
         let (model, airy_px) = match &spec.optics {
             Some(optics) => {
                 let camera = physical_camera(optics, &spec.params)?;
-                let airy = camera.airy_diameter_m(wavelength_nm * 1e-9) / camera.pixel_pitch_m();
+                let airy = camera.optics().airy_diameter_m(wavelength_nm * 1e-9)
+                    / camera.optics().pixel_pitch_m();
                 (Model::Physical(Box::new(camera)), airy)
             }
             None => (Model::Pinhole(Box::new(build(&spec.params)?)), 0.0),
@@ -159,7 +163,8 @@ impl Eye {
         }
         let coc_px = (max_blur_px * max_blur_px - self.airy_px * self.airy_px).sqrt();
         // The only refusal left is a limit at least the exit pupil: no depth exceeds it.
-        c.depth_of_field(coc_px * c.pixel_pitch_m())
+        c.optics()
+            .depth_of_field(coc_px * c.optics().pixel_pitch_m())
             .map_or(Sharpness::Everywhere, |d| Sharpness::Between {
                 near: d.near,
                 far: d.far,
@@ -179,7 +184,8 @@ impl Eye {
             Model::Pinhole(m) => m.project_point_c(&q.coords).is_some_and(on),
             Model::Physical(c) => {
                 c.project(&q).is_some_and(on)
-                    && c.coc_px(&q)
+                    && c.optics()
+                        .coc_px(&q)
                         .is_ok_and(|coc| libm::hypot(coc, self.airy_px) <= max_blur_px)
             }
         }

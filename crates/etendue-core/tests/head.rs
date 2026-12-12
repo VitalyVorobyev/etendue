@@ -10,7 +10,7 @@ use etendue_core::calibration::{
     CameraParams, DistortionParams, FxFyCxCy, ProjectionParams, SensorParams,
 };
 use etendue_core::head::{Beam, Head, Search, Setting, Window};
-use etendue_core::optics::camera::{Focusing, Lens, PhysicalCamera};
+use etendue_core::optics::camera::{Lens, PhysicalCamera};
 use nalgebra::{Isometry3, Matrix3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 
 const PITCH: f64 = 5.86e-6;
@@ -45,13 +45,9 @@ fn head(g: f64, e: f64) -> Head {
 }
 
 fn head_with(g: f64, e: f64, waist: Option<f64>, waist_distance: f64) -> Head {
-    let lens = Lens {
-        focal_length_m: 0.025,
-        f_number: 4.0,
-        principal_gap_m: g,
-        entrance_pupil_m: e,
-        focusing: Focusing::Unit,
-    };
+    let lens = Lens::new(0.025, 4.0)
+        .with_principal_gap_m(g)
+        .with_entrance_pupil_m(e);
     let camera = PhysicalCamera::new(lens, PITCH, 0.3, [0.0, 0.0], &as_built()).unwrap();
     let origin = Point3::new(0.0, -0.1, 0.05);
     let aim = Point3::new(0.0, 0.0, 0.35);
@@ -96,7 +92,7 @@ fn the_scheimpflug_setting_matches_the_hinge_formula() {
     let setting = h.scheimpflug().unwrap();
     let tuned = h.with_setting(&setting).unwrap();
     let cam = tuned.camera();
-    let v0 = cam.image_distance_m();
+    let v0 = cam.optics().image_distance_m();
     // The laser plane's depth gradient along camera y: z = z0 + y · tan θ.
     let normal = (Point3::new(0.0, 0.0, 0.35) - Point3::new(0.0, -0.1, 0.05))
         .normalize()
@@ -269,10 +265,10 @@ fn the_depth_of_field_lines_are_where_the_blur_reaches_the_limit() {
     );
     let s = Vector3::from(section.s_axis);
     let cam = tuned.camera();
-    let airy = cam.airy_diameter_m(660e-9) / cam.pixel_pitch_m();
+    let airy = cam.optics().airy_diameter_m(660e-9) / cam.optics().pixel_pitch_m();
     for p in near.iter().chain(&far) {
         let point = Point3::from(p[0] * s + p[1] * Vector3::z());
-        let blur = cam.coc_px(&point).unwrap().hypot(airy);
+        let blur = cam.optics().coc_px(&point).unwrap().hypot(airy);
         assert!((blur - 3.0).abs() < 1e-6, "blur {blur} px at {p:?}");
     }
 }
@@ -347,7 +343,7 @@ fn the_solid_is_the_camera_in_three_dimensions() {
         );
     }
     // The plane of best focus is the camera's own.
-    let focus = cam.plane_of_best_focus();
+    let focus = cam.optics().plane_of_best_focus();
     let (point, normal) = (focus.point, focus.normal);
     assert_eq!(solid.focus.point, <[f64; 3]>::from(point.coords));
     assert_eq!(solid.focus.normal, <[f64; 3]>::from(normal));

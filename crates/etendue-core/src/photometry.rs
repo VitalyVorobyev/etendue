@@ -64,15 +64,15 @@ use crate::radiometry::{SensorNoise, pupil_solid_angle_sr, signal};
 /// the exit pupil.
 #[must_use]
 pub fn irradiance_per_radiance(camera: &PhysicalCamera, pixel: &Point2<f64>) -> f64 {
-    let exit = Point3::new(0.0, 0.0, camera.cardinal_points().exit_pupil);
-    let ray = exit - camera.sensor_point(pixel);
+    let exit = Point3::new(0.0, 0.0, camera.optics().cardinal_points().exit_pupil);
+    let ray = exit - camera.optics().sensor_point(pixel);
     let rho = ray.norm();
     let cos_pupil = ray.z / rho;
-    let cos_sensor = camera.sensor_plane().normal.dot(&ray) / rho;
+    let cos_sensor = camera.optics().sensor_plane().normal.dot(&ray) / rho;
     if !(cos_pupil > 0.0 && cos_sensor > 0.0) {
         return 0.0;
     }
-    pupil_solid_angle_sr(camera.exit_pupil_diameter_m(), rho, cos_pupil) * cos_sensor
+    pupil_solid_angle_sr(camera.optics().exit_pupil_diameter_m(), rho, cos_pupil) * cos_sensor
 }
 
 /// The relative illumination at `pixel`: its [`irradiance_per_radiance`] over the principal
@@ -83,7 +83,7 @@ pub fn relative_illumination(camera: &PhysicalCamera, pixel: &Point2<f64>) -> f6
 }
 
 fn on_axis(camera: &PhysicalCamera) -> f64 {
-    let [cx, cy] = camera.principal_point();
+    let [cx, cy] = camera.optics().principal_point();
     irradiance_per_radiance(camera, &Point2::new(cx, cy))
 }
 
@@ -98,7 +98,7 @@ pub fn electrons_per_radiance_s(
     wavelength_m: f64,
     lens_transmission: f64,
 ) -> f64 {
-    let pitch = camera.pixel_pitch_m();
+    let pitch = camera.optics().pixel_pitch_m();
     let power_w = lens_transmission * on_axis(camera) * pitch * pitch;
     signal(power_w, wavelength_m, 1.0, sensor).signal_e
 }

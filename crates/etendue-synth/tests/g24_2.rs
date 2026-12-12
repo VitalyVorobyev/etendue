@@ -145,7 +145,7 @@ fn measure(name: &str, (optics, params, res): (OpticsSpec, CameraParams, [u32; 2
         }
     );
     let [w, h] = res;
-    let [cx, cy] = cam.camera().principal_point();
+    let [cx, cy] = cam.camera().optics().principal_point();
     let centre = [cx as u32 - PATCH / 2, cy as u32 - PATCH / 2];
     let corners = [
         ("top-left", [0, 0]),
