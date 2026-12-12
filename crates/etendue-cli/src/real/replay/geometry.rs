@@ -4,7 +4,9 @@
 //! when the truth explains the recorded poses. Here the real run's detected pixels are set
 //! against the truth's projection of the same points at the recorded poses (the twin's ground
 //! truth, as the twin builds it): per camera the RMS distance, and how many views lie how far
-//! off. `ETENDUE_REPLAY_RUN` names the real run. `#[ignore]`d (`cargo test -p etendue-cli
+//! off. `ETENDUE_REPLAY_RUN` names the real run; with `ETENDUE_GEOMETRY_VIEWS` each view's count
+//! of real detections is printed too (`real view <capture> <camera>: <n>`, the replay's capture
+//! numbering), to set against a replay's. `#[ignore]`d (`cargo test -p etendue-cli
 //! replay::geometry -- --ignored --nocapture`).
 
 use std::path::PathBuf;
@@ -61,11 +63,15 @@ fn real_pixels_against_the_truth_at_the_recorded_poses() {
     // Per camera Σd², n; per view (camera × capture) the RMS.
     let mut cams = vec![[0.0_f64, 0.0]; ids.len()];
     let mut per_view = Vec::new();
-    for (capture, taken) in gt.captures.iter().zip(&views) {
+    let print_views = std::env::var("ETENDUE_GEOMETRY_VIEWS").is_ok();
+    for (c, (capture, taken)) in gt.captures.iter().zip(&views).enumerate() {
         for (i, g) in capture.views.iter().enumerate() {
             let Some(real) = taken.cameras[i].as_ref() else {
                 continue;
             };
+            if print_views {
+                println!("real view {c:04} {}: {}", ids[i], real.points_2d.len());
+            }
             let mut s = [0.0_f64, 0.0];
             for (p, o) in g.points.iter().zip(&real.points_2d) {
                 let Some(px) = p.pixel else { continue };

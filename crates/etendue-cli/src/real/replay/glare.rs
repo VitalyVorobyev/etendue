@@ -243,6 +243,9 @@ fn glare_and_detections() {
                 .iter()
                 .filter_map(|p| Some((p.point, p.pixel.filter(|_| p.visible())?)))
                 .collect();
+            // The gross detections' mean offset and its spread: a ring grid assigned one lattice
+            // step off moves every feature by about the same vector.
+            let mut shift = [0.0f64; 4];
             for f in &detail.features {
                 let [x, y, z] = f.world_xyz;
                 let Some(point) =
@@ -258,17 +261,33 @@ fn glare_and_detections() {
                 t.detected[k] += 1;
                 t.sq[k] += e * e;
                 t.gross[k] += usize::from(e > GROSS_PX);
+                if e > GROSS_PX {
+                    let d = [f.image_xy[0] - p[0], f.image_xy[1] - p[1]];
+                    shift[0] += d[0];
+                    shift[1] += d[1];
+                    shift[2] += d[0] * d[0] + d[1] * d[1];
+                    shift[3] += 1.0;
+                }
             }
             let n = t.expected[0] + t.expected[1];
             if per_view {
+                let g = shift[3].max(1.0);
+                let mean = [shift[0] / g, shift[1] / g];
+                let spread = (shift[2] / g - mean[0] * mean[0] - mean[1] * mean[1])
+                    .max(0.0)
+                    .sqrt();
                 println!(
-                    "view {} {}: glare {:.2}, found {}/{}, >1px {}",
+                    "view {} {}: glare {:.2}, found {}/{}, >1px {} (mean offset {:.1}, {:.1} px, \
+                     spread {:.1} px)",
                     capture.id,
                     view.camera,
                     t.expected[1] as f64 / n.max(1) as f64,
                     t.detected[0] + t.detected[1],
                     n,
-                    t.gross[0] + t.gross[1]
+                    t.gross[0] + t.gross[1],
+                    mean[0],
+                    mean[1],
+                    spread
                 );
             }
             views.push((
