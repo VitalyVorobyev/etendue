@@ -117,7 +117,7 @@ pub fn camera_stats(
 
 /// Half the median pixel distance between consecutive visible points (neighbours on a board's
 /// rows), at least 2 px.
-fn half_spacing(view: &etendue_synth::dataset::GtView, visible: &[usize]) -> f64 {
+pub(super) fn half_spacing(view: &etendue_synth::dataset::GtView, visible: &[usize]) -> f64 {
     let mut d: Vec<f64> = visible
         .windows(2)
         .filter(|w| w[1] == w[0] + 1)

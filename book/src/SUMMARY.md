@@ -27,6 +27,7 @@
 - [Rendering](rendering.md)
 - [Datasets](datasets.md)
 - [Calibration](calibration.md)
+- [Replaying a real calibration](replay.md)
 - [Examples](examples.md)
 - [File formats](formats.md)
 

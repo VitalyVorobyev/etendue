@@ -8,28 +8,92 @@
   eye-to-hand. Eye-to-hand, that one carries the rotation error times the base-to-rig distance
   (its lever arm); the rig's position error in the base (`base_se3_rig`'s translation), free of
   it, is reported beside it and is not gated.
-- **Result: PASS on `kuka_1` and the six-camera tilted rig; FAIL on the three-camera rig (both
-  of its targets); not measurable on the coded six-camera dataset.**
+- **Gate G24.4, revised on 2026-12-12 by the owner's decision, after the measurements below;
+  the original gate and its verdicts are kept in the record.** Closure is judged against the
+  pose set's own predicted uncertainty, with a separate absolute check:
+  1. **Exactness (absolute):** the replay calibrated from its own true pixels (the same views
+     and features, note 2) recovers the truth: reprojection RMS ≤ 1e-3 px, hand-eye ≤ 1e-3 mm
+     and ≤ 1e-4°.
+  2. **Closure with the detector:** reprojection RMS ≤ 0.1 px, and the hand-eye error (the gated
+     translation and angle) ≤ max(0.1 mm, 3σ_t) and ≤ max(0.01°, 3σ_r). σ_t and σ_r are the pose
+     set's noise-driven hand-eye errors: the RMS over 16 seeds of the calibration from true
+     pixels plus Gaussian noise at the replay's random detection error, its repeatability: the
+     per-axis RMS of the difference between the detections of two renders of the same views
+     with different render seeds, /√2, pooled over the cameras.
+  3. The systematic part of the detection error (its total RMS against the repeatability) is
+     the detector's bias: it has no allowance beyond the absolute floor, and what exceeds (ii)
+     is reported as bias with its cause.
+
+  The revision was first written with σ at the replay's total detection error, and corrected the
+  same day: with that, a detector's bias would set its own tolerance (both three-camera rows
+  passed on it).
+- **Result (revised gate): (i) PASS on all five datasets. (ii) PASS on `kuka_1` and the
+  six-camera rig (both its targets); FAIL on both three-camera targets, on detector bias:** their ring centres are pulled towards
+  the principal point by the lens's distortion across a large ring (note 2), about 13 (large rings)
+  and 7.5 (small) times the detections' random error.
+
+  | Dataset | (i) from true pixels: reprojection; hand-eye | detection error per axis: random σ / total | σ_t, σ_r | hand-eye error | error / σ (t, r) | (ii) |
+  |---|---|---|---|---|---|---|
+  | `kuka_1` | 1.1e-8 px; 8.9e-8 mm, 9.4e-9° | 0.0100 / 0.0692 px | 0.0151 mm, 0.00056° | 0.0871 mm, 0.0017° | 5.8, 3.0 | PASS (on the floor) |
+  | six-camera tilted rig (eye-in-hand) | 5.0e-7 px; 7.8e-7 mm, 2.4e-7° | 0.0053 / 0.0183 px | 0.0004 mm, 0.00035° | 0.0236 mm, 0.0043° | 59, 12 | PASS (on the floor) |
+  | six-camera tilted rig, coded ring grid (eye-in-hand) | 9.3e-7 px; 4.4e-7 mm, 1.7e-7° | 0.0044 / 0.0429 px | 0.0004 mm, 0.00062° | 0.0660 mm, 0.0037° | 165, 6.0 | PASS (on the floor) |
+  | three-camera rig, large rings | 4.7e-8 px; 3.9e-7 mm, 2.6e-7° | 0.0048 / 0.0611 px | 0.0109 mm, 0.00213° | **0.293 mm**, 0.0081° | 27, 3.8 | **FAIL** (bias) |
+  | three-camera rig, small rings | 7.0e-8 px; 2.1e-7 mm, 2.9e-8° | 0.0041 / 0.0309 px | 0.0071 mm, 0.00145° | 0.0594 mm, **0.0181°** | 8.4, 12 | **FAIL** (bias) |
+
+  The repeatability is of the closure cell's renders (256 samples per pixel, sensor noise off),
+  over the features both renders found (14 280, 62 302, 20 859, 1 224 and 2 933). The second renders
+  are the same render jobs at Cycles seed 1, each camera at the replay's exposure. Every seed
+  calibrated, and every replay's reprojection RMS is under 0.1 px. On every dataset the detection
+  error is mostly bias, and on the two that pass the bias's hand-eye error lies under the
+  absolute floor though many σ out.
+
+  Context only, not the gate: σ_t and σ_r of each pose set at a reference noise per axis, how
+  much the absolute floor allows for that pose set at realistic detector noise; and, as an
+  upper bound, at the replay's whole detection error as if all of it were noise (the first
+  wording of the revision).
+
+  | Pose set | at 0.018 px | at 0.03 px | at the whole detection error |
+  |---|---|---|---|
+  | `kuka_1` (30 × 1) | 0.0240 mm, 0.00087° | 0.0340 mm, 0.00121° | 0.0622 mm, 0.00219° (0.0692 px) |
+  | six-camera (19 × 6) | 0.0011 mm, 0.00117° | 0.0013 mm, 0.00190° | 0.0011 mm, 0.00119° (0.0183 px) |
+  | six-camera, coded (20 × 6) | 0.0014 mm, 0.00254° | 0.0022 mm, 0.00420° | 0.0030 mm, 0.00600° (0.0429 px) |
+  | three-camera, large rings (8 × 3) | 0.0401 mm, 0.00796° | 0.0662 mm, 0.01327° | 0.134 mm, 0.0270° (0.0611 px) |
+  | three-camera, small rings (8 × 3) | 0.0307 mm, 0.00635° | 0.0508 mm, 0.01055° | 0.0522 mm, 0.0109° (0.0309 px) |
+
+  At 0.03 px per axis the three-camera rig's 3σ_r is over 0.03°: its eight views can meet the
+  absolute 0.01° only at a detector noise well under that.
+- **Result (original gate): PASS on `kuka_1` and the six-camera tilted rig (re-measured on its
+  eye-in-hand truth); FAIL on the three-camera rig (both of its targets); the coded six-camera
+  dataset (eye-in-hand, first measurable): PASS.**
 
   | Dataset | Views × cameras | Reprojection RMS | Hand-eye (gated) | Rig position, lever arm (not gated) | |
   |---|---|---|---|---|---|
   | `kuka_1` (public, eye-in-hand, chessboard) | 30 × 1 | 0.0977 px | 0.0871 mm, 0.0017° | 0.0871 mm (eye-in-hand: the same) | PASS |
-  | six-camera tilted rig, plain ring grid (eye-to-hand) | 19 × 6 | 0.0192 px | 0.0530 mm, 0.0045° | 0.0264 mm, 0.39 m | PASS |
-  | three-camera rig, large rings (eye-to-hand) | 8 × 3 | 0.0177 px | **0.293 mm**, 0.0081° | 0.242 mm, 0.42 m | FAIL |
-  | three-camera rig, small rings (same cell, second target) | 8 × 3 | 0.0195 px | 0.0594 mm, **0.0181°** | 0.127 mm, 0.42 m | FAIL |
-  | six-camera tilted rig, coded ring grid | — | — | — | — | not measurable |
+  | six-camera tilted rig, plain ring grid (eye-in-hand) | 19 × 6 | 0.0198 px | 0.0236 mm, 0.0043° | 0.0236 mm (eye-in-hand: the same) | PASS |
+  | ~~six-camera tilted rig, plain ring grid (eye-to-hand)~~ | 19 × 6 | 0.0192 px | 0.0530 mm, 0.0045° | 0.0264 mm, 0.39 m | superseded: a wrong-mode truth (below) |
+  | three-camera rig, coded hex ring grid, large rings (eye-to-hand) | 8 × 3 | 0.0177 px | **0.293 mm**, 0.0081° | 0.242 mm, 0.42 m | FAIL |
+  | three-camera rig, coded hex ring grid, small rings (same cell, second target) | 8 × 3 | 0.0195 px | 0.0594 mm, **0.0181°** | 0.127 mm, 0.42 m | FAIL |
+  | six-camera tilted rig, coded ring grid (eye-in-hand) | 20 × 6 | 0.0178 px | 0.0660 mm, 0.0037° | 0.0660 mm (eye-in-hand: the same) | PASS |
 
-  The three-camera rig fails on the hand-eye, not on the reprojection, and the lever-arm-free
-  position does not change that (0.24 mm and 0.13 mm). The replay pipeline is exact on it: fed
-  the true pixels of the same detected features, the same calibration recovers its truth to
-  4e-7 mm (note 2, check A). The failure is the detector on the rendered images: off the true
-  pixels by 0.086 px (large rings) and 0.044 px (small) RMS, against 0.024 px on the six-camera
-  rig, and eight views do not average that out. Part of that error is the ring's projected
-  inner edge's ellipse-centre offset, at slope 1; the rest is not perspective (note 2, check B).
-  The coded six-camera dataset has no truth to replay. calibration-rs 1.1.0 does not converge on
-  it: the reprojection RMS is about 4e20 px with `vcal run` (same manifest, configuration and
-  device spec) as with `etendue real calibrate` (note 3).
-- Measured: 2026-12-12, on etendue commit `df6d99b` (branch `p24d/real-replay`), calibration-rs
+  The three-camera rig fails the original gate on the hand-eye, not on the reprojection, and the
+  lever-arm-free position does not change that (0.24 mm and 0.13 mm). The replay pipeline is
+  exact on it (i). The failure is the detector: its ring centres are pulled towards the
+  principal point by the lens's distortion across a large ring (note 2), 0.086 px (large rings)
+  and 0.044 px (small) RMS off the true pixels, against 0.025 px on the six-camera rig, and eight
+  views do not average a bias out.
+  **The six-camera rig is eye-in-hand.** Its rows were first measured with the bench entry's
+  configuration, which calibrates it eye-to-hand. That calibration reached 0.119 px only through
+  robot-pose corrections of 16° / 43 mm RMS (eye-in-hand needs 0.36° / 2.1 mm), and a replay
+  poses the robot at its recorded poses: its views were not the real ones. The real detections
+  lie 238 px RMS from the eye-to-hand truth's projection at the recorded poses, 17.7 px from the
+  eye-in-hand truth's (the rest is the pose corrections the replay does not apply; measured with
+  `real::replay::geometry`). Both replays were self-consistent, and both pass; the eye-in-hand
+  row is the measurement of this rig. The coded dataset, calibrated eye-in-hand, converges
+  (note 3).
+- Measured: 2026-12-12, on etendue commit `df6d99b` (branch `p24d/real-replay`; the six-camera
+  rows on the eye-in-hand truth at `55fcad6`, and (i) and σ of the revised gate with
+  `replay::diagnose` and `replay::repeatability` at `40c4296`, branch `p24f/cover-study`, a
+  release build), calibration-rs
   1.1.0, Blender 5.2.2 (Cycles, Metal, Apple M4 Pro), 256 samples per pixel, a debug build
   (dependencies at `opt-level = 2`); the diagnostics of note 2 with `f4ef50c` (which only adds
   the rig's position to their output). The closure calibrations are bit-identical to those first
@@ -48,7 +112,14 @@ etendue real replay runs/<rig> --cell examples/cell_closure.json -o replay/<rig>
 ETENDUE_REPLAY_OUT=replay/<rig> ETENDUE_REPLAY_RUN=runs/<rig> \
   cargo test -p etendue-cli --lib replay::diagnose -- --ignored --nocapture
 #   ETENDUE_REPLAY_PIXELS=detector: the detector's pixels (the replay's own closure)
-#   ETENDUE_REPLAY_NOISE_PX=<σ per axis> ETENDUE_REPLAY_SEEDS=<n>: true pixels plus noise
+#   ETENDUE_REPLAY_NOISE_PX=<σ per axis> ETENDUE_REPLAY_SEEDS=<n>: true pixels plus noise (16 seeds)
+# the revised gate's σ: a second render of the replay's views at another seed, each camera at
+# the replay's exposure (photometric.json with `exposure` fixed from photometric_report.json)
+etendue render replay/<rig>/scene.json replay/<rig>/baked.json --photometric <fixed> \
+  --camera <cam> --samples 256 --seed 1 --ambient 1 -o pair/<rig>
+ETENDUE_REPLAY_OUT=replay/<rig> ETENDUE_REPLAY_RUN=runs/<rig> ETENDUE_REPLAY_PAIR=pair/<rig> \
+  cargo test --release -p etendue-cli --lib replay::repeatability -- --ignored --nocapture
+#   and replay::diagnose::gt_pixel_closure with ETENDUE_REPLAY_NOISE_PX=repeat: σ_t, σ_r
 ```
 
 `replay_report.json`'s `closure` holds the check; its `calibration` holds `handeye`,
@@ -61,40 +132,52 @@ ETENDUE_REPLAY_OUT=replay/<rig> ETENDUE_REPLAY_RUN=runs/<rig> \
   pixel its mean electrons, 8-bit), automatic exposure filling 95 % of the well.
 
 The private manifests are calibration-rs's bench entries, the images and poses where they lie.
-Their configuration changes are the bench's (eye-to-hand; pinhole, Brown–Conrady 5 with `k3`, `p1`,
-`p2` fixed; a Scheimpflug sensor and a stated cover on the six-camera rig, which the replay
-replaces with no cover). The real runs:
+Their configuration changes are the bench's (pinhole, Brown–Conrady 5 with `k3`, `p1`, `p2`
+fixed; a Scheimpflug sensor and a stated cover on the six-camera rig, which the replay replaces
+with no cover), eye-to-hand for the three-camera rig and eye-in-hand for the six-camera rig (the
+bench entry's eye-to-hand is wrong for it, above). The real runs:
 
 | Dataset | Real reprojection RMS | Points | Note |
 |---|---|---|---|
 | `kuka_1` | 0.152 px | 14 280 | |
-| six-camera, plain | 0.119 px | 25 880 | calibration-rs's verdict: the final solve stopped on its iteration budget |
+| six-camera, plain (eye-in-hand) | 0.119 px | 25 880 | 19 of 20 views |
+| six-camera, coded (eye-in-hand) | 0.169 px (0.134 px mean) | 14 988 | 20 views; calibration-rs's verdict: warn (one view's mean residual above 3σ̂ for two cameras) |
+| ~~six-camera, plain (eye-to-hand)~~ | 0.119 px | 25 880 | superseded; the final solve stopped on its iteration budget |
 | three-camera, large rings | 0.098 px | 1 241 | |
 | three-camera, small rings | 0.101 px | 2 945 | |
 
 ## Results
 
-Errors of the replay's calibration against its truth (estimate − truth; the worst camera):
+Errors of the replay's calibration against its truth (estimate − truth; the worst camera). The
+six-camera column is its eye-in-hand replay; the superseded eye-to-hand one gave 0.0192 px,
+hand-eye 0.0045° and 0.053 mm, rig position 0.026 mm, 57 780 of 77 013 features.
 
-| | `kuka_1` | six-camera | three-camera, large | three-camera, small |
-|---|---|---|---|---|
-| reprojection RMS (per axis) | 0.0977 (0.0691) px | 0.0192 (0.0136) px | 0.0177 (0.0125) px | 0.0195 (0.0138) px |
-| features detected / expected | 14 280 / 14 280 | 57 780 / 77 013 | 1 239 / 1 462 | 2 963 / 3 360 |
-| detections against true pixels, RMS | 0.098 px | 0.024–0.025 px | 0.082–0.089 px | 0.042–0.046 px |
-| `fx`, `fy` | 0.126 px | 0.145 px | 0.817 px | 0.418 px |
-| `cx`, `cy` | 0.103 px | 0.261 px | 0.354 px | 0.218 px |
-| `k1`, `k2` | 5.4e-4 | 2.2e-3 | 2.6e-3 | 2.3e-3 |
-| tilt | — | 0.0043° | — | — |
-| camera in the rig | — | 0.015°, 0.024 mm | 0.013°, 0.090 mm | 0.026°, 0.041 mm |
-| hand-eye (gated) | 0.0017°, 0.087 mm | 0.0045°, 0.053 mm | 0.0081°, 0.293 mm | 0.0181°, 0.059 mm |
-| rig position (not gated) | 0.087 mm | 0.026 mm | 0.242 mm | 0.127 mm |
-| lever arm (base to rig) | — | 0.39 m | 0.42 m | 0.42 m |
-| target pose | 0.0013°, 0.006 mm | 0.0003°, 0.003 mm | 0.0015°, 0.018 mm | 0.0009°, 0.009 mm |
+| | `kuka_1` | six-camera | three-camera, large | three-camera, small | six-camera, coded |
+|---|---|---|---|---|---|
+| reprojection RMS (per axis) | 0.0977 (0.0691) px | 0.0198 (0.0140) px | 0.0177 (0.0125) px | 0.0195 (0.0138) px | 0.0178 (0.0126) px |
+| features detected / expected | 14 280 / 14 280 | 63 264 / 90 795 | 1 239 / 1 462 | 2 963 / 3 360 | 21 343 / 25 217 |
+| detections against true pixels, RMS | 0.098 px | 0.025–0.028 px | 0.082–0.089 px | 0.042–0.046 px | 0.059–0.062 px |
+| `fx`, `fy` | 0.126 px | 0.166 px | 0.817 px | 0.418 px | 0.442 px |
+| `cx`, `cy` | 0.103 px | 0.253 px | 0.354 px | 0.218 px | 0.372 px |
+| `k1`, `k2` | 5.4e-4 | 2.6e-3 | 2.6e-3 | 2.3e-3 | 4.6e-3 |
+| tilt | — | 0.0032° | — | — | 0.0079° |
+| camera in the rig | — | 0.014°, 0.027 mm | 0.013°, 0.090 mm | 0.026°, 0.041 mm | 0.021°, 0.067 mm |
+| hand-eye (gated) | 0.0017°, 0.087 mm | 0.0043°, 0.024 mm | 0.0081°, 0.293 mm | 0.0181°, 0.059 mm | 0.0037°, 0.066 mm |
+| rig position (not gated) | 0.087 mm | 0.024 mm | 0.242 mm | 0.127 mm | 0.066 mm |
+| lever arm (base to rig) | — | — (eye-in-hand) | 0.42 m | 0.42 m | — |
+| target pose | 0.0013°, 0.006 mm | 0.0002°, 0.003 mm | 0.0015°, 0.018 mm | 0.0009°, 0.009 mm | 0.0006°, 0.020 mm |
+
+On the six-camera rig's real geometry two cameras find only 36–41 % of the rings they see
+(the others 85–88 %); the closure passes regardless.
 
 Images: no pixel saturated. Paper 96–171 DN, ink 4.6–8.5 DN, Michelson contrast 0.90–0.91
 (the paper is lit by the environment only, the exposure set by the brighter background).
 
 ## Characterisation: the six-camera rig over the light table (no gate)
+
+**Superseded** by the cover study ([g24_5_cover_study.md](g24_5_cover_study.md)), which
+re-measures it on the rig's eye-in-hand truth: this section's views come from the wrong-mode
+(eye-to-hand) truth, so they are not the real cell's (above). Kept as it was measured.
 
 The six-camera tilted rig (plain ring grid, its real run above) replayed in
 `examples/cell_table.json`: the 125/350 mm light table at 2 W, `placement: auto`, the E-Ink
@@ -143,15 +226,32 @@ it.
    ground-truth pixel is the calibration's own projection of calibration-rs's target point,
    within 1e-6 px; the target-frame mapping is exact to 1e-9 m. What a replay misses is
    therefore the render and the detector.
-2. **The three-camera rig: why it fails.** Its rings are large on the sensor: outer diameter
-   40 px (large rings) and 26 px (small) on average, against 18 px on the six-camera rig. The
-   reprojection RMS (0.018 px) is far below the detections' error, so the error is systematic:
-   the solve absorbs it into the focal lengths (all three up by 0.4–0.8 px) and the hand-eye.
-   Not defocus: at f/64 the large rings give the same (0.083–0.090 px, hand-eye 0.32 mm,
-   0.0095°; measured on `33ff66d`).
+2. **The three-camera rig: why it fails — ring centres pulled by the lens's distortion.** Both
+   of its targets are coded hex ring grids, one with large rings and one with small. The rings
+   are large on the sensor: outer diameter 40 px (large rings) and 26 px (small) on average,
+   against 18 px on the six-camera rig. The reprojection RMS (0.018 px) is far below the
+   detections' error, so the error is systematic: the solve absorbs it into the focal lengths
+   (all three up by 0.4–0.8 px) and the hand-eye.
 
-   **Check A: the pipeline is exact on this rig.** The replay calibrated exactly as `real
-   replay` does it (calibration-rs's dataset runner, the run's configuration changes, the
+   **The cause** (the G24.4 investigation; its harness, an ideal analytic image of the views and
+   a ring-by-ring comparison, was not kept, and the evidence is stated here). It is
+   not the render: an ideal analytic image of the same views gives the same detector error
+   (0.088 px against the render's 0.086 px RMS, per-ring correlation 0.98), and 0.004 px with
+   the distortion set to zero. calibration-rs 1.1.0 calls ringgrid's photometric centre fit
+   without a camera model, and a board homography plus a per-marker affine map cannot follow the
+   distortion's curvature (`k1` ≈ −0.36) across a ring of about 40 px: the centres are pulled
+   towards the principal point, −0.07 px radially on average, from −0.02 px near the centre to
+   −0.12 px at the image's edge. The pull grows with the ring's size on the sensor: 0.024,
+   0.044 and 0.086 px RMS for the six-camera rig (its eye-to-hand replay) and the small and the
+   large rings. Not defocus: at f/64 the large rings give the same (0.083–0.090 px, hand-eye
+   0.32 mm, 0.0095°; measured on `33ff66d`). More views, or a second sphere radius, reduce the
+   noise-driven error (the focal length's from 0.105 to 0.025 px) but not the bias: 0.25–0.33 mm
+   of hand-eye for every pose set simulated. The remedy the owner chose is smaller ring
+   features on strongly distorting lenses (in calibration-rs's backlog); a camera-aware
+   detection pass is noted there as an alternative, not planned.
+
+   **Check A: the pipeline is exact on this rig** (gate (i)). The replay calibrated exactly as
+   `real replay` does it (calibration-rs's dataset runner, the run's configuration changes, the
    replay's detection cache), with each feature the detector found carrying its ground-truth
    pixel (the projection of the ring's centre) instead of the detector's: the same views, the
    same features, the same geometry. With the detector's own pixels the same harness gives the
@@ -162,69 +262,46 @@ it.
    | three-camera, large rings | 1 239 | 4.7e-8 px | 3.9e-7 mm, 2.6e-7° | 1.4e-7 mm | 4.7e-7 px |
    | three-camera, small rings | 2 963 | 7.0e-8 px | 2.1e-7 mm, 2.9e-8° | 9.6e-8 mm | 1.5e-6 px |
    | `kuka_1` (control) | 14 280 | 1.1e-8 px | 8.9e-8 mm, 9.4e-9° | 8.9e-8 mm | 8.1e-8 px |
-   | six-camera (control) | 57 780 | 1.3e-7 px | 8.1e-8 mm, 3.8e-8° | 1.1e-7 mm | 8.6e-6 px |
+   | six-camera, eye-in-hand (control) | 63 264 | 5.0e-7 px | 7.8e-7 mm, 2.4e-7° | 7.8e-7 mm | 1.1e-5 px |
 
-   So the failure is entirely the detector on the rendered images: nothing in the scene, the
-   render's geometry, the dataset or the calibration's observability loses accuracy.
+   So the failure is entirely the detector: nothing in the scene, the render's geometry, the
+   dataset or the calibration's observability loses accuracy. (The noise-only seeds that first
+   stood here, 8 seeds at 0.0177 and 0.03 px per axis, are replaced by the 16-seed σ_t, σ_r of
+   the revised gate, at the top.)
 
-   **And with noise but no bias?** The same true pixels plus Gaussian noise, eight seeds each,
-   at σ = 0.0177 px per axis (0.025 px Euclidean, the detector's level on the six-camera rig) and
-   σ = 0.03 px per axis (0.042 px Euclidean):
-
-   | | σ per axis | hand-eye mm (gated), max | hand-eye °, max | over 0.01° | rig position, max | seeds passing the gate |
-   |---|---|---|---|---|---|---|
-   | large rings | 0.0177 px | 0.081 | 0.0098 | 0 of 8 | 0.069 mm | 8 of 8 |
-   | large rings | 0.03 px | 0.134 | 0.0167 | 6 of 8 | 0.113 mm | 2 of 8 |
-   | small rings | 0.0177 px | 0.072 | 0.0105 | 1 of 8 | 0.022 mm | 7 of 8 |
-   | small rings | 0.03 px | 0.122 | 0.0178 | 2 of 8 | 0.038 mm | 6 of 8 |
-
-   Eight views of three cameras meet 0.1 mm and 0.01° with unbiased noise at the six-camera
-   rig's detection level, but only just (the worst angle 0.0098°, and one small-ring seed at
-   0.0105°); at 0.03 px per axis they do not. The gate is marginal for this view count even
-   without the bias.
-
-   **Check B: how much of the detector's error is the ring's perspective.** For every detected
-   ring, the ring's outer edge (`r₃`) and inner edge (`r₀`) are sampled at 360 points in the
-   target plane, projected through the calibrated model (distortion included) at the view's
-   pose, and fitted with a conic. Three predictions of the detection's offset from the true
-   pixel: each ellipse's centre minus the projected centre, and the projective centre of the
-   two conics (the image of their common centre, exact under a homography) minus it. Against
-   the measured offsets (detection − true pixel), stacked over both axes:
-
-   | | rings | measured RMS | prediction RMS | correlation | slope | RMS left after the prediction |
-   |---|---|---|---|---|---|---|
-   | large rings, inner-edge ellipse | 1 239 | 0.0864 px | 0.0436 px | 0.53 | 1.02 | 0.0742 px |
-   | large rings, outer-edge ellipse | | | 0.183 px | 0.53 | 0.24 | 0.157 px (0.074 at its slope) |
-   | small rings, inner-edge ellipse | 2 963 | 0.0437 px | 0.0195 px | 0.49 | 1.08 | 0.0383 px |
-   | six-camera, inner-edge ellipse | 57 780 | 0.0242 px | 0.0072 px | 0.41 | 1.13 | 0.0228 px |
-
-   The projective centre of the two conics is off the projected centre by under 5e-5 px RMS on
-   all three (distortion is negligible across a ring), so a projective-centre estimator has no
-   perspective bias to leave here. The detector's error does contain the inner edge's
-   ellipse-centre offset, at slope 1.0–1.1 (against 0.24–0.28 for the outer edge's, which is the
-   same direction four times longer), as if the inner edge's perspective offset survived the
-   correction whole. That part is 26 % of the error's variance on the large
-   rings, 23 % on the small, 11 % on the six-camera rig. What is left after it, 0.074, 0.038 and
-   0.023 px RMS, is not perspective; it grows with the ring's size on the sensor (40, 26, 18 px)
-   and this check does not identify it.
+   **Check B: the ring's perspective** (measured before the cause above was found). For every
+   detected ring, the ring's outer and inner edges were projected through the calibrated model
+   and fitted with conics; the detection's offset from the true pixel was compared with each
+   ellipse's centre offset and with the projective centre of the two conics. The projective
+   centre is off the projected centre by under 5e-5 px RMS, so a projective-centre estimator
+   has no perspective bias to leave here. The inner edge's ellipse-centre offset correlated with
+   the detector's error at slope 1.0–1.1 (0.41–0.53 correlation), and was read then as a
+   quarter of its variance on the large rings. That reading is probably confounded with the
+   radial pull: both offsets grow towards the image's edge and lie roughly along the radius
+   there. It is not a separate cause.
 
    **What calibration-rs does about it.** The replay detects as the bench configuration does,
-   with `center_method = "photometric"` (`vision-calibration-detect` 1.1.0, ringgrid 0.19). That
-   sets ringgrid's `circle_refinement` to `Photometric`, which first recovers the projective
-   centre from the inner and outer conics (`ProjectiveCenter`, the correction for this bias) and
-   then fits each marker photometrically through the board homography refined locally;
-   calibration-rs keeps only the markers the fit refined. The correction is on; there is no
-   further switch. Its alternative, `center_method = "ellipse"` (projective centre, no
-   photometric fit), on the same large-ring images: detections 0.210 px RMS, replay reprojection
-   0.176 px, hand-eye 0.096 mm and 0.138°: worse on every count.
+   with `center_method = "photometric"` (`vision-calibration-detect` 1.1.0, ringgrid 0.19): the
+   projective centre from the inner and outer conics, then each marker fitted photometrically
+   through the board homography refined locally, without the camera's distortion. Its
+   alternative, `center_method = "ellipse"` (projective centre, no photometric fit), on the same
+   large-ring images: detections 0.210 px RMS, replay reprojection 0.176 px, hand-eye 0.096 mm
+   and 0.138°: worse on every count.
 
-   The gate is not relaxed; the replay reports what calibration-rs's detector does on this
+   No gate is relaxed by the replay; it reports what calibration-rs's detector does on this
    cell's images. With 8 views the hand-eye takes the bias whole.
-3. **The coded six-camera dataset.** `etendue real calibrate` with the bench's configuration
-   changes, with and without its device spec (`--device-spec`), and without the cover and blur
-   shift: the solve diverges (observability check failed; reprojection RMS about 4e20 px). `vcal
-   run` 1.1.0 diverges the same way. That is a calibration-rs finding on that dataset, for
-   upstream; there is no truth to replay.
+3. **The coded six-camera dataset.** First calibrated with the bench entry's configuration,
+   eye-to-hand, which is the wrong mode for this rig: the solve diverged (observability check
+   failed; reprojection RMS about 4e20 px), with `vcal run` 1.1.0 as with `etendue real
+   calibrate`, and this record called it "not measurable". Eye-in-hand it converges (20 views,
+   14 988 points, 0.169 px; calibration-rs's verdict warn: one view's mean residual above 3σ̂ in
+   two cameras), and its replay passes the original gate (0.0178 px, 0.066 mm, 0.0037°). The
+   only calibration-rs finding left is that the wrong mode failed with a reprojection RMS of
+   4e20 px instead of a typed reason. Its detections are 0.059–0.062 px from the true pixels,
+   more than the plain grid's (0.025–0.028 px) on the same rig, and almost all of it is bias
+   (repeatability 0.0044 px per axis against 0.043 px in all); its hand-eye error, 0.066 mm, is
+   165 σ_t yet under the absolute floor. What makes the coded grid's rings more biased here was
+   not investigated.
 4. **`kuka_1`** passes by 2 % on the reprojection RMS: calibration-rs's chessboard detector
    finds the replay's corners 0.098 px RMS from their true pixels, as noisy as the reprojection
    RMS itself. The real run's is 0.152 px.

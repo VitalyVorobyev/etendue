@@ -25,9 +25,17 @@ mod dataset;
 #[cfg(test)]
 mod diagnose;
 mod document;
+#[cfg(test)]
+mod geometry;
+#[cfg(test)]
+mod glare;
 mod images;
 mod patch;
 mod poses;
+#[cfg(test)]
+mod recalibrate;
+#[cfg(test)]
+mod repeatability;
 mod report;
 mod target;
 #[cfg(test)]
@@ -51,8 +59,9 @@ use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
 pub use cell::station_se3_rig;
 pub use document::{
-    AsCaptured, Auto, CELL_VERSION, CellOptics, CellRender, CellSurface, CellTarget, LightTable,
-    Noise, PhotometricCell, Placement, PlacementFrame, ReadCell, read_cell,
+    AsCaptured, Auto, CELL_VERSION, COVER_MIN_SAMPLES, CellOptics, CellRender, CellSurface,
+    CellTarget, LightTable, Noise, PhotometricCell, Placement, PlacementFrame, ReadCell,
+    cover_samples_note, read_cell,
 };
 pub use patch::{ReplayPatch, replay_patch};
 pub use poses::{StationCamera, StationGeometry};
@@ -295,6 +304,8 @@ pub fn replay(
     write(out, "photometric.json", &document)?;
 
     // The render, into the dataset folder.
+    let samples = options.samples.unwrap_or(cell.render.samples);
+    notes.extend(cover_samples_note(cell_cover.is_some(), samples));
     let data = out.join("dataset");
     render::run(
         &loaded,
@@ -302,7 +313,7 @@ pub fn replay(
         blender,
         &RenderOptions {
             output: data.clone(),
-            samples: options.samples.unwrap_or(cell.render.samples),
+            samples,
             seed: render::DEFAULT_SEED,
             cpu: options.cpu,
             supersample: render::DEFAULT_SUPERSAMPLE,

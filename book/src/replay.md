@@ -1,0 +1,196 @@
+# Replaying a real calibration
+
+A real calibration tells you what your cell is: each camera's model and pose on the rig, the
+hand-eye, where the target was. `etendue real replay` rebuilds that cell as a scene, lights it
+with a light table you choose, renders every view the robot took, and calibrates the images the
+way the real ones were. Because the replay's truth is the real calibration, every number it
+estimates can be checked.
+
+Use it to answer questions such as:
+- Does my pipeline recover a cell exactly when the images are ideal (the **closure**)?
+- What does a different light, surface or cover do to my detections and my calibration?
+- Is a target under glass still usable over this light, and with which calibration settings?
+
+## Running it
+
+First calibrate the real data and keep the run ([`real calibrate`](cli.md#real-calibrate)):
+
+```bash
+etendue real calibrate my_rig --config my_rig_config.toml --device-spec my_rig_spec.json -o runs/real
+```
+
+Then replay it in a cell:
+
+```bash
+etendue real replay runs/real --cell examples/cell_table.json -o runs/replay
+```
+
+- `--samples N` sets the render's samples per pixel (the cell's `render.samples` by default).
+- `--cover-model none | stated | estimate` sets how the replay's calibration treats a cover
+  (below).
+- `--cpu` renders on the CPU.
+
+The images of the real dataset must still be where `real calibrate` found them: the replay takes
+its views from the run's detections. Rendering needs Blender ([Installation](installation.md)).
+A replay renders every view of every camera, so it takes minutes: a 19-view, six-camera rig at
+256 samples per pixel renders in about 8 minutes on an Apple M4 Pro under a clear cover, and the
+calibration takes several minutes more. Under a cover, use at least 1 024 samples (about 35
+minutes for that rig, 50 with an anti-glare cover): see [Samples under a
+cover](#samples-under-a-cover).
+
+## What it builds
+
+- **The truth** is the real calibration: each camera's calibrated model, its pose on the rig,
+  the hand-eye and the target's pose, and the robot poses of the views the calibration used.
+- **The target** is the board of the real dataset, drawn where the calibration put it. A cell
+  may draw another board at the same place.
+- **The light** is an annular light table and, if you want, a uniform white surround. With
+  `"placement": "auto"` (rigs that look at a target the robot holds), the table lies under the
+  cameras with its hole on their mean axis, so they look up through the hole at the target. A
+  rig on the robot (eye-in-hand) takes the same table fixed to the rig:
+  `{"frame": "rig", "pose": …}`, the pose of that station in the rig. The report says how high
+  the target is above the table in each view and whether a view's target reaches below it.
+- **The images** are photometric renders: radiance from the table and the surface, through each
+  camera's lens and sensor, to digital numbers, with an automatic exposure per camera.
+- **The calibration** is the real run's: the same detector, the same workflow, the same
+  configuration changes and device spec.
+
+## The cell file
+
+```json
+{
+  "version": 1,
+  "table": { "inner_radius_m": 0.125, "outer_radius_m": 0.35, "power_w": 2.0, "placement": "auto" },
+  "ambient_radiance": 0,
+  "wavelength_nm": 405,
+  "lens_transmission": 0.9,
+  "sensor": { "pixel_pitch_m": 5e-6, "resolution": [640, 480], "well_depth_e": 20000, "read_noise_e": 7, "peak_qe": 0.5 },
+  "optics": { "f_number": 4 },
+  "exposure": { "type": "auto", "fill": 0.7, "min_s": 1e-5, "max_s": 0.1 },
+  "target": "as_captured",
+  "surface": "library/targets/eink_ed103tc2_antiglare.json",
+  "render": { "samples": 256, "bits": 8, "noise": "on" }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `table` | The light table: an annulus emitting upwards, its radii in metres and its total power in watts. `placement` is `"auto"` (under an eye-to-hand rig, as above) or `{"frame": "base" \| "rig", "pose": …}`. |
+| `ambient_radiance` | A uniform white surround, W/(m²·sr); 0 for the table alone. |
+| `wavelength_nm` | The light's wavelength: the sensor's quantum efficiency is taken there. |
+| `lens_transmission` | The lens's transmission, 0 to 1. |
+| `sensor` | A sensor inline, or a library sensor file. Its pixel pitch sets each camera's lens: a thin lens with the calibrated focal length. |
+| `optics` | The f-number; optionally the focus distance (by default the median distance to the target) and a pixel pitch other than the sensor's. |
+| `exposure` | `{"type": "fixed", "exposure_s": …}`, or automatic per camera: the exposure at which the brightest 0.1 % of a camera's pixels fill `fill` of the well, clamped to `[min_s, max_s]`. |
+| `target` | `"as_captured"` (the real board), or another board drawn at the same place. |
+| `surface` | The target's optics (white and black reflectance, a specular front, a cover) inline, or a library target's. |
+| `render` | Samples per pixel, the images' bit depth, and the sensor's noise (`"on"`, or `"off"` for a noise-free linear sensor). |
+
+The examples are `examples/cell_table.json` (an E-Ink target over the table),
+`examples/cell_table_cover.json` (the same under a 1.6 mm clear cover) and
+`examples/cell_closure.json` (the closure cell below). The file formats are in
+[File formats](formats.md); the light table, surfaces and covers in
+[Rendering](rendering.md#light-tables-surfaces-and-covers).
+
+## The report
+
+`replay_report.json` in the output folder holds:
+- **per camera**: its lens, its exposure (and whether it was clamped), the share of saturated
+  pixels, the paper and ink levels around the features with their Michelson contrast
+  `(W − B)/(W + B)`, the features found of those visible, and how far the detected features lie
+  from their true pixels (RMS);
+- **the calibration against its truth**: the reprojection RMS; per camera the focal lengths and
+  principal point, distortion, tilt and pose on the rig; the hand-eye in degrees and millimetres;
+  the target pose; an estimated cover's thickness;
+- **the hand-eye's two distances.** Eye-to-hand, the hand-eye's translation error carries its
+  rotation error times the distance from the robot base to the rig (the lever arm, also
+  reported). The rig's position error in the base, free of that lever arm, is reported beside it;
+- **the real run's residuals**, for comparison;
+- **why a calibration failed**, when it did: a failure is a result, not an error.
+
+The output folder also holds the scene, the ground truth, the render job, the images as a
+calibration-rs dataset and the replay's own calibration run, so you can re-render, re-detect or
+calibrate it with calibration-rs directly.
+
+## Closure
+
+With no cover and a noise-free sensor, a replay should give back its truth: the images are then
+as ideal as a render can make them, and every error is the detector's or the pipeline's. That is
+the closure check, reported with every such replay: reprojection RMS ≤ 0.1 px and hand-eye within
+0.1 mm and 0.01° of the truth. `examples/cell_closure.json` is a cell for it: a matte target
+lit by a uniform white surround (no table), a generic sensor, noise off.
+
+A replay that closes tells you the cell, the detector and the calibration agree. One that does
+not points at the detector on this cell's images: the report's detection RMS against the true
+pixels says by how much.
+
+With few views, a hand-eye error over those limits can still be what the views allow: etendue's
+own closure gate (G24.4) judges each pose set against its own uncertainty under the detector's
+random error, and counts what is beyond it as the detector's bias. One such bias is known: large
+rings on a strongly distorting lens have their centres pulled towards the image centre, so use
+smaller rings on such lenses.
+
+## Covers
+
+A protective cover over the target (a glass or plastic slab) changes the images in three ways:
+- it **shifts** every feature by refraction, by up to a few pixels at oblique views;
+- it **darkens** the print, as a wet surface is darker than a dry one;
+- it **mirrors** the light: about 4 % of the light table's radiance comes back off its top face,
+  a sharp image of the table on a clear cover, a blurred one on an anti-glare cover.
+
+The replay renders all three. `--cover-model` says what the calibration knows about the cover:
+
+| `--cover-model` | The calibration |
+|---|---|
+| `none` | ignores the cover; the poses and intrinsics absorb its shift |
+| `stated` (the default with a cover in the cell) | models a cover of the cell's thickness and refractive index |
+| `estimate` | models a cover of the cell's index and estimates its thickness, starting from the cell's |
+
+Where the table's mirror image falls on the target, and why the print is darker, is in
+[The camera equation](models/photometry.md#a-cover-over-the-light-table).
+
+### What a cover does over the light table
+
+A six-camera rig on the robot, the recommended table (125–350 mm, 2 W) fixed under it, looking
+up through the hole at an E-Ink ring grid 0.11–0.19 m above it, replayed under no cover, a 0.7 mm
+and a 1.6 mm clear cover and a 1.6 mm anti-glare cover:
+
+- **With the cover stated or estimated, every cover calibrates as well as the bare target**:
+  the hand-eye within 0.018–0.022 mm and 0.0023–0.0045° of the truth under a cover, 0.023 mm
+  and 0.0043° bare.
+- **Ignoring the cover costs the most.** Its refraction goes into the focal lengths (up to 2.7 px
+  off for 1.6 mm) and the poses: the hand-eye 0.02–0.05°, 6 to 24 times the modelled
+  cover's. `estimate` recovers a clear cover's thickness to within 1 %.
+- **The cost of a clear cover is features.** About 43 % of the target lies in the table's mirror
+  image on this station; there fewer rings are found (62–63 % of those visible, 70 % bare), and
+  overall 66–67 % against 72 %. The rings that are found are found as accurately as elsewhere.
+- **An anti-glare cover loses no features**: its finish spreads the table's image thin. Its
+  contrast is the lowest, and it calibrated as well as the bare target.
+- **The automatic exposure follows the glare**: under a cover it is set by the bright mirror
+  image, so the print ends about a sixth darker than bare.
+- **A plain ring grid can be misassigned where the glare's edge crosses its anchor.** In one view
+  of the 1.6 mm clear cover the edge of the table's mirror image runs across the grid's anchor
+  dots, and the detector anchored the grid wrongly in 3 of 10 renders of it (and not at all in
+  5): every ring of that image was assigned to the wrong ring, and that one image stopped the
+  calibration. More samples did not help. A coded ring grid needs no anchor: the same rig's
+  coded target under the same cover found no wrong ring and calibrated as bare, so it is the
+  safer target under a cover.
+
+### Samples under a cover
+
+Light reaches a covered print only through the glass, which a path tracer samples poorly: at 256
+samples per pixel a covered render's paper is about 10 % noise per pixel, ten times a real
+sensor's, and the detections are about 0.06 px from the truth against 0.03 bare. The noise halves
+for every four times the samples:
+
+| Samples per pixel | Paper noise per pixel | Detection error (RMS) |
+|---|---|---|
+| 256 | 10 % | 0.058 px |
+| 1 024 | 5 % | 0.037 px |
+| 4 096 | 2.6 % | 0.025 px |
+| 16 384 | 1.4 % | 0.024 px (the bare target's) |
+
+Replay a covered cell at 1 024 samples or more (`examples/cell_table_cover.json` does; the report
+notes a covered cell rendered with fewer). A failed calibration under a cover is worth a look at
+the report's detections first: a whole image of misassigned rings (above) is not a sample-count
+problem.

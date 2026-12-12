@@ -446,7 +446,8 @@ Rebuilds the cell of a real calibration, lights it, renders it at every recorded
 calibrates the images the way the real ones were. The question it answers: if the cell were
 exactly what its calibration says, and lit and printed as `cell.json` says, what would its
 calibration give? `<run>` is the folder `real calibrate` kept; the dataset's images must still be
-where it found them (the views are read from its detection cache).
+where it found them (the views are read from its detection cache). [Replaying a real
+calibration](replay.md) is the guide: the cell, the report, closure and covers.
 
 - **The truth** is the real calibration: each camera's calibrated model (`params` as calibrated,
   aspect and Scheimpflug tilt included), its pose on the rig, the hand-eye, the target's pose and
@@ -503,8 +504,12 @@ The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
 `sensor` is a sensor part inline or a library file; `surface` a surface (white and black
 reflectance, a specular interface, a cover) inline or a library target part's. `optics` may also
 give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). `examples/cell_table.json`
-is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5,
-and `examples/cell_closure.json` the noise-free, ambient-lit cell of gate G24.4.
+is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5
+rendered at 1 024 samples per pixel, and `examples/cell_closure.json` the noise-free, ambient-lit
+cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples (its own or
+`--samples`) is noted in the report's `notes`: under a cover the render's noise is several times a
+sensor's below that (about 10 % per pixel at 256), so the cell's contrast, detection rate and
+detection error are the render's. (A misassigned image does not depend on the samples: G24.5.)
 
 The output folder:
 

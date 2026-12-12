@@ -203,6 +203,28 @@ fn bits() -> u32 {
     8
 }
 
+/// The fewest samples per pixel a covered cell renders cleanly with: light reaches a print under
+/// a cover only through the glass, which Cycles samples poorly, and below this the render's
+/// noise is several times a sensor's (about 10 % per pixel at 256), so the cell's photometric
+/// numbers (contrast, detection rate, detection error) are the render's, not the cell's (G24.5,
+/// `docs/measurements/g24_5_cover_study.md`). A misassigned image is not a sample-count effect.
+pub const COVER_MIN_SAMPLES: u32 = 1024;
+
+/// The note a replay's report carries when a cell with a cover renders with fewer than
+/// [`COVER_MIN_SAMPLES`] samples per pixel; `None` otherwise.
+#[must_use]
+pub fn cover_samples_note(covered: bool, samples: u32) -> Option<String> {
+    (covered && samples < COVER_MIN_SAMPLES).then(|| {
+        format!(
+            "the cell has a cover and renders with {samples} samples per pixel: under a cover the \
+             render's noise is several times a sensor's below {COVER_MIN_SAMPLES} (about 10 % per \
+             pixel at 256), so its contrast, detection rate and detection error are the \
+             render's, not the cell's; replay with `--samples {COVER_MIN_SAMPLES}` or more for \
+             those"
+        )
+    })
+}
+
 /// A sensor's temporal noise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -349,6 +371,17 @@ mod tests {
     }
 
     #[test]
+    fn a_covered_cell_below_the_cover_samples_is_noted() {
+        assert!(
+            cover_samples_note(true, 256)
+                .unwrap()
+                .contains("--samples 1024")
+        );
+        assert!(cover_samples_note(true, COVER_MIN_SAMPLES).is_none());
+        assert!(cover_samples_note(false, 256).is_none());
+    }
+
+    #[test]
     fn the_example_cells_read() {
         let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let table = read_cell(&examples.join("cell_table.json")).unwrap();
@@ -356,6 +389,7 @@ mod tests {
         assert!(table.surface.cover.is_none());
         let cover = read_cell(&examples.join("cell_table_cover.json")).unwrap();
         assert_eq!(cover.surface.cover.unwrap().thickness_m, 0.0016);
+        assert_eq!(cover.cell.render.samples, COVER_MIN_SAMPLES);
         let closure = read_cell(&examples.join("cell_closure.json")).unwrap();
         assert_eq!(closure.cell.render.noise, Noise::Off);
         assert!(closure.surface.cover.is_none());
