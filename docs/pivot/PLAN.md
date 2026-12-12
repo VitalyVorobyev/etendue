@@ -24,6 +24,46 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
+| P24a–c | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers (below) | G24.1–G24.3 pass |
+
+### P24 — Renders as an absolute photometric simulation of a real cell
+
+**Why.** A render was a picture of the right geometry with made-up light. P24 makes it a
+measurement: radiance from a physical light and surface, through the lens and the sensor, to
+digital numbers, so that a real cell's images can be predicted, and a real calibration replayed
+under light it did not have.
+
+- **P24a — calibration-rs 1.1.0** (#105). CI gates, G0.1, G2.1 pass; R1, T1, G20e pass
+  ([record](../measurements/calibration_rs_1_1_0.md)).
+- **P24b — scene photometry** (#104): surfaces (white and black reflectance, a specular
+  interface, a cover), lights with a shape and a power, in the scene documents.
+- **P24c-2 — the camera equation** (#106): `etendue render --photometric`, a sensor part behind
+  the lens, radiance to electrons with the falloff, automatic exposure. **G24.2 pass** (worst
+  0.023 % on renders).
+- **P24c-1 — the light table, materials and the cover in the render** (#107). **G24.1 pass**
+  (worst 0.072 %); **G24.3 pass** ((i) 0.0303 px at 256 samples, (ii) +0.01 %).
+- **P24d — `etendue real replay`** (`p24d/real-replay`, in review). A real run's calibration
+  rebuilt as a scene (cameras as calibrated, the manifest's board in calibration-rs's target
+  frame, the robot as its recorded poses, ADR 0003 amendment), lit by a light table and a cell
+  file (`PhotometricCell`, `examples/cell_table*.json`), rendered photometrically (each camera a
+  thin lens of its calibrated focal length, `optics::equivalent`), written as a calibration-rs
+  dataset and calibrated the way the real data was (`real calibrate --config/--device-spec`,
+  the cover per `--cover-model`). `replay_report.json`: levels, contrast and detections per
+  camera, the calibration against its truth, the real run's residuals.
+  - **G24.4** ([record](../measurements/g24_4_replay_closure.md)): closure with no cover and no
+    noise (≤ 0.1 px, ≤ 0.1 mm, ≤ 0.01°). **PASS** on `kuka_1` (0.0977 px, 0.087 mm, 0.0017°)
+    and the six-camera tilted rig (0.019 px, 0.053 mm, 0.0045°). **FAIL** on the three-camera
+    rig: 0.293 mm with large rings, 0.0181° with small. Its detector is biased by 0.04–0.09 px on
+    those rings, and 8 views do not average it out. The coded six-camera dataset has no truth:
+    calibration-rs 1.1.0 diverges on it (`vcal run` too).
+  - Characterisation (no gate), the six-camera rig in `examples/cell_table.json`. The station
+    puts its cameras 66 mm off the table's axis, looking up through the hole, and the target
+    112–157 mm above the table. With no cover: Michelson 0.57, detections 0.025 px, hand-eye
+    0.050 mm and 0.0045°, noise on. Under the 1.6 mm clear cover, each view mirrors the table and
+    the calibration fails at Zhang's initialisation, the cover stated or ignored: a prediction
+    for P24f.
+- **Next:** P24e, the studio's replay panel; P24f, a cover study (stated, estimated and ignored
+  covers over the light table).
 
 ### P22a — Robot self-occlusion
 
