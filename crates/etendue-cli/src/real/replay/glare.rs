@@ -8,8 +8,9 @@
 //! it. The ray is taken from the camera's entrance pupil (the replay's camera frame) to the point
 //! `thickness` above the feature along the target's normal; the refraction moves where the ray
 //! meets the top face by at most `t·tan θ`, about a millimetre, against a table hundreds of
-//! millimetres wide. The table is the station's (`placement: auto`): `z = 0`, centred on the
-//! origin. With `ETENDUE_GLARE_LOBE_DEG` the reflected ray is widened by that half-angle: a
+//! millimetres wide. The table is the station's, fixed to the rig: `z = 0` of the frame with the
+//! capture's entrance-pupil centroid at its origin and the cameras' mean axis along +Z, as
+//! `placement: auto` puts it, or a rig-frame placement at the same pose (an eye-in-hand rig). With `ETENDUE_GLARE_LOBE_DEG` the reflected ray is widened by that half-angle: a
 //! feature is in the glare when any ray within it reaches the annulus (an anti-glare lobe).
 //!
 //! Printed, per camera and over all cameras: the features expected (visible in the ground
@@ -31,7 +32,7 @@ use std::path::{Path, PathBuf};
 use etendue_synth::dataset::GroundTruth;
 use etendue_synth::images::read_png_raw;
 use etendue_synth::sensor::RawImage;
-use nalgebra::{Point3, Vector3};
+use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::{Detection, detection_detail};
@@ -44,6 +45,19 @@ use crate::load::read_json;
 
 /// A detection this far (px) from its true pixel is a gross mismatch.
 const GROSS_PX: f64 = 1.0;
+
+/// The station of a capture's cameras (each at its entrance pupil), from the world: their
+/// centroid at the origin, their mean optical axis along +Z (as `cell::station_se3_rig`).
+fn station_se3_world<'a>(cameras: impl Iterator<Item = &'a Isometry3<f64>>) -> Isometry3<f64> {
+    let (mut sum, mut axis, mut n) = (Vector3::zeros(), Vector3::zeros(), 0.0);
+    for c in cameras {
+        sum += c.translation.vector;
+        axis += c.rotation * Vector3::z();
+        n += 1.0;
+    }
+    let rotation = UnitQuaternion::rotation_between(&axis, &Vector3::z()).unwrap();
+    Isometry3::from_parts(Translation3::from(-(rotation * (sum / n))), rotation)
+}
 
 /// Whether the ray from `eye` to `point` (world), reflected about the unit `normal` at `point`,
 /// meets the plane `z = 0` within the annulus `[inner, outer]`, or (with `half_angle > 0`) comes
@@ -145,10 +159,6 @@ fn glare_and_detections() {
         .ok()
         .map_or(0.0, |s| s.parse::<f64>().unwrap().to_radians());
     let report: ReplayReport = read_json(&out.join(super::REPLAY_REPORT), "replay report").unwrap();
-    assert!(
-        report.station.is_some(),
-        "the glare needs the station frame"
-    );
     let table = [
         report.cell.table.inner_radius_m,
         report.cell.table.outer_radius_m,
@@ -175,13 +185,19 @@ fn glare_and_detections() {
     let cams = gt.cameras.len();
     let mut per_camera = vec![Tally::default(); cams];
     let mut views: Vec<(f64, usize, usize, usize)> = Vec::new();
+    let mut heights = Vec::new();
+    let mut max_tilt = 0.0_f64;
     for capture in &gt.captures {
-        let normal = capture.world_se3_target.rotation * Vector3::z();
+        let station = station_se3_world(capture.views.iter().map(|v| &v.world_se3_camera));
+        let station_se3_target = station * capture.world_se3_target;
+        let normal = station_se3_target.rotation * Vector3::z();
+        heights.push(station_se3_target.translation.z);
+        max_tilt = max_tilt.max(normal.z.abs().clamp(0.0, 1.0).acos());
         for (c, view) in capture.views.iter().enumerate() {
             if !root.join(&view.image).is_file() {
                 continue;
             }
-            let eye = Point3::from(view.world_se3_camera.translation.vector);
+            let eye = Point3::from((station * view.world_se3_camera).translation.vector);
             let mut glare: HashMap<usize, bool> = HashMap::new();
             for p in view
                 .points
@@ -189,7 +205,7 @@ fn glare_and_detections() {
                 .filter(|p| p.visible() && p.pixel.is_some())
             {
                 let [x, y] = gt.target.points[p.point].position_m;
-                let at = capture.world_se3_target * Point3::new(x, y, lift);
+                let at = station_se3_target * Point3::new(x, y, lift);
                 glare.insert(p.point, mirrors_table(&eye, &at, &normal, table, lobe));
             }
             let mut t = Tally::default();
@@ -264,6 +280,14 @@ fn glare_and_detections() {
             per_camera[c].add(&t);
         }
     }
+    heights.sort_by(f64::total_cmp);
+    println!(
+        "station: target {:.3} / {:.3} / {:.3} m above the table (min / median / max), tilted up to {:.1}°",
+        heights[0],
+        heights[heights.len() / 2],
+        heights[heights.len() - 1],
+        max_tilt.to_degrees()
+    );
     println!(
         "glare: table {:.3}–{:.3} m, cover {lift} m, lobe half-angle {:.1}°",
         table[0],
