@@ -34,6 +34,8 @@ mod patch;
 mod poses;
 #[cfg(test)]
 mod recalibrate;
+#[cfg(test)]
+mod repeatability;
 mod report;
 mod target;
 #[cfg(test)]

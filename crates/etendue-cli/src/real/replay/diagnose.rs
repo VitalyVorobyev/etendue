@@ -6,9 +6,14 @@
 //! - [`gt_pixel_closure`] (check A): the replay calibrated exactly as [`super::replay`] does it
 //!   (the run's configuration and device spec, the replay's detection cache), but each feature the
 //!   detector found carries its ground-truth pixel instead of the detector's, optionally with
-//!   Gaussian noise (`ETENDUE_REPLAY_NOISE_PX` per axis, `ETENDUE_REPLAY_SEEDS` seeds): same
-//!   views, same features, same geometry. `ETENDUE_REPLAY_PIXELS=detector` keeps the detector's
-//!   pixels, which must give the replay's own closure.
+//!   Gaussian noise (`ETENDUE_REPLAY_NOISE_PX` per axis, `ETENDUE_REPLAY_SEEDS` seeds, 16 by
+//!   default): same views, same features, same geometry. `ETENDUE_REPLAY_NOISE_PX=repeat` takes
+//!   the replay's random detection error, its repeatability against a second render
+//!   (`ETENDUE_REPLAY_PAIR`, [`super::repeatability`]); the seeds' RMS hand-eye errors are then
+//!   the pose set's noise-driven σ_t, σ_r of gate G24.4 (ii). `auto` takes the replay's whole
+//!   detection error instead (its report's detections against true pixels, pooled over the
+//!   cameras, /√2 per axis): an upper bound, as if all of it were noise. `ETENDUE_REPLAY_PIXELS=detector` keeps the detector's pixels, which
+//!   must give the replay's own closure.
 //! - [`centre_bias`] (check B): each detected ring's error (detection − ground truth, the
 //!   projection of the ring's centre) against what the ring's projection predicts: the centre of
 //!   the ellipse fitted to its projected outer and inner edges (360 points each through the
@@ -36,17 +41,18 @@ use crate::progress::Control;
 use crate::real::run::calibrate_cached;
 
 /// A replay on disk.
-struct Replay {
+pub(super) struct Replay {
     real: RealRun,
-    data: PathBuf,
+    out: PathBuf,
+    pub(super) data: PathBuf,
     source: DatasetSource,
-    spec: DatasetSpec,
-    gt: GroundTruth,
-    target: ReplayTarget,
-    detections: PathBuf,
+    pub(super) spec: DatasetSpec,
+    pub(super) gt: GroundTruth,
+    pub(super) target: ReplayTarget,
+    pub(super) detections: PathBuf,
 }
 
-fn open() -> Option<Replay> {
+pub(super) fn open() -> Option<Replay> {
     let (Ok(out), Ok(run)) = (
         std::env::var("ETENDUE_REPLAY_OUT"),
         std::env::var("ETENDUE_REPLAY_RUN"),
@@ -67,6 +73,7 @@ fn open() -> Option<Replay> {
         },
         gt: read_json(&out.join("gt.json"), "ground truth").unwrap(),
         detections: out.join("run").join(DETECTIONS),
+        out,
         data,
         spec,
         target,
@@ -147,7 +154,9 @@ impl DetectionCache for Substituted<'_> {
     }
 }
 
-fn calibrate(r: &Replay, pixels: Option<Pixels>, label: &str) {
+/// Calibrates as the replay does with `pixels`, prints the errors against the truth and returns
+/// the hand-eye's `[mm, °]` and the rig position's mm (`None`: the calibration failed).
+fn calibrate(r: &Replay, pixels: Option<Pixels>, label: &str) -> Option<[f64; 3]> {
     let cache = Substituted {
         inner: FsDetectionCache::new(&r.detections),
         pixels,
@@ -180,9 +189,30 @@ fn calibrate(r: &Replay, pixels: Option<Pixels>, label: &str) {
                  hand-eye {:.3e} mm {:.3e}° (rig position {:.3e} mm); worst focal error {:.3e} px",
                 c.residuals.rms_px, c.handeye[1], c.handeye[0], c.handeye_position_mm, focal
             );
+            Some([c.handeye[1], c.handeye[0], c.handeye_position_mm])
         }
-        Err(e) => println!("{label}: {used} features; calibration failed: {e:#}"),
+        Err(e) => {
+            println!("{label}: {used} features; calibration failed: {e:#}");
+            None
+        }
     }
+}
+
+/// The replay's detection error per axis: its report's per-camera RMS of the detections
+/// against their true pixels, pooled by feature count, over √2.
+fn detection_sigma(r: &Replay) -> f64 {
+    let report: serde_json::Value = read_json(&r.out.join("replay_report.json"), "report").unwrap();
+    let (mut ss, mut n) = (0.0, 0.0);
+    for c in report["cameras"].as_array().unwrap() {
+        if let (Some(rms), Some(k)) = (
+            c["detection_rms_px"].as_f64(),
+            c["features_detected"].as_f64(),
+        ) {
+            ss += rms * rms * k;
+            n += k;
+        }
+    }
+    (ss / n / 2.0).sqrt()
 }
 
 fn tempdir() -> PathBuf {
@@ -199,24 +229,44 @@ fn gt_pixel_closure() {
         calibrate(&r, None, "detector pixels");
         return;
     }
-    let sigma: f64 = std::env::var("ETENDUE_REPLAY_NOISE_PX").map_or(0.0, |s| s.parse().unwrap());
+    let sigma: f64 = match std::env::var("ETENDUE_REPLAY_NOISE_PX").as_deref() {
+        Err(_) => 0.0,
+        Ok("auto") => detection_sigma(&r),
+        Ok("repeat") => {
+            let pair = std::env::var("ETENDUE_REPLAY_PAIR").expect("ETENDUE_REPLAY_PAIR");
+            super::repeatability::repeatability(&r, Path::new(&pair))[0]
+        }
+        Ok(s) => s.parse().unwrap(),
+    };
     if sigma == 0.0 {
         calibrate(&r, Some(pixels(&r, None)), "ground-truth pixels");
         return;
     }
-    let seeds: u64 = std::env::var("ETENDUE_REPLAY_SEEDS").map_or(5, |s| s.parse().unwrap());
+    let seeds: u64 = std::env::var("ETENDUE_REPLAY_SEEDS").map_or(16, |s| s.parse().unwrap());
+    let mut errors = Vec::new();
     for seed in 0..seeds {
         let noise = ObservationNoise {
             pixel_sigma_px: sigma,
             seed,
             ..ObservationNoise::default()
         };
-        calibrate(
+        errors.extend(calibrate(
             &r,
             Some(pixels(&r, Some(noise))),
-            &format!("ground truth + {sigma} px/axis, seed {seed}"),
-        );
+            &format!("ground truth + {sigma:.4} px/axis, seed {seed}"),
+        ));
     }
+    let rms = |i: usize| {
+        (errors.iter().map(|e: &[f64; 3]| e[i] * e[i]).sum::<f64>() / errors.len() as f64).sqrt()
+    };
+    println!(
+        "σ {sigma:.4} px/axis, {} of {seeds} seeds calibrated: RMS hand-eye σ_t {:.4} mm, σ_r \
+         {:.5}°, rig position {:.4} mm",
+        errors.len(),
+        rms(0),
+        rms(1),
+        rms(2)
+    );
 }
 
 /// The conic through `points` (least squares, Hartley-normalised).
