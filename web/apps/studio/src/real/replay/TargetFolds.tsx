@@ -48,7 +48,8 @@ export function TargetFold({
     list.find((p) => p.ref === fileRef)?.ref ?? (surface ? list.find((p) => same(p.surface, surface))?.ref : undefined);
   const target = cell.target ?? "as_captured";
   const cover = surface?.cover ?? null;
-  const summary = `${preset ? (list.find((p) => p.ref === preset)?.name ?? preset) : "custom"}${cover ? ` · cover ${mm(cover.thickness_m, 1)}` : ""}`;
+  const presetName = preset ? (list.find((p) => p.ref === preset)?.name ?? preset) : "Custom";
+  const summary = `${preset ? presetName : "custom"}${cover ? ` · cover ${mm(cover.thickness_m, 1)}` : ""}`;
   return (
     <Fold title="Target and surface" summary={summary} testId="cell-target">
       <Grid>
@@ -61,24 +62,25 @@ export function TargetFold({
           As captured: the dataset's own board, where the calibration put it. The studio has no editor for a cell's own
           print (a calibration-rs board); a cell file that has one keeps it.
         </p>
+        <Row label="surface">
+          <div className="min-w-0" title={presetName}>
+            <Select
+              aria-label="Surface preset"
+              className="min-w-0 [&>span]:truncate [&>span]:whitespace-nowrap"
+              value={preset ?? CUSTOM}
+              disabled={disabled}
+              options={[
+                ...(preset ? [] : [{ value: CUSTOM, label: "Custom" }]),
+                ...list.map((p) => ({ value: p.ref, label: p.name })),
+              ]}
+              onValueChange={(ref) => {
+                const p = list.find((x) => x.ref === ref);
+                if (p) set(setSurface(cell, p.surface));
+              }}
+            />
+          </div>
+        </Row>
       </Grid>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-fg-muted">surface</span>
-        <Select
-          aria-label="Surface preset"
-          className="w-full"
-          value={preset ?? CUSTOM}
-          disabled={disabled}
-          options={[
-            ...(preset ? [] : [{ value: CUSTOM, label: "Custom" }]),
-            ...list.map((p) => ({ value: p.ref, label: p.name })),
-          ]}
-          onValueChange={(ref) => {
-            const p = list.find((x) => x.ref === ref);
-            if (p) set(setSurface(cell, p.surface));
-          }}
-        />
-      </div>
       {file !== null && (
         <p className="text-[11px] text-fg-muted" data-testid="cell-surface-file">
           {surface === undefined

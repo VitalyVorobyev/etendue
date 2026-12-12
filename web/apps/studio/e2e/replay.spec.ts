@@ -162,7 +162,12 @@ test("a browser edits and saves a replay's cell, and cannot replay", async ({ pa
   await inner.press("Enter");
   await expect(panel.getByRole("alert")).toHaveCount(0);
   // The surface, the E-Ink panel of the library, shown from its file.
-  await expect(panel.getByRole("combobox", { name: "Surface preset" })).toContainText("E-Ink ED103TC2");
+  const preset = panel.getByRole("combobox", { name: "Surface preset" });
+  await expect(preset).toContainText("E-Ink ED103TC2");
+  // One line, cut short; the whole name in its tooltip.
+  const box = (await preset.boundingBox())!;
+  expect(box.height).toBeLessThan(40);
+  await expect(panel.locator("div[title^='E-Ink ED103TC2']")).toHaveCount(1);
   await shot(page, "replay-browser-cell");
   // Saved, the cell is the example's with the one edit, in metres.
   const download = page.waitForEvent("download");
@@ -230,6 +235,8 @@ test("a kept replay shows again: its images with detections, its report beside t
     `${DATASETS}/demo_rig/replays/table/dataset/images/cam0/0000.png`,
   );
   await expect(page.getByTestId("replay-view-stats")).toContainText("12 of 12 points detected");
+  // A replay's image opens fit to the pane, however small it is.
+  await expect(page.getByRole("application", { name: "cam0 replay image" })).toHaveAttribute("data-fit", /.*/);
   const marks = page.getByTestId("replay-marks");
   expect(Number(await marks.getAttribute("data-marks"))).toBeGreaterThan(12);
   await shot(page, "replay-kept");
@@ -240,6 +247,7 @@ test("a kept replay shows again: its images with detections, its report beside t
   await page.getByRole("combobox", { name: "Replay camera" }).click();
   await page.getByRole("option", { name: "cam1" }).click();
   await expect(page.getByTestId("replay-image")).toHaveAttribute("src", /cam1\/0002\.png$/);
+  await expect(page.getByRole("application", { name: "cam1 replay image" })).toHaveAttribute("data-fit", /.*/);
   // The true points alone.
   await page.getByRole("button", { name: "Detections and residuals" }).click();
   await expect(marks).toHaveAttribute("data-marks", "12");

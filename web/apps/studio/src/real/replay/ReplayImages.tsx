@@ -50,12 +50,16 @@ export function ReplayImages({
   const [index, setIndex] = useState(0);
   const [layers, setLayers] = useState<Layers>({ truth: true, detected: true });
   const [scale, setScale] = useState(100);
-  const [view, setView] = useState<StageView | null>(null);
+  // The zoom is kept from view to view of a camera, so one spot can be compared across views; a
+  // camera or a replay of its own opens fit.
+  const [zoom, setZoom] = useState<{ key: string; view: StageView } | null>(null);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const rms = useMemo(() => residualRms(images ?? []), [images]);
   const mine = useMemo(() => (images ?? []).filter((i) => i.camera === camera), [images, camera]);
   const k = Math.min(index, Math.max(0, mine.length - 1));
   const image: ReplayImage | undefined = mine[k];
+  const stageKey = `${shown.folder}|${camera}|${image?.size.join("x") ?? ""}`;
+  const view = zoom?.key === stageKey ? zoom.view : null;
   const marks = useMemo(() => (image ? imageMarks(image, layers, scale, rms) : []), [image, layers, scale, rms]);
 
   if (images === null) {
@@ -127,7 +131,8 @@ export function ReplayImages({
         <ImageStage
           image={{ width: image.size[0], height: image.size[1] }}
           view={view}
-          onView={setView}
+          onView={(v) => setZoom({ key: stageKey, view: v })}
+          initialView="fit"
           onHover={setCursor}
           label={`${camera} replay image`}
           className="min-h-0 flex-1"
