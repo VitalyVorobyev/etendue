@@ -1,7 +1,8 @@
 //! A replay's images as the studio shows them (P24e): each camera's rendered image at each view,
 //! the true pixels of the target points it sees (`gt.json`), the features calibration-rs's
-//! detector found in it (read back from the replay run's detection cache, which the replay filled),
-//! and, when the replay's calibration ran, where the estimate projects each of them.
+//! detector found in it (read back from the replay run's detection cache, which the replay filled
+//! with every image's detection and its detail), and, when the replay's calibration ran, where the
+//! estimate projects each of them. Reading them detects nothing and writes nothing.
 //!
 //! A residual of the replay's run (`run/report.json`) names its view by calibration-rs's index of
 //! the views it kept, not the image, so it is paired with its feature by the observed pixel,
@@ -14,8 +15,10 @@ use anyhow::{Context, Result};
 use etendue_synth::dataset::{GroundTruth, GtView};
 use serde::Serialize;
 use vision_calibration_dataset::DatasetSpec;
-use vision_calibration_detect::FsDetectionCache;
-use vision_calibration_pipeline::dataset_runner::{Detection, detection_detail};
+use vision_calibration_detect::{
+    CacheError, CacheKey, CachedFeatures, DetectionCache, DetectionDetail, FsDetectionCache,
+};
+use vision_calibration_pipeline::dataset_runner::{Detection, cached_detection, detection_detail};
 
 use super::dataset::MANIFEST;
 use super::report::{REPLAY_REPORT, ReplayReport};
@@ -58,8 +61,9 @@ pub struct DetectedFeature {
 ///
 /// # Errors
 ///
-/// A replay folder without its report, ground truth or dataset, or an image that cannot be read
-/// or detected.
+/// A replay folder without its report, ground truth or dataset; a camera of the ground truth that
+/// is not the dataset's in its place; an image that cannot be read, or whose detection and its
+/// detail are not in the replay's detection cache.
 pub fn replay_images(output: &Path) -> Result<Vec<ReplayImage>> {
     let report: ReplayReport = read_json(&output.join(REPLAY_REPORT), "replay report")?;
     let gt: GroundTruth = read_json(&output.join("gt.json"), "ground truth")?;
@@ -79,27 +83,31 @@ pub fn replay_images(output: &Path) -> Result<Vec<ReplayImage>> {
         Vec::new()
     };
     let projected = Projections::new(&residuals);
-    let cache = FsDetectionCache::new(run.join(DETECTIONS));
+    let cache = ReadOnly(FsDetectionCache::new(run.join(DETECTIONS)));
     let mut out = Vec::new();
     for (camera, id) in spec.cameras.iter().map(|c| &c.id).enumerate() {
-        let size = gt
+        let gt_camera = gt
             .cameras
             .get(camera)
-            .with_context(|| format!("the ground truth has no camera {id}"))?
-            .resolution;
+            .with_context(|| format!("the ground truth has no camera {id}"))?;
+        anyhow::ensure!(
+            &gt_camera.id == id,
+            "the ground truth's camera {camera} is {}, the dataset's {id}",
+            gt_camera.id
+        );
+        let size = gt_camera.resolution;
         for capture in &gt.captures {
             let view = capture
                 .views
                 .get(camera)
                 .with_context(|| format!("capture {} has no camera {id}", capture.id))?;
-            let detail = detection_detail(
-                &spec,
-                &data,
-                camera,
-                Path::new(&view.image),
-                Detection::Cached(&cache),
-            )
-            .with_context(|| format!("detecting {}", view.image))?;
+            anyhow::ensure!(
+                &view.camera == id,
+                "capture {}: its view {camera} is camera {}, the dataset's {id}",
+                capture.id,
+                view.camera
+            );
+            let detail = cached_detail(&spec, &data, camera, &view.image, &cache)?;
             out.push(ReplayImage {
                 camera: id.clone(),
                 capture: capture.id.clone(),
@@ -118,6 +126,43 @@ pub fn replay_images(output: &Path) -> Result<Vec<ReplayImage>> {
         }
     }
     Ok(out)
+}
+
+/// The detection of `image` (camera `camera`'s) and its detail, as the replay's cache holds them.
+fn cached_detail(
+    spec: &DatasetSpec,
+    data: &Path,
+    camera: usize,
+    image: &str,
+    cache: &ReadOnly,
+) -> Result<DetectionDetail> {
+    let path = Path::new(image);
+    let held = cached_detection(spec, data, camera, path, cache)
+        .with_context(|| format!("reading the detection of {image}"))?;
+    anyhow::ensure!(
+        held.is_some_and(|h| h.detail_outcome.is_some()),
+        "{image}: its detection is not in the replay's detection cache"
+    );
+    // Held with its detail, so this reads the cache and detects nothing.
+    detection_detail(spec, data, camera, path, Detection::Cached(cache))
+        .with_context(|| format!("reading the detection of {image}"))
+}
+
+/// A detection cache that is read and never written.
+struct ReadOnly(FsDetectionCache);
+
+impl DetectionCache for ReadOnly {
+    fn get(&self, key: &CacheKey) -> Result<Option<CachedFeatures>, CacheError> {
+        self.0.get(key)
+    }
+
+    fn put(&self, _: &CacheKey, _: &CachedFeatures) -> Result<(), CacheError> {
+        Ok(())
+    }
+
+    fn get_detail(&self, key: &CacheKey) -> Result<Option<DetectionDetail>, CacheError> {
+        self.0.get_detail(key)
+    }
 }
 
 /// The true pixels of the points `view` sees.
@@ -192,9 +237,45 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_replays_cache_is_read_and_never_written() {
+        let dir = std::env::temp_dir().join(format!("etendue-views-{}", std::process::id()));
+        let root = dir.join("detections");
+        let key = CacheKey::from_inputs(b"image", "chessboard", &serde_json::json!({}));
+        let features = CachedFeatures::new(Vec::new());
+        FsDetectionCache::new(&root).put(&key, &features).unwrap();
+        let before = files(&root);
+        let other = CacheKey::from_inputs(b"another image", "chessboard", &serde_json::json!({}));
+        let cache = ReadOnly(FsDetectionCache::new(&root));
+        cache.put(&other, &features).unwrap();
+        assert_eq!(files(&root), before);
+        assert!(cache.get(&key).unwrap().is_some());
+        assert!(cache.get(&other).unwrap().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Every file under `dir`, with its length and modification time.
+    fn files(dir: &Path) -> Vec<(std::path::PathBuf, u64, std::time::SystemTime)> {
+        let mut out = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let path = e.unwrap().path();
+                let meta = std::fs::metadata(&path).unwrap();
+                if meta.is_dir() {
+                    stack.push(path);
+                } else {
+                    out.push((path, meta.len(), meta.modified().unwrap()));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
     /// A replay kept on disk (`ETENDUE_REPLAY=<output folder>`, as `etendue real replay -o`
     /// wrote it): every image is listed, every feature has its detection, and with a calibration
-    /// every residual of the run pairs with one feature.
+    /// every residual of the run pairs with one feature. Nothing in the folder changes.
     ///
     /// `ETENDUE_REPLAY=<dir> cargo test -p etendue-cli replay_images_of_a_kept -- --ignored --nocapture`
     #[test]
@@ -202,7 +283,9 @@ mod tests {
     fn replay_images_of_a_kept_replay() {
         let dir = std::path::PathBuf::from(std::env::var_os("ETENDUE_REPLAY").unwrap());
         let report: ReplayReport = read_json(&dir.join(REPLAY_REPORT), "replay report").unwrap();
+        let before = files(&dir);
         let images = replay_images(&dir).unwrap();
+        assert_eq!(files(&dir), before);
         assert_eq!(images.len(), report.views * report.cameras.len());
         for c in &report.cameras {
             let mine: Vec<_> = images.iter().filter(|i| i.camera == c.camera).collect();
