@@ -173,17 +173,24 @@ pub(crate) fn defocus_kernel(
     // L = Σ_t^½ Σ_n^(−½), when the nodes span the plane.
     let (target_root, _) = sqrt_psd(cov);
     let det = c[0] * c[2] - c[1] * c[1];
-    let l = if det > 1e-24 * (c[0] + c[2]).powi(2) && det > 0.0 {
+    // A degenerate footprint (a line: the nodes' covariance singular to rounding) keeps its
+    // nodes, moved to the centroid.
+    let l = if det > 1e-12 * (c[0] + c[2]).powi(2) && det > 0.0 {
         let (nr, _) = sqrt_psd(c);
         let d = nr[0] * nr[2] - nr[1] * nr[1];
         let inv = [nr[2] / d, -nr[1] / d, nr[0] / d];
         let [a, b, e] = target_root;
-        [
+        let l = [
             a * inv[0] + b * inv[1],
             a * inv[1] + b * inv[2],
             b * inv[0] + e * inv[1],
             b * inv[1] + e * inv[2],
-        ]
+        ];
+        if l.iter().all(|v| v.is_finite()) {
+            l
+        } else {
+            [1.0, 0.0, 0.0, 1.0]
+        }
     } else {
         [1.0, 0.0, 0.0, 1.0]
     };

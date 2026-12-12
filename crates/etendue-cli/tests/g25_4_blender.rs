@@ -4,7 +4,8 @@
 //! A chessboard print (6×8 inner corners, 8 mm squares) 0.4 m in front of a 12 mm f/2.8 thin lens
 //! on 5 µm pixels (640×480, the sensor untilted, `m_p = 1`), as an emissive texture
 //! (`g25/dof.py`). Cycles renders it at 2× supersampling, sharp and with depth of field focused
-//! beyond it (the print's defocus σ about 1.5 and 3 px). The production path blurs the sharp
+//! beyond it (the print's defocus σ about 1.5 and 3 px), each focus with its own pinhole (a refocused
+//! lens changes its image distance) and its own sharp render. The production path blurs the sharp
 //! render (`BlurCamera::field` over the print's plane, `BlurOperator::apply_supersampled` at 2,
 //! no Gaussian: Cycles has no diffraction); the depth-of-field render is boxed down to the
 //! camera's pixels. Both images carry the same pixel filter and texture, so they differ by the
@@ -205,19 +206,23 @@ fn g25_4_cycles_depth_of_field_against_the_production_blur() {
     let texture_path = dir.join("print.png");
     etendue_synth::images::write_png_raw(&texture, &texture_path).unwrap();
 
-    // The renders: sharp, and at each σ with Cycles' depth of field.
-    let lens_mm = fx * 36.0 / f64::from(SIZE[0]);
-    let mut renders = vec![json!({"path": dir.join("sharp.exr"), "dof": null})];
+    // The renders, per σ: sharp and with Cycles' depth of field, through that focus's pinhole (a
+    // refocused unit-focusing lens changes its image distance, so its fx, by up to 1 %).
+    let mut renders = Vec::new();
     let mut cases = Vec::new();
     for (k, s) in SIGMAS.iter().enumerate() {
         let focus = focus_for(*s);
         let cam = camera(focus);
-        // A refocused unit-focusing lens changes the image distance: the pinhole's fx with it.
         let fx_k = cam.pinhole().intrinsics.fx;
+        let lens_mm = fx_k * 36.0 / f64::from(SIZE[0]);
         let pupil = cam.optics().entrance_pupil_diameter_m();
         let from_pupil = focus_from_pupil(focus);
+        renders.push(
+            json!({"path": dir.join(format!("sharp_{k}.exr")), "lens_mm": lens_mm, "dof": null}),
+        );
         renders.push(json!({
             "path": dir.join(format!("dof_{k}.exr")),
+            "lens_mm": lens_mm,
             "dof": {"focus_m": from_pupil, "fstop": lens_mm * 1e-3 / pupil},
         }));
         cases.push((*s, focus, fx_k, from_pupil, pupil));
@@ -228,7 +233,6 @@ fn g25_4_cycles_depth_of_field_against_the_production_blur() {
         "distance_m": DISTANCE_M,
         "width": SIZE[0] * SCALE,
         "height": SIZE[1] * SCALE,
-        "lens_mm": lens_mm,
         "samples": SAMPLES,
         "seed": 25,
         "renders": renders,
@@ -257,12 +261,11 @@ fn g25_4_cycles_depth_of_field_against_the_production_blur() {
         t.elapsed().as_secs_f64()
     );
 
-    let sharp = read_exr_combined(&dir.join("sharp.exr")).unwrap();
     let mut worst: f64 = 0.0;
     for (k, (s, focus, fx_k, from_pupil, pupil)) in cases.iter().enumerate() {
-        // The production path, with the camera of this focus (the scale of its image is fx_k; the
-        // sharp render's is fx: a 1e-3 change, which the comparison below does not see).
+        // The production path: this focus's camera, on its own sharp render.
         let cam = camera(*focus);
+        let sharp = read_exr_combined(&dir.join(format!("sharp_{k}.exr"))).unwrap();
         let blur = BlurCamera::new(cam.optics().clone(), cam.pinhole(), SIZE[0], SIZE[1]).unwrap();
         let surface = BlurSurface {
             camera_se3_surface: proj_se3_plane(),

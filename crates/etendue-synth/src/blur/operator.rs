@@ -207,7 +207,7 @@ impl BlurOperator {
             }
         }
         let (w, h) = (field.width(), field.height());
-        let scales: Vec<u32> = (1..=scale).filter(|s| scale % s == 0).collect();
+        let scales: Vec<u32> = (1..=scale).filter(|s| scale.is_multiple_of(*s)).collect();
         let g2 = self.gaussian_sigma_px * self.gaussian_sigma_px;
         let levels: Vec<u8> = field
             .sigma_px()
@@ -278,7 +278,7 @@ impl BlurOperator {
         let (first, last) = (-margin, h + margin);
         let bands = ((last - first) + BAND_ROWS - 1) / BAND_ROWS;
         let next = AtomicUsize::new(0);
-        let done: Mutex<Vec<Option<(i64, Vec<f64>)>>> = Mutex::new(vec![None; bands as usize]);
+        let done: Mutex<Vec<Band>> = Mutex::new(vec![None; bands as usize]);
         let threads = std::thread::available_parallelism().map_or(1, usize::from);
         std::thread::scope(|sc| {
             for _ in 0..threads.min(bands as usize) {
@@ -387,6 +387,9 @@ impl BlurOperator {
     }
 }
 
+/// A finished band of rows: its first row and its RGB values, or none yet.
+type Band = Option<(i64, Vec<f64>)>;
+
 /// The mean of every `scale × scale` block of `image`.
 #[must_use]
 pub fn box_down(image: &LinearImage, scale: u32) -> LinearImage {
@@ -399,14 +402,14 @@ pub fn box_down(image: &LinearImage, scale: u32) -> LinearImage {
             for b in 0..scale {
                 for a in 0..scale {
                     let k = 3 * ((y * scale + b) * image.width + x * scale + a) as usize;
-                    for c in 0..3 {
-                        acc[c] += f64::from(image.rgb[k + c]);
+                    for (c, a) in acc.iter_mut().enumerate() {
+                        *a += f64::from(image.rgb[k + c]);
                     }
                 }
             }
             let k = 3 * (y * w + x) as usize;
-            for c in 0..3 {
-                out.rgb[k + c] = (acc[c] / n) as f32;
+            for (o, a) in out.rgb[k..k + 3].iter_mut().zip(acc) {
+                *o = (a / n) as f32;
             }
         }
     }

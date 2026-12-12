@@ -85,7 +85,7 @@ impl Raster {
     ///
     /// [`Error::InvalidInput`] for an odd or zero box.
     pub fn sharp(&self, box_nodes: u32) -> Result<Sharp> {
-        if box_nodes == 0 || box_nodes % 2 != 0 {
+        if box_nodes == 0 || !box_nodes.is_multiple_of(2) {
             return Err(Error::InvalidInput(
                 "the box must be an even number of nodes".into(),
             ));

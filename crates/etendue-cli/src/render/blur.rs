@@ -33,11 +33,13 @@ pub struct Blurs {
 }
 
 impl Blurs {
-    /// The blur of every camera in `selected` that `settings` names.
+    /// The blur of every camera in `selected` that `settings` names (a camera of the scene that
+    /// is not rendered is skipped).
     ///
     /// # Errors
     ///
-    /// If `settings` names a camera that is not rendered, or a camera's blur optics are invalid.
+    /// If `settings` names a camera the scene does not have, or a camera's blur optics are
+    /// invalid.
     pub fn new(
         scene: &SceneSpec,
         prints: &TargetPrints,
@@ -46,8 +48,13 @@ impl Blurs {
     ) -> Result<Self> {
         let mut cameras = Vec::new();
         for (id, blur) in &settings.blur {
+            if !scene.cameras.iter().any(|c| &c.id == id) {
+                bail!(
+                    "the photometric document blurs camera `{id}`, which the scene does not have"
+                );
+            }
             let Some(spec) = selected.iter().find(|c| &c.id == id) else {
-                bail!("the photometric document blurs camera `{id}`, which is not rendered");
+                continue;
             };
             let k = &spec.params.intrinsics;
             let optics = camera_optics(&blur.optics, [k.cx, k.cy])

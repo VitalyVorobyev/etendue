@@ -48,7 +48,8 @@ fn roots(c: [f64; 3]) -> Option<([f64; 4], [f64; 4])> {
     let mean = 0.5 * (a + d);
     let r = (0.25 * (a - d) * (a - d) + b * b).sqrt();
     let (l1, l2) = (mean + r, mean - r);
-    if !(l2 > 1e-12 * l1.max(1e-300)) {
+    // Not `l2 <= …`: a NaN is singular too.
+    if l2.partial_cmp(&(1e-12 * l1.max(1e-300))) != Some(std::cmp::Ordering::Greater) {
         return None;
     }
     // Eigenvectors (cos θ, sin θ) of l1 and (−sin θ, cos θ) of l2.

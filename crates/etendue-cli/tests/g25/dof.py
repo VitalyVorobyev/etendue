@@ -5,9 +5,9 @@ and with its thin-lens depth of field.
 
 ``args.json`` holds the print (``texture``, a 16-bit grey PNG of linear radiance, and its
 ``extent_m``), its ``distance_m`` in front of the camera (fronto-parallel, centred on the axis),
-the render's ``width`` and ``height``, the camera's ``lens_mm`` on a 36 mm wide sensor (its
-principal point at the image centre), Cycles' ``samples`` and ``seed``, and the ``renders``: each
-an EXR ``path`` and ``dof``, null (sharp) or ``{"focus_m", "fstop"}``. Cycles' thin lens samples
+the render's ``width`` and ``height``, Cycles' ``samples`` and ``seed``, and the ``renders``: each
+an EXR ``path``, the camera's ``lens_mm`` on a 36 mm wide sensor (its principal point at the image
+centre) and ``dof``, null (sharp) or ``{"focus_m", "fstop"}``. Cycles' thin lens samples
 a uniform disc of diameter ``lens / fstop`` at the camera's origin (the entrance pupil, ``m_p = 1``)
 and focuses on the plane ``focus_m`` in front of it. The print is emissive, so each pixel is the
 radiance its rays reach; nothing is lit.
@@ -78,7 +78,6 @@ def main():
     data.type = "PERSP"
     data.sensor_fit = "HORIZONTAL"
     data.sensor_width = 36.0
-    data.lens = float(args["lens_mm"])
     data.shift_x = data.shift_y = 0.0
     data.clip_start, data.clip_end = 0.01, 10.0
     cam = bpy.data.objects.new("camera", data)
@@ -86,6 +85,7 @@ def main():
     sc.camera = cam
 
     for r in args["renders"]:
+        data.lens = float(r["lens_mm"])
         dof = r.get("dof")
         data.dof.use_dof = dof is not None
         if dof is not None:

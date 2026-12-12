@@ -8,11 +8,16 @@
 //! an image operator:
 //!
 //! - [`PsfField`]: the per-pixel defocus PSF (covariance, centroid offset), in the image's pixels.
-//!   Any caller with a depth map and a camera can fill it.
-//! - [`BlurOperator`]: the operator. Each pixel's light is spread over a uniform ellipse with its
-//!   PSF's covariance, at its centroid (scatter: the PSF is the source point's), then the image is
-//!   convolved with the Gaussian. The pixel aperture is already in the input (the box remap), so
-//!   the operator adds none ([`keys`]: why the Keys cubic).
+//!   Any caller with a depth map and a camera can fill it ([`PsfField::set`]) and hand it to the
+//!   operator with its own linear image: another simulator needs nothing else of this module.
+//! - [`BlurOperator`]: the operator. Each pixel's light is spread over its footprint's shape, the
+//!   projective image of a uniform disc recovered from the covariance and centroid and corrected
+//!   to have them exactly, at its centroid (scatter: the PSF is the source point's), then the
+//!   image is convolved with the Gaussian. On a supersampled input
+//!   ([`BlurOperator::apply_supersampled`]) each source is drawn at the coarsest sub-pixel level
+//!   that resolves it, and the result is integrated over each pixel. The pixel aperture is
+//!   already in the input (the box remap), so the operator adds none ([`keys`]: why the Keys
+//!   cubic).
 //! - [`BlurCamera`]: the PSF field of a calibrated camera (it projects with its calibrated model,
 //!   distortion included, and takes only its blur from its optics) over planar targets and a
 //!   depth map.

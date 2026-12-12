@@ -61,16 +61,16 @@ pub fn targets() -> Vec<Target> {
     let blur: DetectorSpec = serde_json::from_value(json!({ "measure_blur": true })).unwrap();
     let rings: DetectorSpec =
         serde_json::from_value(json!({ "ringgrid": { "center_method": "photometric" } })).unwrap();
-    let plain = TargetSpec::ringgrid_plain(RinggridLatticeSpec::Rect, 0.008, 6, 8, 0.0032, 0.0016);
-    let coded = TargetSpec::ringgrid(0.008, 9, 10, 0.0048, 0.0032, 0.001152);
+    // Rings large enough to be found up to a σ of 4 px (about 5 px per mm on the target).
+    let plain = TargetSpec::ringgrid_plain(RinggridLatticeSpec::Rect, 0.012, 5, 7, 0.0048, 0.0024);
+    let coded = TargetSpec::ringgrid(0.012, 7, 7, 0.0072, 0.0048, 0.001728);
     let chess = serde_json::from_value(json!({
         "type": "board",
         "board": { "kind": "chessboard", "rows": 6, "cols": 8, "square_size_m": 0.008 }
     }))
     .unwrap();
     let puzzle = printed(json!({
-        "kind": "puzzle_board", "rows": 9, "cols": 11, "square_size_mm": 7.0,
-        "origin_row": 31, "origin_col": 57
+        "kind": "puzzle_board", "rows": 9, "cols": 11, "square_size_mm": 7.0
     }));
     vec![
         Target {
@@ -200,11 +200,15 @@ pub struct Images {
     pub seconds: [f64; 3],
 }
 
-fn gray(v: &[f64]) -> Vec<u8> {
+/// The image in 8 bits, `offset` DN added before rounding.
+fn gray(v: &[f64], offset: f64) -> Vec<u8> {
     v.iter()
-        .map(|x| (x * 255.0).round().clamp(0.0, 255.0) as u8)
+        .map(|x| (x * 255.0 + offset).round().clamp(0.0, 255.0) as u8)
         .collect()
 }
+
+/// The number of dither offsets [`detect_mean`] averages over.
+pub const DITHERS: u32 = 16;
 
 pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &[u32]) -> Images {
     let camera = camera(focus_m, tilt);
@@ -263,7 +267,11 @@ pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &
 }
 
 pub fn detect(target: &Target, image: &[f64]) -> Vec<Feature> {
-    let g = gray(image);
+    detect_offset(target, image, 0.0)
+}
+
+fn detect_offset(target: &Target, image: &[f64], offset: f64) -> Vec<Feature> {
+    let g = gray(image, offset);
     detect_target(
         GrayImageView::new(SIZE[0], SIZE[1], &g).unwrap(),
         &target.spec,
@@ -318,4 +326,59 @@ pub fn model_sigma(camera: &PhysicalCamera, pixel: [f64; 2]) -> f64 {
 /// `σ = √(tr Σ / 2)` of a detector's PSF covariance.
 pub fn sigma_of(psf: [f64; 3]) -> f64 {
     (0.5 * (psf[0] + psf[2])).max(0.0).sqrt()
+}
+
+/// A feature as [`detect_mean`] gives it: its board point, and its centre and PSF covariance
+/// averaged over the dithers.
+pub struct MeanFeature {
+    pub key: [u64; 3],
+    pub image_xy: [f64; 2],
+    pub psf_px: Option<[f64; 3]>,
+}
+
+/// The features detected in the image at [`DITHERS`] offsets `(d + ½)/DITHERS − ½` DN before
+/// the 8-bit rounding, their centres and PSFs averaged over the offsets that found them; a
+/// feature counts if at least half the offsets that found anything found it. Also the number of
+/// offsets that found anything: the plain ring grid's detector finds nothing at all at some. The detector reads 8 bits; a change of a
+/// few hundredths of a DN flips the rounding of many pixels and moves a ring centre by up to
+/// 0.015 px. Over a
+/// uniform dither of one DN the quantiser's mean is the image itself, so the average is what the
+/// detector makes of the image, not of its rounding.
+pub fn detect_mean(target: &Target, image: &[f64]) -> (Vec<MeanFeature>, u32) {
+    use std::collections::HashMap;
+    let mut sums: HashMap<[u64; 3], (u32, [f64; 2], [f64; 3], u32)> = HashMap::new();
+    let mut found = 0;
+    for d in 0..DITHERS {
+        let offset = (f64::from(d) + 0.5) / f64::from(DITHERS) - 0.5;
+        let features = detect_offset(target, image, offset);
+        if features.is_empty() {
+            continue;
+        }
+        found += 1;
+        for f in features {
+            let e = sums
+                .entry(f.world_xyz.map(f64::to_bits))
+                .or_insert((0, [0.0; 2], [0.0; 3], 0));
+            e.0 += 1;
+            e.1[0] += f.image_xy[0];
+            e.1[1] += f.image_xy[1];
+            if let Some(b) = f.blur {
+                e.3 += 1;
+                for (a, v) in e.2.iter_mut().zip(b.psf_px) {
+                    *a += v;
+                }
+            }
+        }
+    }
+    let mut out: Vec<MeanFeature> = sums
+        .into_iter()
+        .filter(|(_, e)| 2 * e.0 >= found)
+        .map(|(key, (n, c, p, b))| MeanFeature {
+            key,
+            image_xy: [c[0] / f64::from(n), c[1] / f64::from(n)],
+            psf_px: (b == n).then(|| p.map(|v| v / f64::from(b))),
+        })
+        .collect();
+    out.sort_by_key(|f| f.key);
+    (out, found)
 }
