@@ -5,7 +5,22 @@
   "type": "object",
   "properties": {
     "calibration": {
-      "$ref": "#/$defs/ReplayCalibration"
+      "description": "The replay's calibration against its truth; `None` when it failed.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReplayCalibration"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "calibration_error": {
+      "description": "Why the replay's calibration failed (calibration-rs's error).",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "cameras": {
       "type": "array",
@@ -18,7 +33,7 @@
       "$ref": "#/$defs/PhotometricCell"
     },
     "closure": {
-      "description": "Gate G24.4's check; `None` with a cover or sensor noise.",
+      "description": "Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.",
       "anyOf": [
         {
           "$ref": "#/$defs/Closure"
@@ -97,7 +112,6 @@
     "focus_distance_m",
     "focus_from_cell",
     "cameras",
-    "calibration",
     "real"
   ],
   "$defs": {

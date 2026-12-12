@@ -215,7 +215,10 @@ pub fn run(command: RealCommand) -> Result<()> {
             let report = real::replay(&run, &cell, &options, &blender, &crate::console())?;
             print_replay(&report);
             println!("replay → {}", output.join(real::REPLAY_REPORT).display());
-            Ok(())
+            match report.calibration_error {
+                Some(error) => Err(anyhow::anyhow!("the replay's calibration failed: {error}")),
+                None => Ok(()),
+            }
         }
     }
 }
@@ -240,13 +243,20 @@ fn print_replay(r: &real::ReplayReport) {
                 .map_or("—".to_owned(), |x| format!("{x:.4} px"))
         );
     }
-    let cal = &r.calibration;
-    println!(
-        "replay reprojection RMS {:.4} px (real {:.4} px); hand-eye {:.4}° {:.4} mm",
-        cal.residuals.rms_px, r.real.rms_px, cal.handeye[0], cal.handeye[1]
-    );
-    if let Some([e, t]) = cal.cover_thickness_m {
-        println!("cover thickness {:.4} mm (cell {:.4} mm)", e * 1e3, t * 1e3);
+    match (&r.calibration, &r.calibration_error) {
+        (Some(cal), _) => {
+            println!(
+                "replay reprojection RMS {:.4} px (real {:.4} px); hand-eye {:.4}° {:.4} mm",
+                cal.residuals.rms_px, r.real.rms_px, cal.handeye[0], cal.handeye[1]
+            );
+            if let Some([e, t]) = cal.cover_thickness_m {
+                println!("cover thickness {:.4} mm (cell {:.4} mm)", e * 1e3, t * 1e3);
+            }
+        }
+        (None, error) => println!(
+            "the replay's calibration failed: {}",
+            error.as_deref().unwrap_or("unknown")
+        ),
     }
     if let Some(s) = &r.station {
         let [lo, mid, hi] = s.target_height_m;

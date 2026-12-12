@@ -27,11 +27,18 @@ export type Workflow =
  * `replay_report.json`.
  */
 export interface ReplayReport {
-  calibration: ReplayCalibration;
+  /**
+   * The replay's calibration against its truth; `None` when it failed.
+   */
+  calibration?: ReplayCalibration | null;
+  /**
+   * Why the replay's calibration failed (calibration-rs's error).
+   */
+  calibration_error?: string | null;
   cameras: ReplayCamera[];
   cell: PhotometricCell;
   /**
-   * Gate G24.4's check; `None` with a cover or sensor noise.
+   * Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.
    */
   closure?: Closure | null;
   cover: CoverReport;

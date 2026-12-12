@@ -75,10 +75,15 @@ pub struct ReplayReport {
     pub focus_distance_m: f64,
     pub focus_from_cell: bool,
     pub cameras: Vec<ReplayCamera>,
-    pub calibration: ReplayCalibration,
+    /// The replay's calibration against its truth; `None` when it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration: Option<ReplayCalibration>,
+    /// Why the replay's calibration failed (calibration-rs's error).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration_error: Option<String>,
     /// The real run's own residuals.
     pub real: ResidualStats,
-    /// Gate G24.4's check; `None` with a cover or sensor noise.
+    /// Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closure: Option<Closure>,
     /// What the replay could not do as the real run did.

@@ -59,9 +59,11 @@ pub use report::{
 pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
 
 use super::{DETECTIONS, DatasetSource, calibrate_with, twin};
-use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, write_configured_run};
+use crate::calibrate::{
+    RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, Workflow, write_configured_run,
+};
 use crate::load::{load, read_json};
-use crate::progress::Control;
+use crate::progress::{Cancelled, Control};
 use crate::render::photometric::{PhotometricDocument, PhotometricReport, SensorSource};
 use crate::render::{self, Blender, RenderOptions};
 
@@ -136,8 +138,9 @@ fn read_run(run: &Path) -> Result<RealRun> {
 /// # Errors
 ///
 /// A run or cell that does not read, a topology without robot poses (a laser stage on a frozen
-/// rig calibration), a target that cannot be drawn, a cover the workflow refuses, a failed
-/// render, or a failed calibration; cancellation through `ctl`.
+/// rig calibration), a target that cannot be drawn, a cover the workflow refuses, or a failed
+/// render; cancellation through `ctl`. A calibration of the replay that fails is not an error:
+/// the report holds the images' statistics and [`ReplayReport::calibration_error`].
 #[allow(clippy::too_many_lines)]
 pub fn replay(
     run: &Path,
@@ -332,36 +335,26 @@ pub fn replay(
         manifest: manifest.to_string_lossy().into_owned(),
     };
     let run_dir = out.join("run");
-    let device_spec = real.device_spec.as_deref();
-    let replayed = calibrate_with(&source, patch.as_ref(), device_spec, &run_dir, ctl)?;
-    write_configured_run(
-        &run_dir,
+    let calibrated = calibrate_replay(
+        &real,
         &source,
-        None,
         patch.as_ref(),
-        device_spec,
-        &replayed,
-    )?;
-    let replay_report = replayed
-        .reports
-        .first()
-        .context("the replay has no report")?;
-    let estimate = twin::calibrated(workflow, &real.ids, &real.sizes, &replay_report.export)?;
-    let cover_thickness_m = match (model, cell_cover) {
-        (CoverModel::Estimate, Some(c)) => replay_report
-            .export
-            .pointer("/target_cover/thickness_m")
-            .and_then(Value::as_f64)
-            .map(|e| [e, c.thickness_m]),
-        _ => None,
-    };
-    let calibration = report::compare(
-        &estimate,
-        &real.truth,
+        &run_dir,
+        workflow,
         same_target,
-        (&replay_report.residuals).into(),
-        cover_thickness_m,
+        match (model, cell_cover) {
+            (CoverModel::Estimate, Some(c)) => Some(c.thickness_m),
+            _ => None,
+        },
+        ctl,
     );
+    // A calibration that fails is a result too (the images may not determine the cell); one
+    // cancelled is not.
+    let (calibration, calibration_error) = match calibrated {
+        Ok(c) => (Some(c), None),
+        Err(e) if e.is::<Cancelled>() => return Err(e),
+        Err(e) => (None, Some(format!("{e:#}"))),
+    };
 
     // What the images show.
     let replay_spec = DatasetSpec::from_path(&manifest)?;
@@ -404,8 +397,11 @@ pub fn replay(
     } else {
         None
     };
-    let closure = (model == CoverModel::None && cell.render.noise == Noise::Off)
-        .then(|| Closure::of(&calibration));
+    let closure = calibration
+        .as_ref()
+        .filter(|_| model == CoverModel::None && cell.render.noise == Noise::Off)
+        .map(Closure::of);
+    let focus_from_cell = cell.optics.focus_distance_m.is_some();
     let report = ReplayReport {
         version: REPLAY_REPORT_VERSION,
         dataset: real.source.id.clone().unwrap_or_else(|| {
@@ -415,7 +411,11 @@ pub fn replay(
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
         }),
         real_workflow: real.report.workflow,
-        workflow: replay_report.workflow,
+        workflow: if workflow == ProblemKind::SingleCamHandeye {
+            Workflow::SingleCamHandeye
+        } else {
+            Workflow::RigHandeye
+        },
         views: real.poses.len(),
         cell,
         cover: CoverReport {
@@ -425,19 +425,53 @@ pub fn replay(
         },
         station,
         focus_distance_m: focus,
-        focus_from_cell: false,
+        focus_from_cell,
         cameras,
         calibration,
+        calibration_error,
         real: (&real.report.residuals).into(),
         closure,
         notes,
     };
-    let report = ReplayReport {
-        focus_from_cell: report.cell.optics.focus_distance_m.is_some(),
-        ..report
-    };
     write(out, REPLAY_REPORT, &report)?;
     Ok(report)
+}
+
+/// Calibrate the replay's dataset (`source`) as the real run was, keep the run in `run_dir`, and
+/// set it against the truth. `cell_cover_m`: an estimated cover's thickness in the cell.
+#[allow(clippy::too_many_arguments)]
+fn calibrate_replay(
+    real: &RealRun,
+    source: &DatasetSource,
+    patch: Option<&Value>,
+    run_dir: &Path,
+    workflow: ProblemKind,
+    same_target: bool,
+    cell_cover_m: Option<f64>,
+    ctl: &Control,
+) -> Result<ReplayCalibration> {
+    let device_spec = real.device_spec.as_deref();
+    let replayed = calibrate_with(source, patch, device_spec, run_dir, ctl)?;
+    write_configured_run(run_dir, source, None, patch, device_spec, &replayed)?;
+    let replay = replayed
+        .reports
+        .first()
+        .context("the replay has no report")?;
+    let estimate = twin::calibrated(workflow, &real.ids, &real.sizes, &replay.export)?;
+    let cover_thickness_m = cell_cover_m.and_then(|cell| {
+        replay
+            .export
+            .pointer("/target_cover/thickness_m")
+            .and_then(Value::as_f64)
+            .map(|e| [e, cell])
+    });
+    Ok(report::compare(
+        &estimate,
+        &real.truth,
+        same_target,
+        (&replay.residuals).into(),
+        cover_thickness_m,
+    ))
 }
 
 /// The board of a drawn target.
