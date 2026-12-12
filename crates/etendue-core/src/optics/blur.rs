@@ -7,7 +7,8 @@
 //!   Without tilt the footprint is that disc: the exit pupil (diameter `m_p · f / N`) projected
 //!   from the image point onto the sensor. With tilt it is an ellipse-like footprint, and `4 σ`
 //!   is exact for its second moment. (Until P25a it was the disc at the sensor's axial position
-//!   under the image, first order in the tilt: 6.5 % RMS, 15 % at worst, at 15°; G25.1.)
+//!   under the image, first order in the tilt: as σ, 3.9 % RMS at 5° and 12 % RMS, 17 % at worst
+//!   at 15° with `m_p = 1`, and worse for a wider exit cone; gate G25.1.)
 //! - **The plane of best focus** ([`CameraOptics::plane_of_best_focus`]) is the conjugate of the
 //!   sensor plane, in closed form: the Scheimpflug and hinge rule. It depends on the conjugates
 //!   only, not on the pupils.

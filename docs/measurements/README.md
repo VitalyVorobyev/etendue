@@ -39,6 +39,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
+| | [g25_1_psf_model.md](g25_1_psf_model.md) | G25.1 the defocus footprint (σ, centroid) and the plane of best focus against a pupil ray trace | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
 | Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
@@ -77,6 +78,7 @@ uv run tools/fixtures/fk_fixture.py                                           # 
 cargo test -p etendue-synth --test g3_2 -- --nocapture                        # G3.2
 cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
 cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
+cargo test -p etendue-core --test g25_1_psf_model -- --nocapture              # G25.1
 cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)
 
 # Blender (local; the pinned version is in etendue.toml)
