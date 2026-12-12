@@ -10,6 +10,9 @@
  * - `withUnit` for a value already in its display unit.
  *
  * A value that is not finite shows as “—”, and a value that rounds to zero shows no sign.
+ *
+ * A field that edits a document's SI value in a display unit converts with `toMm`/`fromMm` and
+ * their kin: the way back divides, so a typed `350` mm is the double `0.35` reads as.
  */
 
 export const DEG = 180 / Math.PI;
@@ -21,6 +24,19 @@ export function withUnit(v: number, digits: number, unit: string): string {
   if (Number(text) === 0) text = (0).toFixed(digits);
   return unit === "°" ? `${text}°` : `${text} ${unit}`;
 }
+
+/** Metres as the mm a field shows, and the mm typed as metres. */
+export const toMm = (m: number): number => m * 1e3;
+export const fromMm = (v: number): number => v / 1e3;
+/** Metres as µm, and back. */
+export const toUm = (m: number): number => m * 1e6;
+export const fromUm = (v: number): number => v / 1e6;
+/** Seconds as ms, and back. */
+export const toMs = (s: number): number => s * 1e3;
+export const fromMs = (v: number): number => v / 1e3;
+/** Radians as degrees, and back. */
+export const toDeg = (rad: number): number => rad * DEG;
+export const fromDeg = (d: number): number => d / DEG;
 
 /** Metres, shown in mm. */
 export const mm = (m: number, digits = 1): string => withUnit(m * 1e3, digits, "mm");

@@ -31,6 +31,12 @@ export const REAL_FORM: RealForm = { dataset: "", source: "etendue", exportPath:
 
 const name = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
+/** What a replay in flight on this dataset says of a run that would rewrite it. */
+export const REPLAY_IN_FLIGHT = "A replay of this dataset is in flight.";
+
+/** The folder a dataset (an id, or a picked folder) is kept in under `real/`, as the shell names it. */
+export const keptFolderName = (dataset: string): string => name(dataset).replace(/[^\p{L}\p{N}._-]/gu, "_");
+
 function progressLabel(state: RealState): string {
   const r = state.running;
   if (!r) return "";
@@ -47,11 +53,14 @@ export function RealPanel({
   state,
   form,
   onForm,
+  replaying,
 }: {
   runner: RealRunner;
   state: RealState;
   form: RealForm;
   onForm: Dispatch<SetStateAction<RealForm>>;
+  /** The folder of the dataset a replay in flight replays, if any. */
+  replaying: string | null;
 }) {
   const [datasets, setDatasets] = useState<LocalDataset[]>([]);
   const { dataset, source, exportPath, trials, seed } = form;
@@ -79,7 +88,13 @@ export function RealPanel({
     ...(picked ? [{ value: dataset, label: name(dataset), note: "folder" }] : []),
   ];
   const blocked =
-    dataset === "" ? "Choose a dataset" : source === "export" && exportPath === null ? "Choose the export" : null;
+    dataset === ""
+      ? "Choose a dataset"
+      : source === "export" && exportPath === null
+        ? "Choose the export"
+        : replaying !== null && name(replaying) === keptFolderName(dataset)
+          ? REPLAY_IN_FLIGHT
+          : null;
   const p = running?.progress;
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-auto p-4" data-testid="real-panel">
@@ -177,6 +192,11 @@ export function RealPanel({
             Twin
           </Button>
         )}
+        {blocked === REPLAY_IN_FLIGHT && (
+          <p className="mt-1 text-[11px] text-fg-muted" data-testid="real-blocked">
+            {blocked}
+          </p>
+        )}
       </div>
       {twinning && (
         <ProgressBar
@@ -198,16 +218,17 @@ export function RealPanel({
           <ul className="flex flex-col gap-1 text-xs" data-testid="real-kept">
             {state.kept.map((k) => (
               <li key={k.name} className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={running !== null || !k.twin}
-                  onClick={() => void runner.show(k)}
-                >
+                <Button variant="ghost" size="sm" disabled={running !== null} onClick={() => void runner.show(k)}>
                   {k.name}
                 </Button>
                 <span className="text-fg-muted">
-                  {[k.twin ? "twin" : "no twin", k.split_half ? "split-half" : null].filter(Boolean).join(", ")}
+                  {[
+                    k.twin ? "twin" : "no twin",
+                    k.split_half ? "split-half" : null,
+                    k.replays.length > 0 ? `${k.replays.length} replay${k.replays.length === 1 ? "" : "s"}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                   {state.shown === k.name ? " · shown" : ""}
                 </span>
               </li>

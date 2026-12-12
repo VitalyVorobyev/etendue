@@ -32,6 +32,7 @@ mod report;
 mod target;
 #[cfg(test)]
 mod tests;
+mod views;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,6 +62,7 @@ pub use report::{
     ReplayReport, ResidualStats,
 };
 pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
+pub use views::{DetectedFeature, ReplayImage, replay_images};
 
 use super::{DETECTIONS, DatasetSource, calibrate_with, twin};
 use crate::calibrate::{

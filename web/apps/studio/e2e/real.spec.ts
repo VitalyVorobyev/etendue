@@ -65,11 +65,14 @@ async function twin(page: Page, id: string): Promise<Locator> {
   return report;
 }
 
-test("a browser has no Real workspace", async ({ page }) => {
+test("a browser's Real workspace edits a replay's cell only", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("radio", { name: "Calibrate" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Real" })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Real" }).click();
+  await expect(page.getByTestId("replay-panel")).toBeVisible();
+  // No real datasets, twins or the switch to them.
+  await expect(page.getByTestId("real-panel")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Twin" })).toHaveCount(0);
 });
 
 test("a twin shows progress, can be cancelled, and runs again", async ({ page }) => {
@@ -228,7 +231,7 @@ test("the planner's split-half check runs on the real run, and kept runs show ag
     ([ds8]) => {
       const w = window as unknown as Record<string, unknown>;
       const folder = "/repo/target/studio/real/DS8";
-      w.__keptReal = [{ name: "DS8", folder, real: true, twin: true, split_half: false }];
+      w.__keptReal = [{ name: "DS8", folder, real: true, twin: true, split_half: false, replays: [] }];
       w.__files = {
         [`${folder}/twin/twin_report.json`]: JSON.stringify(ds8),
         [`${folder}/real/config.json`]: JSON.stringify({ version: 2, export: "/data/DS8/calibration.json" }),

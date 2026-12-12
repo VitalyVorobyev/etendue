@@ -154,7 +154,10 @@ export class RealRunner {
     this.#set({ running: null, failure });
   }
 
-  /** Show a kept dataset: its last twin report and split-half check. */
+  /**
+   * Show a kept dataset: its real run (for a replay), its last twin report and split-half check.
+   * Without a twin, the real run's summary is read from its own report.
+   */
   readonly show = async (kept: KeptReal): Promise<void> => {
     if (this.#state.running !== null) return;
     const folder = kept.folder.replace(/[\\/]+$/, "");
@@ -162,15 +165,16 @@ export class RealRunner {
       const report = kept.twin ? (JSON.parse(await this.#read(`${folder}/twin/${TWIN_REPORT}`)) as TwinReport) : null;
       const splitHalf = kept.split_half ? await realKeptSplitHalf(kept.folder) : null;
       const config = JSON.parse(await this.#read(`${folder}/real/config.json`)) as { export?: string | null };
+      const summary = report ?? (await this.#realSummary(folder, kept.name));
       this.#set({
         shown: kept.name,
-        calibrated: report
+        calibrated: summary
           ? {
               run: `${folder}/real`,
-              dataset: report.dataset,
-              topology: report.topology,
-              usable_views: report.usable_views,
-              total_views: report.total_views,
+              dataset: summary.dataset,
+              topology: summary.topology,
+              usable_views: summary.usable_views,
+              total_views: summary.total_views,
               imported: config.export != null,
             }
           : null,
@@ -182,6 +186,18 @@ export class RealRunner {
       this.#set({ failure: message(e) });
     }
   };
+
+  /** The summary of the real run kept in `folder` (its `real/report.json`), named `name`. */
+  async #realSummary(
+    folder: string,
+    name: string,
+  ): Promise<{ dataset: string; topology: string; usable_views: number; total_views: number } | null> {
+    const run = JSON.parse(await this.#read(`${folder}/real/report.json`)) as {
+      reports?: { real?: { topology: string; usable_views: number; total_views: number } | null }[];
+    };
+    const real = run.reports?.[0]?.real;
+    return real ? { dataset: name, ...real } : null;
+  }
 
   readonly cancel = (): void => {
     const r = this.#state.running;

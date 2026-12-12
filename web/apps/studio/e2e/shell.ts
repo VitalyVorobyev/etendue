@@ -29,6 +29,11 @@ export async function installShell(page: Page): Promise<void> {
     // `__finishTwin`.
     w.__real = [];
     w.__files = {};
+    // The replays (P24e): each request; a test sets `__replayReport`, `__replayImages`.
+    w.__replays = [];
+    w.__replayFolders = [];
+    // Each save dialog asked for (none is answered).
+    w.__saveDialogs = [];
     // What `export_motion` and `check_project` were asked; a test may set `__projectCheck`.
     w.__exports = [];
     w.__checks = [];
@@ -114,6 +119,7 @@ export async function installShell(page: Page): Promise<void> {
           case "cancel_run":
             w.__cancelled = true;
             (w.__cancelTwin as (() => void) | undefined)?.();
+            (w.__cancelReplay as (() => void) | undefined)?.();
             return true;
           case "real_datasets":
             return [
@@ -156,6 +162,31 @@ export async function installShell(page: Page): Promise<void> {
             const report = (w.__twinReports as Record<string, object> | undefined)?.[id];
             return report ? { kind: "ok", ...report } : { kind: "failed", message: `no twin of ${id}` };
           }
+          case "real_replay": {
+            // A replay (P24e): what it was asked, a render step and a log line, then it lasts until
+            // the test finishes it (`__finishReplay`, with `__replayReport`) or cancels it.
+            (w.__replays as unknown[]).push(args.request);
+            const channel = (args.onProgress as { id: number }).id;
+            callbacks.get(channel)?.({ index: 0, message: { kind: "step", stage: "render", done: 3, total: 16 } });
+            callbacks.get(channel)?.({
+              index: 1,
+              message: { kind: "log", line: "etendue: rendered exr/cam0/0002.exr" },
+            });
+            const finished = await new Promise<boolean>((resolve) => {
+              w.__finishReplay = () => resolve(true);
+              w.__cancelReplay = () => resolve(false);
+            });
+            if (!finished) return { kind: "cancelled" };
+            const request = args.request as { run: string; name: string };
+            const folder = `${request.run.replace(/\/real$/, "")}/replays/${request.name}`;
+            return { kind: "ok", folder, report: w.__replayReport };
+          }
+          case "save_dialog":
+            (w.__saveDialogs as unknown[]).push(args);
+            return null;
+          case "real_replay_images":
+            (w.__replayFolders as unknown[]).push(args.folder);
+            return w.__replayImages ?? [];
           case "real_split_half": {
             (w.__real as unknown[]).push({ cmd, run: args.run, random: args.random, seed: args.seed });
             const channel = (args.onProgress as { id: number }).id;

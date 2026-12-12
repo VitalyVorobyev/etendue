@@ -20,12 +20,14 @@
 //!   writable folder, [`check_project`] on a readable project folder;
 //! - real datasets (`etendue real`, P20e): the `real` module's commands, a
 //!   dataset calibrated or read from calibration-rs's export, its twin and
-//!   the planner's split-half check, kept in the datasets folder.
+//!   the planner's split-half check, kept in the datasets folder; and the
+//!   `replay` module's, a real run replayed under a light table (P24e).
 
 mod access;
 mod docs;
 mod pipeline;
 mod real;
+mod replay;
 mod tools;
 
 use std::collections::HashMap;
@@ -577,6 +579,8 @@ pub fn run() {
             real::real_split_half,
             real::real_kept,
             real::real_kept_split_half,
+            replay::real_replay,
+            replay::real_replay_images,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the etendue studio");
