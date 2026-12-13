@@ -156,21 +156,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ChArUco board or PuzzleBoard is detected by `vision-calibration-detect` through the dataset
   runner's own entry point, the code and release `etendue real calibrate` detects real images
   with; a marker board and a PuzzlePole, which calibration-rs has no detector for, by calib-targets'
-  detectors at the release calibration-rs resolves (0.18.0). With the same corner settings the
-  detections are the same as before, to the bit (`docs/measurements/one_detection_path.md`).
+  detectors at the release calibration-rs resolves (0.18.0), and so is a ChArUco board printed with
+  a marker border other than 1 bit, which calibration-rs's ChArUco target cannot state. With the
+  same corner settings the detections are the same as before, to the bit
+  (`docs/measurements/one_detection_path.md`).
   - `--corners` takes `saddle_point`, `radon_locator` (ChESS finds the corners, Radon places
     them), `radon` and `chess`, for every kind, as calibration-rs's `[detector.chess_corners]`.
     The chessboard keeps the saddle point and the ChArUco board, marker board and PuzzlePole
     ChESS located by Radon; a PuzzleBoard now defaults to the saddle point too, about five times
     nearer the truth on the closed-loop renders (0.011 against 0.058 px RMS). `radon` on a
     ChArUco board, PuzzleBoard, marker board or PuzzlePole now means Radon alone; the old meaning
-    is `radon_locator`.
+    is `radon_locator`, which now gives each Radon corner to one corner only (calibration-rs's
+    rule).
+  - ChArUco and marker boards stay on the Radon locator: on a real six-camera ChArUco rig it beats
+    the saddle point (0.52 against 0.82 px reprojection RMS), the reverse of the renders.
   - `features.json` keeps its format; its `detector` string names calibration-rs's release and
     `[detector]` section, a view's `reason` is calibration-rs's, and the statuses follow its
     outcomes (not found, ambiguous, filtered).
   - etendue's direct `calib-targets-*` 0.16 crates are the `calib-targets` 0.18.0 facade, and
     `ringgrid` and `chess-corners` are pinned to calibration-rs's versions: one calib-targets and
-    one projective-grid in both locks, which `cargo xtask check-layering` now enforces.
+    one projective-grid in both locks, which `cargo xtask check-layering` now enforces, with the
+    calib-targets release `features.json` records.
 
 - **Breaking (`etendue-core`, P25a):** the optics moved to `etendue-optics`, which
   `etendue_core::optics` re-exports.

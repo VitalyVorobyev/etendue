@@ -4,7 +4,8 @@
 
 | Dependency | From | To | Source |
 |---|---|---|---|
-| `vision-calibration-*`, `vision-geometry` | =1.2.0 | **=1.3.0** | crates.io |
+| `vision-calibration-*` | =1.2.0 | **=1.3.0** | crates.io |
+| `vision-geometry` (transitive, through calibration-rs) | 1.2.0 | 1.3.0 | crates.io |
 | `vision-calibration` wheel | 1.2.0 | 1.3.0 | PyPI, used by `tools/closed-loop` |
 | detector stack (calib-targets 0.18.0, projective-grid 0.15.0, ringgrid 0.19.3, chess-corners 2.1.1) | unchanged | unchanged | etendue's exact pins stay |
 

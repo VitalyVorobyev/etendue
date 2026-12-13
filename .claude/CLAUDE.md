@@ -96,9 +96,10 @@ What each part owns, and the invariants that are easy to break:
   remapped linear image by `BlurOperator`, at the render's supersampling and over the frame's margin.
 - **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …). One
   detection path: `detect` runs calibration-rs's detector through the dataset runner's
-  `detect_target_detail` (`detect/unified.rs`), as `real` does; only the kinds calibration-rs has
-  no detector for (marker board, PuzzlePole) use calib-targets directly, at its release,
-  with the same corner settings (`detect/front.rs`: calibration-rs's `[detector.chess_corners]`).
+  `detect_target_detail` (`detect/unified.rs`), as `real` does; only what calibration-rs cannot
+  describe (a marker board, a PuzzlePole, a ChArUco border other than 1 bit) uses calib-targets
+  directly, at its release, with the same corner settings (`detect/front/`: calibration-rs's
+  `[detector.chess_corners]`, its Radon locator rebuilt rule for rule and tested against it).
   `calibrate/upstream.rs` is the typed boundary with calibration-rs: configs, seeds and inputs go
   through `strict`, which refuses any key calibration-rs does not read. Blender (ADR 0005) is
   driven by the embedded `blender/etendue_blender/`; its conventions live only in `convert.py`
@@ -126,10 +127,13 @@ What each part owns, and the invariants that are easy to break:
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
   (PEP 440 spelling, `1.3.0`).
 - Bump calibration-rs in one change: the four requirements, the detector-stack pins
-  (`calib-targets`, `ringgrid`, `chess-corners`: the versions `vision-calibration-detect` resolves), the shell's lock, the wheel,
-  `CALIBRATION_RS` in `etendue-cli`'s `calibrate/upstream.rs` (what a real run records; its
-  detection cache is keyed by the release, so a run of another one must be calibrated again), a
-  measurement record (`docs/measurements/calibration_rs_<v>.md`).
+  (`calib-targets`, `ringgrid`, `chess-corners`: the versions `vision-calibration-detect`
+  resolves), the shell's lock, the wheel, `CALIBRATION_RS` in `etendue-cli`'s
+  `calibrate/upstream.rs` (what a real run records; its detection cache is keyed by the release,
+  so a run of another one must be calibrated again), `CALIB_TARGETS` in `etendue-cli`'s
+  `detect/mod.rs` (what `features.json` records for the detectors etendue takes from calib-targets
+  directly; `check-layering` compares it with the lock), a measurement record
+  (`docs/measurements/calibration_rs_<v>.md`).
 - To try an unreleased calibration-rs, pass a local `[patch.crates-io]` file with
   `cargo --config <file>` (`ETENDUE_CARGO_CONFIG` for `build-npm.mjs` and the e2e setup); never
   commit it (CONTRIBUTING.md).

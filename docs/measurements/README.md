@@ -120,7 +120,7 @@ uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py tar
 # P5-1b image loop (Blender): gt, render linear at s = 4, detect, calibrate from features
 etendue render examples/closed_loop_ur5e/{scene,scenario}.json -o target/gt --supersample 4 --samples 16 \
   --sensor examples/closed_loop_ur5e/sensor_linear.json
-etendue detect target/gt [--corners chess|radon]                             # one_detection_path.md: before/after
+etendue detect target/gt [--corners saddle_point|radon_locator|radon|chess]   # one_detection_path.md: before/after
 uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py target/gt --features target/gt/features.json
 cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocapture   # G18
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)

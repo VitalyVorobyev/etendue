@@ -5,7 +5,8 @@
 the same code and release that `etendue real calibrate` uses on real images.
 
 calibration-rs has no detector for a marker board or a PuzzlePole. Those two use calib-targets'
-own detectors, at the release calibration-rs resolves (0.18.0).
+own detectors, at the release calibration-rs resolves (0.18.0). So does a ChArUco board printed with
+a marker border other than 1 bit, which calibration-rs's ChArUco target cannot state (below).
 
 Every kind takes the same corner settings, calibration-rs 1.3.0's `[detector.chess_corners]`:
 
@@ -35,6 +36,8 @@ synthetic images, not on real ones.
 - **After:** branch `p26b/one-detection-path`, commit `917a392`, on calibration-rs 1.3.0
   ([calibration_rs_1_3_0.md](calibration_rs_1_3_0.md)).
 - Each scene was rendered once, with the before binary. Both binaries detected the same images.
+- **Review fixes:** commit `c1ad4dd` (the ChArUco marker border, calibration-rs's Radon-locator
+  rule, the recorded calib-targets), checked against `bb77d66` (below).
 
 ## The print model did not move
 
@@ -102,9 +105,12 @@ point. The one default that changed is the PuzzleBoard's: about five times neare
 Bold marks each kind's default; values are RMS px.
 
 - **The saddle point is the most accurate setting on every planar kind here.**
-  - ChArUco and the marker board keep the Radon locator, their previous default. The saddle point
-    would be about five times nearer the truth on these renders, and it passes every CPU-rendered
-    test on them (below). Making it their default is a decision left open.
+  - ChArUco and the marker board keep the Radon locator, their previous default, although the
+    saddle point is about five times nearer the truth on these renders and passes every
+    CPU-rendered test on them (below). Renders are not evidence for real data: on a real ChArUco
+    rig (a private six-camera rig; aggregates only) the ranking reverses, with reprojection RMS
+    0.52 px with the Radon locator, which keeps 39 % of the features, against 0.82 px with the
+    saddle point. The default is under study in calibration-rs.
   - On the PuzzlePole the saddle point fails the CPU-rendered test: 3 grazing corners are more
     than 1.5 px off.
 - **The Radon locator's `on_unmatched`** was measured both ways: `drop` (calibration-rs's default)
@@ -134,7 +140,8 @@ corners they give identical reports.
 
 ## CPU-rendered tests (`detect_targets`)
 
-All 37 cases give the same points, RMS and max as `main` with two exceptions. The ChArUco test's
+All 37 cases give the same points, RMS and max as `main` with two exceptions; the 14 wide-border
+ChArUco cases are new (above). The ChArUco test's
 worst-corner limit is back to 0.25 px; no ChArUco corner exceeds 0.127 px.
 
 | Case | Before | After |
@@ -157,15 +164,57 @@ With `--corners radon_locator`, the PuzzleBoard cases are those of `main` to the
 
 No gate fails, and none was changed.
 
+## The review fixes leave the corners as they were
+
+`c1ad4dd` makes etendue's own corner pass (the marker board's, the PuzzlePole's, and a wide-border
+ChArUco board's) follow calibration-rs's rules: a Radon corner places one ChESS corner only, the
+nearest, and the saddle point states its rejected-corner rule and defaults. To check that this
+moves no corner, G4.4's marker board and PuzzlePole were rendered again (on the CPU this time; the
+GPU was busy) and detected with `bb77d66` and with `c1ad4dd`, in every setting:
+
+| Scene | `radon_locator` (default) | `saddle_point` | `radon` | `chess` |
+|---|---|---|---|---|
+| marker board | 2592 of 2592 identical | 2592 identical | 2592 identical | 2592 identical |
+| PuzzlePole | 4440 of 4440 identical | 4452 identical | 4443 identical | 4439 identical |
+
+The default rows reproduce the GPU renders' numbers above (marker board 0.0578–0.0583 / 0.137 px,
+PuzzlePole 0.0565–0.0616 / 0.854 px, 4440 corners). `bb77d66` gave `main`'s corners bit for bit on
+those, so the bit-identity table above still holds. The CPU-rendered tests are unchanged, case for
+case.
+
+Two tests were added:
+- `front::tests::the_radon_locator_matches_calibration_rs_s`: on one CPU-rendered chessboard (10 × 7
+  squares, rolled 12°, with noise), etendue's pass places exactly the corners calibration-rs's
+  `radon_locator` reports (54 on the board) and drops exactly the ones it reports `unlocated` (77).
+- `labels_a_charuco_board_with_a_wide_marker_border`: 2- and 3-bit marker borders, all labels right
+  in all 7 views, with the 1-bit board's numbers to the digit. Read with a 1-bit border, as
+  calibration-rs's target reads every ChArUco board, the 3-bit print is not found once the board
+  turns. The 2-bit print is still found that way on these clean images.
+
 ## Differences from the old code that remain
 
 - **calibration-rs's Radon locator** gives each Radon corner to one ChESS corner only. The old
-  glue let two ChESS corners share one Radon corner. No image here shows the difference. The
-  marker board's and the PuzzlePole's locator is etendue's: calibration-rs's is internal to its
-  detectors. It keeps the old rule, on calibration-rs's default distance (1 px) and floor (0.05).
+  glue let two ChESS corners share one Radon corner. No image here shows the difference. etendue's
+  own pass (calibration-rs's is internal to its detectors) now follows the same rule, on
+  calibration-rs's default distance (1 px) and floor (0.05).
 - **calibration-rs's saddle point** keeps a corner whose fit it rejects at its ChESS position. On
   these images that gives the old corners bit for bit.
 - **The PuzzlePole** finds 2 more corners on one CPU-rendered view (calib-targets 0.18).
+
+## What calibration-rs still lacks
+
+etendue detects around each gap with calib-targets, at calibration-rs's release, and drops the
+workaround once a calibration-rs release fills it. Three are on calibration-rs's backlog
+(DETECT-MARKER-BOARD, DETECT-PUZZLEPOLE, DETECT-TARGET-LAYOUT); the rest are not filed yet.
+
+| Gap | What etendue does meanwhile |
+|---|---|
+| a marker-board detector config (DETECT-MARKER-BOARD) | calib-targets' marker-board detector on etendue's corner pass (`detect/marker.rs`) |
+| a PuzzlePole detector config (DETECT-PUZZLEPOLE) | calib-targets' PuzzlePole detector on etendue's corner pass (`detect/pole.rs`) |
+| a target-layout accessor: a target's points as calibration-rs lays them out (DETECT-TARGET-LAYOUT) | `etendue_synth::board` lays the target out from calib-targets' print |
+| a ring-grid layout and codeword accessor | the ring grid's layout and codewords from ringgrid directly |
+| the corner pass as public API | `detect/front/` rebuilds it, the Radon locator rule for rule; a test checks it against calibration-rs's on a rendered chessboard |
+| `border_bits` in the ChArUco `TargetSpec` | a ChArUco board with a marker border other than 1 bit goes to calib-targets' ChArUco detector (`detect/charuco.rs`), set up as calibration-rs sets it up |
 
 ## What changes for users
 

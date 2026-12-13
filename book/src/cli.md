@@ -160,13 +160,15 @@ the one `etendue real calibrate` detects real images with, at the same version:
 | Kind | Detected by | Labels |
 |---|---|---|
 | chessboard | calibration-rs's chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
-| ChArUco | calibration-rs's ChArUco detector | ChArUco corner id |
+| ChArUco | calibration-rs's ChArUco detector; a board printed with a marker border other than 1 bit, calib-targets' | ChArUco corner id |
 | PuzzleBoard | calibration-rs's PuzzleBoard detector | corner id |
 | marker board | calib-targets' marker-board detector (the three circles fix the grid) | grid position |
 | PuzzlePole | calib-targets' PuzzlePole detector | corner id on the cylinder |
 
 calibration-rs has no detector for a marker board or a PuzzlePole, so those two use calib-targets',
-at the version calibration-rs's detectors are.
+at the version calibration-rs's detectors are. Its ChArUco target reads 1-bit marker borders only,
+so a ChArUco board printed with `border_bits` above 1 goes to calib-targets' ChArUco detector, set
+up as calibration-rs sets it up.
 
 `--corners` sets how corners are found and placed, for every kind (calibration-rs's
 `[detector.chess_corners]` for its three):
@@ -178,11 +180,14 @@ at the version calibration-rs's detectors are.
 | `radon` | chess-corners' Radon detector | the same | |
 | `chess` | ChESS | ChESS's centre of mass (calibration-rs's own default) | |
 
-On etendue's closed-loop renders the saddle point is about five times nearer the truth than Radon
-on a chessboard or a PuzzleBoard (0.011–0.013 against 0.058 px RMS). On a PuzzlePole it leaves
-grazing corners more than 1.5 px off, and Radon alone loses turned boards, so ChESS finds the
-other kinds' corners and Radon places them. These are synthetic images: the comparison does not
-carry over to real cameras unmeasured.
+On etendue's closed-loop renders the saddle point is about five times nearer the truth than the
+Radon locator on every planar kind (0.011–0.013 against 0.058 px RMS). On a PuzzlePole it leaves
+grazing corners more than 1.5 px off.
+
+ChArUco and marker boards still default to the Radon locator, because renders are not evidence for
+real data. On a real six-camera ChArUco rig the ranking reverses: reprojection RMS is 0.52 px with
+the Radon locator, which keeps 39 % of the features, against 0.82 px with the saddle point. The
+default is under study in calibration-rs.
 
 Every label
 is then checked against the ground truth — reported, never corrected — and a table per camera is

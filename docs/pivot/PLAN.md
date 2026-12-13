@@ -25,6 +25,8 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
 | — | calibration-rs 1.2.0 (P26a, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.1.0; R1, T1 pass; the distortion-aware ring-grid pass exposed; G24.4 re-measured off and on: still FAIL on the three-camera rig ([record](../measurements/calibration_rs_1_2_0.md)) |
+| — | calibration-rs 1.3.0 (P26b, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.2.0; R1, T1 pass; a run kept with 1.2.0 must be calibrated again ([record](../measurements/calibration_rs_1_3_0.md)) |
+| P26b | one detection path: `etendue detect` through calibration-rs's detectors, calib-targets directly only where they do not reach (marker board, PuzzlePole, a ChArUco border other than 1 bit); one calib-targets in the lock; the old corner settings through 1.3.0's refiners; the PuzzleBoard on the saddle point | every kind's corners and calibration as before, bit for bit, or better (the PuzzleBoard, 5× nearer); no gate changed ([record](../measurements/one_detection_path.md)) |
 | P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation and translation restated 2026-12-13, both judged without the reference camera's principal-point turn) pass on `kuka_1`, the six-camera coded dataset and the three-camera rig with the distortion-aware pass on; fail on the three-camera rig with it off (translation, both targets) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
@@ -559,6 +561,17 @@ working volume left this list on 2026-10-19 (P11). After P8–P13:
 - OPW branches in wasm and the reach envelope;
 - calibration in the browser (calibration-rs optim without `getrandom` and `rayon`);
 - `ApertureModel` upstream;
+- **What calibration-rs's detectors still lack** (its backlog: DETECT-MARKER-BOARD,
+  DETECT-PUZZLEPOLE, DETECT-TARGET-LAYOUT; the rest unfiled). etendue detects around each with
+  calib-targets at calibration-rs's release, and drops the workaround when the release has it
+  (`one_detection_path.md`):
+  - detector configs for the marker board and the PuzzlePole;
+  - a target-layout accessor (a target's points as calibration-rs lays them out);
+  - a ring-grid layout and codeword accessor;
+  - the corner pass as public API (etendue rebuilds the Radon locator, with a test against
+    calibration-rs's);
+  - `border_bits` in the ChArUco `TargetSpec` (a board printed with a wider marker border goes to
+    calib-targets' ChArUco detector).
 - **Adopt calibration-rs's target frame** (backlog, the owner's decision of 2026-12-13: etendue's
   frame stays for now). The contracts differ: etendue's target faces +Z with its origin at the
   board's centre and print-down −Y; calibration-rs's real data and calib-light face −Z with +Y
