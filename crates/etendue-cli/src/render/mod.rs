@@ -279,7 +279,8 @@ pub fn run(
             .position(|f| f == name)
             .ok_or_else(|| anyhow!("frame `{name}` is not in the baked scenario"))
     };
-    // A blur that reaches past the margin on the targets alone should not cost a render either.
+    // A blur that could reach past the margin (the targets, and anything behind them at its
+    // farthest) should not cost a render either.
     if let Some(blurs) = &blurs {
         for shot in &job.shots {
             let sample = &baked.samples[shot.sample];

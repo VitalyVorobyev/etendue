@@ -177,22 +177,34 @@ fn ensure_floor(sigma: f64, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// The depth (m) [`CameraBlur::check_reach`] puts every pixel no flat target covers at: far enough
+/// that the defocus there is the limit at infinity to well under a pixel.
+const FAR_DEPTH_M: f32 = 1.0e4;
+
 impl CameraBlur {
-    /// Refuse, before anything is rendered, an image whose flat targets `surfaces` alone (their
-    /// planes, no depth pass) already blur farther beyond the frame than the margin: the render
-    /// would be refused after it ran ([`CameraBlur::apply`] checks the whole scene's depth).
+    /// Refuse, before anything is rendered, an image whose blur could reach farther beyond the
+    /// frame than the margin: the flat targets `surfaces` (their planes, exact) with every other
+    /// pixel at infinity. That bounds every surface the render can show at or beyond half the
+    /// focus distance: behind the focus the footprint grows with depth toward its limit at
+    /// infinity, and in front of it `|1/z − 1/z_f| ≤ 1/z_f` (the value at infinity) down to
+    /// `z_f / 2`. A surface nearer than that (none in a replay's cell, whose table lies in the
+    /// cameras' plane) is caught after the render, by [`CameraBlur::apply`].
     ///
     /// # Errors
     ///
     /// The blur's reach past the margin, or the field's.
     pub fn check_reach(&self, surfaces: &[BlurSurface]) -> Result<()> {
-        let (field, _) = self.camera.field(surfaces, None)?;
+        let [w, h] = self.camera.size();
+        let far = vec![FAR_DEPTH_M; w as usize * h as usize];
+        let (field, _) = self.camera.field(surfaces, Some(&far))?;
         let reach = self.operator.reach_px(&field);
         if reach > f64::from(self.margin) {
             bail!(
-                "the blur of the targets alone reaches {reach:.1} px beyond the frame, past its \
-                 margin of {} px: raise the camera's `blur.margin_px` (checked before rendering)",
-                self.margin
+                "the blur could reach {reach:.1} px beyond the frame (the targets, and whatever \
+                 lies behind them at its farthest), past its margin of {} px: raise the camera's \
+                 `blur.margin_px` to at least {} (checked before rendering)",
+                self.margin,
+                reach.ceil()
             );
         }
         Ok(())
@@ -293,12 +305,26 @@ mod tests {
 
     #[test]
     fn a_target_blurred_past_the_margin_is_refused_before_rendering() {
-        // In focus: well within the default margin.
+        // In focus and filling the view: well within the default margin.
         camera(32).check_reach(&[target(0.2)]).unwrap();
         // Far out of focus, its blur reaches past a small margin, not past a large one.
         let far = [target(0.6)];
         let e = camera(8).check_reach(&far).unwrap_err().to_string();
         assert!(e.contains("before rendering"), "{e}");
         camera(256).check_reach(&far).unwrap();
+    }
+
+    #[test]
+    fn what_lies_behind_a_small_target_is_bounded_at_infinity() {
+        // A target in focus covering only the middle of the view, sharp itself: the rest of the
+        // frame may show anything behind it, bounded by the blur at infinity (f 8 mm at f/2,
+        // focused at 0.2 m: a disc 32 px across), which an 8 px margin does not hold.
+        let small = BlurSurface {
+            camera_se3_surface: Isometry3::translation(0.0, 0.0, 0.2),
+            half_size_m: [0.005, 0.005],
+        };
+        let e = camera(8).check_reach(&[small]).unwrap_err().to_string();
+        assert!(e.contains("behind them"), "{e}");
+        camera(32).check_reach(&[small]).unwrap();
     }
 }
