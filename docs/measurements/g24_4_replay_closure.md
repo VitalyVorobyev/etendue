@@ -184,8 +184,11 @@ folder). Each was replayed in `examples/cell_closure.json` (Blender 5.2.2, Cycle
 256 samples per pixel), and the same rendered images calibrated with the option off and on
 (`real::replay::recalibrate`, `ETENDUE_REPLAY_DETECTOR='{"ringgrid":{"distortion_aware":{}}}'`
 for on, both detecting afresh). σ_t and σ_r are the record's (the 1.1.0 renders' repeatability,
-plain detections): 0.0109 mm, 0.00213° (large rings), 0.0071 mm, 0.00145° (small). The
-repeatability of the detections through the lens was not measured. Gate (ii) as above.
+plain detections): 0.0109 mm, 0.00213° (large rings), 0.0071 mm, 0.00145° (small). **The "on"
+columns' error / σ and verdicts use the same σ: the repeatability of plain detections, not
+re-measured through the lens.** Gate (ii) as above. The detections' tangential RMS (the part of
+their error across the radius from the principal point) is given off and on; the radial pull is
+the mean radial offset.
 
 Measured on etendue commit `d569a71` (branch `p26a/calibration-rs-1.2`, a release build),
 calibration-rs 1.2.0, Apple M4 Pro, with another job's renders and builds on the machine (load
@@ -226,7 +229,10 @@ about 40 on 12 cores): the run times are of a loaded machine.
   back. An earlier trial on ideal analytic images of the same views (noise-free, with a
   pre-release of the pass; its harness not kept) closed on the large rings: 0.0012°, 0.064 mm,
   detections 0.021–0.023 px. What the render adds is a non-radial detection error through the
-  lens: 0.011 px tangential RMS, against 0.002 px on the ideal images. Its cause (the render's sampling, its
+  lens. Off, the renders' tangential RMS is close to the ideal images' (large rings
+  0.025–0.031 px against 0.024–0.030 px; small 0.016–0.018 px against 0.011–0.013 px); on, the
+  ideal images' falls to 0.002 px and the renders' only to 0.011–0.012 px (small rings
+  0.013–0.015 px). Its cause (the render's sampling, its
   8-bit quantisation, or the lens-mapped fit's response to them) was not investigated, and with
   eight views the hand-eye takes it whole.
 - **Run time**: the calibration with the option takes 3.7 and 5.1 times as long (fresh
@@ -237,7 +243,8 @@ calibrated again on 1.2.0 (its configuration changes and device spec; Scheimpflu
 stated cover, which the replay replaces with none), replayed in the closure cell, the same images
 calibrated off and on. Its real run moves a little on 1.2.0: 14 954 points, mean residual
 0.1333 px, against 14 988 and 0.1339 px on 1.1.0 (verdict warn on both). σ_t, σ_r are the
-record's: 0.0004 mm, 0.00062°. Measured on `d569a71`, the machine nearly idle by then.
+record's, 0.0004 mm, 0.00062°: the repeatability of plain detections, used for the "on" column
+too. Measured on `d569a71`, the machine nearly idle by then.
 
 | | 1.1.0 | 1.2.0 off | 1.2.0 on |
 |---|---|---|---|
