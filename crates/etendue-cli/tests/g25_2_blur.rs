@@ -135,7 +135,7 @@ fn restated(pass_image: bool, ii: &Value, d: &[detect::Pair], floor_ms: &[f64]) 
     let residual = fit.map(|(_, rms, _)| rms);
     let ratio = match (residual, floor) {
         (Some(r), Some(f)) if f > 0.0 => Some(r / f),
-        (Some(r), Some(_)) if r == 0.0 => Some(0.0),
+        (Some(r), Some(_)) => (r == 0.0).then_some(0.0),
         _ => None,
     };
     let a = shift.is_some_and(|t| t <= CENTRE_PX);
