@@ -149,7 +149,7 @@ etendue render scene.json scenario.json -o out --supersample 4 --samples 16 --se
 ## `detect`
 
 ```text
-etendue detect <dir> [--corners chess|radon]
+etendue detect <dir> [--corners saddle_point|radon_locator|radon|chess]
 ```
 
 Detects the target in every image of a rendered dataset (`gt` and `render` into the same
@@ -166,16 +166,22 @@ the one `etendue real calibrate` detects real images with, at the same version:
 | PuzzlePole | calib-targets' PuzzlePole detector | corner id on the cylinder |
 
 calibration-rs has no detector for a marker board or a PuzzlePole, so those two use calib-targets',
-at the version calibration-rs's detectors are, with chess-corners' Radon corners. calibration-rs's
-PuzzleBoard detector reads a board printed at the master pattern's origin; a printed PuzzleBoard
-with another `origin_row` or `origin_col` is refused.
+at the version calibration-rs's detectors are.
 
-`--corners` sets the corner detector of a chessboard or a ChArUco board, calibration-rs's
-`[detector.chess_corners] strategy`: `chess` (ChESS, calibration-rs's default) or `radon`
-(chess-corners' Radon detector). A chessboard is detected with Radon unless told otherwise, a
-ChArUco board with ChESS, because with Radon calibration-rs's ChArUco detector loses some boards
-that ChESS finds. On etendue's closed-loop renders Radon is about twice as accurate as ChESS
-(0.058 against 0.135 px RMS from the truth). These are synthetic images: the comparison does not
+`--corners` sets how corners are found and placed, for every kind (calibration-rs's
+`[detector.chess_corners]` for its three):
+
+| `--corners` | Found by | Placed by | Default for |
+|---|---|---|---|
+| `saddle_point` | ChESS | chess-corners' saddle-point refiner (a corner the fit rejects keeps its ChESS position) | chessboard, PuzzleBoard |
+| `radon_locator` | ChESS | the nearest Radon corner within 1 px; a corner without one is dropped | ChArUco, marker board, PuzzlePole |
+| `radon` | chess-corners' Radon detector | the same | |
+| `chess` | ChESS | ChESS's centre of mass (calibration-rs's own default) | |
+
+On etendue's closed-loop renders the saddle point is about five times nearer the truth than Radon
+on a chessboard or a PuzzleBoard (0.011–0.013 against 0.058 px RMS). On a PuzzlePole it leaves
+grazing corners more than 1.5 px off, and Radon alone loses turned boards, so ChESS finds the
+other kinds' corners and Radon places them. These are synthetic images: the comparison does not
 carry over to real cameras unmeasured.
 
 Every label

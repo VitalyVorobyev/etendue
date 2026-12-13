@@ -118,9 +118,7 @@ A PuzzlePole is a PuzzleBoard strip wrapped around a cylinder of circumference
 +Z from the first corner column, the seam at +X, the print facing outward.
 
 Every `printed` kind is drawn (in the studio and in Blender renders), has exact ground truth and
-is detected by `etendue detect`, except a `puzzle_board` with a non-zero `origin_row` or
-`origin_col`: calibration-rs's PuzzleBoard detector reads only a board at the master pattern's
-origin. A `board` chessboard or ChArUco board is printed, rendered and
+is detected by `etendue detect`. A `board` chessboard or ChArUco board is printed, rendered and
 detected as its printed equivalent. A `board` ring grid is drawn as the `ringgrid` crate prints
 it (calibration-rs's ring-grid detector), code band and origin dots included, centred on its
 markers' outer ink, on paper half a pitch wider on every side (three cover thicknesses under a

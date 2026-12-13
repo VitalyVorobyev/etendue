@@ -97,7 +97,8 @@ What each part owns, and the invariants that are easy to break:
 - **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …). One
   detection path: `detect` runs calibration-rs's detector through the dataset runner's
   `detect_target_detail` (`detect/unified.rs`), as `real` does; only the kinds calibration-rs has
-  no detector for (marker board, PuzzlePole) use calib-targets directly, at its release.
+  no detector for (marker board, PuzzlePole) use calib-targets directly, at its release,
+  with the same corner settings (`detect/front.rs`: calibration-rs's `[detector.chess_corners]`).
   `calibrate/upstream.rs` is the typed boundary with calibration-rs: configs, seeds and inputs go
   through `strict`, which refuses any key calibration-rs does not read. Blender (ADR 0005) is
   driven by the embedded `blender/etendue_blender/`; its conventions live only in `convert.py`

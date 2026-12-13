@@ -13,7 +13,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_2_0.md](calibration_rs_1_2_0.md) | the CI gates, G0.1, G2.1, G13.1 and the six examples' reports on 1.2.0 (byte-identical to 1.1.0); R1, T1, P1, G20e and the full checks; G24.4 with the distortion-aware ring-grid pass off and on | current |
+| Dependency bumps | [calibration_rs_1_3_0.md](calibration_rs_1_3_0.md) | R1, T1, G0.1, G2.1, G13.1 and the seven examples' reports on 1.3.0 | current: every number as on 1.2.0, the wasm 1 506 B larger |
+| | [calibration_rs_1_2_0.md](calibration_rs_1_2_0.md) | the CI gates, G0.1, G2.1, G13.1 and the six examples' reports on 1.2.0 (byte-identical to 1.1.0); R1, T1, P1, G20e and the full checks; G24.4 with the distortion-aware ring-grid pass off and on | superseded by 1.3.0 for the gates it re-ran |
 | | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the same on 1.1.0 (P24a: R1 found the kept export's image root) | superseded by 1.2.0 |
 | | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the same on 1.0.0-rc.3 | superseded by 1.1.0 |
 | | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 and 1.1.0 did not re-run |
@@ -31,12 +32,12 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | Synthesis | [g22a_occlusion.md](g22a_occlusion.md) | G22a robot self-occlusion: analytic shadows, ground truth against Blender, the planner | current |
 | | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
 | Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current (G4.4 re-run in one_detection_path) |
-| | [one_detection_path.md](one_detection_path.md) | P26b: `etendue detect` through calibration-rs's detector; before/after on G4.4's five kinds, P5-1b and the CPU-rendered detection tests; G24.4 `kuka_1`, G0.1, G2.1 | current: no gate fails; the chessboard default is Radon (0.058 px), ChArUco and PuzzleBoard detections 1.6–2.3 times farther from the truth on renders |
+| | [one_detection_path.md](one_detection_path.md) | P26b: `etendue detect` through calibration-rs's detector (1.3.0); before/after on G4.4's five kinds, P5-1b and the CPU-rendered detection tests | current: every kind's old corner setting gives the old corners to the bit; the PuzzleBoard defaults to the saddle point (0.011 against 0.058 px); no gate fails |
 | | [g4_2_corner_bias.md](g4_2_corner_bias.md) | G4.2 corner bias | characterisation (mis-set) |
 | | [p4_5_determinism.md](p4_5_determinism.md), [p4_6_sensor.md](p4_6_sensor.md) | P4-5, P4-6 | current |
 | | [g24_1_annulus_irradiance.md](g24_1_annulus_irradiance.md), [g24_3_cover.md](g24_3_cover.md) | G24.1 the light table's irradiance, G24.3 the cover's shift and reflectance, and a covered ring grid's convergence over the table | current |
 | Closed loop | [closed_loop.md](closed_loop.md), [g5_3_laser_closed_loop.md](g5_3_laser_closed_loop.md), [head_triangulation.md](head_triangulation.md) | G5.1, G5.3, G5.3b, G5.3c | current (re-run in calibration_rs_1_0) |
-| | [closed_loop_images.md](closed_loop_images.md), [p5_1c_saddle_point.md](p5_1c_saddle_point.md), [g5_2_laser_width.md](g5_2_laser_width.md) | P5-1b image loop, P5-1c, G5.2 | current (its gate is an open decision); P5-1b re-run in one_detection_path, where the saddle point is gone |
+| | [closed_loop_images.md](closed_loop_images.md), [p5_1c_saddle_point.md](p5_1c_saddle_point.md), [g5_2_laser_width.md](g5_2_laser_width.md) | P5-1b image loop, P5-1c, G5.2 | current (its gate is an open decision); P5-1b re-run in one_detection_path (identical) |
 | Optics | [g9_1_g9_4_camera_model.md](g9_1_g9_4_camera_model.md) | G9.1, G9.4 physical camera | current |
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current (re-run in p25a_rerun) |
