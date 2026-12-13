@@ -10,14 +10,14 @@ use serde::{Deserialize, Serialize};
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_pipeline::common::{CalibratedCameras, HandeyeSolution};
 use vision_calibration_pipeline::dataset_runner::{
-    CalibrationExport, DatasetCalibration, RejectedDetection,
+    CalibrationExport, DatasetCalibration, FirstPass, RejectedDetection,
 };
 use vision_calibration_pipeline::single_cam_handeye::SingleCamHandeyeSolution;
 
-use super::{LaserResiduals, laser_residuals};
+use super::{FirstPassSummary, LaserResiduals, laser_residuals};
 use crate::calibrate::{
-    Estimate, FeatureResidual, REPORT_VERSION, Report, Residuals, Workflow, camera_of, exported,
-    plane_of, predicted, residuals,
+    CALIBRATION_RS, Estimate, FeatureResidual, REPORT_VERSION, Report, Residuals, Workflow,
+    camera_of, exported, plane_of, predicted, residuals,
 };
 
 /// What a real dataset's calibration has that a synthetic one's does not: the manifest's view
@@ -37,6 +37,17 @@ pub struct RealSummary {
     /// A laser workflow's stripe residuals, per camera with laser pixels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lasers: Vec<LaserResiduals>,
+    /// The calibration-rs release that detected and calibrated the dataset ([`CALIBRATION_RS`]
+    /// when this etendue did). The run's detection cache is keyed by it, so another release
+    /// cannot read it. `None` in a run kept before etendue recorded it (calibration-rs 1.1.0 and
+    /// earlier).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration_rs: Option<String>,
+    /// A distortion-aware run's first pass (`detector.ringgrid.distortion_aware`): which cameras
+    /// the result detected through their first calibration's lens, which kept their plain
+    /// detections and why, and a second calibration that failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_pass: Option<FirstPassSummary>,
 }
 
 /// A detection the dataset runner left out of the calibration.
@@ -87,6 +98,7 @@ pub fn report(
             usable_views: run.usable_views,
             total_views: run.total_views,
             rejected: &run.rejected,
+            first_pass: run.first_pass.as_ref(),
         },
     )
 }
@@ -100,6 +112,7 @@ pub(super) struct Calibration<'a> {
     pub(super) usable_views: usize,
     pub(super) total_views: usize,
     pub(super) rejected: &'a [RejectedDetection],
+    pub(super) first_pass: Option<&'a FirstPass>,
 }
 
 /// [`report`] of `run`'s parts.
@@ -200,6 +213,11 @@ pub(super) fn report_of(
             .collect(),
         views,
         lasers,
+        calibration_rs: Some(CALIBRATION_RS.to_owned()),
+        first_pass: run
+            .first_pass
+            .map(|f| FirstPassSummary::of(f, &ids))
+            .transpose()?,
     };
     Ok(Report {
         version: REPORT_VERSION,

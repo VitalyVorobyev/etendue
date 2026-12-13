@@ -36,7 +36,12 @@ fn real_pixels_against_the_truth_at_the_recorded_poses() {
     let spec = DatasetSpec::from_path(source.manifest()).unwrap();
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base).unwrap();
-    let views = twin::run_views(&run, &spec, &base).unwrap();
+    let made_by = report
+        .real
+        .as_ref()
+        .and_then(|r| r.calibration_rs.as_deref());
+    let spec = crate::real::detector_spec(&spec, config.config.as_ref()).unwrap();
+    let views = twin::run_views(&run, &spec, &base, made_by).unwrap();
     twin::check_views(&views, usable).unwrap();
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
     let export: Value = read_json(&run.join(RUN_RESULT), "calibration result").unwrap();

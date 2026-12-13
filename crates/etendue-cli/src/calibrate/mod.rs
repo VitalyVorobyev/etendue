@@ -48,9 +48,12 @@ pub use runs::{
 pub(crate) use stats::values;
 pub use stats::{ParamStats, RowStats, param_stats, row_stats};
 pub(crate) use truth::{Truth, distortion_of, nominal_values, tilt_of};
+pub use upstream::CALIBRATION_RS;
+#[cfg(test)]
+pub(crate) use upstream::merge;
 pub(crate) use upstream::{
-    SeedValues, StageRun, camera_of, check_config, config, exported, handeye_mode, plane_of,
-    predicted, residuals,
+    SeedValues, StageRun, camera_of, check_config, config, detector, exported, handeye_mode,
+    plane_of, predicted, residuals,
 };
 pub(crate) use workflows::{head, intrinsics, single};
 

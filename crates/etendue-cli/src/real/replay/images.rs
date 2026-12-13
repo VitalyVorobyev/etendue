@@ -17,9 +17,12 @@ use anyhow::{Context, Result};
 use etendue_synth::dataset::GroundTruth;
 use etendue_synth::images::read_png_raw;
 use nalgebra::Point3;
+use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::FsDetectionCache;
-use vision_calibration_pipeline::dataset_runner::{Detection, detection_detail};
+use vision_calibration_pipeline::dataset_runner::{
+    Detection, detection_detail, detection_detail_through,
+};
 
 use super::target::ReplayTarget;
 
@@ -38,7 +41,9 @@ pub struct ImageStats {
 const MATCH_M: f64 = 1e-6;
 
 /// The images of camera `camera` (its index in `gt` and in the replay's manifest `spec`, read
-/// from `dir`), drawn as `target`; `cache` is the replay run's detection cache.
+/// from `dir`), drawn as `target`; `cache` is the replay run's detection cache. `lens`: the lens a
+/// distortion-aware run's result detected the camera through (its first pass), whose detections
+/// are then the ones measured; `None`: the plain detections.
 ///
 /// # Errors
 ///
@@ -50,6 +55,7 @@ pub fn camera_stats(
     target: &ReplayTarget,
     camera: usize,
     cache: &FsDetectionCache,
+    lens: Option<&CameraParams>,
 ) -> Result<ImageStats> {
     let lookup = Lookup::new(target);
     let (mut white, mut black, mut levels) = (0.0, 0.0, 0usize);
@@ -77,13 +83,13 @@ pub fn camera_stats(
                 levels += 1;
             }
         }
-        let detail = detection_detail(
-            spec,
-            dir,
-            camera,
-            Path::new(&view.image),
-            Detection::Cached(cache),
-        )
+        let image = Path::new(&view.image);
+        let detail = match lens {
+            Some(lens) => {
+                detection_detail_through(spec, dir, camera, image, Detection::Cached(cache), lens)
+            }
+            None => detection_detail(spec, dir, camera, image, Detection::Cached(cache)),
+        }
         .with_context(|| format!("detecting {}", view.image))?;
         detected += detail.features.len();
         for f in &detail.features {

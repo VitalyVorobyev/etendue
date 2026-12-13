@@ -23,7 +23,8 @@
 //!   never rewrites it; a lock that needs updating is an error.
 //! - calibration-rs comes from crates.io at one version: the
 //!   `vision-calibration-*` requirements in `Cargo.toml` agree, the
-//!   closed-loop wheel pin is the same release, and no workflow clones a
+//!   closed-loop wheel pin and `etendue-cli`'s `CALIBRATION_RS` (what a real
+//!   run records) are the same release, and no workflow clones a
 //!   calibration-rs checkout to build against ([`check_calibration_rs`]).
 //!
 //! `--manifest-path <Cargo.toml>` checks only the last rule, on a crate
@@ -340,6 +341,15 @@ fn check_calibration_rs(root: &Path, errors: &mut Vec<String>) -> Result<String>
                 path.strip_prefix(root).unwrap_or(&path).display()
             ));
         }
+    }
+    // The release a real run records, which its detection cache is keyed by.
+    let recorded = "crates/etendue-cli/src/calibrate/upstream.rs";
+    let constant = pin(&read(recorded)?, "pub const CALIBRATION_RS: &str = \"", '"');
+    if constant.as_deref() != Some(&version) {
+        errors.push(format!(
+            "{recorded}: CALIBRATION_RS is {}, but Cargo.toml requires {version}",
+            constant.unwrap_or_default()
+        ));
     }
     let wheel = pin(
         &read("tools/closed-loop/pyproject.toml")?,

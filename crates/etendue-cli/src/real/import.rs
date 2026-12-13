@@ -124,6 +124,7 @@ pub fn import(source: &DatasetSource, export: &Path, out: &Path, ctl: &Control) 
             usable_views,
             total_views,
             rejected: &rejected,
+            first_pass: None,
         },
     )?;
     Ok(Run {

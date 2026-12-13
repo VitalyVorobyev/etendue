@@ -120,7 +120,9 @@ What each part owns, and the invariants that are easy to break:
   pin). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
   (PEP 440 spelling, `1.2.0`).
-- Bump calibration-rs in one change: the four requirements, the shell's lock, the wheel, a
+- Bump calibration-rs in one change: the four requirements, the shell's lock, the wheel,
+  `CALIBRATION_RS` in `etendue-cli`'s `calibrate/upstream.rs` (what a real run records; its
+  detection cache is keyed by the release, so a run of another one must be calibrated again), a
   measurement record (`docs/measurements/calibration_rs_<v>.md`).
 - To try an unreleased calibration-rs, pass a local `[patch.crates-io]` file with
   `cargo --config <file>` (`ETENDUE_CARGO_CONFIG` for `build-npm.mjs` and the e2e setup); never

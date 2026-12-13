@@ -130,18 +130,18 @@ fn read_run(run: &Path) -> Result<RealRun> {
         .into_iter()
         .next()
         .context("the run has no report")?;
-    let spec = DatasetSpec::from_path(source.manifest())
+    let manifest = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
+    let spec = super::detector_spec(&manifest, config.config.as_ref())?;
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
-    let views = twin::run_views(run, &spec, &base)?;
-    let usable = report
+    let summary = report
         .real
         .as_ref()
-        .context("the run's report is not a real one")?
-        .usable_views;
-    twin::check_views(&views, usable)?;
+        .context("the run's report is not a real one")?;
+    let views = twin::run_views(run, &spec, &base, summary.calibration_rs.as_deref())?;
+    twin::check_views(&views, summary.usable_views)?;
     let poses = views
         .iter()
         .map(|v| v.base_se3_tcp.context("a view without a robot pose"))
@@ -213,7 +213,7 @@ pub fn replay(
         (CoverModel::None, _) => None,
         (_, None) => bail!("`--cover-model {model:?}` needs a cover in the cell's surface"),
         (_, Some(_)) if workflow == ProblemKind::SingleCamHandeye => bail!(
-            "calibration-rs 1.1.0's single-camera hand-eye workflow models no cover: replay this \
+            "calibration-rs's single-camera hand-eye workflow models no cover: replay this \
              run with `--cover-model none`"
         ),
         (CoverModel::Stated, Some(c)) => {
@@ -396,8 +396,15 @@ pub fn replay(
         Err(e) => (None, Some(format!("{e:#}"))),
     };
 
-    // What the images show.
-    let replay_spec = DatasetSpec::from_path(&manifest)?;
+    // What the images show: through each camera's lens where a distortion-aware calibration
+    // detected it so.
+    let first_pass = calibration
+        .as_ref()
+        .and_then(|_| read_json::<Run>(&run_dir.join(RUN_REPORT), "the replay's run report").ok())
+        .and_then(|r| r.reports.into_iter().next())
+        .and_then(|r| r.real)
+        .and_then(|s| s.first_pass);
+    let replay_spec = super::detector_spec(&DatasetSpec::from_path(&manifest)?, patch.as_ref())?;
     let cache = FsDetectionCache::new(run_dir.join(DETECTIONS));
     let photo: PhotometricReport =
         read_json(&out.join(render::photometric::REPORT), "photometric report")?;
@@ -406,7 +413,19 @@ pub fn replay(
         .iter()
         .enumerate()
         .map(|(i, id)| {
-            let stats = images::camera_stats(&data, &replay_spec, &bundle.gt, &drawn, i, &cache)?;
+            let lens = match &first_pass {
+                Some(f) => f.detection_lens(i)?,
+                None => None,
+            };
+            let stats = images::camera_stats(
+                &data,
+                &replay_spec,
+                &bundle.gt,
+                &drawn,
+                i,
+                &cache,
+                lens.as_ref(),
+            )?;
             let exposed = photo
                 .cameras
                 .iter()
@@ -487,6 +506,7 @@ pub fn replay(
         real: (&real.report.residuals).into(),
         closure,
         notes,
+        first_pass,
     };
     write(out, REPLAY_REPORT, &report)?;
     Ok(report)

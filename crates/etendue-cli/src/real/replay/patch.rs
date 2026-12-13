@@ -4,11 +4,14 @@
 //! A hand-eye run's changes are its workflow's, which the replay runs. A laser hand-eye run
 //! (`rig_handeye_laserline`) is replayed as a rig hand-eye by its target images; its changes'
 //! `handeye` part is exactly calibration-rs's `rig_handeye` configuration (the hand-eye mode, the
-//! camera model, the reference camera), and is what the replay takes. The cover setting
+//! camera model, the reference camera), and is what the replay takes, with the run's detector
+//! settings (`detector`, which the target images were detected with). The cover setting
 //! (`target.cover`) is the replay's own ([`super::CoverModel`]): it is taken out and reported.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use vision_calibration_dataset::ProblemKind;
+
+use crate::real::DETECTOR;
 
 /// What [`replay_patch`] gives: the changes the replay calibrates with, and the run's cover
 /// setting it took out.
@@ -25,10 +28,13 @@ pub fn replay_patch(topology: ProblemKind, config: Option<&Value>) -> ReplayPatc
         return ReplayPatch::default();
     };
     let mut patch = match topology {
-        ProblemKind::RigHandeyeLaserline => match config.get("handeye") {
-            Some(handeye) => handeye.clone(),
-            None => return ReplayPatch::default(),
-        },
+        ProblemKind::RigHandeyeLaserline => {
+            let mut patch = config.get("handeye").cloned().unwrap_or_else(|| json!({}));
+            if let (Some(p), Some(d)) = (patch.as_object_mut(), config.get(DETECTOR)) {
+                p.insert(DETECTOR.to_owned(), d.clone());
+            }
+            patch
+        }
         _ => config.clone(),
     };
     let run_cover = patch
@@ -88,5 +94,19 @@ mod tests {
             Some(&json!({"laserline": {}})),
         );
         assert_eq!(none, ReplayPatch::default());
+        // The run's detector settings come along: its target images were detected with them.
+        let detector = json!({"ringgrid": {"distortion_aware": {}}});
+        let p = replay_patch(
+            ProblemKind::RigHandeyeLaserline,
+            Some(&json!({"handeye": handeye, "detector": detector})),
+        );
+        let mut expected = handeye.clone();
+        expected["detector"] = detector.clone();
+        assert_eq!(p.patch, Some(expected));
+        let p = replay_patch(
+            ProblemKind::RigHandeye,
+            Some(&json!({"detector": detector})),
+        );
+        assert_eq!(p.patch, Some(json!({"detector": detector})));
     }
 }

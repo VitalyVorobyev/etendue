@@ -94,6 +94,12 @@ pub struct ReplayReport {
     /// What the replay could not do as the real run did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// The replay calibration's first pass when it was distortion-aware (the run's
+    /// `detector.ringgrid.distortion_aware`): which cameras it detected through their first
+    /// calibration's lens (their detections above are those), which kept their plain detections
+    /// and why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_pass: Option<crate::real::FirstPassSummary>,
 }
 
 /// The cover setting of a replay.
