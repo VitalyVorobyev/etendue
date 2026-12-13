@@ -26,6 +26,9 @@
 //!   does not reach, at the versions `vision-calibration-detect` resolves, so a
 //!   synthetic image and a real one are detected by the same release (ADR 0001,
 //!   amendment of 2026-12-13).
+//!   The calib-targets release `etendue-cli` records in `features.json` for the
+//!   detectors it takes from calib-targets directly (`detect/mod.rs`'s
+//!   `CALIB_TARGETS`) is the graph's ([`check_calib_targets_recorded`]).
 //! - The check reads `Cargo.lock` as committed (`cargo metadata --locked`) and
 //!   never rewrites it; a lock that needs updating is an error.
 //! - calibration-rs comes from crates.io at one version: the
@@ -147,6 +150,26 @@ fn check_one_detector_stack(packages: &[Value], errors: &mut Vec<String>) {
         errors.push(format!(
             "the calib-targets crates are at {family:?}: the facade and its sub-crates move \
              together, at the release vision-calibration-detect resolves"
+        ));
+    }
+}
+
+/// The source that records the calib-targets release in `features.json`.
+const CALIB_TARGETS_RECORDED: &str = "crates/etendue-cli/src/detect/mod.rs";
+
+/// `CALIB_TARGETS` in `text` ([`CALIB_TARGETS_RECORDED`]) names the graph's calib-targets: what
+/// `features.json` says detected a marker board or a PuzzlePole is what did.
+fn check_calib_targets_recorded(text: &str, packages: &[Value], errors: &mut Vec<String>) {
+    let recorded = pin(text, "const CALIB_TARGETS: &str = \"", '"');
+    let graph = packages
+        .iter()
+        .find(|p| p["name"].as_str() == Some("calib-targets"))
+        .and_then(|p| p["version"].as_str());
+    if recorded.is_none() || recorded.as_deref() != graph {
+        errors.push(format!(
+            "{CALIB_TARGETS_RECORDED}: CALIB_TARGETS is {}, but the graph's calib-targets is {}",
+            recorded.as_deref().unwrap_or("missing"),
+            graph.unwrap_or("absent")
         ));
     }
 }
@@ -334,6 +357,9 @@ pub fn run(root: &Path) -> Result<()> {
 
     let nalgebra = check_graph(&meta, &mut errors);
     let calibration_rs = check_calibration_rs(root, &mut errors)?;
+    let detect = std::fs::read_to_string(root.join(CALIB_TARGETS_RECORDED))
+        .with_context(|| format!("reading {CALIB_TARGETS_RECORDED}"))?;
+    check_calib_targets_recorded(&detect, packages, &mut errors);
 
     if errors.is_empty() {
         println!(
@@ -487,6 +513,28 @@ mod detector_stack_tests {
             errors.iter().any(|e| e.contains("projective-grid")),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn the_recorded_calib_targets_is_the_graph_s() {
+        let graph = packages(&[
+            ("calib-targets", "0.18.0"),
+            ("calib-targets-core", "0.18.0"),
+        ]);
+        let source = |v: &str| format!("/// doc\nconst CALIB_TARGETS: &str = \"{v}\";\n");
+        let mut errors = Vec::new();
+        check_calib_targets_recorded(&source("0.18.0"), &graph, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        check_calib_targets_recorded(&source("0.17.0"), &graph, &mut errors);
+        assert_eq!(errors.len(), 1);
+        assert!(
+            errors[0].contains("0.17.0") && errors[0].contains("0.18.0"),
+            "{}",
+            errors[0]
+        );
+        errors.clear();
+        check_calib_targets_recorded("no constant", &graph, &mut errors);
+        assert!(errors[0].contains("missing"), "{}", errors[0]);
     }
 
     #[test]

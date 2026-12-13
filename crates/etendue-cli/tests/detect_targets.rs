@@ -401,6 +401,15 @@ fn charuco() -> (TargetGeometry, f64, [usize; 2]) {
     (geometry, 1800.0, [520, 440])
 }
 
+/// [`charuco`] printed with `bits`-bit marker borders, which calibration-rs's ChArUco target
+/// cannot state.
+fn charuco_border(bits: usize) -> TargetGeometry {
+    printed(json!({
+        "kind": "charuco", "rows": 7, "cols": 10, "square_size_mm": 20.0,
+        "marker_size_rel": 0.75, "dictionary": "DICT_4X4_50", "border_bits": bits
+    }))
+}
+
 /// A 10 × 7-square marker board, 30 px squares.
 fn marker_board() -> (TargetGeometry, f64, [usize; 2]) {
     let geometry = printed(json!({
@@ -418,6 +427,30 @@ fn marker_board() -> (TargetGeometry, f64, [usize; 2]) {
 fn labels_a_charuco_board_by_id() {
     let (geometry, f, size) = charuco();
     planar(&geometry, f, size, &VIEWS);
+}
+
+/// A wider marker border goes to calib-targets' ChArUco detector, which reads it (3.4 px a bit
+/// at 2 bits, 2.7 at 3).
+#[test]
+fn labels_a_charuco_board_with_a_wide_marker_border() {
+    let (_, f, size) = charuco();
+    for bits in [2, 3] {
+        let geometry = charuco_border(bits);
+        let describe = Detector::new(&geometry).unwrap().describe();
+        assert!(describe.contains("ChArUco detector"), "{describe}");
+        planar(&geometry, f, size, &VIEWS);
+        planar(&geometry, f, size, &TURNED);
+    }
+    // Read with a 1-bit border, as calibration-rs's ChArUco target reads every board, a 3-bit
+    // print is not found once the board turns. (A 2-bit one still is, on these clean images.)
+    let geometry = charuco_border(3);
+    let layout = layout(&geometry).unwrap().unwrap();
+    let camera = facing(f, size, 1.0, (-35.0_f64).to_radians(), 0.0);
+    let gray = camera.image(&Print::new(&layout));
+    let found = Detector::new(&charuco().0)
+        .unwrap()
+        .detect(&gray, size[0], size[1]);
+    assert_eq!(found.status, ViewStatus::NoBoard, "{:?}", found.reason);
 }
 
 #[test]

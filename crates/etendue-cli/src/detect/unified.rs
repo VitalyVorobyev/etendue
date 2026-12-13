@@ -43,8 +43,10 @@ pub(super) struct Calibration {
 }
 
 /// The manifest target calibration-rs's detector reads for a scene target, with the kind's name;
-/// `None` for a kind it has no detector for (a marker board, a PuzzlePole). A printed
-/// PuzzleBoard keeps its place on the master pattern (`origin_row`, `origin_col`).
+/// `None` for a kind it has no detector for (a marker board, a PuzzlePole) and for a ChArUco board
+/// printed with a marker border other than 1 bit, which its target cannot state (`charuco.rs`
+/// detects it). A printed PuzzleBoard keeps its place on the master pattern (`origin_row`,
+/// `origin_col`).
 pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str, TargetSpec)> {
     let printed = match geometry {
         TargetGeometry::Board { board } => {
@@ -73,6 +75,7 @@ pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str
             square_size_mm,
             marker_size_rel,
             dictionary,
+            border_bits: 1,
             ..
         } => {
             let square = square_size_mm / 1000.0;
@@ -195,6 +198,8 @@ impl Calibration {
                 );
             }
         };
+        // The detail lists one corner per feature, in the features' order.
+        debug_assert_eq!(corners.len(), d.features.len());
         let pixels = d.features.iter().map(|f| f.image_xy);
         let outside = d
             .rejected

@@ -17,7 +17,9 @@
 //! - marker board, PuzzlePole: calibration-rs has no detector for them, so
 //!   calib-targets' own, at the version calibration-rs resolves (the marker
 //!   board's grid placed by its three circles and matched by grid label, the
-//!   pole's corners by pole id).
+//!   pole's corners by pole id). A ChArUco board printed with a marker border
+//!   other than 1 bit, which calibration-rs's target cannot state, likewise goes
+//!   to calib-targets' ChArUco detector (`detect/charuco.rs`).
 //!
 //! Every kind takes the same corner settings ([`Corners`]): calibration-rs's
 //! `[detector.chess_corners]` for its detectors, calib-targets' corner pass for the
@@ -32,6 +34,7 @@
 //! label that names no point of the target (a corner the detector places off
 //! the board) cannot be a feature; it is counted as `off_board`.
 
+mod charuco;
 mod chessboard;
 mod features;
 mod front;
@@ -133,6 +136,8 @@ enum Backend {
     MarkerBoard(Box<marker::MarkerBoard>),
     /// calib-targets' PuzzlePole detector.
     PuzzlePole(Box<pole::PuzzlePole>),
+    /// calib-targets' ChArUco detector, for a marker border calibration-rs cannot state.
+    Charuco(Box<charuco::Charuco>),
 }
 
 /// A target's detector, its labels matched to the target's points
@@ -189,6 +194,14 @@ impl Detector {
                         s,
                         &points,
                         corners("marker_board"),
+                    )?)),
+                ),
+                TargetSpec::Charuco(s) => (
+                    "charuco",
+                    Backend::Charuco(Box::new(charuco::Charuco::new(
+                        s,
+                        &points,
+                        corners("charuco"),
                     )?)),
                 ),
                 TargetSpec::PuzzlePole(s) => (
@@ -252,6 +265,11 @@ impl Detector {
                 "calib-targets {CALIB_TARGETS} PuzzlePole detector, corners {}, matched by pole id",
                 d.corners().name()
             ),
+            Backend::Charuco(d) => format!(
+                "calib-targets {CALIB_TARGETS} ChArUco detector (a marker border calibration-rs's \
+                 target cannot state), corners {}, matched by id",
+                d.corners().name()
+            ),
         }
     }
 
@@ -268,6 +286,7 @@ impl Detector {
             Backend::Calibration(d) => d.detect(gray, width, height),
             Backend::MarkerBoard(d) => d.detect(&image),
             Backend::PuzzlePole(d) => d.detect(&image),
+            Backend::Charuco(d) => d.detect(&image),
         }
     }
 }
@@ -296,6 +315,9 @@ fn dataset_target(dir: &Path, gt: &GroundTruth) -> Result<TargetGeometry> {
     })
 }
 
+/// The laser-stripe file [`run`] writes next to `features.json`.
+pub const LASER_FEATURES: &str = "laser_features.json";
+
 /// Detect every image of the dataset in `dir` (`gt.json` from `etendue gt`,
 /// images from `etendue render`) and write `<dir>/features.json`; with laser
 /// images, also extract the stripes into `<dir>/laser_features.json`
@@ -306,9 +328,6 @@ fn dataset_target(dir: &Path, gt: &GroundTruth) -> Result<TargetGeometry> {
 /// If a dataset file does not read or parse, the target has no detector (see
 /// [`Detector::new`]) or is not `gt.json`'s, an image does not read, or the
 /// run is cancelled ([`crate::progress::Cancelled`]).
-/// The laser-stripe file [`run`] writes next to `features.json`.
-pub const LASER_FEATURES: &str = "laser_features.json";
-
 pub fn run(dir: &Path, ctl: &Control) -> Result<Features> {
     run_with(dir, None, ctl)
 }
