@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Result, bail, ensure};
-use vision_calibration_core::{Pt2, RunControl};
+use anyhow::{Result, bail};
+use vision_calibration_core::{Pt2, RunControl, data_relative_path};
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 use vision_calibration_detect::{
     CacheError, CacheKey, CachedFeatures, DetectionCache, DetectionDetail, FsDetectionCache,
@@ -21,18 +21,30 @@ use crate::calibrate::CALIBRATION_RS;
 use crate::detect::laser::StripeExtractor;
 use crate::real::DETECTIONS;
 
-/// Refuse `views` rebuilt from a run's detections unless they are the `usable` views it
-/// calibrated.
+/// The views a kept run took, rebuilt from its detections ([`run_views`]), with the target image
+/// of each view and camera (`paths[view][camera]`, relative to the dataset's folder where it lies
+/// in it, as calibration-rs's export spells them in `diagnostics.image_manifest`; `None` where the
+/// camera gave the view nothing).
+#[derive(Debug)]
+pub(crate) struct RunViews {
+    pub views: Vec<TakenView>,
+    pub paths: Vec<Vec<Option<PathBuf>>>,
+}
+
+/// Refuse a run another calibration-rs release made (`made_by`, the release its report records),
+/// or one that records none whose cache misses ([`run_views`] tells that one apart).
 ///
 /// # Errors
 ///
-/// When their number differs: the images changed since.
-pub(crate) fn check_views(views: &[TakenView], usable: usize) -> Result<()> {
-    ensure!(
-        views.len() == usable,
-        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
-        views.len(),
-    );
+/// [`OtherCalibrationRs`] when `made_by` is another release than this etendue's.
+pub(crate) fn refuse_other_release(run: &Path, made_by: Option<&str>) -> Result<()> {
+    if let Some(v) = made_by.filter(|v| *v != CALIBRATION_RS) {
+        return Err(OtherCalibrationRs {
+            run: run.to_path_buf(),
+            made_by: Some(v.to_owned()),
+        }
+        .into());
+    }
     Ok(())
 }
 
@@ -114,7 +126,8 @@ impl DetectionCache for RunDetections {
 /// (`spec` is its manifest with the run's detector settings, read from `base`): calibration-rs's
 /// dataset runner's input, as the calibration took it. The cache is read only ([`RunDetections`]).
 /// `made_by` is the calibration-rs release the run records ([`super::RealSummary::calibration_rs`]).
-/// A distortion-aware run's views are those of its plain detections, its first pass.
+/// A distortion-aware run's views are rebuilt from its plain detections, its first pass, and may
+/// not be the result's: [`super::check_views`] tells.
 ///
 /// # Errors
 ///
@@ -126,28 +139,32 @@ pub(crate) fn run_views(
     spec: &DatasetSpec,
     base: &Path,
     made_by: Option<&str>,
-) -> Result<Vec<TakenView>> {
-    let other = |made_by: Option<&str>| OtherCalibrationRs {
-        run: run.to_path_buf(),
-        made_by: made_by.map(str::to_owned),
-    };
-    if made_by.is_some_and(|v| v != CALIBRATION_RS) {
-        return Err(other(made_by).into());
-    }
+) -> Result<RunViews> {
+    refuse_other_release(run, made_by)?;
     let cache = RunDetections::new(run);
-    let views = taken(spec, base, &cache);
-    match views {
-        Err(_) if made_by.is_none() && cache.1.load(Ordering::Relaxed) => Err(other(None).into()),
+    match taken(spec, base, &cache) {
+        Err(_) if made_by.is_none() && cache.1.load(Ordering::Relaxed) => Err(OtherCalibrationRs {
+            run: run.to_path_buf(),
+            made_by: None,
+        }
+        .into()),
         views => views,
     }
 }
 
 /// [`run_views`] on `cache`.
-fn taken(spec: &DatasetSpec, base: &Path, cache: &RunDetections) -> Result<Vec<TakenView>> {
+fn taken(spec: &DatasetSpec, base: &Path, cache: &RunDetections) -> Result<RunViews> {
     let plain = crate::real::config::plain(spec);
     let spec = &plain;
     let detection = Detection::Cached(cache);
     let control = RunControl::default();
+    let relative = |p: PathBuf| data_relative_path(base, &p);
+    let rig_paths = |paths: Vec<Vec<Option<PathBuf>>>| -> Vec<Vec<Option<PathBuf>>> {
+        paths
+            .into_iter()
+            .map(|v| v.into_iter().map(|p| p.map(relative)).collect())
+            .collect()
+    };
     let rig_view = |v: RigLaserlineView, pose| TakenView {
         base_se3_tcp: pose,
         cameras: v.cameras,
@@ -155,43 +172,77 @@ fn taken(spec: &DatasetSpec, base: &Path, cache: &RunDetections) -> Result<Vec<T
     };
     Ok(match spec.topology {
         ProblemKind::SingleCamHandeye => {
-            build_single_cam_handeye_input(spec, base, detection, &control)?
-                .input
-                .views
-                .into_iter()
-                .map(|v| TakenView {
-                    base_se3_tcp: Some(v.meta.base_se3_gripper),
-                    cameras: vec![Some(v.obs)],
-                    laser: Vec::new(),
-                })
-                .collect()
+            let built = build_single_cam_handeye_input(spec, base, detection, &control)?;
+            RunViews {
+                paths: built
+                    .view_paths
+                    .into_iter()
+                    .map(|p| vec![Some(relative(p))])
+                    .collect(),
+                views: built
+                    .input
+                    .views
+                    .into_iter()
+                    .map(|v| TakenView {
+                        base_se3_tcp: Some(v.meta.base_se3_gripper),
+                        cameras: vec![Some(v.obs)],
+                        laser: Vec::new(),
+                    })
+                    .collect(),
+            }
         }
-        ProblemKind::RigHandeye => build_rig_handeye_input(spec, base, detection, &control)?
-            .input
-            .views
-            .into_iter()
-            .map(|v| TakenView {
-                base_se3_tcp: Some(v.meta.base_se3_gripper),
-                cameras: v.obs.cameras,
-                laser: Vec::new(),
-            })
-            .collect(),
+        ProblemKind::RigHandeye => {
+            let built = build_rig_handeye_input(spec, base, detection, &control)?;
+            RunViews {
+                paths: rig_paths(built.view_paths),
+                views: built
+                    .input
+                    .views
+                    .into_iter()
+                    .map(|v| TakenView {
+                        base_se3_tcp: Some(v.meta.base_se3_gripper),
+                        cameras: v.obs.cameras,
+                        laser: Vec::new(),
+                    })
+                    .collect(),
+            }
+        }
         ProblemKind::RigHandeyeLaserline => {
-            build_rig_handeye_laserline_input(spec, base, detection, &StripeExtractor, &control)?
-                .input
-                .views
-                .into_iter()
-                .map(|v| rig_view(v.obs, Some(v.meta.base_se3_gripper)))
-                .collect()
+            let built = build_rig_handeye_laserline_input(
+                spec,
+                base,
+                detection,
+                &StripeExtractor,
+                &control,
+            )?;
+            RunViews {
+                paths: rig_paths(built.view_paths),
+                views: built
+                    .input
+                    .views
+                    .into_iter()
+                    .map(|v| rig_view(v.obs, Some(v.meta.base_se3_gripper)))
+                    .collect(),
+            }
         }
         ProblemKind::RigLaserlineDevice => {
-            build_rig_laserline_device_input(spec, base, detection, &StripeExtractor, &control)?
-                .input
-                .dataset
-                .views
-                .into_iter()
-                .map(|v| rig_view(v, None))
-                .collect()
+            let built = build_rig_laserline_device_input(
+                spec,
+                base,
+                detection,
+                &StripeExtractor,
+                &control,
+            )?;
+            RunViews {
+                paths: rig_paths(built.view_paths),
+                views: built
+                    .input
+                    .dataset
+                    .views
+                    .into_iter()
+                    .map(|v| rig_view(v, None))
+                    .collect(),
+            }
         }
         other => bail!(
             "a {other:?} dataset has no twin: the twin is of a hand-eye calibration \

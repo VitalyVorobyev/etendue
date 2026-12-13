@@ -42,9 +42,11 @@ fn real_pixels_against_the_truth_at_the_recorded_poses() {
         .and_then(|r| r.calibration_rs.as_deref());
     let spec = crate::real::detector_spec(&spec, config.config.as_ref()).unwrap();
     let views = twin::run_views(&run, &spec, &base, made_by).unwrap();
-    twin::check_views(&views, usable).unwrap();
-    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
     let export: Value = read_json(&run.join(RUN_RESULT), "calibration result").unwrap();
+    let distortion_aware = crate::real::distortion_aware(&spec);
+    twin::check_views(&run, &views, usable, &export, distortion_aware).unwrap();
+    let views = views.views;
+    let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
     let truth = twin::calibrated(spec.topology, &ids, &sizes, &export).unwrap();
     let twin_views: Vec<TwinView> = views
         .iter()

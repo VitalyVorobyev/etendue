@@ -673,10 +673,11 @@ export interface Measurement {
  */
 export interface RealSummary {
   /**
-   * The calibration-rs release that detected and calibrated the dataset ([`CALIBRATION_RS`]
-   * when this etendue did). The run's detection cache is keyed by it, so another release
-   * cannot read it. `None` in a run kept before etendue recorded it (calibration-rs 1.1.0 and
-   * earlier).
+   * The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this
+   * etendue made it): its detection cache is keyed by it, so another release cannot read it.
+   * `real calibrate`'s release detected and calibrated the dataset; `real import`'s only
+   * detected it, the calibration came from elsewhere. `None` in a run kept before etendue
+   * recorded it (calibration-rs 1.1.0 and earlier).
    */
   calibration_rs?: string | null;
   /**

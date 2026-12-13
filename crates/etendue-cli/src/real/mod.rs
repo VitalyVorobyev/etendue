@@ -50,7 +50,9 @@ pub use split_half::{
     calibrate_splits, judge, learnt_model, planner_procedure, split_half, split_half_run,
 };
 pub use splits::{Split, splits};
-pub use twin::{OtherCalibrationRs, TakenView, Twin, taken_views, twin, twin_of};
+pub use twin::{
+    DistortionAwareViews, OtherCalibrationRs, TakenView, Twin, taken_views, twin, twin_of,
+};
 pub use twin_report::{
     Calibration, Estimated, MapBin, ResidualMap, TWIN_REPORT, TWIN_REPORT_VERSION, TwinReport,
     ViewStat, ViewVersus, twin_report,

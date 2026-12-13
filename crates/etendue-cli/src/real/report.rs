@@ -37,10 +37,11 @@ pub struct RealSummary {
     /// A laser workflow's stripe residuals, per camera with laser pixels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lasers: Vec<LaserResiduals>,
-    /// The calibration-rs release that detected and calibrated the dataset ([`CALIBRATION_RS`]
-    /// when this etendue did). The run's detection cache is keyed by it, so another release
-    /// cannot read it. `None` in a run kept before etendue recorded it (calibration-rs 1.1.0 and
-    /// earlier).
+    /// The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this
+    /// etendue made it): its detection cache is keyed by it, so another release cannot read it.
+    /// `real calibrate`'s release detected and calibrated the dataset; `real import`'s only
+    /// detected it, the calibration came from elsewhere. `None` in a run kept before etendue
+    /// recorded it (calibration-rs 1.1.0 and earlier).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calibration_rs: Option<String>,
     /// A distortion-aware run's first pass (`detector.ringgrid.distortion_aware`): which cameras

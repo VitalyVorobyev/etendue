@@ -130,24 +130,35 @@ fn read_run(run: &Path) -> Result<RealRun> {
         .into_iter()
         .next()
         .context("the run has no report")?;
+    let summary = report
+        .real
+        .as_ref()
+        .context("the run's report is not a real one")?;
+    let made_by = summary.calibration_rs.clone();
+    twin::refuse_other_release(run, made_by.as_deref())?;
     let manifest = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
     let spec = super::detector_spec(&manifest, config.config.as_ref())?;
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
-    let summary = report
-        .real
-        .as_ref()
-        .context("the run's report is not a real one")?;
-    let views = twin::run_views(run, &spec, &base, summary.calibration_rs.as_deref())?;
-    twin::check_views(&views, summary.usable_views)?;
+    let export: Value = read_json(&run.join(RUN_RESULT), "calibration result")?;
+    // A distortion-aware run's views are rebuilt from its plain detections: replayed only when
+    // they are the views its result used.
+    let views = twin::run_views(run, &spec, &base, made_by.as_deref())?;
+    twin::check_views(
+        run,
+        &views,
+        summary.usable_views,
+        &export,
+        super::distortion_aware(&spec),
+    )?;
+    let views = views.views;
     let poses = views
         .iter()
         .map(|v| v.base_se3_tcp.context("a view without a robot pose"))
         .collect::<Result<Vec<_>>>()?;
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
-    let export: Value = read_json(&run.join(RUN_RESULT), "calibration result")?;
     let truth = twin::calibrated(spec.topology, &ids, &sizes, &export)?;
     Ok(RealRun {
         source,
@@ -398,12 +409,15 @@ pub fn replay(
 
     // What the images show: through each camera's lens where a distortion-aware calibration
     // detected it so.
-    let first_pass = calibration
-        .as_ref()
-        .and_then(|_| read_json::<Run>(&run_dir.join(RUN_REPORT), "the replay's run report").ok())
-        .and_then(|r| r.reports.into_iter().next())
-        .and_then(|r| r.real)
-        .and_then(|s| s.first_pass);
+    let first_pass = match &calibration {
+        Some(_) => read_json::<Run>(&run_dir.join(RUN_REPORT), "the replay's run report")?
+            .reports
+            .into_iter()
+            .next()
+            .and_then(|r| r.real)
+            .and_then(|s| s.first_pass),
+        None => None,
+    };
     let replay_spec = super::detector_spec(&DatasetSpec::from_path(&manifest)?, patch.as_ref())?;
     let cache = FsDetectionCache::new(run_dir.join(DETECTIONS));
     let photo: PhotometricReport =

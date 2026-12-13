@@ -27,9 +27,12 @@
 //!   run records) are the same release, and no workflow clones a
 //!   calibration-rs checkout to build against ([`check_calibration_rs`]).
 //!
-//! `--manifest-path <Cargo.toml>` checks only the last rule, on a crate
-//! outside the workspace (the studio's Tauri shell), whose graph the
-//! workspace's `cargo metadata` does not see.
+//! `--manifest-path <Cargo.toml>` checks a crate outside the workspace (the
+//! studio's Tauri shell), whose graph the workspace's `cargo metadata` does
+//! not see, on the graph rules only ([`check_graph`]): its lock read as
+//! committed, the solvers' nalgebra at the 0.34 pin, a second nalgebra for the
+//! detector stack only and none of it dragged back, no `k`. The layer, scene,
+//! optics and calibration-rs rules are the workspace's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

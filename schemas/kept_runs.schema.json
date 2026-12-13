@@ -1459,7 +1459,7 @@
       "type": "object",
       "properties": {
         "calibration_rs": {
-          "description": "The calibration-rs release that detected and calibrated the dataset ([`CALIBRATION_RS`]\nwhen this etendue did). The run's detection cache is keyed by it, so another release\ncannot read it. `None` in a run kept before etendue recorded it (calibration-rs 1.1.0 and\nearlier).",
+          "description": "The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this\netendue made it): its detection cache is keyed by it, so another release cannot read it.\n`real calibrate`'s release detected and calibrated the dataset; `real import`'s only\ndetected it, the calibration came from elsewhere. `None` in a run kept before etendue\nrecorded it (calibration-rs 1.1.0 and earlier).",
           "type": [
             "string",
             "null"

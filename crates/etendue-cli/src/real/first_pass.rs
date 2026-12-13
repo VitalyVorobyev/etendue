@@ -94,7 +94,10 @@ impl FirstPassSummary {
                 .map_or_else(|| "no residuals".to_owned(), |r| format!("rms {r:.4} px"));
             let detected = match (&c.fallback, c.through_lens) {
                 (None, true) => "re-detected through its lens".to_owned(),
-                (None, false) => "not re-detected: the second calibration failed".to_owned(),
+                (None, false) => {
+                    "re-detected through its lens, not used: the second calibration failed"
+                        .to_owned()
+                }
                 (Some(f), _) => format!("kept its plain detections: {}", reason(f)),
             };
             lines.push(format!(
@@ -191,7 +194,10 @@ mod tests {
         let failed = FirstPassSummary::of(&first(Some("too few views")), &ids).unwrap();
         assert!(!failed.cameras[0].through_lens);
         let lines = failed.lines();
-        assert!(lines[1].contains("not re-detected: the second calibration failed"));
+        assert!(
+            lines[1]
+                .contains("re-detected through its lens, not used: the second calibration failed")
+        );
         assert!(lines[3].contains("failed (too few views); the result is the first calibration"));
         assert!(failed.detection_lens(0).unwrap().is_none());
     }

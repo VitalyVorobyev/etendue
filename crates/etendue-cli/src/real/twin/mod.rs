@@ -21,12 +21,15 @@
 //! (`rig_laserline_device`) is calibrated by the same stage on the twin's truth as the frozen
 //! calibration.
 
+mod check;
 mod export;
 mod views;
 
+pub use check::DistortionAwareViews;
+pub(crate) use check::check_views;
 pub(crate) use export::{Calibrated, calibrated};
 pub use views::OtherCalibrationRs;
-pub(crate) use views::{check_views, run_views};
+pub(crate) use views::{refuse_other_release, run_views};
 
 use std::path::Path;
 
@@ -113,17 +116,6 @@ pub fn twin(run: &Path) -> Result<Twin> {
          replay this one (`etendue real replay`)",
         run.display()
     );
-    let kept: Run = crate::read_json(&run.join(RUN_REPORT), "run report")?;
-    let real = kept
-        .reports
-        .into_iter()
-        .next()
-        .context("the run has no report")?;
-    let usable = real
-        .real
-        .as_ref()
-        .context("the run's report is not a real one")?
-        .usable_views;
     let spec = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
     // Its result took detections through its first calibration's lens, which the twin's
@@ -134,15 +126,34 @@ pub fn twin(run: &Path) -> Result<Twin> {
          not take yet: twin a run calibrated without it, or replay this one (`etendue real replay`)",
         run.display()
     );
+    let kept: Run = crate::read_json(&run.join(RUN_REPORT), "run report")?;
+    let real = kept
+        .reports
+        .into_iter()
+        .next()
+        .context("the run has no report")?;
+    let summary = real
+        .real
+        .as_ref()
+        .context("the run's report is not a real one")?;
+    let (usable, made_by) = (summary.usable_views, summary.calibration_rs.clone());
+    refuse_other_release(run, made_by.as_deref())?;
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
-    let made_by = real.real.as_ref().and_then(|r| r.calibration_rs.clone());
     let views = run_views(run, &spec, &base, made_by.as_deref())?;
-    check_views(&views, usable)?;
     let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
+    check_views(run, &views, usable, &export, false)?;
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
-    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
+    twin_of(
+        source,
+        real,
+        spec.topology,
+        &ids,
+        &sizes,
+        &export,
+        views.views,
+    )
 }
 
 /// The twin of a `topology` calibration of cameras `ids` (images of `sizes`): `export` is its
@@ -338,6 +349,52 @@ mod tests {
         .unwrap();
         let error = twin(&run).unwrap_err().to_string();
         assert!(error.contains("device spec"), "{error}");
+        std::fs::remove_dir_all(&run).unwrap();
+    }
+
+    /// A distortion-aware run (the pass in its manifest) is refused: its result took detections
+    /// through each camera's lens, which the twin's observations, the plain detections, are not.
+    #[test]
+    fn a_distortion_aware_run_is_refused() {
+        let run = scratch("distortion-aware");
+        let manifest = run.join("dataset.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "version": 1,
+                "topology": "planar_intrinsics",
+                "cameras": [{"id": "cam0", "images": {"kind": "list", "paths": ["0.png"]}}],
+                "target": {
+                    "kind": "ringgrid", "pitch_m": 0.008, "rows": 16, "long_row_cols": 10,
+                    "marker_outer_radius_m": 0.0048, "marker_inner_radius_m": 0.0032,
+                    "marker_ring_width_m": 0.0011,
+                },
+                "detector": {"ringgrid": {"distortion_aware": {}}},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let config = RunConfig {
+            version: 4,
+            dataset: "dataset".to_owned(),
+            options: RunOptions::default(),
+            real: Some(DatasetSource {
+                id: None,
+                manifest: manifest.to_string_lossy().into_owned(),
+            }),
+            twin: None,
+            export: None,
+            config: None,
+            device_spec: None,
+        };
+        std::fs::write(
+            run.join(RUN_CONFIG),
+            serde_json::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let error = twin(&run).unwrap_err().to_string();
+        assert!(error.contains("distortion-aware"), "{error}");
+        assert!(error.contains("etendue real replay"), "{error}");
         std::fs::remove_dir_all(&run).unwrap();
     }
 }

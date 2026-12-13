@@ -38,6 +38,15 @@ use crate::progress::{Cancelled, Control};
 pub fn import(source: &DatasetSource, export: &Path, out: &Path, ctl: &Control) -> Result<Run> {
     let spec = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
+    // The pass re-detects through a lens calibrated in the same run, which an imported
+    // calibration does not hold (calibration-rs refuses it outside a dataset run).
+    ensure!(
+        !super::distortion_aware(&spec),
+        "{} sets `detector.ringgrid.distortion_aware`, which `real import` does not take: the \
+         pass detects through the lens of a calibration made in the same run; import with a \
+         manifest without it, or calibrate the dataset (`etendue real calibrate`)",
+        source.manifest
+    );
     let base = source.base_dir();
     let value: Value = crate::read_json(export, "calibration-rs export")?;
     let topology = serde_json::to_value(spec.topology)?;
@@ -175,4 +184,49 @@ fn of_the_views(export: &CalibrationExport, views: usize, cameras: usize) -> Res
         bail!("it has no residual in view {missing} of the {views} the runner keeps");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A manifest that sets the distortion-aware pass is refused with what to do, before the
+    /// export or any image is read (calibration-rs would refuse it with its own error).
+    #[test]
+    fn a_distortion_aware_manifest_is_refused() {
+        let dir = std::env::temp_dir().join(format!("etendue-import-da-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("dataset.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "version": 1,
+                "topology": "planar_intrinsics",
+                "cameras": [{"id": "cam0", "images": {"kind": "list", "paths": ["0.png"]}}],
+                "target": {
+                    "kind": "ringgrid", "pitch_m": 0.008, "rows": 16, "long_row_cols": 10,
+                    "marker_outer_radius_m": 0.0048, "marker_inner_radius_m": 0.0032,
+                    "marker_ring_width_m": 0.0011,
+                },
+                "detector": {"ringgrid": {"distortion_aware": {}}},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let source = DatasetSource {
+            id: None,
+            manifest: manifest.to_string_lossy().into_owned(),
+        };
+        let error = import(
+            &source,
+            &dir.join("absent.json"),
+            &dir,
+            &Control::new(&|_| {}, None),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("`real import` does not take"), "{error}");
+        assert!(error.contains("etendue real calibrate"), "{error}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
