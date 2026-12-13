@@ -399,7 +399,7 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   version 2 `blur` (each camera keeps its calibrated projection, `blur_optics`). Blur off is byte
   for byte. The frame's margin is rendered and blurred with it. **G25.2 fails on the detector
   criteria** in 28 of 72 cases at 4× (the images within 0.31 % of the contrast of the exact ones
-  over the whole frame, 1.09 % at the replay's 2×; centres up to 0.016 px on a coded ring grid and
+  over the whole frame, 1.09 % at 2×; the replay's default is 4×, 1.6 s per 720×540 image; centres up to 0.016 px on a coded ring grid and
   0.027 px on a chessboard, mostly at σ 4 px and 15°, and sets differing by marginal features; an
   owner's decision pending), **G25.3: k not a constant** (1.05–1.37 over σ and target; defocus-only
   tables for the boards within 0.6 % RMS up to 5°, not wired in;
@@ -407,6 +407,19 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   within 0.58 %, a systematic excess; [record](../measurements/g25_4_cycles_dof.md)); **G25.6
   pass** (|c| ≤ 0.014; [record](../measurements/g25_6_blur_shift.md)). PR 2 (`etendue real blur`, G25.5, eye-in-hand
   `placement: auto`) waits for review.
+  - **Open items from P25b PR 1:**
+    - G25.2's detector criteria and G25.3 stand as FAIL. G25.2: the per-feature 0.005 px is under
+      the detectors' own response to noise of the images' RMS difference, up to 0.020 px per
+      centre. G25.3: no constant k, and a k(σ) table predicts σ_det within 2 % only up to 5° of
+      tilt (2–5 % RMS, up to 17 %, at 15°). Any restatement is the owner's decision; PR 2 fits
+      the detector ratio per camera from the real run rather than rely on a universal k.
+    - On a 15° sensor at σ 2–4 px, chessboard corners keep a translation along the tilt against
+      the reference (−0.0016…−0.0032 px focused beyond, +0.0027…+0.0029 px before; floor
+      ≈ 0.0005 px); its source is not settled.
+    - G25.6: cam_right's |c| is about 3× the centroid-only prediction (0.0137 against 0.0043);
+      the source is not found.
+    - G25.4: Cycles' σ exceeds the production σ by 0.5–0.6 % systematically (1.0052, 1.0058;
+      standard error ≈ 0.0002), inside the gate; not explained.
 - **P25c — release** of the crate and the blur (etendue's version train). 0.4.0 breaks
   `etendue-core`'s optics API (the CHANGELOG lists it): `PhysicalCamera` without `Deref`
   (`optics()`), `plane_of_best_focus` infallible (a `FocusPlane`), `tilt()` → `physical_tilt()`,
