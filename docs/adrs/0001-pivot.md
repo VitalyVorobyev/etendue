@@ -80,7 +80,7 @@ first phase that has two library crates to check.
   `vision-calibration-pipeline`, for native calibration. It is native only and
   never reaches wasm.
   - It pulls calibration-rs's detectors (`vision-calibration-detect`). Their
-    calib-targets (0.16.1 at calibration-rs 0.12.0, the same as etendue's own) and
+    calib-targets (0.16.1 at calibration-rs 0.12.0, the same as etendue's own then) and
     ringgrid resolve to nalgebra 0.35.
   - The graph may therefore hold a second nalgebra, used only by the detector
     stack (calib-targets, projective-grid, ringgrid). Its points cross into
@@ -89,6 +89,15 @@ first phase that has two library crates to check.
   - Every other crate, every etendue crate and every calibration-rs solver and
     core crate uses the solvers' nalgebra: the 0.34 hard pin.
   - The layering check enforces this.
+  - *Amended 2026-12-13 (P26b, one detection path):* etendue detects through
+    calibration-rs's detector (`vision-calibration-detect`, by the dataset runner's
+    `detect_target_detail`) for every kind it has a detector for; `etendue detect` and
+    `etendue real` run the same code at the same release. etendue's own `calib-targets`,
+    `ringgrid` and `chess-corners` stay only for what calibration-rs's public API does not
+    export (the print model and board layouts, the marker board and PuzzlePole detectors,
+    ring-grid layouts and codewords, the G4.2 corner study), pinned exactly to the versions
+    calibration-rs resolves. The graph holds one version of each detector-stack crate (one
+    calib-targets, one projective-grid); the layering check enforces it.
 - `@vitavision/three-react` → `@vitavision/three` → `three`.
   - `@vitavision/three` never imports React.
   - Neither package depends on `@etendue/wasm`. Kernel calls (bake, LUT,

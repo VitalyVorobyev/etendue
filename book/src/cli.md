@@ -149,30 +149,34 @@ etendue render scene.json scenario.json -o out --supersample 4 --samples 16 --se
 ## `detect`
 
 ```text
-etendue detect <dir> [--corners saddle_point|radon]
+etendue detect <dir> [--corners chess|radon]
 ```
 
 Detects the target in every image of a rendered dataset (`gt` and `render` into the same
 directory) and writes `features.json`: per view, the detected pixel of each target point, checked
-against the ground truth. The target's kind comes from `gt.json`:
+against the ground truth. The target's kind comes from `gt.json`. The detector is calibration-rs's,
+the one `etendue real calibrate` detects real images with, at the same version:
 
 | Kind | Detected by | Labels |
 |---|---|---|
-| chessboard | chess-corners' ChESS corners with the saddle-point refiner, and calib-targets' chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
-| ChArUco | calib-targets' ChArUco detector | ChArUco corner id |
+| chessboard | calibration-rs's chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
+| ChArUco | calibration-rs's ChArUco detector | ChArUco corner id |
+| PuzzleBoard | calibration-rs's PuzzleBoard detector | corner id |
 | marker board | calib-targets' marker-board detector (the three circles fix the grid) | grid position |
-| PuzzleBoard | calib-targets' PuzzleBoard detector | corner id |
 | PuzzlePole | calib-targets' PuzzlePole detector | corner id on the cylinder |
 
-For the last four, calib-targets' own corner finder proposes the corners and each moves to
-chess-corners' Radon corner within 1 px. The saddle-point refiner is not used for them: their
-marker bits and edges near a corner disturb its fit.
+calibration-rs has no detector for a marker board or a PuzzlePole, so those two use calib-targets',
+at the version calibration-rs's detectors are, with chess-corners' Radon corners. calibration-rs's
+PuzzleBoard detector reads a board printed at the master pattern's origin; a printed PuzzleBoard
+with another `origin_row` or `origin_col` is refused.
 
-`--corners` sets the corner detector for every kind: `saddle_point` (ChESS with the saddle-point
-refiner) or `radon` (chess-corners' Radon detector, the chessboard's default before). On etendue's
-closed-loop renders the saddle point is about five times more accurate on a chessboard (0.012
-against 0.058 px RMS). These are synthetic images, whose clean corners suit the saddle-point fit:
-the comparison does not carry over to real cameras unmeasured.
+`--corners` sets the corner detector of a chessboard or a ChArUco board, calibration-rs's
+`[detector.chess_corners] strategy`: `chess` (ChESS, calibration-rs's default) or `radon`
+(chess-corners' Radon detector). A chessboard is detected with Radon unless told otherwise, a
+ChArUco board with ChESS, because with Radon calibration-rs's ChArUco detector loses some boards
+that ChESS finds. On etendue's closed-loop renders Radon is about twice as accurate as ChESS
+(0.058 against 0.135 px RMS from the truth). These are synthetic images: the comparison does not
+carry over to real cameras unmeasured.
 
 Every label
 is then checked against the ground truth — reported, never corrected — and a table per camera is

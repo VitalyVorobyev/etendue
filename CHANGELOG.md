@@ -152,6 +152,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking (`etendue detect`, P26b): one detection path, calibration-rs's.** A chessboard,
+  ChArUco board or PuzzleBoard is detected by `vision-calibration-detect` through the dataset
+  runner's own entry point, the code and release `etendue real calibrate` detects real images
+  with; a marker board and a PuzzlePole, which calibration-rs has no detector for, by calib-targets'
+  detectors at the release calibration-rs resolves (0.18.0), with chess-corners' Radon corners.
+  - `--corners` takes calibration-rs's corner strategies, `chess` and `radon` (it applies to
+    chessboards and ChArUco boards); `saddle_point` is gone. A chessboard defaults to Radon, a
+    ChArUco board to ChESS. On the closed-loop renders a chessboard's corners are 0.058 px RMS
+    from the truth (0.012 px with the saddle point before), a ChArUco board's up to 0.21 px RMS on the
+    CPU-rendered tests (0.075 px before); see `docs/measurements/one_detection_path.md`.
+  - `features.json` keeps its format; its `detector` string names calibration-rs's release and
+    `[detector]` section, a view's `reason` is calibration-rs's, and the statuses follow its
+    outcomes (not found, ambiguous, filtered).
+  - A printed PuzzleBoard away from the master pattern's origin (`origin_row`/`origin_col` not 0)
+    is refused: calibration-rs's PuzzleBoard detector reads no other.
+  - etendue's direct `calib-targets-*` 0.16 crates are the `calib-targets` 0.18.0 facade, and
+    `ringgrid` and `chess-corners` are pinned to calibration-rs's versions: one calib-targets and
+    one projective-grid in both locks, which `cargo xtask check-layering` now enforces.
+
 - **Breaking (`etendue-core`, P25a):** the optics moved to `etendue-optics`, which
   `etendue_core::optics` re-exports.
   - `PhysicalCamera` no longer dereferences to its optics: `camera.optics().coc_px(…)`.

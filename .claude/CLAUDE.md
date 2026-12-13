@@ -53,7 +53,8 @@ A crate is added to this table in the same change that creates it.
 ```
 etendue-cli (lib `etendue_cli` + bin `etendue`) ──► etendue-kinematics, etendue-synth ──► etendue-scene ──► vision-calibration-{core,dataset}
 etendue-synth ──► etendue-kinematics, etendue-core (pose generator and planner, laser stripes, twin)
-etendue-cli ──► vision-calibration-{pipeline,detect} (native calibration; detectors on their own nalgebra)
+etendue-cli ──► vision-calibration-{pipeline,detect} (native calibration and every detection: `detect`, `real`; detectors on their own nalgebra)
+etendue-synth, etendue-cli ──► calib-targets =0.18.0, ringgrid =0.19.3, chess-corners =2.1.1 (only what calibration-rs does not export; its versions)
 web/apps/studio/src-tauri (Tauri shell, own workspace) ──► etendue-cli (lib)
 etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-scene, etendue-synth ──► etendue-core ──► etendue-scene, vision-calibration-core
 etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
@@ -93,7 +94,10 @@ What each part owns, and the invariants that are easy to break:
   frame), render jobs, observation noise, the pose planner, the twin. It also owns the image blur
   (`blur`, feature `images`): a per-pixel PSF field from `etendue-optics` scattered over the
   remapped linear image by `BlurOperator`, at the render's supersampling and over the frame's margin.
-- **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …).
+- **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …). One
+  detection path: `detect` runs calibration-rs's detector through the dataset runner's
+  `detect_target_detail` (`detect/unified.rs`), as `real` does; only the kinds calibration-rs has
+  no detector for (marker board, PuzzlePole) use calib-targets directly, at its release.
   `calibrate/upstream.rs` is the typed boundary with calibration-rs: configs, seeds and inputs go
   through `strict`, which refuses any key calibration-rs does not read. Blender (ADR 0005) is
   driven by the embedded `blender/etendue_blender/`; its conventions live only in `convert.py`
@@ -120,7 +124,8 @@ What each part owns, and the invariants that are easy to break:
   pin). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
   (PEP 440 spelling, `1.2.0`).
-- Bump calibration-rs in one change: the four requirements, the shell's lock, the wheel,
+- Bump calibration-rs in one change: the four requirements, the detector-stack pins
+  (`calib-targets`, `ringgrid`, `chess-corners`: the versions `vision-calibration-detect` resolves), the shell's lock, the wheel,
   `CALIBRATION_RS` in `etendue-cli`'s `calibrate/upstream.rs` (what a real run records; its
   detection cache is keyed by the release, so a run of another one must be calibrated again), a
   measurement record (`docs/measurements/calibration_rs_<v>.md`).
@@ -145,14 +150,18 @@ crate boundary into `vision-calibration-core`. A semver-incompatible second nalg
 in the tree makes those distinct types and breaks every cross-crate call. The pin must
 match calibration-rs exactly.
 
-**One exception** (ADR 0001 amendment of 2026-10-19, user decision):
-- `vision-calibration-pipeline` (in `etendue-cli`, for `etendue calibrate`) pulls calibration-rs's
-  detectors. The detector stack (calib-targets, projective-grid, ringgrid) runs on nalgebra 0.35, as
-  it does in calibration-rs (1.2.0: calib-targets 0.18.0 on projective-grid 0.15, ringgrid 0.19.3;
-  etendue's own calib-targets-* stay at 0.16.1 on projective-grid 0.14.6, so both are in the tree).
+**One exception** (ADR 0001 amendments of 2026-10-19 and 2026-12-13, user decision):
+- `vision-calibration-detect` (in `etendue-cli`, for `etendue detect`, `calibrate` and `real`) is
+  calibration-rs's detector stack (calib-targets, projective-grid, ringgrid, chess-corners). It
+  runs on nalgebra 0.35, as it does in calibration-rs (1.2.0: calib-targets 0.18.0 on
+  projective-grid 0.15.0, ringgrid 0.19.3, chess-corners 2.1.1).
+- etendue's direct `calib-targets`, `ringgrid` and `chess-corners` are pinned exactly to those
+  versions, for what calibration-rs's public API does not export (the print model, the marker board
+  and PuzzlePole detectors, ring-grid layouts, the G4.2 study): one version of each in both locks.
+  Bump them with calibration-rs.
 - Its points cross into etendue only as plain arrays (`etendue-cli::detect`).
-- `cargo xtask check-layering` allows the second nalgebra for those crates only, and reads the lock
-  without changing it (`--locked`).
+- `cargo xtask check-layering` allows the second nalgebra for those crates only, refuses a second
+  version of any detector-stack crate, and reads the lock without changing it (`--locked`).
 - calib-targets and projective-grid accept nalgebra 0.34 or 0.35, ringgrid only 0.35. If a lock
   re-resolution drags part of the stack back to 0.34, it stops compiling and `check-layering`
   fails. Re-resolve with `cargo update -p nalgebra@0.34.2` (the solvers keep 0.34.2, the stack

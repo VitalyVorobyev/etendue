@@ -10,10 +10,10 @@
 //! was recorded takes its board from `dataset.json`. Each kind is detected by:
 //!
 //! - chessboard, ChArUco, PuzzleBoard: `vision-calibration-detect`, through the
-//!   dataset runner's own entry point ([`unified`]), so a synthetic dataset is
+//!   dataset runner's own entry point (`detect/unified.rs`), so a synthetic dataset is
 //!   detected by the code and version `etendue real calibrate` detects a real
 //!   one with. A chessboard's rotation is decided by square colour
-//!   ([`chessboard`]); ChArUco and PuzzleBoard corners are matched by id.
+//!   (`detect/chessboard.rs`); ChArUco and PuzzleBoard corners are matched by id.
 //! - marker board, PuzzlePole: calibration-rs has no detector for them, so
 //!   calib-targets' own, at the version calibration-rs resolves (the marker
 //!   board's grid placed by its three circles and matched by grid label, the
@@ -144,8 +144,10 @@ pub enum Corners {
 
 impl Corners {
     /// The default for a target of `kind` (a printed target's kind name): Radon on a
-    /// chessboard, whose renders it locates about three times more accurately than ChESS
-    /// (`one_detection_path.md`); calibration-rs's own default (`None`) on the others.
+    /// chessboard, whose renders it locates about twice as accurately as ChESS
+    /// (`one_detection_path.md`); calibration-rs's own default (`None`) on the others. A
+    /// ChArUco board keeps ChESS: with Radon, calibration-rs's ChArUco detector loses boards
+    /// that ChESS finds (a 35° roll, an illumination gradient).
     #[must_use]
     pub fn default_for(kind: &str) -> Option<Self> {
         (kind == "chessboard").then_some(Self::Radon)
