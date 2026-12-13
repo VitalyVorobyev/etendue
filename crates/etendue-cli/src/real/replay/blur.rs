@@ -19,10 +19,10 @@ use vision_calibration_core::CameraParams;
 use super::ReplayBlur;
 
 /// The default supersampling of a blurred replay: the canonical render's pixels per camera pixel
-/// (and the operator's sub-pixels per side). 2 for its time: G25.2's record measures the blur at
-/// 2 up to 1.1 % of the contrast from the exact image (over σ 0.5–4 px), outside the gate's
-/// 0.5 %, which it meets at 4 (`supersample: 4`).
-pub const DEFAULT_BLUR_SUPERSAMPLE: u32 = 2;
+/// (and the operator's sub-pixels per side). 4, the lowest at which G25.2's record measures the
+/// blur within the gate's 0.5 % of the contrast from the exact image (0.31 % over σ 0.5–4 px; 1.1 %
+/// at 2, 6 % at 1), at about 1.6 s per 720×540 image.
+pub const DEFAULT_BLUR_SUPERSAMPLE: u32 = 4;
 
 /// How the cell blurs its images (`blur`, cell version 2). Absent: sharp images.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -296,7 +296,7 @@ mod tests {
         }))
         .unwrap();
         assert!(blur.enabled);
-        assert_eq!((blur.detector_ratio, blur.supersample), (1.0, 2));
+        assert_eq!((blur.detector_ratio, blur.supersample), (1.0, 4));
         blur.check().unwrap();
         let cameras = [("cam0".to_owned(), params()), ("cam1".to_owned(), params())];
         let resolved = blur.resolve(&cameras, 3.45e-6, 5.6, 0.5).unwrap();

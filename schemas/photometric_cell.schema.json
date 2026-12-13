@@ -205,7 +205,7 @@
           "description": "Canonical pixels per camera pixel, and the blur's sub-pixels per side\n([`DEFAULT_BLUR_SUPERSAMPLE`] by default).",
           "type": "integer",
           "format": "uint32",
-          "default": 2,
+          "default": 4,
           "minimum": 0
         }
       },

@@ -20,5 +20,5 @@
   "target": "as_captured",
   "surface": "library/targets/eink_ed103tc2_antiglare.json",
   "render": { "samples": 256, "bits": 8, "noise": "on" },
-  "blur": { "enabled": true, "pupil_magnification": 1, "floor_sigma_px": 0, "detector_ratio": 1, "supersample": 2 }
+  "blur": { "enabled": true, "pupil_magnification": 1, "floor_sigma_px": 0, "detector_ratio": 1, "supersample": 4 }
 }

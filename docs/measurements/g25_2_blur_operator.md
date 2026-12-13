@@ -85,14 +85,14 @@ Image differences, the largest over all 72 cases of a σ, over the pixels whose 
 | supersampling | σ 0.5 px | σ 1 px | σ 2 px | σ 4 px | RMS, worst case | every pixel, any σ |
 |---|---|---|---|---|---|---|
 | 1 (pixel rate) | 6.0 | 5.5 | 6.0 | 5.4 | 0.63 | |
-| 2 (the replay's) | **1.09** | 1.08 | 0.97 | 0.64 | 0.092 | 2.7 |
-| **4 (the gate's)** | **0.31** | **0.28** | **0.25** | **0.28** | **0.027** | 0.58 |
+| 2 | **1.09** | 1.08 | 0.97 | 0.64 | 0.092 | 2.7 |
+| **4 (the gate's, the replay's default)** | **0.31** | **0.28** | **0.25** | **0.28** | **0.027** | 0.58 |
 
 **At 2× the image criterion fails** (1.09 % against 0.5 %, worst at the sharpest sources); at 4×
 it passes in every case, over the whole frame (0.31 %; over every pixel whatever its σ, 0.58 %).
 As a whole picture the production image is not shifted (least-squares shift ≤ 0.0008 px at both
-scales). The replay's default stays 2× for its time (below), with that error; a cell can ask for 4
-(`supersample`).
+scales). The replay's default is 4× (2× before the review's last round), at 1.60 s per 720×540 image
+(below); a cell can ask for less (`supersample`).
 
 Per target, **(i) the gate as approved**:
 
@@ -280,8 +280,8 @@ waits for PR 2's blur fit and the owner's decision.
 - **Time per image** (not a gate, target 0.3–1 s at 720×540; `cargo test --release -p etendue-cli
   --test g25_time -- --ignored --nocapture`, 12 threads, a plane turned 20° behind a sensor tilted
   5°, σ up to 3.6 px), at `208db3d` against the first run's (`0b0b12e`): the field 0.03 s (0.03);
-  the operator **0.20 s** at pixel rate (0.30), **0.53 s at the replay's 2×** (3.45) and **1.60 s at
-  4×** (8.90). The review's changes: one kernel per pixel for its s² sub-pixels, a grey image
+  the operator **0.20 s** at pixel rate (0.30), **0.53 s at 2×** (3.45) and **1.60 s at 4×, the
+  replay's default** (8.90). The review's changes: one kernel per pixel for its s² sub-pixels, a grey image
   blurred once instead of in three channels, the reach from the disc's true extent, bands merged as
   they complete. In G25.6 the blur of a 1280×1024 image at 2× went from 12.9 s to 2.9 s (machine
   shared both times).

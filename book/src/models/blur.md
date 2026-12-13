@@ -301,8 +301,8 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
 
 Measured against the exact image (gate G25.2: every pupil sample a homography, the target
 planar, sensors tilted up to 15°), the error is 0.31 % of the contrast at most over σ 0.5–4 px
-and the whole frame (0.027 % RMS) at 4× supersampling, 1.1 % at the replay's 2× and 6 % at pixel
-rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two
+and the whole frame (0.027 % RMS) at 4× supersampling (the replay's default), 1.1 % at 2× and 6 % at
+pixel rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two
 images agrees within 0.005 px in most cases but not all: at 4×, chessboard corners up to 0.027 px
 apart at σ 4 px and on a 15° sensor, coded rings up to 0.016 px, and detection sets that differ by
 features the detector finds at only some dither offsets; noise of the images' RMS difference alone

@@ -116,7 +116,7 @@ features the real images do not have. A cell of version 2 can blur them (`blur`)
 | `f_number` | `optics.f_number` | The f-number of the blur. |
 | `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
 | `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
-| `supersample` | 2 | The render's supersampling while blurring (1–8). |
+| `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
 | `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above. |
 
 Each camera keeps its calibrated projection: the blur takes from the cell only what a calibration

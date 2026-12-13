@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BlurOperator` (builders; `apply_with_margin`), and an exact reference for planar targets
   (`blur::reference`, feature `blur-reference`). A replay's cell
   (version 2; version 1 still reads) takes a `blur` section: pupil magnification, focus and its
-  reference, f-number, floor, detector ratio, supersampling, per-camera overrides; each camera
+  reference, f-number, floor, detector ratio, supersampling (4× by default), per-camera overrides; each camera
   keeps its calibrated projection (`etendue-core::optics::blur_optics`). A document without blur
   renders byte for byte as before. Gates G25.2, G25.3, G25.4, G25.6
   ([records](docs/measurements/README.md)).

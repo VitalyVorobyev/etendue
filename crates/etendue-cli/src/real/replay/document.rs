@@ -430,6 +430,6 @@ mod tests {
         let blurred = read_cell(&examples.join("cell_table_blur.json")).unwrap();
         let blur = blurred.cell.blur.unwrap();
         assert!(blur.enabled && blur.focus.is_none());
-        assert_eq!(blur.supersample, 2);
+        assert_eq!(blur.supersample, 4);
     }
 }
