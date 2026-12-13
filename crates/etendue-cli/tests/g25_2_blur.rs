@@ -29,12 +29,13 @@
 //! - `restated`: the detector criteria as the owner restated them on 2026-12-13, over the features
 //!   stable on the reference (neither unstable nor marginal): (a) the common shift, the
 //!   translation `t` of the affine fit `d ≈ t + A (x − x̄)` to the centre differences,
-//!   |t| ≤ 0.005 px; (b) the fit's residual RMS ≤ 1.5 × the detector's floor, the same statistic
-//!   between the reference and the reference plus noise of the production image's RMS difference
-//!   over the same stable features, pooled over two seeds (`√(mean rms²)`); (c) identical
-//!   detection sets over them, with the excluded features counted; (d) the detector's σ within 2 %
-//!   as the median over them of `|σ_production / σ_reference − 1|`. The image criterion is the
-//!   gate's. A case with fewer than four stable features matched has no fit and is not judged.
+//!   |t| ≤ 0.005 px; (b) the fit's residual RMS ≤ 0.01 px; (c) identical detection sets over
+//!   them, with the excluded features counted; (d) the detector's σ within 5 % as the median over
+//!   them of `|σ_production / σ_reference − 1|`. The image criterion is the gate's. A case with
+//!   fewer than four stable features matched (nothing stable to judge) has no fit: it is reported,
+//!   not counted. Printed, not gated: the detector's floor (the same residual RMS between the
+//!   reference and the reference plus noise of the production image's RMS difference over the
+//!   same stable features, pooled over two seeds, `√(mean rms²)`) and the residual's ratio to it.
 //!   The test asserts the restated verdict at 4×; the original one is printed beside it.
 //!
 //! ```bash
@@ -59,8 +60,10 @@ use serde_json::{Value, json};
 const IMAGE_FRACTION: f64 = 0.005;
 const CENTRE_PX: f64 = 0.005;
 const SIGMA_FRACTION: f64 = 0.02;
-/// The restated (b): the residual RMS of the centre differences' affine fit against the floor's.
-const FLOOR_FACTOR: f64 = 1.5;
+/// The restated (b): the largest residual RMS of the centre differences' affine fit, px.
+const RESIDUAL_PX: f64 = 0.01;
+/// The restated (d): the largest median of the σ ratio's distance from 1.
+const SIGMA_MEDIAN_FRACTION: f64 = 0.05;
 /// The Gaussian of G25.2's cases (diffraction and a floor), px.
 const GAUSSIAN_PX: f64 = 0.3;
 
@@ -141,11 +144,11 @@ fn restated(pass_image: bool, ii: &Value, d: &[detect::Pair], floor_ms: &[f64]) 
         _ => None,
     };
     let a = shift.is_some_and(|t| t <= CENTRE_PX);
-    let b = ratio.is_some_and(|q| q <= FLOOR_FACTOR);
+    let b = residual.is_some_and(|r| r <= RESIDUAL_PX);
     let c = ii["same"].as_bool().unwrap();
     // A case without a stable feature carrying σ in the model's 0.5–4 px has nothing to judge.
     let median = ii["sigma_ratio_median"].as_f64();
-    let dd = median.is_none_or(|m| m <= SIGMA_FRACTION);
+    let dd = median.is_none_or(|m| m <= SIGMA_MEDIAN_FRACTION);
     json!({
         "shift_px": shift, "residual_rms_px": residual, "floor_residual_rms_px": floor,
         "floor_ratio": ratio, "sigma_ratio_median": median,
@@ -219,6 +222,7 @@ struct Summary {
     abc: usize,
     met: [usize; 4],
     shift: f64,
+    residual: f64,
     ratio: f64,
     sigma_median: f64,
     excluded: [u64; 2],
@@ -238,6 +242,7 @@ impl Summary {
         }
         let worst = |a: f64, v: &Value| v.as_f64().map_or(a, |v| a.max(v));
         self.shift = worst(self.shift, &r["shift_px"]);
+        self.residual = worst(self.residual, &r["residual_rms_px"]);
         self.ratio = worst(self.ratio, &r["floor_ratio"]);
         if let Some(m) = r["sigma_ratio_median"].as_f64() {
             self.sigma_median = self.sigma_median.max(m);
@@ -297,8 +302,9 @@ fn g25_2_production_against_reference() {
         let s = &summary;
         println!(
             "G25.2 {} at {SCALE}×: restated {}/{} pass, {} not judged ((a)–(c) {}; (a) {}, (b) {}, \
-             (c) {}, (d) {}); worst |t| {:.4} px, worst residual / floor {:.2}, worst σ median \
-             {:.2} %; excluded {} unstable, {} marginal; original criterion {}/{} pass",
+             (c) {}, (d) {}); worst |t| {:.4} px, worst residual RMS {:.4} px (/ floor {:.2}, not \
+             gated), worst σ median {:.2} %; excluded {} unstable, {} marginal; original criterion \
+             {}/{} pass",
             target.name,
             s.restated,
             s.cases,
@@ -309,6 +315,7 @@ fn g25_2_production_against_reference() {
             s.met[2],
             s.met[3],
             s.shift,
+            s.residual,
             s.ratio,
             100.0 * s.sigma_median,
             s.excluded[0],

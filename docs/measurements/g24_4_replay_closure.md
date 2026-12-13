@@ -39,7 +39,25 @@
   is reported beside it, not gated, with the lever-arm-free rig position. The reference camera is
   the one whose `cam_se3_rig` in the truth is the identity (calibration-rs's rig frame; a single
   camera is its own). `replay_report.json`'s closure judges it so (`handeye_invariant_deg`).
-- **Result (restated gate): (i) PASS on all (unchanged). (ii) PASS on `kuka_1` (re-run on 1.2.0),
+- **Gate G24.4, criterion (ii)'s translation restated on 2026-12-13 by the owner's decision,
+  after the rotation's restatement and its numbers; the wordings above and their verdicts are
+  kept.** In (ii) the hand-eye **translation** is judged, like the rotation, with the reference
+  camera's principal-point turn removed: the translation error of the hand-eye once that turn is
+  composed back onto the estimate, against the same limit max(0.1 mm, 3σ_t). The translation as
+  calibrated (eye-to-hand `rig_se3_base`'s, carrying rotation × lever arm) and the lever-arm-free
+  rig position stay in the report, not gated. `replay_report.json`'s closure judges
+  `handeye_invariant_mm` and `handeye_invariant_deg` (the raw `handeye_mm`, `handeye_deg` only
+  when the rig has no reference camera).
+- **Result (gate as restated twice): (i) PASS on all (unchanged). (ii) PASS on `kuka_1`, the
+  six-camera tilted rig's coded dataset (off and on) and the three-camera rig's two targets with
+  the distortion-aware pass on; FAIL on both three-camera targets with the option off, on the
+  translation:** large rings 0.263 mm, small rings 0.135 mm with the turn removed, against
+  0.1 mm. **The small rings off passed under the previous wording** (0.059 mm as calibrated) and
+  fail now; the large rings on failed (0.123 mm as calibrated) and pass now (0.029 mm). Every
+  invariant rotation passes (0.0015–0.0031°). Re-judged from the kept calibrations, nothing
+  re-rendered; the table is in the section "2026-12-13: the translation criterion restated". Not
+  re-evaluated: the six-camera rig's plain ring grid and the 1.1.0 rows, as below.
+- **Result (rotation restated, translation as calibrated; history): (i) PASS on all (unchanged). (ii) PASS on `kuka_1` (re-run on 1.2.0),
   the six-camera tilted rig's coded dataset (off and on) and the three-camera rig's small rings
   (off and on); FAIL on the three-camera rig's large rings, off and on, on the translation**
   (0.292 and 0.123 mm against 0.1 mm; their invariant rotations 0.0031° and 0.0029° pass). Not
@@ -139,13 +157,14 @@ etendue render replay/<rig>/scene.json replay/<rig>/baked.json --photometric <fi
 ETENDUE_REPLAY_OUT=replay/<rig> ETENDUE_REPLAY_RUN=runs/<rig> ETENDUE_REPLAY_PAIR=pair/<rig> \
   cargo test --release -p etendue-cli --lib replay::repeatability -- --ignored --nocapture
 #   and replay::diagnose::gt_pixel_closure with ETENDUE_REPLAY_NOISE_PX=repeat: σ_t, σ_r
-# a kept replay calibration judged again (the restated rotation criterion), no rendering
+# a kept replay calibration judged again by the closure check as it stands, no rendering
 ETENDUE_REPLAY_OUT=replay/<rig> ETENDUE_REPLAY_TRUTH=runs/<rig> ETENDUE_REPLAY_TAGS=run_off,run_on \
   cargo test -p etendue-cli --lib replay::rejudge -- --ignored --nocapture
 ```
 
-`replay_report.json`'s `closure` holds the check (since 2026-12-13 the rotation it judges is
-`handeye_invariant_deg`; `handeye_deg` is the rotation as calibrated); its `calibration` holds
+`replay_report.json`'s `closure` holds the check (since 2026-12-13 the rotation and translation
+it judges are `handeye_invariant_deg` and `handeye_invariant_mm`; `handeye_deg`, `handeye_mm` are
+the hand-eye error as calibrated); its `calibration` holds
 `handeye`, `handeye_position_mm`, `handeye_lever_m`, `reference_camera`,
 `principal_point_rotation_deg` and `handeye_invariant`. The cell, `examples/cell_closure.json`:
 - **light:** an ambient white environment of 1 W/(m²·sr), table dark (power 0, placed at the
@@ -415,13 +434,57 @@ at `d569a71`), calibration-rs 1.2.0, Apple M4 Pro.
   leaves as it was: 0.292 mm off (the focal lengths' bias, note 2, not the rotation: with the turn
   removed it is 0.263 mm and the rig position 0.243 mm) and 0.123 mm on. On, the gated translation
   is almost exactly the turn times the lever arm (0.0167° × 0.42 m = 0.122 mm): with the turn
-  removed 0.029 mm is left, and the rig position is 0.036 mm. The gate as written judges that
-  rotation × lever arm; whether the translation should be judged without the turn too is not part
-  of this restatement.
+  removed 0.029 mm is left, and the rig position is 0.036 mm. The gate as written judged that
+  rotation × lever arm; the translation was restated to be judged without the turn too (next
+  section).
 - **The small rings pass both ways**: their gated translations (0.059, 0.020 mm) are under the floor.
   Off, removing the turn makes the translation worse (0.135 mm, not gated): the calibration's
   rotation error and its rig-position error partly cancel in the gated translation.
 - The six-camera rig is eye-in-hand: a turn about the rig's origin does not move its translation.
+
+## 2026-12-13: the translation criterion restated
+
+**The restated criterion** (the owner's decision of 2026-12-13, after the section above): in (ii)
+the hand-eye translation is judged, like the rotation, with the reference camera's
+principal-point turn removed (the distance of the same corrected hand-eye whose angle is the
+invariant rotation, `real::replay::principal_point`), against the unchanged limit
+max(0.1 mm, 3σ_t). The translation as calibrated and the rig position are reported, not gated.
+Eye-in-hand the turn about the rig's origin leaves the translation as it was; eye-to-hand it
+removes the turn × lever arm that the translation as calibrated carries.
+
+**Re-judged without re-rendering or calibrating**: the same kept 1.2.0 replay calibrations and
+`kuka_1`'s 1.2.0 replay as the section above, with `real::replay::rejudge` on the closure check
+as it now stands (`Closure::of`, commit `096bff1`, branch `p26d/gates-restated-2`). Every number
+is the section above's; only the gated translation row and the verdicts change. Limits are the
+absolute floor everywhere (3σ_t is at most 0.045 mm).
+
+| | `kuka_1` | large rings off | large rings on | small rings off | small rings on | six-camera coded off | six-camera coded on |
+|---|---|---|---|---|---|---|---|
+| reprojection RMS | 0.0977 px | 0.0175 px | 0.0148 px | 0.0195 px | 0.0188 px | 0.0179 px | 0.0168 px |
+| reference camera's turn, δc/f | 0.0031° | 0.0050° | 0.0192° | 0.0194° | 0.0166° | 0.0043° | 0.0052° |
+| hand-eye rotation as calibrated (not gated) | 0.0017° | 0.0077° | 0.0167° | 0.0181° | 0.0149° | 0.0039° | 0.0066° |
+| **hand-eye rotation, turn removed (gated)** | **0.0016°** | **0.0031°** | **0.0029°** | **0.0015°** | **0.0019°** | **0.0015°** | **0.0016°** |
+| hand-eye translation as calibrated (not gated) | 0.087 mm | 0.292 mm | 0.123 mm | 0.059 mm | 0.020 mm | 0.067 mm | 0.014 mm |
+| **hand-eye translation, turn removed (gated)** | **0.087 mm** | **0.263 mm** | **0.029 mm** | **0.135 mm** | **0.032 mm** | **0.067 mm** | **0.014 mm** |
+| rig position, lever-arm-free (not gated) | 0.087 mm | 0.243 mm | 0.036 mm | 0.127 mm | 0.032 mm | 0.067 mm | 0.014 mm |
+| σ_t, σ_r | 0.0151 mm, 0.00056° | 0.0109 mm, 0.00213° | (the same) | 0.0071 mm, 0.00145° | (the same) | 0.0004 mm, 0.00062° | (the same) |
+| limits | 0.1 mm, 0.01° | 0.1 mm, 0.01° | 0.1 mm, 0.01° | 0.1 mm, 0.01° | 0.1 mm, 0.01° | 0.1 mm, 0.01° | 0.1 mm, 0.01° |
+| (ii) as revised (2026-12-12), for history | PASS | FAIL (translation) | FAIL (rotation, translation) | FAIL (rotation) | FAIL (rotation) | PASS | PASS |
+| (ii), rotation restated (translation as calibrated), for history | PASS | FAIL (translation) | FAIL (translation) | PASS | PASS | PASS | PASS |
+| **(ii) restated (rotation and translation, turn removed)** | **PASS** | **FAIL** (translation) | **PASS** | **FAIL** (translation) | **PASS** | **PASS** | **PASS** |
+
+- **The three-camera rig fails with the distortion-aware pass off, on both targets**: 0.263 mm
+  (large rings) and 0.135 mm (small rings) with the turn removed. Both are the ring detector's
+  radial pull on the focal lengths (note 2): the rig positions, free of any rotation, are
+  0.243 and 0.127 mm.
+- **The small rings off passed before and fail now.** As calibrated their translation was
+  0.059 mm: the calibration's rotation error and its rig-position error partly cancelled in it.
+  With the turn removed the cancellation goes and the rig-position error shows.
+- **With the option on, both three-camera targets pass**: 0.029 mm and 0.032 mm, near their rig
+  positions (0.036, 0.032 mm); the large rings' 0.123 mm as calibrated was the turn × the lever
+  arm.
+- `kuka_1` and the six-camera rig are eye-in-hand: the turn leaves their translations unchanged
+  and their verdicts with them.
 
 ## Characterisation: the six-camera rig over the light table (no gate)
 

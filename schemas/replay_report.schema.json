@@ -517,7 +517,7 @@
       ]
     },
     "Closure": {
-      "description": "Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the\nreprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant\nhand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no\nreference camera).",
+      "description": "Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the\nreprojection RMS and the principal-point-invariant hand-eye translation and rotation\n(`handeye_invariant_mm`, `handeye_invariant_deg`; the raw `handeye_mm`, `handeye_deg` when the\nrig has no reference camera).",
       "type": "object",
       "properties": {
         "handeye_deg": {
@@ -534,7 +534,7 @@
           "format": "double"
         },
         "handeye_invariant_mm": {
-          "description": "The hand-eye's translation error with that turn removed, mm: reported, not judged.",
+          "description": "The hand-eye's translation error with that turn removed, mm: judged.",
           "type": [
             "number",
             "null"
@@ -542,7 +542,7 @@
           "format": "double"
         },
         "handeye_mm": {
-          "description": "The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.",
+          "description": "The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand), as calibrated:\nreported, not judged when `handeye_invariant_mm` is given.",
           "type": "number",
           "format": "double"
         },
@@ -1946,7 +1946,7 @@
           "minItems": 2
         },
         "handeye_invariant": {
-          "description": "The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate\n(a first-order correction): its angle is the principal-point-invariant rotation error\nthe closure judges; its distance, eye-to-hand, the gated translation without the turn's\nshare (not judged).",
+          "description": "The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate\n(a first-order correction): the principal-point-invariant rotation and translation errors\nthe closure judges.",
           "type": [
             "array",
             "null"

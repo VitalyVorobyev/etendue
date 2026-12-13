@@ -25,7 +25,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
 | — | calibration-rs 1.2.0 (P26a, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.1.0; R1, T1 pass; the distortion-aware ring-grid pass exposed; G24.4 re-measured off and on: still FAIL on the three-camera rig ([record](../measurements/calibration_rs_1_2_0.md)) |
-| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation restated 2026-12-13) pass on `kuka_1`, the six-camera coded dataset and the three-camera small rings, fail on the three-camera large rings (translation) |
+| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation and translation restated 2026-12-13, both judged without the reference camera's principal-point turn) pass on `kuka_1`, the six-camera coded dataset and the three-camera rig with the distortion-aware pass on; fail on the three-camera rig with it off (translation, both targets) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
 
@@ -90,11 +90,20 @@ under light it did not have.
     off and on, on the translation (0.292 mm; 0.123 mm, almost exactly the 0.0167° raw rotation ×
     the 0.42 m lever arm: with the turn removed 0.029 mm, not gated). The six-camera plain grid is
     not re-evaluated (no kept output).
+  - **G24.4 (ii)'s translation restated (2026-12-13, by the owner's decision after the rotation's
+    numbers; the earlier wordings and verdicts kept in the record):** the hand-eye translation is
+    judged, like the rotation, with the reference camera's principal-point turn removed
+    (`handeye_invariant_mm`), against max(0.1 mm, 3σ_t); the translation as calibrated and the
+    rig position are reported, not gated. Re-judged on the same kept calibrations: **(ii) PASS**
+    on `kuka_1` (0.087 mm), the six-camera coded dataset (0.067, 0.014 mm) and the three-camera
+    rig with the distortion-aware pass on (large rings 0.029 mm, small 0.032 mm); **FAIL** on the
+    three-camera rig with it off, both targets, on the translation: large rings 0.263 mm and small
+    rings 0.135 mm, the focal lengths' bias (rig positions 0.243, 0.127 mm). The small rings off
+    passed under the previous wording (0.059 mm as calibrated, the rotation's and the position's
+    errors partly cancelling) and fail now.
   - **Open items from P26a:**
-    - **The three-camera large rings' G24.4 FAIL with the option on** is now the translation
-      criterion alone, which carries the reference camera's principal-point turn × the lever arm
-      (0.123 mm; 0.029 mm without the turn). Whether the translation is to be judged without the
-      turn too is the owner's call; the gate's translation is unchanged.
+    - **The three-camera rig fails G24.4 with the distortion-aware pass off** (both targets, on
+      the translation without the turn: 0.263 and 0.135 mm) and passes with it on.
     - The non-radial detection error left through the lens on renders (0.011 px tangential RMS;
       0.002 px on ideal images of the same views, measured outside this repository) moves that
       principal point: its cause not investigated; the repeatability (σ) of detections through
@@ -437,7 +446,7 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   `BlurOperator`, `blur::reference`); the photometric document's `blur`; the replay cell's
   version 2 `blur` (each camera keeps its calibrated projection, `blur_optics`). Blur off is byte
   for byte. The frame's margin is rendered and blurred with it. **G25.2 fails on the detector
-  criteria** (as first stated; restated 2026-12-13, still FAIL in 22 of 72, below) in 28 of 72 cases at 4× (the images within 0.31 % of the contrast of the exact ones
+  criteria** (as first stated; restated twice on 2026-12-13, PASS in every judged case, below) in 28 of 72 cases at 4× (the images within 0.31 % of the contrast of the exact ones
   over the whole frame, 1.09 % at 2×; the replay's default is 4×, 1.6 s per 720×540 image; centres up to 0.016 px on a coded ring grid and
   0.027 px on a chessboard, mostly at σ 4 px and 15°, and sets differing by marginal features),
   **G25.3: k not a constant** (1.05–1.37 over σ and target; defocus-only
@@ -449,12 +458,12 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   - **Open items from P25b PR 1:**
     - G25.2's detector criteria restated by the owner (2026-12-13, after the measurements; the
       gate table above, the original text in the record) and re-measured on calibration-rs 1.2.0:
-      **FAIL** in 22 of 72 cases at 4× (plain 13, coded 17 of 20 judged, chessboard 16 of 24
-      pass). (a) the common shift ≤ 0.0040 px everywhere; (c) sets identical everywhere; (b) fails
-      in 21 cases, mostly the sharpest sources, where the floor (the detector's response to noise
-      of the images' RMS difference, 0.003–0.03 % of the contrast at 4×) is 0.00005–0.0007 px and
-      the residuals at most 0.0049 px; (d) fails once (3.64 %, plain, 15°, σ 1 px). The two-seed
-      floor scatters by 12 % (median) between its seeds. Any further decision is the owner's.
+      first **FAIL** in 22 of 72 cases at 4×, 21 on (b) against the noise floor (residuals at most
+      0.0049 px), 1 on (d). (b) and (d) restated again the same day (residual RMS ≤ 0.01 px: the
+      floor shrank as the images agreed; median σ within 5 %, G25.5's tolerance) and re-judged from
+      the kept run: **PASS** in all 68 judged cases at 4× (worst residual 0.0067 px; worst median
+      σ 3.64 %, plain ring grid, 15°, far, σ 1 px); 4 coded cases not judged (no stable feature).
+      At 2× the image criterion still fails (47 of 72); 4× is the replay's default.
     - G25.3: FAIL and open: no constant detector ratio exists; the ratio is fitted per camera from
       a real run (P25b PR 2) and judged by G25.5.
     - On a 15° sensor at σ 2–4 px, chessboard corners keep a translation along the tilt against
@@ -473,12 +482,13 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   `e = 0`); `vg-sim` bumps its pins and takes per-pixel depth of field (its F41).
 
 **Gates (owner-approved, 2026-12-12; G25.2's detector criteria restated by the owner on
-2026-12-13, after the measurements, the original text kept in its record).**
+2026-12-13, after the measurements, (b) and (d) again the same day, the earlier text kept in its
+record).**
 
 | Gate | What | Threshold | Status |
 |---|---|---|---|
 | G25.1 | Model vs pupil trace | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 | pass |
-| G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast (the whole frame, at 4×), unchanged; per case, over the features stable on the reference (neither unstable nor marginal): (a) the centre differences' common shift (the translation of an affine fit) ≤ 0.005 px, (b) their residual RMS after the fit ≤ 1.5 × the detector's noise floor on the same image, (c) identical detection sets, (d) detector σ within 2 % (median); *originally* centres 0.005 px per feature, same detection set, σ 2 % | FAIL as restated (2026-12-13, calibration-rs 1.2.0): 22 of 72 cases at 4×, 21 on (b), 1 on (d); (a), (c) and the image criterion pass everywhere; 4 coded cases not judged (no stable feature). As originally stated: FAIL, 28 of 72 |
+| G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast (the whole frame, at 4×), unchanged; per case, over the features stable on the reference (neither unstable nor marginal): (a) the centre differences' common shift (the translation of an affine fit) ≤ 0.005 px, (b) their residual RMS after the fit ≤ 0.01 px, (c) identical detection sets, (d) detector σ within 5 % (median); a case with nothing stable to judge is reported, not counted; *first restated* (b) ≤ 1.5 × the detector's noise floor, (d) 2 %; *originally* centres 0.005 px per feature, same detection set, σ 2 % | PASS as restated (2026-12-13, calibration-rs 1.2.0, re-judged from the kept run): all 68 judged cases at 4× (worst residual 0.0067 px, worst median σ 3.64 %); 4 coded cases not judged (no stable feature). First restatement: FAIL, 22 of 72. As originally stated: FAIL, 28 of 72 |
 | G25.3 | Detector constant per target kind | ±0.02 | FAIL and open: no constant detector ratio exists; the ratio is fitted per camera from a real run (P25b PR 2) and judged by G25.5 |
 | G25.4 | Untilted Cycles depth of field vs production σ | 3 % | pass |
 | G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px | — |

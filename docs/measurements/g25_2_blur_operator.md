@@ -22,9 +22,35 @@
 
   The image criterion (0.5 % of the contrast over the whole frame, at the default 4×) is
   unchanged. A case with fewer than four stable features matched has no fit: it is not judged.
+- **Gate G25.2, criteria (b) and (d) restated again on 2026-12-13 by the owner's decision, after
+  the first restatement's numbers; its wording and verdicts are kept below.** (a), (c) and the
+  image criterion stay as above.
+  - (b) the affine fit's **residual RMS ≤ 0.01 px** per case, an absolute limit. Reason: the
+    noise floor shrinks as the two images agree, so a ratio to it penalised closer agreement;
+    real detectors are accurate to a few hundredths of a pixel. The floor and the ratio are still
+    printed, as information, not gated.
+  - (d) the detector's σ **within 5 %**, as the median over the stable features of
+    `|σ_production / σ_reference − 1|` per case. Reason: the same tolerance the real-data blur
+    gate G25.5 uses for a camera's median σ.
+  - Part of the criterion: a case with nothing stable to judge (fewer than four stable features
+    matched, so no fit) is reported, not counted.
 - **Gate G25.3**: `k = σ_det / σ_model` per target kind, its mean and spread over σ; a constant if
   stable within **±0.02**, otherwise the curve and a proposal for carrying it.
-- **Result (restated gate, calibration-rs 1.2.0): G25.2 FAIL in 22 of 72 cases at 4×, all on
+- **Result (gate as restated twice, calibration-rs 1.2.0): G25.2 PASS at 4× in all 68 judged
+  cases; 4 coded cases not judged.** Re-judged from the kept output of the first restatement's
+  run (nothing re-run: every case's residual RMS and median σ are in its lines). Per target at 4×:
+
+  | target | judged / cases | pass | (a) worst \|t\| | (b) worst residual RMS | (c) sets identical | (d) worst median σ | residual / floor (not gated), worst |
+  |---|---|---|---|---|---|---|---|
+  | plain ring grid (hex) | 24 / 24 | **24** | 0.0020 px | 0.0022 px | 24 of 24 | 3.64 % | 2.84 |
+  | coded ring grid | 20 / 24 | **20** | 0.0040 px | 0.0055 px | 20 of 20 | 0.22 % | 1.91 |
+  | chessboard | 24 / 24 | **24** | 0.0032 px | 0.0067 px | 24 of 24 | 0.19 % | 1.89 |
+
+  The largest residual RMS is 0.0067 px (chessboard, 15°, far, σ 4 px), two thirds of the limit.
+  **The worst median σ is 3.64 % (plain ring grid, 15°, far, σ 1 px)**: within the 5 % now, over
+  the first restatement's 2 % (it failed that case alone); every other case is at 2.37 % or less
+  at either scale. Detail in "G25.2 restated again" below.
+- **Result (first restatement, calibration-rs 1.2.0; history): G25.2 FAIL in 22 of 72 cases at 4×, all on
   (b) but one on (d); (a) and (c) pass in every judged case, the image criterion in all 72.** Per
   target at 4× (judged cases):
 
@@ -60,7 +86,9 @@
   defocus-only tables for the boards predict the detector's σ within 0.6 % RMS up to 5° of tilt,
   2–5 % RMS at 15°. G25.3 stands as FAIL and open: no constant detector ratio exists; the ratio
   is fitted per camera from a real run (P25b PR 2) and judged by G25.5.
-- Measured: the restated gate and the original one on calibration-rs 1.2.0 on 2026-12-13, branch
+- Measured: the gate as restated twice re-judged on 2026-12-13 from the kept output of the run
+  below (its `G25 {json}` lines; branch `p26d/gates-restated-2`, harness at `521da35`, which
+  asserts it). The first restatement and the original gate on calibration-rs 1.2.0 on 2026-12-13, branch
   `p26c/gates-restated` (based on main at `c4b4749`), the harness of `00a4912` (its later commits
   `34acff3`, `3893f4b` change a lint and mark a case without stable features "not judged"
   instead of failed, read the same way from the run's output), 9 902 s, Apple M4 Pro, release
@@ -115,15 +143,42 @@ cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocaptu
     the same numbers for the exact image against itself with uniform noise of the production
     image's RMS difference (over every pixel) added, two seeds; no verdict.
 - **(iv) the restated criteria** (`restated` in each case's line; a per-target summary line,
-  `G25.2 <target> at 4×: …`): (a)–(d) as above, from the same detections as (ii) and (iii), the
-  floor's fit over the same stable features; the test asserts them.
+  `G25.2 <target> at 4×: …`): (a)–(d) as restated last, from the same detections as (ii) and
+  (iii); the floor's fit over the same stable features and the residual's ratio to it, printed
+  and not gated; the test asserts (a)–(d) and the image criterion on the judged cases.
 - **G25.3**: the exact images (no Gaussian) of each print, untilted, focused beyond it, at σ 0.5,
   0.75, 1, 1.5, 2, 3 and 4 px; per feature `k = √(σ_det² − 1/12) / σ_model`, `σ_det` the detector's
   `√(tr Σ/2)` (which holds the pixel's 1/12) and `σ_model` the field's at the feature. Beside it,
   for the boards, k on the defocus term only at Gaussians of 0, 0.3 and 0.6 px, and those tables
   tested on held-out conditions (below).
 
-## G25.2 restated (2026-12-13, calibration-rs 1.2.0)
+## G25.2 restated again (2026-12-13, calibration-rs 1.2.0): (b) absolute, (d) 5 %
+
+The first restatement's run (the next section) judged again: (b) the residual RMS ≤ 0.01 px,
+(d) the median σ within 5 %, (a), (c), the image criterion and the not-judged cases unchanged.
+Counts are of cases; the worst values over a target's judged cases.
+
+| target | scale | image criterion passes | judged | (a) | (b) | (c) | (d) | pass | worst \|t\| | worst residual RMS | worst median σ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| plain ring grid (hex) | 2× | 9 | 24 | 24 | 24 | 24 | 24 | 9 | 0.0018 px | 0.0022 px | 2.37 % |
+| coded ring grid | 2× | 6 | 20 | 20 | 20 | 18 | 20 | 6 | 0.0050 px | 0.0038 px | 0.60 % |
+| chessboard | 2× | 10 | 24 | 24 | 24 | 24 | 24 | 10 | 0.0029 px | 0.0066 px | 1.05 % |
+| plain ring grid (hex) | **4×** | 24 | 24 | 24 | 24 | 24 | 24 | **24** | 0.0020 px | 0.0022 px | 3.64 % |
+| coded ring grid | **4×** | 24 | 20 | 20 | 20 | 20 | 20 | **20** | 0.0040 px | 0.0055 px | 0.22 % |
+| chessboard | **4×** | 24 | 24 | 24 | 24 | 24 | 24 | **24** | 0.0032 px | 0.0067 px | 0.19 % |
+
+- **Every judged case passes at 4×**, the gate's scale. The 22 cases the first restatement failed
+  had residuals of 0.0049 px or less (21 on (b)), and its one (d) failure is within 5 %.
+- **The worst median σ: 3.64 %, plain ring grid, 15°, far, σ 1 px** (5 marginal rings
+  excluded); the next worst are the same case at 2× (2.37 %) and the plain ring grid at 15°, far,
+  σ 0.5 px (1.83 % at 4×); every other case is under 1.5 % at either scale.
+- The largest residuals are at σ 4 px: 0.0067 px (chessboard, 15°, far), 0.0055 px (coded, 15°,
+  near), 0.0022 px (plain, 5°, near).
+- **At 2× the gate still fails** on the image criterion (47 of 72 cases), as before: the detector
+  criteria pass there too but for (c) in two coded cases (5°, far and near, σ 1 px).
+- The same four coded cases as before are not judged (every reference ring unstable).
+
+## G25.2 restated (2026-12-13, calibration-rs 1.2.0; the first restatement, history)
 
 The restated criteria at 4× (the gate's) and, for comparison, at 2×; the image criterion beside
 them. Counts are of cases; the worst values over a target's judged cases.

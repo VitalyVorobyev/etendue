@@ -260,8 +260,9 @@ function Calibration({ report, twin }: { report: ReplayReport; twin: TwinReport 
 function ClosureView({ report }: { report: ReplayReport }) {
   const c = report.closure;
   if (!c) return null;
-  // The rotation judged: without the turn the reference camera's principal-point error implies.
-  const invariant = c.handeye_invariant_deg;
+  // The hand-eye judged: without the turn the reference camera's principal-point error implies.
+  const deg = c.handeye_invariant_deg;
+  const dist = c.handeye_invariant_mm;
   return (
     <section aria-label="Closure" className="flex flex-col gap-1 text-xs" data-testid="replay-closure">
       <div className="flex items-center gap-2">
@@ -270,19 +271,21 @@ function ClosureView({ report }: { report: ReplayReport }) {
       </div>
       <p className="font-mono text-[11px] text-fg-muted">
         RMS <Num value={c.reprojection_rms_px}>{residualPx(c.reprojection_rms_px)}</Num> ≤ 0.1 px · hand-eye{" "}
-        <Num value={c.handeye_mm}>{mm(c.handeye_mm / 1000, 3)}</Num> ≤ 0.1 mm,{" "}
-        {invariant == null ? (
+        {deg == null || dist == null ? (
           <>
+            <Num value={c.handeye_mm}>{mm(c.handeye_mm / 1000, 3)}</Num> ≤ 0.1 mm,{" "}
             <Num value={c.handeye_deg}>{withUnit(c.handeye_deg, 4, "°")}</Num> ≤ 0.01°
           </>
         ) : (
           <>
             <span
-              title={`Hand-eye rotation without ${c.reference_camera ?? "the reference camera"}'s principal-point turn`}
+              title={`Hand-eye error without ${c.reference_camera ?? "the reference camera"}'s principal-point turn`}
             >
-              <Num value={invariant}>{withUnit(invariant, 4, "°")}</Num> ≤ 0.01°
+              <Num value={dist}>{mm(dist / 1000, 3)}</Num> ≤ 0.1 mm, <Num value={deg}>{withUnit(deg, 4, "°")}</Num> ≤
+              0.01°
             </span>{" "}
-            (as calibrated <Num value={c.handeye_deg}>{withUnit(c.handeye_deg, 4, "°")}</Num>)
+            (as calibrated <Num value={c.handeye_mm}>{mm(c.handeye_mm / 1000, 3)}</Num>,{" "}
+            <Num value={c.handeye_deg}>{withUnit(c.handeye_deg, 4, "°")}</Num>)
           </>
         )}
       </p>

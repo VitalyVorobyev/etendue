@@ -356,7 +356,7 @@ fn the_closure_is_checked_without_a_cover_and_noise_only() {
 /// by the matching δc/f and a little more, is judged on the little more. The reference camera is
 /// the one at the rig's frame (here the second), a single camera itself.
 #[test]
-fn the_closure_judges_the_principal_point_invariant_rotation() {
+fn the_closure_judges_the_principal_point_invariant_handeye() {
     let truth: Vec<TwinCamera> = cameras().into_iter().rev().collect();
     assert_eq!(truth[1].id, "cam0");
     let (dcx, dcy) = (0.4, -0.3);
@@ -388,6 +388,7 @@ fn the_closure_judges_the_principal_point_invariant_rotation() {
         assert_eq!(reference, "cam0");
         assert!((rotation_deg - omega.norm().to_degrees()).abs() < 1e-12);
         assert!((deg - 0.004).abs() < 1e-9, "{deg}");
+        assert!(mm < CLOSURE_MM, "{mm}");
         let raw = handeye_errors(Some(&e), Some(&t), false).unwrap();
         assert!(raw.handeye[0] > CLOSURE_DEG);
         let calibration = |invariant: [f64; 2]| ReplayCalibration {
@@ -398,7 +399,8 @@ fn the_closure_judges_the_principal_point_invariant_rotation() {
                 rms_axis_px: 0.01 / std::f64::consts::SQRT_2,
             },
             cameras: Vec::new(),
-            handeye: [raw.handeye[0], 0.01],
+            // The raw translation over the limit: judged only without a reference camera.
+            handeye: [raw.handeye[0], 2.0 * CLOSURE_MM],
             handeye_position_mm: raw.position_mm,
             handeye_lever_m: raw.lever_m,
             reference_camera: Some(reference.clone()),
@@ -410,8 +412,10 @@ fn the_closure_judges_the_principal_point_invariant_rotation() {
         let c = Closure::of(&calibration([deg, mm]));
         assert!(c.pass, "{c:?}");
         assert_eq!(c.handeye_invariant_deg, Some(deg));
+        assert_eq!(c.handeye_invariant_mm, Some(mm));
         assert!(!Closure::of(&calibration([0.011, mm])).pass);
-        // Without a reference camera the raw rotation is judged.
+        assert!(!Closure::of(&calibration([deg, 1.1 * CLOSURE_MM])).pass);
+        // Without a reference camera the raw rotation and translation are judged.
         let mut none = calibration([deg, mm]);
         none.handeye_invariant = None;
         assert!(!Closure::of(&none).pass);
@@ -432,3 +436,4 @@ fn the_closure_judges_the_principal_point_invariant_rotation() {
 }
 
 const CLOSURE_DEG: f64 = super::report::CLOSURE_HANDEYE_DEG;
+const CLOSURE_MM: f64 = super::report::CLOSURE_HANDEYE_MM;

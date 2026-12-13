@@ -15,10 +15,10 @@
 //! - an estimated cover's thickness against the cell's.
 //!
 //! [`Closure`] is gate G24.4's check, made when the replay has neither a cover nor sensor noise
-//! ([`Closure::of_cell`]); its hand-eye distance is `handeye`'s (`rig_se3_base`'s eye-to-hand),
-//! its hand-eye rotation the principal-point-invariant one (`handeye_invariant`'s: the hand-eye
-//! rotation error with the turn the reference camera's principal-point error implies removed,
-//! [`super::principal_point`]).
+//! ([`Closure::of_cell`]); it judges the principal-point-invariant hand-eye error
+//! (`handeye_invariant`'s: the hand-eye error, rotation and distance, with the turn the reference
+//! camera's principal-point error implies removed, [`super::principal_point`]); `handeye`'s as
+//! calibrated (`rig_se3_base`'s eye-to-hand) is judged only when the rig has no reference camera.
 
 use anyhow::{Result, bail};
 use etendue_scene::OpticsSpec;
@@ -202,9 +202,8 @@ pub struct ReplayCalibration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_point_rotation_deg: Option<f64>,
     /// The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate
-    /// (a first-order correction): its angle is the principal-point-invariant rotation error
-    /// the closure judges; its distance, eye-to-hand, the gated translation without the turn's
-    /// share (not judged).
+    /// (a first-order correction): the principal-point-invariant rotation and translation errors
+    /// the closure judges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handeye_invariant: Option<[f64; 2]>,
     /// Target pose error: degrees, mm (as captured only).
@@ -229,14 +228,15 @@ pub struct CameraErrors {
 }
 
 /// Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
-/// reprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant
-/// hand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no
-/// reference camera).
+/// reprojection RMS and the principal-point-invariant hand-eye translation and rotation
+/// (`handeye_invariant_mm`, `handeye_invariant_deg`; the raw `handeye_mm`, `handeye_deg` when the
+/// rig has no reference camera).
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Closure {
     pub reprojection_rms_px: f64,
-    /// The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.
+    /// The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand), as calibrated:
+    /// reported, not judged when `handeye_invariant_mm` is given.
     pub handeye_mm: f64,
     /// The hand-eye's rotation error, degrees, as calibrated: reported, not judged when
     /// `handeye_invariant_deg` is given.
@@ -248,7 +248,7 @@ pub struct Closure {
     /// implies removed, degrees: judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handeye_invariant_deg: Option<f64>,
-    /// The hand-eye's translation error with that turn removed, mm: reported, not judged.
+    /// The hand-eye's translation error with that turn removed, mm: judged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handeye_invariant_mm: Option<f64>,
     /// The rig's position error, mm, free of the rotation's lever arm
@@ -277,7 +277,7 @@ impl Closure {
     pub fn of(c: &ReplayCalibration) -> Self {
         let [deg, mm] = c.handeye;
         let invariant = c.handeye_invariant;
-        let judged_deg = invariant.map_or(deg, |[d, _]| d);
+        let [judged_deg, judged_mm] = invariant.unwrap_or([deg, mm]);
         Self {
             reprojection_rms_px: c.residuals.rms_px,
             handeye_mm: mm,
@@ -287,7 +287,7 @@ impl Closure {
             handeye_invariant_mm: invariant.map(|[_, m]| m),
             handeye_position_mm: Some(c.handeye_position_mm),
             pass: c.residuals.rms_px <= CLOSURE_REPROJECTION_RMS_PX
-                && mm <= CLOSURE_HANDEYE_MM
+                && judged_mm <= CLOSURE_HANDEYE_MM
                 && judged_deg <= CLOSURE_HANDEYE_DEG,
         }
     }

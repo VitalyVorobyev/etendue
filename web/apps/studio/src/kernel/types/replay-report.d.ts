@@ -159,9 +159,8 @@ export interface ReplayCalibration {
   handeye: [number, number];
   /**
    * The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate
-   * (a first-order correction): its angle is the principal-point-invariant rotation error
-   * the closure judges; its distance, eye-to-hand, the gated translation without the turn's
-   * share (not judged).
+   * (a first-order correction): the principal-point-invariant rotation and translation errors
+   * the closure judges.
    *
    * @minItems 2
    * @maxItems 2
@@ -1001,9 +1000,9 @@ export interface MarkerCircle {
 }
 /**
  * Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
- * reprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant
- * hand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no
- * reference camera).
+ * reprojection RMS and the principal-point-invariant hand-eye translation and rotation
+ * (`handeye_invariant_mm`, `handeye_invariant_deg`; the raw `handeye_mm`, `handeye_deg` when the
+ * rig has no reference camera).
  */
 export interface Closure {
   /**
@@ -1017,11 +1016,12 @@ export interface Closure {
    */
   handeye_invariant_deg?: number | null;
   /**
-   * The hand-eye's translation error with that turn removed, mm: reported, not judged.
+   * The hand-eye's translation error with that turn removed, mm: judged.
    */
   handeye_invariant_mm?: number | null;
   /**
-   * The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.
+   * The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand), as calibrated:
+   * reported, not judged when `handeye_invariant_mm` is given.
    */
   handeye_mm: number;
   /**
