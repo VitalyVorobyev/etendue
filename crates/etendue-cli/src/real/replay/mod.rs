@@ -512,9 +512,7 @@ pub fn replay(
         cell.render.noise,
     );
     let focus_from_cell = cell.optics.focus_distance_m.is_some();
-    let blur = calibration
-        .as_ref()
-        .and_then(|_| compare_blur(run, &run_dir, &cell, pitch, &blurs, &mut notes));
+    let blur = compare_blur(run, out, &cell, pitch, &blurs, &mut notes);
     let report = ReplayReport {
         version: REPLAY_REPORT_VERSION,
         dataset: real.source.id.clone().unwrap_or_else(|| {
@@ -554,10 +552,10 @@ pub fn replay(
 }
 
 /// The replay's blur against the real run's ([`super::compare_runs`]), if the real run measured
-/// its blur; why not in `notes` otherwise.
+/// its blur (whether or not the replay's calibration succeeded); why not in `notes` otherwise.
 fn compare_blur(
     run: &Path,
-    replay_run: &Path,
+    replay: &Path,
     cell: &PhotometricCell,
     pitch: f64,
     blurs: &BTreeMap<String, ResolvedBlur>,
@@ -572,7 +570,7 @@ fn compare_blur(
         pixel_pitch_m: pitch,
         wavelength_m: cell.wavelength_nm * 1e-9,
     };
-    super::compare_runs(run, replay_run, fixed, &render_f_number)
+    super::compare_runs(run, replay, fixed, &render_f_number)
         .map_err(|e| notes.push(format!("no blur comparison with the real run: {e:#}")))
         .ok()
 }

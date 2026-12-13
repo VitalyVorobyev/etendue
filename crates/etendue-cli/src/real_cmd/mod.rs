@@ -125,11 +125,11 @@ pub enum RealCommand {
         /// the axis is fitted too, which turns the plane of best focus).
         #[arg(long)]
         fixed_tilt: bool,
-        /// The real run this run replays (`run` is then a replay's `run/`, `--cell` the cell it
-        /// was rendered in): also compare the two runs' blur and detections (gate G25.5) and write
-        /// `blur_comparison.json`.
+        /// A replay of the run (`real replay`'s output folder): also compare its blur and
+        /// detections, read against its truth, with the run's (gate G25.5) and write
+        /// `blur_comparison.json`. Its calibration need not have succeeded.
         #[arg(long)]
-        against: Option<PathBuf>,
+        replay: Option<PathBuf>,
     },
     /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
     /// target pose, robot poses) with a light table, a target surface and a sensor
@@ -249,7 +249,7 @@ pub fn run(command: RealCommand) -> Result<()> {
             f_number,
             render_ratio,
             fixed_tilt,
-            against,
+            replay,
         } => {
             let options = real::BlurOptions {
                 f_number,
@@ -267,8 +267,8 @@ pub fn run(command: RealCommand) -> Result<()> {
             };
             write(real::BLUR_REPORT, serde_json::to_string_pretty(&report)?)?;
             write("cell.json", serde_json::to_string_pretty(&cell)?)?;
-            if let Some(real_run) = against {
-                let comparison = real::compare_in_cell(&real_run, &run, &cell_path)?;
+            if let Some(replay) = replay {
+                let comparison = real::compare_replay(&run, &replay)?;
                 print_blur_comparison(&comparison);
                 write(
                     "blur_comparison.json",

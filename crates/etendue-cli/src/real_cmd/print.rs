@@ -316,7 +316,7 @@ pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
         println!(
             "  {:<8} σ median {:.3} / {:.3} px ({:+.1} %), matched {} RMS {:.3} px (mean {:+.3}); \
              detected {} / {} ({:+.1} %), map r {}, per-view r {}, views lost {}; free planes {}° \
-             apart; ratio {} / {} (render {})",
+             apart; ratio {} / {} (render {}); residual RMS {} / {} px",
             k.camera,
             k.sigma_median_px[0],
             k.sigma_median_px[1],
@@ -334,6 +334,8 @@ pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
             opt(k.detector_ratio[0], 3),
             opt(k.detector_ratio[1], 3),
             opt(k.replay_render_ratio, 3),
+            opt(k.residual_rms_px[0], 3),
+            opt(k.residual_rms_px[1], 3),
         );
     }
 }

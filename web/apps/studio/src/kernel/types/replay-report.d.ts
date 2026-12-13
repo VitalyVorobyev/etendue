@@ -203,8 +203,8 @@ export interface CameraComparison {
    */
   matched_rms_px: number;
   /**
-   * The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from the
-   * calibration's residuals.
+   * The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
+   * residuals.
    *
    * @minItems 2
    * @maxItems 2
@@ -215,6 +215,14 @@ export interface CameraComparison {
    * f-number over the cell's.
    */
   replay_render_ratio?: number | null;
+  /**
+   * The RMS residual of each (px): the real calibration's reprojection residual, the replay's
+   * detection error against its truth.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  residual_rms_px: [number | null, number | null];
   /**
    * The replay's median over the real one's, minus one.
    */

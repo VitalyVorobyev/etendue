@@ -4,12 +4,13 @@
 //!
 //! Features are matched by view, camera and board point. A replay's view is the real view whose
 //! robot pose it was rendered at (recorded or corrected). The detection maps are compared over the
-//! board points the real calibration projects inside each image.
+//! board points the real calibration projects inside each image. The replay's side is read
+//! against its own truth ([`replay_features`]), so a replay whose calibration failed compares too.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +18,10 @@ use super::features::{Feature, RunFeatures, run_features};
 use super::model::StatedOptics;
 use super::report::{CameraBlurFit, render_ratio};
 use super::stats::median;
+use super::truth::replay_features;
 use super::{BlurOptions, angle_deg, fit_camera};
-use crate::real::replay::read_cell;
+use crate::load::read_json;
+use crate::real::replay::{REPLAY_REPORT, ReplayReport};
 
 /// A replay's blur against the real run's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -61,26 +64,30 @@ pub struct CameraComparison {
     /// The ratio the replay's detector has on its renders: its fitted ratio times its rendering
     /// f-number over the cell's.
     pub replay_render_ratio: Option<f64>,
-    /// The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from the
-    /// calibration's residuals.
+    /// The RMS residual of each (px): the real calibration's reprojection residual, the replay's
+    /// detection error against its truth.
+    pub residual_rms_px: [Option<f64>; 2],
+    /// The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
+    /// residuals.
     pub noise_law: [Option<[f64; 2]>; 2],
 }
 
-/// The replay kept in `replay_run` against the real run in `real_run`: both fitted at `fixed`
-/// (the cell's f-number, pitch and wavelength), the replay rendered at `render_f_number` per
-/// camera.
+/// The replay `etendue real replay` wrote to `replay` against the real run in `real_run`: both
+/// fitted at `fixed` (the cell's f-number, pitch and wavelength), the replay rendered at
+/// `render_f_number` per camera.
 ///
 /// # Errors
 ///
-/// A run that does not read or has no blur measurements ([`run_features`]).
+/// A run or replay that does not read or has no blur measurements ([`run_features`],
+/// [`replay_features`]).
 pub fn compare_runs(
     real_run: &Path,
-    replay_run: &Path,
+    replay: &Path,
     fixed: StatedOptics,
     render_f_number: &BTreeMap<String, f64>,
 ) -> Result<BlurComparison> {
     let real = run_features(real_run)?;
-    let replay = run_features(replay_run)?;
+    let replay = replay_features(replay, real_run)?;
     let options = BlurOptions::default();
     let ratio = render_ratio(&real.target);
     let fits = |found: &RunFeatures| -> Vec<Option<CameraBlurFit>> {
@@ -130,42 +137,37 @@ pub fn compare_runs(
     })
 }
 
-/// The replay kept in `replay_run`, rendered in the cell at `cell_path`, against the real run in
-/// `real_run` ([`compare_runs`] at the cell's optics and its cameras' rendering f-numbers).
+/// The replay `etendue real replay` wrote to `replay` against the real run in `real_run`
+/// ([`compare_runs`] at the optics of the cell its report records, each camera at the f-number it
+/// was rendered at).
 ///
 /// # Errors
 ///
-/// A cell that does not read, or as [`compare_runs`].
-pub fn compare_in_cell(
-    real_run: &Path,
-    replay_run: &Path,
-    cell_path: &Path,
-) -> Result<BlurComparison> {
-    let read = read_cell(cell_path)?;
-    let cell = read.cell;
-    let stated = StatedOptics {
-        f_number: cell.optics.f_number,
-        pixel_pitch_m: cell
-            .optics
-            .pixel_pitch_m
-            .unwrap_or(read.sensor.pixel_pitch_m),
-        wavelength_m: cell.wavelength_nm * 1e-9,
-    };
-    let render_f_number = cell
-        .blur
-        .as_ref()
-        .filter(|b| b.enabled)
-        .map(|b| {
-            b.cameras
-                .iter()
-                .map(|(id, o)| {
-                    let n = o.f_number.or(b.f_number).unwrap_or(stated.f_number);
-                    (id.clone(), n)
-                })
-                .collect()
+/// A replay without its report, or as [`compare_runs`].
+pub fn compare_replay(real_run: &Path, replay: &Path) -> Result<BlurComparison> {
+    let report: ReplayReport = read_json(&replay.join(REPLAY_REPORT), "replay report")?;
+    let pitch = report
+        .cell
+        .optics
+        .pixel_pitch_m
+        .or_else(|| {
+            report
+                .cameras
+                .first()
+                .map(|c| c.optics.sensor.pixel_pitch_m)
         })
-        .unwrap_or_default();
-    compare_runs(real_run, replay_run, stated, &render_f_number)
+        .context("the replay report states no pixel pitch")?;
+    let stated = StatedOptics {
+        f_number: report.cell.optics.f_number,
+        pixel_pitch_m: pitch,
+        wavelength_m: report.cell.wavelength_nm * 1e-9,
+    };
+    let render_f_number = report
+        .cameras
+        .iter()
+        .filter_map(|c| Some((c.camera.clone(), c.blur.as_ref()?.optics.lens.f_number)))
+        .collect();
+    compare_runs(real_run, replay, stated, &render_f_number)
 }
 
 /// For each replay view, the real view rendered at its robot pose.
@@ -254,8 +256,15 @@ fn camera(
         free_plane_angle_deg: None,
         detector_ratio: [None; 2],
         replay_render_ratio: None,
+        residual_rms_px: [rms(&real_f), rms(&replay_f)],
         noise_law: [noise_law(&real_f), noise_law(&replay_f)],
     }
+}
+
+/// The RMS of the features' residuals, if they have any.
+fn rms(features: &[&Feature]) -> Option<f64> {
+    let r: Vec<f64> = features.iter().filter_map(|f| f.residual_px2).collect();
+    (!r.is_empty()).then(|| (r.iter().sum::<f64>() / r.len() as f64).sqrt())
 }
 
 /// Pearson's correlation; `None` if either side is constant.

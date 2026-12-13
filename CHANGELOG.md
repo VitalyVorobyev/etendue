@@ -18,10 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ratio per camera, or not), even and odd views, a floor-only fit, the plane of best focus the
   blur puts free of any lens model, and how far detections lie from their projections with the
   recorded and the corrected robot poses; `cell.json` is the cell with that blur. A camera in focus
-  over the run gets its floor alone. With `--against <real run>` a replay's run is compared with
-  the real one (gate G25.5): σ per camera and per matched feature, detections per camera and per
-  view, the free planes, the ratios, the noise laws (`blur_comparison.json`; a replay's report
-  carries the same as `blur` when the real run measured its blur). A replay cell's per-camera blur
+  over the run gets its floor alone. With `--replay <replay>` a replay of the run is compared with
+  it (gate G25.5), the replay read against its own truth whether or not its calibration succeeded:
+  σ per camera and per matched feature, detections per camera and per view, the free planes, the
+  ratios, the residuals and noise laws (`blur_comparison.json`; a replay's report carries the same
+  as `blur` when the real run measured its blur). A replay cell's per-camera blur
   takes `tilt_azimuth_deg`.
 - **`etendue real replay --robot-poses corrected`**: the views posed by the robot poses as the real
   calibration corrected them (calibration-rs refines each view's pose), which its hand-eye and

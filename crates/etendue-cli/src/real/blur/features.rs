@@ -19,7 +19,7 @@ use vision_calibration_core::CameraModel;
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
-use super::super::replay::replay_target;
+use super::super::replay::{ReplayTarget, replay_target};
 use super::super::twin::{self, robot};
 use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig};
 use crate::load::read_json;
@@ -242,27 +242,98 @@ pub fn run_features(run: &Path) -> Result<RunFeatures> {
     });
 
     let board = replay_target(&spec.target)?;
+    let models: Vec<CameraModel> = truth
+        .cameras
+        .iter()
+        .map(|c| c.params.build())
+        .collect::<std::result::Result<_, _>>()?;
+    let posed = |views: &[Isometry3<f64>]| -> Vec<Vec<Isometry3<f64>>> {
+        views
+            .iter()
+            .map(|v| truth.cameras.iter().map(|c| c.cam_se3_rig * v).collect())
+            .collect()
+    };
+    let (poses, recorded_posed) = (posed(&views_corrected), posed(&views_recorded));
+    let residuals = residuals(run);
+    let found = collect(
+        &taken,
+        &truth.cameras,
+        &models,
+        &poses,
+        &board,
+        |i, _, _, px| {
+            residuals
+                .get(&residual_key(&truth.cameras[i].id, px))
+                .copied()
+        },
+    )?;
+    let [corrected_offsets, recorded_offsets] =
+        [&poses, &recorded_posed].map(|p| offsets(&taken, &models, p));
+    let geometry = truth
+        .cameras
+        .iter()
+        .zip(corrected_offsets.into_iter().zip(recorded_offsets))
+        .map(|(c, (corr, rec))| GeometryCheck {
+            camera: c.id.clone(),
+            detections: corr.len(),
+            median_px_corrected: median(corr),
+            median_px_recorded: median(rec),
+        })
+        .collect();
+    Ok(RunFeatures {
+        dataset: source.id.clone().unwrap_or_else(|| {
+            source
+                .manifest()
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        }),
+        target: spec.target.clone(),
+        cameras: truth.cameras,
+        views: taken.len(),
+        features: found.features,
+        without_blur: found.without_blur,
+        expected: found.expected,
+        detected: found.detected,
+        geometry,
+        corrections,
+        corrected_poses,
+        recorded_poses: recorded,
+    })
+}
+
+/// What [`collect`] finds.
+pub(super) struct Collected {
+    pub features: Vec<Feature>,
+    pub without_blur: usize,
+    pub expected: Vec<Vec<Vec<usize>>>,
+    pub detected: Vec<Vec<Vec<usize>>>,
+}
+
+/// The features of the views `taken` (each camera's detections) with the board posed at `poses`
+/// (per view, per camera: the target in the camera's projection frame), each with the residual
+/// `residual(camera, view, point, pixel)` gives, and per camera and view the board points the
+/// model projects inside the image and those detected.
+pub(super) fn collect(
+    taken: &[twin::TakenView],
+    cameras: &[TwinCamera],
+    models: &[CameraModel],
+    poses: &[Vec<Isometry3<f64>>],
+    board: &ReplayTarget,
+    residual: impl Fn(usize, usize, usize, [f64; 2]) -> Option<f64>,
+) -> Result<Collected> {
     let index: HashMap<[i64; 3], usize> = board
         .calibration_xyz
         .iter()
         .enumerate()
         .map(|(i, p)| (key(p), i))
         .collect();
-    let models: Vec<CameraModel> = truth
-        .cameras
-        .iter()
-        .map(|c| c.params.build())
-        .collect::<std::result::Result<_, _>>()?;
     let mut features = Vec::new();
     let mut without_blur = 0;
-    let residuals = residuals(run);
-    let mut expected = vec![vec![Vec::new(); taken.len()]; truth.cameras.len()];
+    let mut expected = vec![vec![Vec::new(); taken.len()]; cameras.len()];
     let mut detected = expected.clone();
-    let mut offsets = vec![(Vec::new(), Vec::new()); truth.cameras.len()];
     for (k, view) in taken.iter().enumerate() {
-        for (i, camera) in truth.cameras.iter().enumerate() {
-            let pose = camera.cam_se3_rig * views_corrected[k];
-            let recorded_pose = camera.cam_se3_rig * views_recorded[k];
+        for (i, camera) in cameras.iter().enumerate() {
+            let pose = poses[k][i];
             let model = &models[i];
             let [w, h] = camera.resolution.map(f64::from);
             for (p, xyz) in board.calibration_xyz.iter().enumerate() {
@@ -290,69 +361,50 @@ pub fn run_features(run: &Path) -> Result<RunFeatures> {
                     .get(&key(p3))
                     .context("a detection that is not a board point")?;
                 detected[i][k].push(point);
-                let in_camera = pose * p3;
-                if let Some(px) = model.project_point(&in_camera) {
-                    offsets[i]
-                        .0
-                        .push(((px.x - p2.x).powi(2) + (px.y - p2.y).powi(2)).sqrt());
-                }
-                if let Some(px) = model.project_point(&(recorded_pose * p3)) {
-                    offsets[i]
-                        .1
-                        .push(((px.x - p2.x).powi(2) + (px.y - p2.y).powi(2)).sqrt());
-                }
+                let pixel = [p2.x, p2.y];
                 match obs.blur(j) {
                     Some(b) => features.push(Feature {
                         camera: i,
                         view: k,
                         point,
-                        in_camera,
+                        in_camera: pose * p3,
                         normal,
-                        pixel: [p2.x, p2.y],
+                        pixel,
                         psf_px2: b.psf_px(),
-                        residual_px2: residuals
-                            .get(&residual_key(&camera.id, [p2.x, p2.y]))
-                            .copied(),
+                        residual_px2: residual(i, k, point, pixel),
                     }),
                     None => without_blur += 1,
                 }
             }
         }
     }
-    if features.is_empty() {
-        bail!(
-            "the run measured no blur: detect with blur measurement on (a ring grid always does, a \
-             chessboard with the manifest's `detector.measure_blur = true`)"
-        );
-    }
-    let geometry = truth
-        .cameras
-        .iter()
-        .zip(offsets)
-        .map(|(c, (corr, rec))| GeometryCheck {
-            camera: c.id.clone(),
-            detections: corr.len(),
-            median_px_corrected: median(corr),
-            median_px_recorded: median(rec),
-        })
-        .collect();
-    Ok(RunFeatures {
-        dataset: source.id.clone().unwrap_or_else(|| {
-            source
-                .manifest()
-                .file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        }),
-        target: spec.target.clone(),
-        cameras: truth.cameras,
-        views: taken.len(),
+    Ok(Collected {
         features,
         without_blur,
         expected,
         detected,
-        geometry,
-        corrections,
-        corrected_poses,
-        recorded_poses: recorded,
     })
+}
+
+/// Per camera, the distance (px) from each detection of `taken` to its point's projection with
+/// the board posed at `poses` (as [`collect`]'s).
+fn offsets(
+    taken: &[twin::TakenView],
+    models: &[CameraModel],
+    poses: &[Vec<Isometry3<f64>>],
+) -> Vec<Vec<f64>> {
+    let mut out = vec![Vec::new(); models.len()];
+    for (k, view) in taken.iter().enumerate() {
+        for (i, model) in models.iter().enumerate() {
+            let Some(obs) = view.cameras.get(i).and_then(Option::as_ref) else {
+                continue;
+            };
+            for (p3, p2) in obs.points_3d.iter().zip(&obs.points_2d) {
+                if let Some(px) = model.project_point(&(poses[k][i] * p3)) {
+                    out[i].push(((px.x - p2.x).powi(2) + (px.y - p2.y).powi(2)).sqrt());
+                }
+            }
+        }
+    }
+    out
 }

@@ -310,7 +310,7 @@
           "format": "double"
         },
         "noise_law": {
-          "description": "The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from the\ncalibration's residuals.",
+          "description": "The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those\nresiduals.",
           "type": "array",
           "items": {
             "type": [
@@ -334,6 +334,19 @@
             "null"
           ],
           "format": "double"
+        },
+        "residual_rms_px": {
+          "description": "The RMS residual of each (px): the real calibration's reprojection residual, the replay's\ndetection error against its truth.",
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
         },
         "sigma_median_change": {
           "description": "The replay's median over the real one's, minus one.",
@@ -376,6 +389,7 @@
         "detected_change",
         "views_lost",
         "detector_ratio",
+        "residual_rms_px",
         "noise_law"
       ]
     },

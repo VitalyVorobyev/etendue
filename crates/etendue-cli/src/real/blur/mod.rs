@@ -20,8 +20,9 @@ mod model;
 mod plane;
 mod report;
 mod stats;
+mod truth;
 
-pub use compare::{BlurComparison, CameraComparison, compare_in_cell, compare_runs};
+pub use compare::{BlurComparison, CameraComparison, compare_replay, compare_runs};
 pub use features::{Corrections, Feature, GeometryCheck, RunFeatures, run_features};
 pub use plane::{FreePlane, angle_deg, fit_plane, fit_quality};
 pub use report::{
@@ -29,6 +30,7 @@ pub use report::{
     cell_blur, render_ratio,
 };
 pub use stats::{Estimate, SigmaBand, median, quantile, robust_sigma};
+pub use truth::replay_features;
 
 use std::path::Path;
 

@@ -158,7 +158,9 @@ f-number is stated (the cell's) and the ratio fitted. The replay's own detector 
 rendered discs with its own ratio, so each camera is rendered at the f-number that gives the
 fitted product under that ratio. When the real run measured its blur, the replay's report
 compares the two (`blur`): σ per camera and per feature, detections per camera and per view, the
-planes of best focus, the ratios and the noise laws.
+planes of best focus, the ratios, the residuals and the noise laws. The replay's side is read
+against its truth (its detections where its ground truth puts the board), so the comparison does
+not need the replay's calibration to succeed; `real blur --replay` writes it for a kept replay.
 
 ## The report
 
