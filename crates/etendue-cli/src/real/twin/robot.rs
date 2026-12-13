@@ -13,7 +13,10 @@ use nalgebra::{Isometry3, Matrix3, Translation3, UnitQuaternion, Vector3};
 
 /// `exp` of the se(3) tangent `[ω, v]`: the rotation `Exp(ω)` and the translation `V(ω) v`, as
 /// calibration-rs's hand-eye optimiser applies a robot-pose correction (its series below 1e-4 rad,
-/// where the closed form loses precision).
+/// where the closed form loses precision). It mirrors calibration-rs 1.2.0's crate-private
+/// `se3_exp` (`vision-calibration-optim`, `factors::reprojection_model`), which it does not
+/// export; its export states the deltas but not the corrected poses. Kept here until
+/// calibration-rs exports either (PLAN, P25b open items).
 fn se3_exp(xi: &[f64; 6]) -> Isometry3<f64> {
     let w = Vector3::new(xi[0], xi[1], xi[2]);
     let v = Vector3::new(xi[3], xi[4], xi[5]);

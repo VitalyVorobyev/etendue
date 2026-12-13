@@ -6,6 +6,11 @@
 //! `σ² = σ₀² + 1/12 + (κ g |1/z − (a x_n + b y_n + c)|)²`, `g` the calibrated model's local scale
 //! over its focal length (distortion), five parameters fitted by soft-L1 in σ. Its plane is what
 //! gate G25.5 compares a lens model's plane of best focus with, and a replay's with the real one.
+//!
+//! This law is a measurement model, not lens physics, and is the one stated exception to
+//! `etendue-optics` being the single home of blur math (ADR 0012, Consequences): it has no pupil,
+//! no focal length and no tilt, and exists to disagree with the lens model where that is wrong.
+//! Every lens quantity the fit reports comes from `etendue-optics`.
 
 use etendue_core::solver::nelder_mead::{Options, minimise};
 use nalgebra::{Point3, Vector3};

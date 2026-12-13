@@ -110,7 +110,10 @@ pub struct CameraBlurOverride {
 }
 
 /// A sensor tilt `[about x, about y]` (rad) turned by `azimuth_rad` about the optical axis: the
-/// same tilt about an axis turned that much in the sensor's plane.
+/// same tilt about an axis turned that much in the sensor's plane. First-order only: it rotates
+/// the pair of small angles as a vector, exact for a tilt about a single axis and in error by
+/// terms of the order of the product of the two angles (about 1e-3 of the tilt for these
+/// cameras' few degrees) for a compound one.
 #[must_use]
 pub fn turn(tilt: [f64; 2], azimuth_rad: f64) -> [f64; 2] {
     let (s, c) = azimuth_rad.sin_cos();
