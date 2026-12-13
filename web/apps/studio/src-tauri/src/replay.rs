@@ -15,9 +15,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use etendue_cli::progress::{Control, Progress};
-use etendue_cli::real::{
-    self, CoverModel, ReplayImage, ReplayOptions, ReplayReport, RobotPoses,
-};
+use etendue_cli::real::{self, CoverModel, ReplayImage, ReplayOptions, ReplayReport, RobotPoses};
 use etendue_cli::render::Blender;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
