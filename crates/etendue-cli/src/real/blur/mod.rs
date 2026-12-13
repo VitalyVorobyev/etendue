@@ -40,8 +40,8 @@ use crate::render::photometric::SensorSource;
 use fit::{Data, Params};
 pub use model::StatedOptics;
 
-/// The variance the defocus fit must explain for its optics to be taken (else the camera is in
-/// focus over the run, and its blur is the floor alone).
+/// The variance the defocus fit must explain for its optics to be taken, its parameters also
+/// determined (else the camera is in focus over the run, and its blur is the floor alone).
 pub const MIN_EXPLAINED: f64 = 0.3;
 
 /// How [`blur`] fits.
@@ -216,7 +216,15 @@ fn fit_camera(
         .evaluate(&p.outer())
         .context("the fitted optics do not evaluate")?;
     let (rms_px, explained) = fit_quality(&residuals, &data.measured);
-    let identified = explained >= MIN_EXPLAINED && se.iter().all(Option::is_some);
+    // Determined: every parameter's standard error under half its value (the floor's, under half
+    // a pixel: a floor near zero is determined too).
+    let values = [p.m_p, p.focus_m, p.k, p.floor_px.max(1.0), p.azimuth_rad];
+    let identified = explained >= MIN_EXPLAINED
+        && se
+            .iter()
+            .zip(values)
+            .enumerate()
+            .all(|(i, (s, v))| s.is_some_and(|s| i == 4 || s < 0.5 * v.abs()));
     let (floor_only, _) = data.floor_only(model.airy_sigma_px);
     let floor_residuals: Vec<f64> = data
         .measured

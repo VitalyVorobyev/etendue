@@ -81,8 +81,10 @@ pub struct CameraBlurFit {
     /// The angle between the two (degrees).
     pub plane_angle_deg: Option<f64>,
     /// Whether the run identifies the defocus: the fit explains at least
-    /// [`MIN_EXPLAINED`](super::MIN_EXPLAINED) of the variance and has standard errors. If not,
-    /// the camera is in focus over the run, and the cell gives it the floor alone.
+    /// [`MIN_EXPLAINED`](super::MIN_EXPLAINED) of the variance and determines its parameters
+    /// (`m_p`, focus and ratio each with a standard error under half its value, the floor under
+    /// half a pixel). If not, the camera is in focus over the run, and the cell gives it the floor
+    /// alone.
     pub defocus_identified: bool,
     /// What the written cell renders: the f-number, the floor σ (px) that keeps the Gaussian part,
     /// and the ratio.

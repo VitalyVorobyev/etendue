@@ -631,8 +631,8 @@ Per camera, by a deterministic Nelder–Mead on a soft-L1 loss in σ (0.2 px):
 
 `<run>` is the folder `real calibrate` kept, with its images where it found them; the views are
 posed by the calibration's corrected robot poses. A camera whose fit explains less than 30 % of
-the variance, or whose parameters have no standard error, is in focus over the run: its blur is
-the floor alone.
+the variance, or leaves its pupil magnification, focus or ratio undetermined (a standard error
+over half the value), is in focus over the run: its blur is the floor alone.
 
 The output folder holds `blur_report.json` (schema `schemas/blur_report.schema.json`) and
 `cell.json`. The report gives, per camera: the
