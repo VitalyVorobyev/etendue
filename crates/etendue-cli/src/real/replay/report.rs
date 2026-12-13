@@ -125,6 +125,24 @@ pub struct ReplayCamera {
     pub features_expected: usize,
     /// Detected features against their true pixels, Euclidean RMS (px).
     pub detection_rms_px: Option<f64>,
+    /// The blur of its images, when the cell blurs them (P25b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blur: Option<ReplayBlur>,
+}
+
+/// One camera's blur in a replay (P25b).
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayBlur {
+    /// The optics of the blur: the lens (pupil magnification by its entrance pupil), its focus
+    /// from the image-plane datum, the sensor's physical tilt.
+    pub optics: OpticsSpec,
+    /// The σ of the blur's Gaussian part, px: diffraction and the floor in quadrature.
+    pub gaussian_sigma_px: f64,
+    /// The floor, σ in pixels.
+    pub floor_sigma_px: f64,
+    /// The detector's σ per model σ the cell gives.
+    pub detector_ratio: f64,
 }
 
 /// Residual statistics of a calibration.

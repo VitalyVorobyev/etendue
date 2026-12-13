@@ -253,36 +253,14 @@ pub fn remap_image_box(canonical: &LinearImage, lut: &RemapLut, taps: u32) -> Li
         PixelCentre::Half => 0.5,
     };
     let (w, h) = (lut.width as usize, lut.height as usize);
-    let at = |i: usize, j: usize| -> [f64; 2] {
-        let k = 2 * (j * w + i);
-        [f64::from(lut.data[k]), f64::from(lut.data[k + 1])]
-    };
-    let diff = |a: [f64; 2], b: [f64; 2], d: f64| [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
     let n = taps as usize;
     let weights: Vec<f64> = (0..n).map(|t| (t as f64 + 0.5) / n as f64 - 0.5).collect();
     let mut out = LinearImage::black(lut.width, lut.height);
     for j in 0..h {
         for i in 0..w {
-            let c = at(i, j);
-            if !(c[0].is_finite() && c[1].is_finite()) {
+            let Some((c, du, dv)) = footprint(lut, i, j) else {
                 continue;
-            }
-            let (i0, i1) = (i.saturating_sub(1), (i + 1).min(w - 1));
-            let (j0, j1) = (j.saturating_sub(1), (j + 1).min(h - 1));
-            let du = diff(at(i0, j), at(i1, j), (i1 - i0).max(1) as f64);
-            let dv = diff(at(i, j0), at(i, j1), (j1 - j0).max(1) as f64);
-            let (du, dv) = (
-                if du.iter().all(|x| x.is_finite()) {
-                    du
-                } else {
-                    [0.0; 2]
-                },
-                if dv.iter().all(|x| x.is_finite()) {
-                    dv
-                } else {
-                    [0.0; 2]
-                },
-            );
+            };
             let mut acc = [0.0_f32; 3];
             for &b in &weights {
                 for &a in &weights {
@@ -302,6 +280,38 @@ pub fn remap_image_box(canonical: &LinearImage, lut: &RemapLut, taps: u32) -> Li
         }
     }
     out
+}
+
+/// Output pixel `(i, j)`'s centre in the canonical image and its footprint's edges there: the
+/// LUT entry and its finite differences along the rows and the columns (central inside,
+/// one-sided at the borders; a non-finite difference is zero). `None` without an entry.
+pub(crate) fn footprint(
+    lut: &RemapLut,
+    i: usize,
+    j: usize,
+) -> Option<([f64; 2], [f64; 2], [f64; 2])> {
+    let (w, h) = (lut.width as usize, lut.height as usize);
+    let at = |i: usize, j: usize| -> [f64; 2] {
+        let k = 2 * (j * w + i);
+        [f64::from(lut.data[k]), f64::from(lut.data[k + 1])]
+    };
+    let diff = |a: [f64; 2], b: [f64; 2], d: f64| [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+    let c = at(i, j);
+    if !(c[0].is_finite() && c[1].is_finite()) {
+        return None;
+    }
+    let (i0, i1) = (i.saturating_sub(1), (i + 1).min(w - 1));
+    let (j0, j1) = (j.saturating_sub(1), (j + 1).min(h - 1));
+    let du = diff(at(i0, j), at(i1, j), (i1 - i0).max(1) as f64);
+    let dv = diff(at(i, j0), at(i, j1), (j1 - j0).max(1) as f64);
+    let finite = |d: [f64; 2]| {
+        if d.iter().all(|x| x.is_finite()) {
+            d
+        } else {
+            [0.0; 2]
+        }
+    };
+    Some((c, finite(du), finite(dv)))
 }
 
 /// The sRGB transfer function (IEC 61966-2-1) of a linear value in `[0, 1]`.

@@ -26,6 +26,7 @@ use crate::load::Loaded;
 use crate::progress::{Control, Stage};
 
 mod blender;
+mod blur;
 pub mod photometric;
 
 pub use blender::{Blender, blender_path, run_blender};
@@ -179,11 +180,28 @@ pub fn run(
         supersample: args.supersample,
         ..CanonicalSpec::default()
     };
+    // The blurred cameras first: their canonical renders cover a margin around the frame.
+    let mut blurs = match &args.photometric {
+        Some(settings) if !settings.blur.is_empty() => Some(blur::Blurs::new(
+            scene,
+            &loaded.prints,
+            &selected,
+            settings,
+        )?),
+        _ => None,
+    };
     let mut canonical: Vec<(String, CanonicalCamera, RemapLut)> = Vec::new();
     for c in &selected {
-        let cam = CanonicalCamera::cover(&c.params, c.resolution, &spec, PIXEL_CENTRE)
+        let (params, resolution) = blurs
+            .as_ref()
+            .and_then(|b| b.coverage(&c.id))
+            .unwrap_or((&c.params, c.resolution));
+        let cam = CanonicalCamera::cover(params, resolution, &spec, PIXEL_CENTRE)
             .with_context(|| format!("camera `{}`", c.id))?;
         let lut = remap_lut(&c.params, c.resolution, &cam)?;
+        if let Some(b) = blurs.as_mut() {
+            b.set_canonical(&c.id, &cam)?;
+        }
         canonical.push((c.id.clone(), cam, lut));
     }
 
@@ -338,8 +356,21 @@ pub fn run(
             let (cam, lut) = lut_of(&o.camera);
             let exr = out.join(&o.path);
             let render = read_exr_combined(&exr)?;
-            // Box-filter the supersampled render over each pixel (validated by G4.1).
-            let image = remap_image_box(&render, lut, taps);
+            // A blurred camera: its depth, and the flat targets in its frame.
+            let blurred = match blurs.as_ref().and_then(|b| Some((b, b.get(&o.camera)?))) {
+                Some((blurs, camera)) => {
+                    let world_se3_camera = sample.world_se3_frame[frame_of(&o.camera)?];
+                    let surfaces = blurs.surfaces(sample, &world_se3_camera, frame_of)?;
+                    Some((camera, read_exr_passes(&exr)?, surfaces))
+                }
+                None => None,
+            };
+            let resample = |image: &LinearImage| match &blurred {
+                Some((camera, passes, surfaces)) => camera.apply(image, passes, taps, surfaces),
+                // Box-filter the supersampled render over each pixel (validated by G4.1).
+                None => Ok(remap_image_box(image, lut, taps)),
+            };
+            let image = resample(&render)?;
             write(
                 image,
                 &o.camera,
@@ -361,11 +392,7 @@ pub fn run(
                     .map(|(_, b)| b)
                     .collect();
                 let radiance = laser_radiance(cam, &world_se3_camera, &passes, &lit)?;
-                let image = remap_image_box(
-                    &laser_image(&render, &radiance, args.laser_ambient),
-                    lut,
-                    taps,
-                );
+                let image = resample(&laser_image(&render, &radiance, args.laser_ambient))?;
                 write(
                     image,
                     &o.camera,

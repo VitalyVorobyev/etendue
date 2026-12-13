@@ -87,6 +87,7 @@ fn photometric(sensor: SensorPart, exposure: Exposure, prnu: f64) -> Photometric
         seed: 24,
         noiseless: false,
         optics: Default::default(),
+        blur: Default::default(),
     }
 }
 

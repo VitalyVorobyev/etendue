@@ -38,3 +38,6 @@ images = ["dep:exr", "dep:png"]
 # JSON Schema derives on the documents etendue-cli reads and reports (the observation noise,
 # the photometric document).
 schemars = ["dep:schemars", "etendue-scene/schemars"]
+# The blur's reference, the exact image of a planar target by pupil sampling (`blur::reference`):
+# what gate G25.2 measures the blur operator against. Test and gate code only.
+blur-reference = []

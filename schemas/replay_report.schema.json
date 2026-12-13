@@ -129,6 +129,56 @@
         "auto"
       ]
     },
+    "CameraBlurOverride": {
+      "description": "One camera's blur values over the cell's.",
+      "type": "object",
+      "properties": {
+        "detector_ratio": {
+          "description": "The detector's σ per model σ.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "f_number": {
+          "description": "The f-number.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "floor_sigma_px": {
+          "description": "The blur floor, σ in pixels.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "focus": {
+          "description": "Where the lens is focused.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CellFocus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pupil_magnification": {
+          "description": "The lens's pupil magnification.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
     "CameraErrors": {
       "description": "One camera's errors (estimate − truth).",
       "type": "object",
@@ -184,6 +234,89 @@
         "distortion",
         "tilt_deg",
         "extrinsics"
+      ]
+    },
+    "CellBlur": {
+      "description": "How the cell blurs its images (`blur`, cell version 2). Absent: sharp images.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "description": "Per-camera values, by camera id, over the ones above.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/CameraBlurOverride"
+          }
+        },
+        "detector_ratio": {
+          "description": "The ratio of a detector's blur σ to the model's second-moment σ (`k_d`, gate G25.3; 1 by\ndefault). The render does not use it: it relates the σ calibration-rs measures on the\nimages to the model's.",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "enabled": {
+          "description": "Blur the images (true by default). False keeps the section and renders sharp images, as a\ncell without one does.",
+          "type": "boolean",
+          "default": true
+        },
+        "f_number": {
+          "description": "The f-number of the blur (by default `optics.f_number`).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "floor_sigma_px": {
+          "description": "The cameras' blur floor beyond defocus and diffraction, σ in pixels (0 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "focus": {
+          "description": "Where the lens is focused. By default `optics.focus_distance_m` from the image plane, or\nits default.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CellFocus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pupil_magnification": {
+          "description": "The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "supersample": {
+          "description": "Canonical pixels per camera pixel, and the blur's sub-pixels per side\n([`DEFAULT_BLUR_SUPERSAMPLE`] by default).",
+          "type": "integer",
+          "format": "uint32",
+          "default": 4,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "CellFocus": {
+      "description": "A focus setting: the distance to the in-focus point on the axis, from a reference.",
+      "type": "object",
+      "properties": {
+        "distance_m": {
+          "description": "Distance, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "reference": {
+          "description": "What it is measured from (`datum` by default: the image plane).",
+          "$ref": "#/$defs/FocusFrom",
+          "default": "datum"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "distance_m"
       ]
     },
     "CellOptics": {
@@ -488,6 +621,26 @@
         }
       ]
     },
+    "FocusFrom": {
+      "description": "What a focus distance is measured from.",
+      "oneOf": [
+        {
+          "description": "The image-plane datum (the camera's mechanical frame).",
+          "type": "string",
+          "const": "datum"
+        },
+        {
+          "description": "The lens's front principal plane: a thin-lens focus scale.",
+          "type": "string",
+          "const": "front_principal_plane"
+        },
+        {
+          "description": "The entrance pupil: the centre of projection, where a calibration's camera sits.",
+          "type": "string",
+          "const": "entrance_pupil"
+        }
+      ]
+    },
     "Focusing": {
       "description": "How a lens focuses.",
       "oneOf": [
@@ -696,6 +849,17 @@
           "format": "double",
           "default": 0.0
         },
+        "blur": {
+          "description": "How the images are blurred (version 2; absent: sharp images).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CellBlur"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "exposure": {
           "description": "The exposure: fixed, or automatic per camera.",
           "$ref": "#/$defs/Exposure"
@@ -737,7 +901,7 @@
           "default": "as_captured"
         },
         "version": {
-          "description": "Format version; must be [`CELL_VERSION`].",
+          "description": "Format version: [`CELL_VERSION`], or 1 for a cell without `blur`.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -1094,6 +1258,38 @@
         }
       ]
     },
+    "ReplayBlur": {
+      "description": "One camera's blur in a replay (P25b).",
+      "type": "object",
+      "properties": {
+        "detector_ratio": {
+          "description": "The detector's σ per model σ the cell gives.",
+          "type": "number",
+          "format": "double"
+        },
+        "floor_sigma_px": {
+          "description": "The floor, σ in pixels.",
+          "type": "number",
+          "format": "double"
+        },
+        "gaussian_sigma_px": {
+          "description": "The σ of the blur's Gaussian part, px: diffraction and the floor in quadrature.",
+          "type": "number",
+          "format": "double"
+        },
+        "optics": {
+          "description": "The optics of the blur: the lens (pupil magnification by its entrance pupil), its focus\nfrom the image-plane datum, the sensor's physical tilt.",
+          "$ref": "#/$defs/OpticsSpec"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "optics",
+        "gaussian_sigma_px",
+        "floor_sigma_px",
+        "detector_ratio"
+      ]
+    },
     "ReplayCalibration": {
       "description": "The replay's calibration against its truth.",
       "type": "object",
@@ -1172,6 +1368,17 @@
         "black_dn": {
           "type": "number",
           "format": "double"
+        },
+        "blur": {
+          "description": "The blur of its images, when the cell blurs them (P25b).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayBlur"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "camera": {
           "type": "string"

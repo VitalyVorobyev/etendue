@@ -240,9 +240,93 @@ $m_p$ = 2.3).
   filled pupil's.
 - **Depth of field is along the axis, without tilt.** With a sensor tilted by θ the blur on the
   axis is larger by about $\theta^2/4$ (1.7 % at 15°).
-- **Synthetic images are sharp.** Renders use pinhole cameras, so the images etendue renders have
-  no defocus or diffraction blur; the blur budget is a design tool, not part of the image model
-  (see [Synthetic images](synthetic_images.md)).
+- **Blur in synthetic images.** Renders use pinhole cameras; a photometric render with a `blur`
+  section (and a replay with one in its cell) blurs each image with this page's model afterwards,
+  pixel by pixel: see [Blur in the images](#blur-in-the-images) below and
+  [Synthetic images](synthetic_images.md#blur).
+
+## Blur in the images
+
+A render is a pinhole's: every point of the scene is imaged sharp. etendue blurs it afterwards,
+with a point spread function (PSF) that varies from pixel to pixel, in linear radiance, on the
+image remapped onto the calibrated camera and before the sensor model (so the noise is not
+blurred).
+
+**The PSF of a pixel.** The pixel's chief ray meets the scene at a point; the PSF is that
+point's defocus footprint (above, with its covariance and its centroid offset from the chief
+ray), convolved with a Gaussian of $\sigma = \sqrt{\sigma_{\text{airy}}^2 + \sigma_{\text{floor}}^2}$.
+The footprint's shape is not a Gaussian: it is the exit pupil projected onto the sensor, a
+uniform disc on an untilted sensor and the projective image of one on a tilted sensor. The
+operator draws that shape: from the footprint's covariance and centroid it recovers the
+projective disc with those moments (`B u / (1 − γ·u)` for `u` in the unit disc), then corrects it
+by an affine map so its first two moments are exact. A Gaussian of the same σ would round every
+edge off differently: a disc's edge spread is steeper. The centroid moves for two reasons, drawn
+differently: perspective (a tilted sensor pushes the footprint's edge to one side) shapes the
+disc, and the pupil's uneven fill (a Lambertian target is brighter through one side of the pupil)
+is a density ramp across an unmoved disc. On an untilted sensor the offset is all fill; drawn as
+perspective, it moved ring centres by 0.006 px at σ 4 px.
+
+**Which point, at which depth.**
+- **The target**, where the pixel's ray meets a flat target (a printed board or ring grid, within
+  its print) and the render's depth pass sees nothing more than 5 mm and 1 % in front of it: the
+  point is on the target's plane, exactly, and the pupil is filled as a Lambertian surface fills
+  it.
+- **Everything else** (the robot, the table, the light table seen directly): the render's depth
+  pass, the point at that depth along the pixel's ray (nearest canonical pixel, never interpolated
+  across an edge), the pupil filled uniformly.
+- **Nothing** (the world background): sharp.
+
+So a mirror image in a cover over the target, and anything seen through the cover's glass, is
+blurred as the target's surface is, not as the mirrored or refracted object would be. A laser
+image is blurred with the same field.
+
+**Discretisation.** The operator scatters every source pixel's light through its kernel, so each
+pixel's light lands where its own PSF puts it (a gather would use the receiving pixel's PSF).
+- The disc is sampled by a polar product rule, Gauss–Legendre in $r^2$ and the trapezoid rule in
+  angle, about one node per pixel of its radius (`DEFAULT_NODE_SPACING_PX`); the rule is exact
+  for the disc's first two moments.
+- Each node is spread over the pixels by the Keys cubic (a = −½), which reproduces quadratics: the
+  discrete kernel's weight, centroid and covariance are exact wherever its centre falls between
+  pixels. No pixel locking, and no extra $1/12$.
+- The Gaussian part is separable, taps $(g * \varphi)(n)$ to ±6σ.
+- On a supersampled render the scatter runs at the render's sub-pixels: each source at the
+  coarsest level of the supersampling where its total σ spans at least 4 sub-pixels, and the
+  levels are summed after boxing down. A small blur is drawn finely; a large one cheaply. Each
+  sub-pixel takes its pixel's PSF (the nearest, never interpolated across a depth edge).
+- **The frame's edges.** Light reaches the frame from beyond it. The render covers a margin
+  around the frame (`margin_px`, 32 by default), the field is computed over it, and the frame is
+  cut out after the blur; a blur that would reach past the margin is refused. Without a margin
+  (`apply_supersampled`) the scene is continued beyond the frame by its edge pixels, which is
+  exact only for a scene uniform across its edge.
+
+Measured against the exact image (gate G25.2: every pupil sample a homography, the target
+planar, sensors tilted up to 15°), the error is 0.31 % of the contrast at most over σ 0.5–4 px
+and the whole frame (0.027 % RMS) at 4× supersampling (the replay's default), 1.1 % at 2× and 6 % at
+pixel rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two
+images agrees within 0.005 px in most cases but not all: at 4×, chessboard corners up to 0.027 px
+apart at σ 4 px and on a 15° sensor, coded rings up to 0.016 px, and detection sets that differ by
+features the detector finds at only some dither offsets; noise of the images' RMS difference alone
+moves the same detectors' centres by up to 0.02 px. The detector's σ is not a constant multiple of
+the model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
+`docs/measurements/g25_2_blur_operator.md` in the repository.
+
+**The pixel's area.** The detector's $1/12$ px² is the pixel's own area, which the render
+supplies: the box remap of a render at supersampling $s$ integrates the scene with a variance of
+$1/12 + 1/(6s^2)$ px², the second term the bilinear reads (measured over the sampling phase; a
+test checks it to $2\cdot10^{-4}$), plus Cycles' pixel filter, about $0.043/s^2$. The blur adds
+no $1/12$ of its own. At the replay's $s = 2$ the render's own blur is about 0.05 px² beyond the
+pixel: a 1 px σ reads about 2 % wider.
+
+**Ground truth stays the chief ray.** The blur moves a feature's centre by the footprint's
+centroid offset, and the detector may move it further on an asymmetric PSF. That shift is part of
+what the images show, never folded into `gt.json`: it is measured as the detector's bias.
+
+API: `etendue-synth::blur` (feature `images`): `BlurCamera` (the field of a camera from its
+optics and calibrated model), `PsfField` (a per-pixel covariance and centroid, with the fill's
+part of the centroid if known, which another simulator can fill with its own), `BlurCamera::with_margin`,
+`BlurOperator::apply` / `apply_supersampled` / `apply_with_margin`, `remap_subpixels`,
+`remap_depth`; `blur::reference::Planar` (feature `blur-reference`: the exact image of a planar
+target, for tests and gates).
 
 API: `etendue-optics` (re-exported by `etendue-core::optics`) `CameraOptics::coc_px`,
 `airy_diameter_m`, `depth_of_field`, `defocus_footprint` (with a `PupilWeighting`),

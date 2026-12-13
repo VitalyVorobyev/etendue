@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Defocus and diffraction blur in synthetic images** (P25b). A photometric document's `blur`
+  (per camera: a floor σ, a margin, and optionally optics other than the camera's own, of its
+  pixel pitch) blurs that camera's images in linear radiance, after the remap and before the
+  sensor: each pixel's PSF is the defocus footprint of the point its chief ray meets (on a flat
+  target's plane exactly, elsewhere at the render's depth), drawn as the projective disc it is,
+  with the Airy Gaussian and the floor. The render covers a margin around the frame (32 px by
+  default), so the light the blur brings in from beyond it is there; a blur that reaches past the
+  margin is refused. `etendue-synth::blur` (feature `images`): `BlurCamera` (and
+  `BlurCamera::with_margin`), `PsfField` (any simulator's per-pixel covariance and centroid),
+  `BlurOperator` (builders; `apply_with_margin`), and an exact reference for planar targets
+  (`blur::reference`, feature `blur-reference`). A replay's cell
+  (version 2; version 1 still reads) takes a `blur` section: pupil magnification, focus and its
+  reference, f-number, floor, detector ratio, supersampling (4× by default), per-camera overrides; each camera
+  keeps its calibrated projection (`etendue-core::optics::blur_optics`). A document without blur
+  renders byte for byte as before. Gates G25.2, G25.3, G25.4, G25.6
+  ([records](docs/measurements/README.md)).
+
 - **`etendue-optics`** (P25a, ADR 0012): the lens and blur model in a leaf crate (`nalgebra` 0.34
   and `libm`; `serde` optional), published with the workspace from 0.4.0 for calib-light and
   vision-guidance to call. `CameraOptics` (an ideal thick lens with pupils, focused, behind a

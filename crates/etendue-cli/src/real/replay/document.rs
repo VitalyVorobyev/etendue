@@ -11,17 +11,18 @@ use nalgebra::Isometry3;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::blur::CellBlur;
 use crate::load::read_json;
 use crate::render::photometric::{SensorSource, sensor_of};
 
-/// The version of [`PhotometricCell`] this build reads and writes.
-pub const CELL_VERSION: u32 = 1;
+/// The version of [`PhotometricCell`] this build writes. Version 1 (no `blur`) still reads.
+pub const CELL_VERSION: u32 = 2;
 
 /// A real cell, lit and imaged (`cell.json`).
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PhotometricCell {
-    /// Format version; must be [`CELL_VERSION`].
+    /// Format version: [`CELL_VERSION`], or 1 for a cell without `blur`.
     pub version: u32,
     /// The light table: an annular Lambertian emitter.
     pub table: LightTable,
@@ -49,6 +50,9 @@ pub struct PhotometricCell {
     /// The render.
     #[serde(default)]
     pub render: CellRender,
+    /// How the images are blurred (version 2; absent: sharp images).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blur: Option<CellBlur>,
 }
 
 fn one() -> f64 {
@@ -246,7 +250,8 @@ pub struct ReadCell {
 ///
 /// # Errors
 ///
-/// If a file does not read or parse, the version is not [`CELL_VERSION`], a library file holds
+/// If a file does not read or parse, the version is not 1 … [`CELL_VERSION`] (or 1 with a
+/// `blur`), a library file holds
 /// no sensor or target surface, or a value is out of range.
 pub fn read_cell(path: &Path) -> Result<ReadCell> {
     let cell: PhotometricCell = read_json(path, "photometric cell")?;
@@ -261,10 +266,18 @@ pub fn read_cell(path: &Path) -> Result<ReadCell> {
 /// As [`read_cell`].
 pub fn resolve(cell: PhotometricCell, dir: &Path) -> Result<ReadCell> {
     ensure!(
-        cell.version == CELL_VERSION,
-        "unsupported cell version {} (this build reads {CELL_VERSION})",
+        (1..=CELL_VERSION).contains(&cell.version),
+        "unsupported cell version {} (this build reads 1 … {CELL_VERSION})",
         cell.version
     );
+    if let Some(blur) = &cell.blur {
+        ensure!(
+            cell.version >= 2,
+            "a cell with `blur` is version 2 (this one is version {})",
+            cell.version
+        );
+        blur.check()?;
+    }
     let t = &cell.table;
     ensure!(
         t.inner_radius_m >= 0.0 && t.outer_radius_m > t.inner_radius_m,
@@ -371,6 +384,27 @@ mod tests {
     }
 
     #[test]
+    fn version_two_adds_the_blur_and_version_one_still_reads() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let mut v1 = minimal();
+        v1["sensor"] = json!("library/sensors/imx174.json");
+        let cell: PhotometricCell = serde_json::from_value(v1.clone()).unwrap();
+        assert!(resolve(cell, &dir).is_ok());
+        let mut blurred = v1.clone();
+        blurred["blur"] = json!({"floor_sigma_px": 0.4});
+        let cell: PhotometricCell = serde_json::from_value(blurred.clone()).unwrap();
+        assert!(resolve(cell, &dir).is_err(), "version 1 with a blur");
+        blurred["version"] = json!(2);
+        let cell: PhotometricCell = serde_json::from_value(blurred).unwrap();
+        let read = resolve(cell, &dir).unwrap();
+        assert_eq!(read.cell.blur.unwrap().floor_sigma_px, 0.4);
+        let mut future = v1;
+        future["version"] = json!(3);
+        let cell: PhotometricCell = serde_json::from_value(future).unwrap();
+        assert!(resolve(cell, &dir).is_err());
+    }
+
+    #[test]
     fn a_covered_cell_below_the_cover_samples_is_noted() {
         assert!(
             cover_samples_note(true, 256)
@@ -393,5 +427,9 @@ mod tests {
         let closure = read_cell(&examples.join("cell_closure.json")).unwrap();
         assert_eq!(closure.cell.render.noise, Noise::Off);
         assert!(closure.surface.cover.is_none());
+        let blurred = read_cell(&examples.join("cell_table_blur.json")).unwrap();
+        let blur = blurred.cell.blur.unwrap();
+        assert!(blur.enabled && blur.focus.is_none());
+        assert_eq!(blur.supersample, 4);
     }
 }

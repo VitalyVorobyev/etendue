@@ -20,16 +20,18 @@ The model behind each step is in [Synthetic images](models/synthetic_images.md).
    render, through the full camera model (distortion, Scheimpflug tilt), and resamples the EXR
    there, averaging over the pixel's footprint. Distortion is applied here, exactly, with the
    same model as the ground truth.
-4. **The sensor.** Without a sensor, the linear image is scaled by `--exposure` and written as an
+4. **The blur**, for a camera with a `blur` entry in the photometric document: each pixel's
+   defocus and diffraction, in linear radiance, on the remapped image ([Blur](#blur) below).
+5. **The sensor.** Without a sensor, the linear image is scaled by `--exposure` and written as an
    8-bit sRGB PNG. With a sensor (`--photometric`, or a hand-set `--sensor` model), it becomes a
    raw mono image (8- or 16-bit PNG) with noise and quantisation.
 
 A camera pixel's centre is at integer coordinates: pixel `i` spans `[i − ½, i + ½]`. This is the
 convention of calibration-rs and chess-corners, and the ground truth uses it too.
 
-The rendered images have no defocus blur: the render is as sharp as an ideal pinhole. They have
-lens falloff only with a photometric sensor. Blur is modelled analytically in the Optics and Rigs workspaces
-([Defocus and the blur budget](models/blur.md)).
+Without a `blur` entry the rendered images have no defocus blur: the render is as sharp as an
+ideal pinhole. They have lens falloff only with a photometric sensor. The Optics and Rigs
+workspaces model blur analytically ([Defocus and the blur budget](models/blur.md)).
 
 ## Choosing the render settings
 
@@ -97,6 +99,43 @@ Its JSON Schema is `schemas/photometric_report.schema.json`; the document's is
 
 The render's radiance is absolute when the scene's lights are: with `--ambient A` and no other
 lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
+
+### Blur
+
+`blur` in the photometric document blurs the cameras it names, by camera id:
+
+```json
+"blur": {
+  "cam": {
+    "optics": { "sensor": { "pixel_pitch_m": 5.86e-6 },
+                "lens": { "focal_length_m": 0.025, "f_number": 4 },
+                "focus_distance_m": 0.5 },
+    "floor_sigma_px": 0
+  }
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `optics` | the camera's | The optics of the blur as in a scene camera (`OpticsSpec`): its lens and pupils, its focus distance from the image plane and the sensor's physical tilt. By default the camera's own (its scene's, else the photometric document's `optics`); given here, they replace them for the blur only, and their pixel pitch must be the camera's (another is refused). The projection stays the scene camera's model. |
+| `floor_sigma_px` | 0 | A Gaussian σ (px) beyond defocus and diffraction, in quadrature with the Airy σ at `wavelength_nm`. |
+| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). A blur that reaches farther is refused: raise it. |
+
+Each pixel is blurred by its defocus footprint and the Gaussian, in linear radiance, on the
+remapped image and before the sensor: the model, which depth each pixel takes and the operator's
+accuracy are in [Defocus and the blur budget](models/blur.md#blur-in-the-images). The blur is
+drawn at the render's sub-pixels, so its accuracy and its cost follow `--supersample` (a replay's
+cell defaults to 4):
+
+| Supersampling | Error, % of the contrast | Blur time per 720×540 image |
+|---|---|---|
+| 1 | 6.0 | 0.20 s |
+| 2 | 1.09 | 0.53 s |
+| 4 | 0.31 | 1.60 s |
+
+The error is the largest difference from the exact image over σ 0.5–4 px and the whole frame
+(gate G25.2, which asks for 0.5 %); the time is the operator's alone, on 12 threads. The exposure
+is set on the sharp images. A document without `blur` renders as before, byte for byte.
 
 ## Light tables, surfaces and covers
 

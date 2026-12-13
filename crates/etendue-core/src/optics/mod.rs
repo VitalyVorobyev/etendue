@@ -21,7 +21,7 @@ pub mod equivalent;
 pub mod paraxial;
 
 pub use camera::PhysicalCamera;
-pub use equivalent::thin_lens_optics;
+pub use equivalent::{blur_optics, thin_lens_optics};
 pub use etendue_optics::{
     AIRY_SIGMA_PER_LAMBDA_N, BlurBudget, BlurSettings, CameraOptics, CardinalPoints,
     DEFAULT_DETECTOR_RATIO, DefocusFootprint, DepthOfField, FocusPlane, FocusReference, Focusing,

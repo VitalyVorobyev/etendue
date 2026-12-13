@@ -16,8 +16,11 @@ import type { PhotometricCell, SensorPart, SurfaceSpec } from "../../kernel/type
 
 export type { PhotometricCell, SensorPart, SurfaceSpec };
 
-/** The cell format this build writes (`CELL_VERSION`). */
-export const CELL_VERSION = 1;
+/**
+ * The newest cell format this build reads (`CELL_VERSION`): version 2 adds the blur (P25b), which
+ * the panel does not edit yet. A version 1 cell, which has no blur, still reads.
+ */
+export const CELL_VERSION = 2;
 
 /** `examples/cell_table.json`: a 125–350 mm table at 405 nm, the E-Ink panel, auto exposure. */
 export const DEFAULT_CELL: PhotometricCell = {
@@ -44,15 +47,15 @@ export function cellText(cell: PhotometricCell): string {
   return jsonText(cell);
 }
 
-/** `text` as a cell: JSON, an object, of this format's version. The native side checks the rest. */
+/** `text` as a cell: JSON, an object, of version 1 … `CELL_VERSION`. The native side checks the rest. */
 export function parseCell(text: string): PhotometricCell {
   const value = JSON.parse(text) as unknown;
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("a photometric cell is a JSON object");
   }
   const version = (value as { version?: unknown }).version;
-  if (version !== CELL_VERSION) {
-    throw new Error(`unsupported cell version ${String(version)} (this build reads ${CELL_VERSION})`);
+  if (!(typeof version === "number" && Number.isInteger(version) && version >= 1 && version <= CELL_VERSION)) {
+    throw new Error(`unsupported cell version ${String(version)} (this build reads 1 … ${CELL_VERSION})`);
   }
   return value as PhotometricCell;
 }

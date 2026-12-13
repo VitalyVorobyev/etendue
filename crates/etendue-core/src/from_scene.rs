@@ -13,7 +13,7 @@ use etendue_scene::{CameraSpec, Issue, OpticsSpec, SceneSpec, ValidationError};
 use nalgebra::Isometry3;
 use vision_calibration_core::{CameraParams, SensorParams};
 
-use crate::optics::camera::{Lens, PhysicalCamera};
+use crate::optics::camera::{CameraOptics, Lens, PhysicalCamera};
 
 /// How far (relative) a camera's stored focal lengths may be from the ones its optics
 /// give, and (in radians) its stored sensor tilt from the derived one.
@@ -42,6 +42,26 @@ fn focusing(mode: etendue_scene::Focusing) -> crate::optics::Focusing {
     match mode {
         etendue_scene::Focusing::Unit => crate::optics::Focusing::Unit,
     }
+}
+
+/// The optics of `optics` with the lens axis meeting the sensor at `principal_point` (px): the
+/// blur of a camera whose projection is its calibration's (`etendue real replay`), at any tilt
+/// (a [`PhysicalCamera`] refuses a compound tilt behind `m_p ≠ 1`, whose pinhole needs a skew).
+///
+/// # Errors
+///
+/// As [`CameraOptics::new`].
+pub fn camera_optics(
+    optics: &OpticsSpec,
+    principal_point: [f64; 2],
+) -> crate::Result<CameraOptics> {
+    Ok(CameraOptics::new(
+        lens(optics),
+        optics.sensor.pixel_pitch_m,
+        optics.focus_distance_m,
+        optics.tilt_rad,
+        principal_point,
+    )?)
 }
 
 /// The lens of `optics` as the optics crate's.

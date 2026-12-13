@@ -87,10 +87,46 @@ cover](#samples-under-a-cover).
 | `render` | Samples per pixel, the images' bit depth, and the sensor's noise (`"on"`, or `"off"` for a noise-free linear sensor). |
 
 The examples are `examples/cell_table.json` (an E-Ink target over the table),
-`examples/cell_table_cover.json` (the same under a 1.6 mm clear cover) and
-`examples/cell_closure.json` (the closure cell below). The file formats are in
+`examples/cell_table_cover.json` (the same under a 1.6 mm clear cover),
+`examples/cell_closure.json` (the closure cell below) and `examples/cell_table_blur.json` (the
+first with blur, [below](#blur)). The file formats are in
 [File formats](formats.md); the light table, surfaces and covers in
 [Rendering](rendering.md#light-tables-surfaces-and-covers).
+
+## Blur
+
+A replay's images are pinhole renders, sharp everywhere, while a real camera's are blurred by
+defocus over its plane of best focus, by diffraction and by its lens: the sharp replay finds
+features the real images do not have. A cell of version 2 can blur them (`blur`):
+
+```json
+"blur": {
+  "pupil_magnification": 2.3,
+  "focus": { "distance_m": 0.3, "reference": "entrance_pupil" },
+  "floor_sigma_px": 0.3,
+  "cameras": { "cam3": { "f_number": 5.6 } }
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | true | false keeps the section and renders sharp images. |
+| `pupil_magnification` | 1 | The lens's `m_p`, exit over entrance pupil. It sets the physical sensor tilt behind the calibrated one (`tan τ = m_p tan τ′` about one axis) and the exit pupil's size. |
+| `focus` | the cell's focus | Where the lens is focused: `distance_m` from `reference`, one of `datum` (the image plane, the default), `front_principal_plane`, `entrance_pupil`. Without it, the cell's `optics.focus_distance_m` (or its default, the median target distance) from the image plane. |
+| `f_number` | `optics.f_number` | The f-number of the blur. |
+| `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
+| `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
+| `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
+| `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above. |
+
+Each camera keeps its calibrated projection: the blur takes from the cell only what a calibration
+does not give. Its lens is the thin lens of that `m_p` and f-number whose image, focused as the
+cell says, has the calibration's focal length in pixels; the sensor's physical tilt is the
+calibrated tilt converted by `m_p`. The images are then blurred as
+[Synthetic images](models/synthetic_images.md#blur) describes. The ground truth stays the chief
+rays' projection: what the blur does to a feature's centre is the detector's bias in the report.
+The report lists each camera's blur (`cameras[].blur`). A version 1 cell, which has no blur,
+reads as before; a cell with `blur` must say version 2.
 
 ## The report
 

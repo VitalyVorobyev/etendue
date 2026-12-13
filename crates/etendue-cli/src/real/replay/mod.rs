@@ -20,7 +20,9 @@
 //! `gt.json`, `job.json`, `photometric_report.json`, `dataset/` (`dataset.toml`, the poses, the
 //! images), `run/` (the replay's calibration, kept like a real run), `replay_report.json`.
 
+mod blur;
 mod cell;
+mod compare;
 mod dataset;
 #[cfg(test)]
 mod diagnose;
@@ -57,7 +59,14 @@ use vision_calibration_dataset::{DatasetSpec, ProblemKind, TargetCoverSpec};
 use vision_calibration_detect::FsDetectionCache;
 use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
+use blur::replay_blur;
+pub use blur::{
+    CameraBlurOverride, CellBlur, CellFocus, DEFAULT_BLUR_SUPERSAMPLE, FocusFrom, ResolvedBlur,
+};
 pub use cell::station_se3_rig;
+use compare::calibrate_replay;
+#[cfg(test)]
+use compare::compare_replay;
 pub use document::{
     AsCaptured, Auto, CELL_VERSION, COVER_MIN_SAMPLES, CellOptics, CellRender, CellSurface,
     CellTarget, LightTable, Noise, PhotometricCell, Placement, PlacementFrame, ReadCell,
@@ -67,16 +76,14 @@ pub use patch::{ReplayPatch, replay_patch};
 pub use poses::{StationCamera, StationGeometry};
 pub use report::{
     CLOSURE_HANDEYE_DEG, CLOSURE_HANDEYE_MM, CLOSURE_REPROJECTION_RMS_PX, CameraErrors, Closure,
-    CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayCalibration, ReplayCamera,
-    ReplayReport, ResidualStats,
+    CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayBlur, ReplayCalibration,
+    ReplayCamera, ReplayReport, ResidualStats,
 };
 pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
 pub use views::{DetectedFeature, ReplayImage, replay_images};
 
 use super::{DETECTIONS, DatasetSource, calibrate_with, twin};
-use crate::calibrate::{
-    RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, Workflow, write_configured_run,
-};
+use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig, Workflow};
 use crate::load::{load, read_json};
 use crate::progress::{Cancelled, Control};
 use crate::render::photometric::{PhotometricDocument, PhotometricReport, SensorSource};
@@ -282,6 +289,20 @@ pub fn replay(
             Ok((c.id.clone(), o))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
+    // The blur (cell version 2): each camera's optics of defocus, over its calibrated pinhole.
+    let blur_section = cell.blur.as_ref().filter(|b| b.enabled);
+    let blurs = match blur_section {
+        Some(b) => {
+            let cameras: Vec<_> = real
+                .truth
+                .cameras
+                .iter()
+                .map(|c| (c.id.clone(), c.params.clone()))
+                .collect();
+            b.resolve(&cameras, pitch, cell.optics.f_number, focus)?
+        }
+        None => BTreeMap::new(),
+    };
     let mut part = sensor.clone();
     part.pixel_pitch_m = pitch;
     let photometric = Photometric {
@@ -297,6 +318,10 @@ pub fn replay(
         seed: 0,
         noiseless: cell.render.noise == Noise::Off,
         optics: optics.clone(),
+        blur: blurs
+            .iter()
+            .map(|(id, r)| (id.clone(), r.blur.clone()))
+            .collect(),
     };
     let document: PhotometricDocument = photometric
         .clone()
@@ -316,7 +341,8 @@ pub fn replay(
             samples,
             seed: render::DEFAULT_SEED,
             cpu: options.cpu,
-            supersample: render::DEFAULT_SUPERSAMPLE,
+            supersample: blur_section
+                .map_or(render::DEFAULT_SUPERSAMPLE, |b| f64::from(b.supersample)),
             exposure: render::DEFAULT_EXPOSURE,
             ambient: cell.ambient_radiance,
             cameras: Vec::new(),
@@ -397,6 +423,19 @@ pub fn replay(
                 features_detected: stats.detected,
                 features_expected: stats.expected,
                 detection_rms_px: stats.detection_rms_px,
+                blur: blurs
+                    .get(id)
+                    .map(|r| {
+                        let params = &real
+                            .truth
+                            .cameras
+                            .iter()
+                            .find(|c| &c.id == id)
+                            .expect("a blurred camera is a run camera")
+                            .params;
+                        replay_blur(r, params, cell.wavelength_nm)
+                    })
+                    .transpose()?,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -451,54 +490,6 @@ pub fn replay(
     };
     write(out, REPLAY_REPORT, &report)?;
     Ok(report)
-}
-
-/// Calibrate the replay's dataset (`source`) as the real run was, keep the run in `run_dir`, and
-/// set it against the truth. `cell_cover_m`: an estimated cover's thickness in the cell.
-#[allow(clippy::too_many_arguments)]
-fn calibrate_replay(
-    real: &RealRun,
-    source: &DatasetSource,
-    patch: Option<&Value>,
-    run_dir: &Path,
-    workflow: ProblemKind,
-    same_target: bool,
-    cell_cover_m: Option<f64>,
-    ctl: &Control,
-) -> Result<ReplayCalibration> {
-    let device_spec = real.device_spec.as_deref();
-    let replayed = calibrate_with(source, patch, device_spec, run_dir, ctl)?;
-    write_configured_run(run_dir, source, None, patch, device_spec, &replayed)?;
-    compare_replay(real, &replayed, workflow, same_target, cell_cover_m)
-}
-
-/// A calibration of the replay (`replayed`) against the truth, the real run's calibration.
-fn compare_replay(
-    real: &RealRun,
-    replayed: &Run,
-    workflow: ProblemKind,
-    same_target: bool,
-    cell_cover_m: Option<f64>,
-) -> Result<ReplayCalibration> {
-    let replay = replayed
-        .reports
-        .first()
-        .context("the replay has no report")?;
-    let estimate = twin::calibrated(workflow, &real.ids, &real.sizes, &replay.export)?;
-    let cover_thickness_m = cell_cover_m.and_then(|cell| {
-        replay
-            .export
-            .pointer("/target_cover/thickness_m")
-            .and_then(Value::as_f64)
-            .map(|e| [e, cell])
-    });
-    report::compare(
-        &estimate,
-        &real.truth,
-        same_target,
-        (&replay.residuals).into(),
-        cover_thickness_m,
-    )
 }
 
 /// The board of a drawn target.
