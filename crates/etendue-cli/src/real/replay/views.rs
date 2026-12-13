@@ -14,11 +14,15 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use etendue_synth::dataset::{GroundTruth, GtView};
 use serde::Serialize;
+use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::DatasetSpec;
 use vision_calibration_detect::{
     CacheError, CacheKey, CachedFeatures, DetectionCache, DetectionDetail, FsDetectionCache,
 };
-use vision_calibration_pipeline::dataset_runner::{Detection, cached_detection, detection_detail};
+use vision_calibration_pipeline::dataset_runner::{
+    Detection, cached_detection, cached_detection_through, detection_detail,
+    detection_detail_through,
+};
 
 use super::dataset::MANIFEST;
 use super::report::{REPLAY_REPORT, ReplayReport};
@@ -107,7 +111,11 @@ pub fn replay_images(output: &Path) -> Result<Vec<ReplayImage>> {
                 capture.id,
                 view.camera
             );
-            let detail = cached_detail(&spec, &data, camera, &view.image, &cache)?;
+            let lens = match &report.first_pass {
+                Some(f) => f.detection_lens(camera)?,
+                None => None,
+            };
+            let detail = cached_detail(&spec, &data, camera, &view.image, &cache, lens.as_ref())?;
             out.push(ReplayImage {
                 camera: id.clone(),
                 capture: capture.id.clone(),
@@ -128,24 +136,34 @@ pub fn replay_images(output: &Path) -> Result<Vec<ReplayImage>> {
     Ok(out)
 }
 
-/// The detection of `image` (camera `camera`'s) and its detail, as the replay's cache holds them.
+/// The detection of `image` (camera `camera`'s) and its detail, as the replay's cache holds them:
+/// through `lens` when a distortion-aware calibration detected the camera through it.
 fn cached_detail(
     spec: &DatasetSpec,
     data: &Path,
     camera: usize,
     image: &str,
     cache: &ReadOnly,
+    lens: Option<&CameraParams>,
 ) -> Result<DetectionDetail> {
     let path = Path::new(image);
-    let held = cached_detection(spec, data, camera, path, cache)
-        .with_context(|| format!("reading the detection of {image}"))?;
+    let held = match lens {
+        Some(lens) => cached_detection_through(spec, data, camera, path, cache, lens),
+        None => cached_detection(spec, data, camera, path, cache),
+    }
+    .with_context(|| format!("reading the detection of {image}"))?;
     anyhow::ensure!(
         held.is_some_and(|h| h.detail_outcome.is_some()),
         "{image}: its detection is not in the replay's detection cache"
     );
     // Held with its detail, so this reads the cache and detects nothing.
-    detection_detail(spec, data, camera, path, Detection::Cached(cache))
-        .with_context(|| format!("reading the detection of {image}"))
+    match lens {
+        Some(lens) => {
+            detection_detail_through(spec, data, camera, path, Detection::Cached(cache), lens)
+        }
+        None => detection_detail(spec, data, camera, path, Detection::Cached(cache)),
+    }
+    .with_context(|| format!("reading the detection of {image}"))
 }
 
 /// A detection cache that is read and never written.

@@ -34,7 +34,11 @@ pub enum RealCommand {
         /// (or `.json`) file as `vcal run --config` reads (`handeye_init.handeye_mode`,
         /// `camera.model`, `target.cover`, …). Give only what differs from the default: a key
         /// calibration-rs does not read is refused, and so is one set to a default it does not
-        /// write back. Kept in the run's config.json; `real replay` calibrates with it too.
+        /// write back. A `detector` table changes the manifest's detector settings
+        /// (calibration-rs's `[detector]`): `detector.ringgrid.distortion_aware = {}` detects a
+        /// ring grid again through the lens a first calibration gave and calibrates again (about
+        /// four times calibration-rs's run time). Kept in the run's config.json; `real replay`
+        /// calibrates with it too.
         #[arg(long, conflicts_with = "export")]
         config: Option<PathBuf>,
         /// Start the calibration from a device spec's nominal values (calibration-rs's
@@ -243,6 +247,9 @@ fn print_replay(r: &real::ReplayReport) {
             c.detection_rms_px
                 .map_or("—".to_owned(), |x| format!("{x:.4} px"))
         );
+    }
+    for line in r.first_pass.iter().flat_map(real::FirstPassSummary::lines) {
+        println!("{line}");
     }
     match (&r.calibration, &r.calibration_error) {
         (Some(cal), _) => {
@@ -479,6 +486,13 @@ fn print(report: &Report) {
     );
     for r in &summary.rejected {
         println!("  left out {} {}: {}", r.camera, r.image, r.reason);
+    }
+    for line in summary
+        .first_pass
+        .iter()
+        .flat_map(real::FirstPassSummary::lines)
+    {
+        println!("{line}");
     }
     let sigma = |i: usize, label: &str| {
         let u = report.uncertainty.as_ref()?;

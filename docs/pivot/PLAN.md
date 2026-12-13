@@ -24,6 +24,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
+| — | calibration-rs 1.2.0 (P26a, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.1.0; R1, T1 pass; the distortion-aware ring-grid pass exposed; G24.4 re-measured off and on: still FAIL on the three-camera rig ([record](../measurements/calibration_rs_1_2_0.md)) |
 | P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12) pass on `kuka_1` and the six-camera rig, fail on the three-camera rig (detector bias) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
@@ -64,6 +65,33 @@ under light it did not have.
     strongly distorting lens towards the principal point (0.086 px RMS at 40 px rings; 0.004 px
     with the distortion zeroed). The owner's remedy: smaller rings on such lenses
     (calibration-rs's backlog).
+  - **calibration-rs 1.2.0's distortion-aware pass** (P26a; `[detector.ringgrid.distortion_aware]`
+    in `real calibrate --config`, carried by the replay, the first pass in the report), on the
+    same rendered closure images: the ring centres 0.082–0.089 → 0.026–0.027 px (large) and
+    0.042–0.046 → 0.021–0.022 px (small) of their truth, focal lengths 0.82 → 0.20 px and 0.42 →
+    0.16 px, rig position 0.24 → 0.036 mm and 0.13 → 0.032 mm; the hand-eye rotation stays over
+    the limit (0.0167°, 0.0149°): (ii) still FAIL on both. The six-camera coded dataset: 0.059–0.063
+    → 0.021–0.022 px, focal lengths 0.46 → 0.08 px, hand-eye 0.067 mm, 0.0039° → 0.014 mm,
+    0.0066°: PASS both ways. 3.7–5.4× the calibration's run time. The gated rotation, worse on
+    two of three, is the reference camera's principal-point error: the rig's frame is cam0's,
+    and its δc turns the rig by δc/f; removed, 0.0015–0.0031° is left in every row, off and on.
+    With the option the large rings' cam0 principal point is 0.24 px off (0.06 off), the worst
+    camera's 0.175 px (0.352). Held at their truth (characterisation), the large rings' hand-eye
+    with the option is 0.0004°, 0.039 mm.
+  - **Open items from P26a:**
+    - **The three-camera G24.4 FAIL with the option on is explained** by the reference camera's
+      principal point, which eight views pin poorly (the solver's covariance couples it to the
+      hand-eye rotation, correlation 0.5–0.9). Open decision for the owner: whether G24.4's
+      rotation criterion should be stated on a principal-point-invariant pointing error. The
+      gate is unchanged until then.
+    - The non-radial detection error left through the lens on renders (0.011 px tangential RMS;
+      0.002 px on ideal images of the same views, measured outside this repository) moves that
+      principal point: its cause not investigated; the repeatability (σ) of detections through
+      the lens not measured.
+    - The twin refuses a distortion-aware run (its views would need the second pass's
+      detections); `real replay` refuses one whose second detection kept other views than its
+      plain detections (it checks the views against the result's images).
+    - The studio shows neither the first pass nor the option.
   - The six-camera rig is eye-in-hand: its first rows, measured on an eye-to-hand calibration
     (the bench entry's mode, wrong for it), are superseded; so is the characterisation below,
     which the cover study re-measures. With the right mode the coded dataset converges; the only

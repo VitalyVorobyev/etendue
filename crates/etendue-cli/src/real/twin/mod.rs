@@ -21,9 +21,15 @@
 //! (`rig_laserline_device`) is calibrated by the same stage on the twin's truth as the frozen
 //! calibration.
 
+mod check;
 mod export;
+mod views;
 
+pub use check::DistortionAwareViews;
+pub(crate) use check::check_views;
 pub(crate) use export::{Calibrated, calibrated};
+pub use views::OtherCalibrationRs;
+pub(crate) use views::{refuse_other_release, run_views};
 
 use std::path::Path;
 
@@ -36,20 +42,12 @@ use etendue_synth::observe::{
 use etendue_synth::twin::TwinView;
 use nalgebra::Isometry3;
 use serde_json::Value;
-use vision_calibration_core::{CorrespondenceView, Pt2, Pt3, RunControl};
+use vision_calibration_core::{CorrespondenceView, Pt2, Pt3};
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
-use vision_calibration_detect::{
-    CacheError, CacheKey, CachedFeatures, DetectionCache, DetectionDetail, FsDetectionCache,
-};
-use vision_calibration_pipeline::common::RigLaserlineView;
-use vision_calibration_pipeline::dataset_runner::{
-    Detection, build_rig_handeye_input, build_rig_handeye_laserline_input,
-    build_rig_laserline_device_input, build_single_cam_handeye_input, camera_image_sizes,
-};
+use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
-use super::{DETECTIONS, DatasetSource};
+use super::DatasetSource;
 use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Report, Run, RunConfig};
-use crate::detect::laser::StripeExtractor;
 
 /// A real run's twin: its truth, and the noise its observations get.
 #[derive(Clone, Debug)]
@@ -118,136 +116,44 @@ pub fn twin(run: &Path) -> Result<Twin> {
          replay this one (`etendue real replay`)",
         run.display()
     );
+    let spec = DatasetSpec::from_path(source.manifest())
+        .with_context(|| format!("reading {}", source.manifest))?;
+    // Its result took detections through its first calibration's lens, which the twin's
+    // observations (the plain detections) would not be.
+    ensure!(
+        !super::distortion_aware(&spec),
+        "{} is a distortion-aware run (`detector.ringgrid.distortion_aware`), which a twin does \
+         not take yet: twin a run calibrated without it, or replay this one (`etendue real replay`)",
+        run.display()
+    );
     let kept: Run = crate::read_json(&run.join(RUN_REPORT), "run report")?;
     let real = kept
         .reports
         .into_iter()
         .next()
         .context("the run has no report")?;
-    let usable = real
+    let summary = real
         .real
         .as_ref()
-        .context("the run's report is not a real one")?
-        .usable_views;
-    let spec = DatasetSpec::from_path(source.manifest())
-        .with_context(|| format!("reading {}", source.manifest))?;
+        .context("the run's report is not a real one")?;
+    let (usable, made_by) = (summary.usable_views, summary.calibration_rs.clone());
+    refuse_other_release(run, made_by.as_deref())?;
     let base = source.base_dir();
     let sizes = camera_image_sizes(&spec, &base)
         .with_context(|| format!("reading the images of {}", source.name()))?;
-    let views = run_views(run, &spec, &base)?;
-    check_views(&views, usable)?;
+    let views = run_views(run, &spec, &base, made_by.as_deref())?;
     let export: Value = crate::read_json(&run.join(RUN_RESULT), "calibration result")?;
+    check_views(run, &views, usable, &export, false)?;
     let ids: Vec<String> = spec.cameras.iter().map(|c| c.id.clone()).collect();
-    twin_of(source, real, spec.topology, &ids, &sizes, &export, views)
-}
-
-/// Refuse `views` rebuilt from a run's detections unless they are the `usable` views it
-/// calibrated.
-///
-/// # Errors
-///
-/// When their number differs: the images changed since.
-pub(crate) fn check_views(views: &[TakenView], usable: usize) -> Result<()> {
-    ensure!(
-        views.len() == usable,
-        "the detection cache gives {} views, the run calibrated {usable}: the images changed since",
-        views.len(),
-    );
-    Ok(())
-}
-
-/// A run's detection cache, read only: an image it does not hold is an error (the images changed
-/// since the run), never detected, and nothing is written into the run's folder.
-struct RunDetections(FsDetectionCache);
-
-impl DetectionCache for RunDetections {
-    fn get(&self, key: &CacheKey) -> Result<Option<CachedFeatures>, CacheError> {
-        match self.0.get(key)? {
-            Some(features) => Ok(Some(features)),
-            None => Err(CacheError::Io(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!(
-                    "an image the run did not detect ({}): the images changed since the run",
-                    key.file_name()
-                ),
-            ))),
-        }
-    }
-
-    fn put(&self, key: &CacheKey, _: &CachedFeatures) -> Result<(), CacheError> {
-        Err(CacheError::Io(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            format!("the run's detections are read only ({})", key.file_name()),
-        )))
-    }
-
-    fn get_detail(&self, key: &CacheKey) -> Result<Option<DetectionDetail>, CacheError> {
-        self.0.get_detail(key)
-    }
-}
-
-/// The views the real run kept in `run` took, in its order, rebuilt from its detection cache
-/// (`spec` is its manifest, read from `base`): calibration-rs's dataset runner's input, as the
-/// calibration took it. The cache is read only ([`RunDetections`]).
-///
-/// # Errors
-///
-/// A topology without a twin, or an image the cache does not hold.
-pub(crate) fn run_views(run: &Path, spec: &DatasetSpec, base: &Path) -> Result<Vec<TakenView>> {
-    let cache = RunDetections(FsDetectionCache::new(run.join(DETECTIONS)));
-    let detection = Detection::Cached(&cache);
-    let control = RunControl::default();
-    let rig_view = |v: RigLaserlineView, pose| TakenView {
-        base_se3_tcp: pose,
-        cameras: v.cameras,
-        laser: v.laser_pixels.into_iter().map(|l| l.map(pixels)).collect(),
-    };
-    Ok(match spec.topology {
-        ProblemKind::SingleCamHandeye => {
-            build_single_cam_handeye_input(spec, base, detection, &control)?
-                .input
-                .views
-                .into_iter()
-                .map(|v| TakenView {
-                    base_se3_tcp: Some(v.meta.base_se3_gripper),
-                    cameras: vec![Some(v.obs)],
-                    laser: Vec::new(),
-                })
-                .collect()
-        }
-        ProblemKind::RigHandeye => build_rig_handeye_input(spec, base, detection, &control)?
-            .input
-            .views
-            .into_iter()
-            .map(|v| TakenView {
-                base_se3_tcp: Some(v.meta.base_se3_gripper),
-                cameras: v.obs.cameras,
-                laser: Vec::new(),
-            })
-            .collect(),
-        ProblemKind::RigHandeyeLaserline => {
-            build_rig_handeye_laserline_input(spec, base, detection, &StripeExtractor, &control)?
-                .input
-                .views
-                .into_iter()
-                .map(|v| rig_view(v.obs, Some(v.meta.base_se3_gripper)))
-                .collect()
-        }
-        ProblemKind::RigLaserlineDevice => {
-            build_rig_laserline_device_input(spec, base, detection, &StripeExtractor, &control)?
-                .input
-                .dataset
-                .views
-                .into_iter()
-                .map(|v| rig_view(v, None))
-                .collect()
-        }
-        other => bail!(
-            "a {other:?} dataset has no twin: the twin is of a hand-eye calibration \
-             (single_cam_handeye, rig_handeye) or a rig's laser stage (rig_handeye_laserline, \
-             rig_laserline_device)"
-        ),
-    })
+    twin_of(
+        source,
+        real,
+        spec.topology,
+        &ids,
+        &sizes,
+        &export,
+        views.views,
+    )
 }
 
 /// The twin of a `topology` calibration of cameras `ids` (images of `sizes`): `export` is its
@@ -366,10 +272,6 @@ pub fn taken_views(obs: &Observations) -> Vec<TakenView> {
         .collect()
 }
 
-fn pixels(p: Vec<Pt2>) -> Vec<[f64; 2]> {
-    p.into_iter().map(|p| [p.x, p.y]).collect()
-}
-
 /// The real detections as observations of the twin's truth: its captures and points, the pixels
 /// the detector found, the laser pixels the extractor found, and the robot poses as reported.
 fn observed(gt: &GroundTruth, views: &[TakenView]) -> Observations {
@@ -450,17 +352,49 @@ mod tests {
         std::fs::remove_dir_all(&run).unwrap();
     }
 
-    /// A run's detections are read only: an image they do not hold is an error, and nothing is
-    /// written into the run's folder.
+    /// A distortion-aware run (the pass in its manifest) is refused: its result took detections
+    /// through each camera's lens, which the twin's observations, the plain detections, are not.
     #[test]
-    fn a_runs_detections_are_read_only() {
-        let run = scratch("cache");
-        let cache = RunDetections(FsDetectionCache::new(run.join(DETECTIONS)));
-        let key = CacheKey::from_inputs(b"an image", "ringgrid", &());
-        let error = cache.get(&key).unwrap_err().to_string();
-        assert!(error.contains("images changed"), "{error}");
-        assert!(cache.put(&key, &CachedFeatures::new(Vec::new())).is_err());
-        assert!(!run.join(DETECTIONS).exists());
+    fn a_distortion_aware_run_is_refused() {
+        let run = scratch("distortion-aware");
+        let manifest = run.join("dataset.json");
+        std::fs::write(
+            &manifest,
+            serde_json::json!({
+                "version": 1,
+                "topology": "planar_intrinsics",
+                "cameras": [{"id": "cam0", "images": {"kind": "list", "paths": ["0.png"]}}],
+                "target": {
+                    "kind": "ringgrid", "pitch_m": 0.008, "rows": 16, "long_row_cols": 10,
+                    "marker_outer_radius_m": 0.0048, "marker_inner_radius_m": 0.0032,
+                    "marker_ring_width_m": 0.0011,
+                },
+                "detector": {"ringgrid": {"distortion_aware": {}}},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let config = RunConfig {
+            version: 4,
+            dataset: "dataset".to_owned(),
+            options: RunOptions::default(),
+            real: Some(DatasetSource {
+                id: None,
+                manifest: manifest.to_string_lossy().into_owned(),
+            }),
+            twin: None,
+            export: None,
+            config: None,
+            device_spec: None,
+        };
+        std::fs::write(
+            run.join(RUN_CONFIG),
+            serde_json::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let error = twin(&run).unwrap_err().to_string();
+        assert!(error.contains("distortion-aware"), "{error}");
+        assert!(error.contains("etendue real replay"), "{error}");
         std::fs::remove_dir_all(&run).unwrap();
     }
 }

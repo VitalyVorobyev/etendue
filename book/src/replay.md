@@ -163,8 +163,60 @@ pixels says by how much.
 With few views, a hand-eye error over those limits can still be what the views allow: etendue's
 own closure gate (G24.4) judges each pose set against its own uncertainty under the detector's
 random error, and counts what is beyond it as the detector's bias. One such bias is known: large
-rings on a strongly distorting lens have their centres pulled towards the image centre, so use
-smaller rings on such lenses.
+rings on a strongly distorting lens have their centres pulled towards the image centre (next
+section).
+
+### Ring grids on a distorting lens
+
+calibration-rs fits a ring's centre through the board's homography, without the lens. On a
+strongly distorting lens the distortion bends a large ring in the image, and the fitted centre is
+pulled towards the principal point: the more, the larger the ring in the image and the farther
+from the centre. The calibration absorbs the pull into the focal lengths, the distortion and the
+hand-eye, at a small reprojection error, so the residuals do not show it.
+
+Two remedies: smaller rings on such lenses, or the distortion-aware detection, which a run turns on
+in its `--config` file ([`real calibrate`](cli.md#real-calibrate)):
+
+```toml
+[detector.ringgrid.distortion_aware]
+```
+
+The run calibrates once, detects every camera's rings again through the lens it found, and
+calibrates again. A replay of such a run calibrates its images the same way, and its report gives
+each camera's detections as the result used them. The replay rebuilds the run's views from its
+plain detections and checks them against the images the result used: a run whose second
+detection kept other views than its plain detections is refused.
+
+calibration-rs shows the gain on ideal synthetic images of real cells (true poses and lenses, no
+noise): on a three-camera rig with a large-ring and a small-ring target, the worst focal-length
+error falls from 0.90 to 0.17 px and from 0.37 to 0.08 px, and the hand-eye translation error from
+0.27 to 0.06 mm.
+
+etendue measured it on rendered closure replays of real rigs: a three-camera rig on a strongly
+distorting lens with eight views, once with large rings and once with small ones, and a six-camera
+rig with tilted sensors and a coded ring grid. Off → on, the result is mixed:
+- **Better on all three**: the ring centres, from 0.082–0.089 to 0.026–0.027 px of their truth
+  (large rings), 0.042–0.046 to 0.021–0.022 px (small) and 0.059–0.063 to 0.021–0.022 px
+  (coded), with 4–8 % more rings found; the worst focal-length error, 0.82 to 0.20 px, 0.42 to
+  0.16 px and 0.46 to 0.08 px; the hand-eye translation, 0.29 to 0.12 mm, 0.059 to 0.020 mm and
+  0.067 to 0.014 mm; the three-camera rig's position in the robot base, 0.24 to 0.036 mm and
+  0.13 to 0.032 mm.
+- **The gated hand-eye rotation worse on two of three**: 0.0077° to 0.0167° (large rings) and
+  0.0039° to 0.0066° (coded); 0.0181° to 0.0149° (small rings). The three-camera rig's closure
+  fails either way (its rotation limit is 0.01°), the six-camera rig's passes either way.
+
+Why the rotation: the rig's frame is its reference camera's, and an error δc in that camera's
+principal point is absorbed by a rotation of the rig of δc/f, which the hand-eye takes. Eight
+views pin that principal point poorly, with the option or without. With the option the large
+rings' reference camera's principal point went from 0.06 to 0.24 px off its truth, while the
+worst camera's improved from 0.35 to 0.18 px. Take the reference camera's δc/f out of the
+hand-eye rotation and 0.0015–0.0031° is left in every case, off and on.
+
+So the option removes most of the pull from the ring centres, and the intrinsics and translations
+that depend on them follow; it does not by itself correct a hand-eye rotation on a real cell, which
+rests on the reference camera's principal point. Its cost is the calibration's run time: 3.7 to
+5.4 times as long (one plain and four lens-mapped detections per image, and a second
+calibration).
 
 ## Covers
 

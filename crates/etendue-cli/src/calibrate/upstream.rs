@@ -16,6 +16,27 @@ use vision_calibration_pipeline::single_cam_handeye::SingleCamHandeyeSolution;
 use super::report::{EstimatedCamera, FeatureResidual, Plane, Predicted, Residuals};
 use super::truth::{Truth, distortion_of, tilt_of};
 
+/// The calibration-rs release etendue is built against: the root `Cargo.toml`'s exact pin of the
+/// `vision-calibration-*` crates (`cargo xtask check-layering` checks they agree). A real run
+/// records it (`real.calibration_rs` in its report, `crate::real::RealSummary`): its detection
+/// cache is keyed by it.
+pub const CALIBRATION_RS: &str = "1.2.0";
+
+/// The detector settings of a manifest (`detector`, calibration-rs's `DetectorSpec`) with
+/// `patch` merged in, every key read by calibration-rs ([`strict`]).
+///
+/// # Errors
+///
+/// A key calibration-rs does not read, or a value of the wrong type.
+pub(crate) fn detector(
+    manifest: Option<&vision_calibration_dataset::DetectorSpec>,
+    patch: &Value,
+) -> Result<vision_calibration_dataset::DetectorSpec> {
+    let mut v = serde_json::to_value(manifest.copied().unwrap_or_default())?;
+    merge(&mut v, patch);
+    strict(v, "the detector settings (`detector`)")
+}
+
 pub(crate) fn handeye_mode(eye_in_hand: bool) -> Value {
     json!(if eye_in_hand {
         "eye_in_hand"
@@ -474,7 +495,8 @@ mod tests {
     use super::*;
     use etendue_scene::Problem;
 
-    /// calibration-rs 1.1.0's opt-in config keys, which etendue does not set yet, pass [`strict`]
+    /// calibration-rs 1.1.0's opt-in config keys (and 1.2.0's cover on the laserline device),
+    /// which etendue does not set yet, pass [`strict`]
     /// in the workflows that read them and are refused in the others. The joint laser workflow
     /// reads its warm start's rig hand-eye config under `handeye`.
     #[test]
@@ -492,9 +514,10 @@ mod tests {
         for problem in Problem::ALL {
             let reads = |patch: &Value| check_config(problem, patch).is_ok();
             let joint = problem == P::RigHandeyeLaserline;
+            // 1.2.0: the laserline device takes a stated cover too.
             let covered = matches!(
                 problem,
-                P::PlanarIntrinsics | P::RigExtrinsics | P::RigHandeye
+                P::PlanarIntrinsics | P::RigExtrinsics | P::RigHandeye | P::LaserlineDevice
             );
             let rig = matches!(problem, P::RigExtrinsics | P::RigHandeye);
             assert_eq!(reads(&cover), covered, "target.cover on {problem:?}");
@@ -516,5 +539,33 @@ mod tests {
         assert!(check_config(P::RigExtrinsics, &mean).is_err());
         let held_off = json!({"intrinsics_init": {"hold_fixed_k1_k2": false}});
         assert!(check_config(P::PlanarIntrinsics, &held_off).is_err());
+    }
+
+    /// calibration-rs 1.2.0's `detector.ringgrid.distortion_aware` (an empty group) reaches the
+    /// detector settings over the manifest's, and a key calibration-rs does not read is refused.
+    #[test]
+    fn the_distortion_aware_pass_reaches_the_detector_settings() {
+        use vision_calibration_dataset::DetectorSpec;
+        let manifest: DetectorSpec = serde_json::from_value(json!({
+            "ringgrid": {"center_method": "photometric"}, "min_features_per_view": 8,
+        }))
+        .unwrap();
+        let on = detector(
+            Some(&manifest),
+            &json!({"ringgrid": {"distortion_aware": {}}}),
+        )
+        .unwrap();
+        let back = serde_json::to_value(on).unwrap();
+        assert_eq!(back["ringgrid"]["distortion_aware"], json!({}));
+        assert_eq!(back["ringgrid"]["center_method"], "photometric");
+        assert_eq!(back["min_features_per_view"], 8);
+        assert!(detector(None, &json!({"ringgrid": {"distortion_aware": {}}})).is_ok());
+        for typo in [
+            json!({"ringgrid": {"distortion_awre": {}}}),
+            json!({"ringgrid": {"distortion_aware": {"passes": 2}}}),
+            json!({"ring_grid": {"distortion_aware": {}}}),
+        ] {
+            assert!(detector(Some(&manifest), &typo).is_err(), "{typo}");
+        }
     }
 }

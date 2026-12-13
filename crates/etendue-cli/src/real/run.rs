@@ -37,7 +37,8 @@ pub fn calibrate(source: &DatasetSource, out: &Path, ctl: &Control) -> Result<Ru
 }
 
 /// [`calibrate`] with changes to the workflow's default configuration (`config`, calibration-rs's
-/// keys: [`super::calibration_config`]) and the initial values a device spec gives
+/// keys: [`super::calibration_config`]; its `detector` part changes the manifest's detector
+/// settings, [`super::detector_spec`]) and the initial values a device spec gives
 /// (`device_spec`, calibration-rs's `spec.json`, as `vcal run --device-spec` reads it: the
 /// cameras' nominal lenses and tilts, the rig's layout, the hand-eye mount); `None, None` is
 /// [`calibrate`].
@@ -70,8 +71,9 @@ pub(super) fn calibrate_cached(
     cache: &dyn DetectionCache,
     ctl: &Control,
 ) -> Result<Run> {
-    let spec = DatasetSpec::from_path(source.manifest())
+    let manifest = DatasetSpec::from_path(source.manifest())
         .with_context(|| format!("reading {}", source.manifest))?;
+    let spec = super::detector_spec(&manifest, config)?;
     let config = config
         .map(|patch| super::calibration_config(spec.topology, patch))
         .transpose()?;

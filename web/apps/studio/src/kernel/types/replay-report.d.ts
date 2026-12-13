@@ -12,6 +12,57 @@ export type Clamp = "min" | "max";
  */
 export type CoverModel = "none" | "stated" | "estimate";
 /**
+ * Why a camera of a distortion-aware run kept its plain detections.
+ */
+export type LensFallback =
+  | {
+      /**
+       * The checks that failed.
+       */
+      checks: CheckKind[];
+      reason: "quality_failed";
+    }
+  | {
+      /**
+       * The first image pixel found unmappable, `[x, y]`.
+       *
+       * @minItems 2
+       * @maxItems 2
+       */
+      pixel: [number, number];
+      reason: "outside_domain";
+    }
+  | {
+      /**
+       * The image pixel nearest the first fold found, `[x, y]`.
+       *
+       * @minItems 2
+       * @maxItems 2
+       */
+      pixel: [number, number];
+      reason: "folds";
+    }
+  | {
+      /**
+       * Why.
+       */
+      message: string;
+      reason: "invalid";
+    };
+/**
+ * What a check examines; [`assess`] describes each check.
+ */
+export type CheckKind =
+  | "observability"
+  | "convergence"
+  | "variance_factor"
+  | "projection_sigma"
+  | "feature_coverage"
+  | "view_outliers"
+  | "parameter_correlation"
+  | "covariance_linearity"
+  | "parameter_conditioning";
+/**
  * The calibration-rs workflow a dataset was solved with.
  */
 export type Workflow =
@@ -46,6 +97,13 @@ export interface ReplayReport {
    * The real dataset's id, or its manifest's file name.
    */
   dataset: string;
+  /**
+   * The replay calibration's first pass when it was distortion-aware (the run's
+   * `detector.ringgrid.distortion_aware`): which cameras it detected through their first
+   * calibration's lens (their detections above are those), which kept their plain detections
+   * and why.
+   */
+  first_pass?: FirstPassSummary | null;
   /**
    * The focus distance the cameras' optics take, metres, and whether it is the cell's
    * (otherwise the median target depth plus the image distance).
@@ -944,6 +1002,261 @@ export interface CoverReport {
   run_config?: {
     [k: string]: unknown;
   };
+}
+/**
+ * A distortion-aware run's first calibration, and which cameras the result detected through it.
+ */
+export interface FirstPassSummary {
+  /**
+   * Each camera, in the manifest's order.
+   */
+  cameras: FirstPassCamera[];
+  /**
+   * Why the second calibration failed, when it did: the result is then the first calibration,
+   * from every camera's plain detections.
+   */
+  second_pass_error?: string | null;
+}
+/**
+ * One camera of a [`FirstPassSummary`].
+ */
+export interface FirstPassCamera {
+  /**
+   * The camera, by id.
+   */
+  camera: string;
+  /**
+   * Why the camera kept its plain detections; `None` when it was re-detected through `lens`.
+   */
+  fallback?: LensFallback | null;
+  /**
+   * Its features in the first calibration.
+   */
+  features: number;
+  lens: CameraParams;
+  /**
+   * Their root-mean-square reprojection error (px); `None` without residuals.
+   */
+  rms_px?: number | null;
+  /**
+   * Whether the result's detections of this camera went through `lens`: re-detected, and the
+   * second calibration is the result.
+   */
+  through_lens: boolean;
+}
+/**
+ * The camera the first calibration gave (calibration-rs's `CameraParams`): the lens its images
+ * were re-detected through.
+ */
+export interface CameraParams {
+  /**
+   * Distortion model parameters.
+   */
+  distortion:
+    | {
+        type: "none";
+      }
+    | {
+        /**
+         * Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).
+         */
+        iters: number;
+        /**
+         * Radial coefficient k1.
+         */
+        k1: number;
+        /**
+         * Radial coefficient k2.
+         */
+        k2: number;
+        /**
+         * Radial coefficient k3.
+         */
+        k3: number;
+        /**
+         * Tangential coefficient p1.
+         */
+        p1: number;
+        /**
+         * Tangential coefficient p2.
+         */
+        p2: number;
+        type: "brown_conrady5";
+      }
+    | {
+        /**
+         * Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).
+         */
+        iters: number;
+        /**
+         * Numerator radial coefficient k1.
+         */
+        k1: number;
+        /**
+         * Numerator radial coefficient k2.
+         */
+        k2: number;
+        /**
+         * Numerator radial coefficient k3.
+         */
+        k3: number;
+        /**
+         * Denominator radial coefficient k4.
+         */
+        k4: number;
+        /**
+         * Denominator radial coefficient k5.
+         */
+        k5: number;
+        /**
+         * Denominator radial coefficient k6.
+         */
+        k6: number;
+        /**
+         * Tangential coefficient p1.
+         */
+        p1: number;
+        /**
+         * Tangential coefficient p2.
+         */
+        p2: number;
+        type: "rational";
+      }
+    | {
+        /**
+         * Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).
+         */
+        iters: number;
+        /**
+         * Radial coefficient k1.
+         */
+        k1: number;
+        /**
+         * Radial coefficient k2.
+         */
+        k2: number;
+        /**
+         * Radial coefficient k3.
+         */
+        k3: number;
+        /**
+         * Tangential coefficient p1.
+         */
+        p1: number;
+        /**
+         * Tangential coefficient p2.
+         */
+        p2: number;
+        /**
+         * Thin-prism coefficient s1 (x correction, r²).
+         */
+        s1: number;
+        /**
+         * Thin-prism coefficient s2 (x correction, r⁴).
+         */
+        s2: number;
+        /**
+         * Thin-prism coefficient s3 (y correction, r²).
+         */
+        s3: number;
+        /**
+         * Thin-prism coefficient s4 (y correction, r⁴).
+         */
+        s4: number;
+        type: "thin_prism";
+      }
+    | {
+        /**
+         * Division distortion coefficient.
+         */
+        lambda: number;
+        type: "division";
+      }
+    | {
+        /**
+         * Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).
+         */
+        iters: number;
+        /**
+         * Coefficient of `r²`.
+         */
+        k1: number;
+        /**
+         * Coefficient of `r⁴`.
+         */
+        k2: number;
+        /**
+         * Coefficient of `r⁶`.
+         */
+        k3: number;
+        /**
+         * Coefficient of `r⁸`.
+         */
+        k4: number;
+        type: "kannala_brandt4";
+      };
+  intrinsics: FxFyCxCy;
+  /**
+   * Projection model parameters.
+   */
+  projection:
+    | {
+        type: "pinhole";
+      }
+    | {
+        type: "equidistant";
+      };
+  /**
+   * Sensor model parameters.
+   */
+  sensor:
+    | {
+        type: "identity";
+      }
+    | {
+        /**
+         * Row-major homography matrix mapping normalized to sensor coordinates.
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        h: [[number, number, number], [number, number, number], [number, number, number]];
+        type: "homography";
+      }
+    | {
+        /**
+         * Tilt around X axis in radians. OpenCV's spelling of the tilt
+         * parameters, `tau_x`, is accepted on input.
+         */
+        tilt_x: number;
+        /**
+         * Tilt around Y axis in radians. OpenCV's spelling of the tilt
+         * parameters, `tau_y`, is accepted on input.
+         */
+        tilt_y: number;
+        type: "scheimpflug";
+      };
+}
+/**
+ * Pinhole intrinsics (`fx, fy, cx, cy` in pixels).
+ */
+export interface FxFyCxCy {
+  /**
+   * Principal point X coordinate in pixels.
+   */
+  cx: number;
+  /**
+   * Principal point Y coordinate in pixels.
+   */
+  cy: number;
+  /**
+   * Focal length in pixels along X.
+   */
+  fx: number;
+  /**
+   * Focal length in pixels along Y.
+   */
+  fy: number;
 }
 /**
  * Where a `placement: auto` table is against the cell (in its station frame).

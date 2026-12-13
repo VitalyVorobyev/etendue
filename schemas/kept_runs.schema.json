@@ -40,6 +40,34 @@
       },
       "additionalProperties": false
     },
+    "CameraParams": {
+      "description": "Serializable camera parameters for building a runtime model.",
+      "type": "object",
+      "properties": {
+        "distortion": {
+          "description": "Distortion model parameters.",
+          "$ref": "#/$defs/DistortionParams"
+        },
+        "intrinsics": {
+          "description": "Pinhole intrinsics (`fx, fy, cx, cy` in pixels).",
+          "$ref": "#/$defs/FxFyCxCy"
+        },
+        "projection": {
+          "description": "Projection model parameters.",
+          "$ref": "#/$defs/ProjectionParams"
+        },
+        "sensor": {
+          "description": "Sensor model parameters.",
+          "$ref": "#/$defs/SensorParams"
+        }
+      },
+      "required": [
+        "projection",
+        "distortion",
+        "sensor",
+        "intrinsics"
+      ]
+    },
     "CheckKind": {
       "description": "What a check examines; [`assess`] describes each check.",
       "oneOf": [
@@ -134,6 +162,279 @@
       "additionalProperties": false,
       "required": [
         "manifest"
+      ]
+    },
+    "DistortionParams": {
+      "description": "Serializable distortion model parameters.",
+      "oneOf": [
+        {
+          "description": "No distortion.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Brown-Conrady 5-parameter radial-tangential model.",
+          "type": "object",
+          "properties": {
+            "iters": {
+              "description": "Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "k1": {
+              "description": "Radial coefficient k1.",
+              "type": "number",
+              "format": "double"
+            },
+            "k2": {
+              "description": "Radial coefficient k2.",
+              "type": "number",
+              "format": "double"
+            },
+            "k3": {
+              "description": "Radial coefficient k3.",
+              "type": "number",
+              "format": "double"
+            },
+            "p1": {
+              "description": "Tangential coefficient p1.",
+              "type": "number",
+              "format": "double"
+            },
+            "p2": {
+              "description": "Tangential coefficient p2.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "brown_conrady5"
+            }
+          },
+          "required": [
+            "type",
+            "k1",
+            "k2",
+            "k3",
+            "p1",
+            "p2",
+            "iters"
+          ]
+        },
+        {
+          "description": "OpenCV rational polynomial 8-parameter model.",
+          "type": "object",
+          "properties": {
+            "iters": {
+              "description": "Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "k1": {
+              "description": "Numerator radial coefficient k1.",
+              "type": "number",
+              "format": "double"
+            },
+            "k2": {
+              "description": "Numerator radial coefficient k2.",
+              "type": "number",
+              "format": "double"
+            },
+            "k3": {
+              "description": "Numerator radial coefficient k3.",
+              "type": "number",
+              "format": "double"
+            },
+            "k4": {
+              "description": "Denominator radial coefficient k4.",
+              "type": "number",
+              "format": "double"
+            },
+            "k5": {
+              "description": "Denominator radial coefficient k5.",
+              "type": "number",
+              "format": "double"
+            },
+            "k6": {
+              "description": "Denominator radial coefficient k6.",
+              "type": "number",
+              "format": "double"
+            },
+            "p1": {
+              "description": "Tangential coefficient p1.",
+              "type": "number",
+              "format": "double"
+            },
+            "p2": {
+              "description": "Tangential coefficient p2.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "rational"
+            }
+          },
+          "required": [
+            "type",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5",
+            "k6",
+            "p1",
+            "p2",
+            "iters"
+          ]
+        },
+        {
+          "description": "Brown-Conrady + thin-prism 9-parameter model.",
+          "type": "object",
+          "properties": {
+            "iters": {
+              "description": "Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "k1": {
+              "description": "Radial coefficient k1.",
+              "type": "number",
+              "format": "double"
+            },
+            "k2": {
+              "description": "Radial coefficient k2.",
+              "type": "number",
+              "format": "double"
+            },
+            "k3": {
+              "description": "Radial coefficient k3.",
+              "type": "number",
+              "format": "double"
+            },
+            "p1": {
+              "description": "Tangential coefficient p1.",
+              "type": "number",
+              "format": "double"
+            },
+            "p2": {
+              "description": "Tangential coefficient p2.",
+              "type": "number",
+              "format": "double"
+            },
+            "s1": {
+              "description": "Thin-prism coefficient s1 (x correction, r²).",
+              "type": "number",
+              "format": "double"
+            },
+            "s2": {
+              "description": "Thin-prism coefficient s2 (x correction, r⁴).",
+              "type": "number",
+              "format": "double"
+            },
+            "s3": {
+              "description": "Thin-prism coefficient s3 (y correction, r²).",
+              "type": "number",
+              "format": "double"
+            },
+            "s4": {
+              "description": "Thin-prism coefficient s4 (y correction, r⁴).",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "thin_prism"
+            }
+          },
+          "required": [
+            "type",
+            "k1",
+            "k2",
+            "k3",
+            "p1",
+            "p2",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "iters"
+          ]
+        },
+        {
+          "description": "Fitzgibbon single-parameter division model.",
+          "type": "object",
+          "properties": {
+            "lambda": {
+              "description": "Division distortion coefficient.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "division"
+            }
+          },
+          "required": [
+            "type",
+            "lambda"
+          ]
+        },
+        {
+          "description": "Kannala-Brandt 4-parameter radial polynomial.",
+          "type": "object",
+          "properties": {
+            "iters": {
+              "description": "Maximum Newton iterations of [`DistortionModel::undistort`] (0 → 20).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "k1": {
+              "description": "Coefficient of `r²`.",
+              "type": "number",
+              "format": "double"
+            },
+            "k2": {
+              "description": "Coefficient of `r⁴`.",
+              "type": "number",
+              "format": "double"
+            },
+            "k3": {
+              "description": "Coefficient of `r⁶`.",
+              "type": "number",
+              "format": "double"
+            },
+            "k4": {
+              "description": "Coefficient of `r⁸`.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "kannala_brandt4"
+            }
+          },
+          "required": [
+            "type",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "iters"
+          ]
+        }
       ]
     },
     "Estimate": {
@@ -282,6 +583,78 @@
         "projected_px"
       ]
     },
+    "FirstPassCamera": {
+      "description": "One camera of a [`FirstPassSummary`].",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "description": "The camera, by id.",
+          "type": "string"
+        },
+        "fallback": {
+          "description": "Why the camera kept its plain detections; `None` when it was re-detected through `lens`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LensFallback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "features": {
+          "description": "Its features in the first calibration.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "lens": {
+          "description": "The camera the first calibration gave (calibration-rs's `CameraParams`): the lens its images\nwere re-detected through.",
+          "$ref": "#/$defs/CameraParams"
+        },
+        "rms_px": {
+          "description": "Their root-mean-square reprojection error (px); `None` without residuals.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "through_lens": {
+          "description": "Whether the result's detections of this camera went through `lens`: re-detected, and the\nsecond calibration is the result.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "camera",
+        "features",
+        "through_lens",
+        "lens"
+      ]
+    },
+    "FirstPassSummary": {
+      "description": "A distortion-aware run's first calibration, and which cameras the result detected through it.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "description": "Each camera, in the manifest's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FirstPassCamera"
+          }
+        },
+        "second_pass_error": {
+          "description": "Why the second calibration failed, when it did: the result is then the first calibration,\nfrom every camera's plain detections.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cameras"
+      ]
+    },
     "FixLists": {
       "description": "The parameters held fixed in the solve, by calibration-rs's names per slot. A slot left out\nkeeps calibration-rs's default for the model.",
       "type": "object",
@@ -411,6 +784,38 @@
       },
       "additionalProperties": false
     },
+    "FxFyCxCy": {
+      "description": "Standard pinhole intrinsics: focal lengths and principal point in pixels.\n\nThe pixel grid is assumed orthogonal, so `K` carries no skew term.",
+      "type": "object",
+      "properties": {
+        "cx": {
+          "description": "Principal point X coordinate in pixels.",
+          "type": "number",
+          "format": "double"
+        },
+        "cy": {
+          "description": "Principal point Y coordinate in pixels.",
+          "type": "number",
+          "format": "double"
+        },
+        "fx": {
+          "description": "Focal length in pixels along X.",
+          "type": "number",
+          "format": "double"
+        },
+        "fy": {
+          "description": "Focal length in pixels along Y.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "fx",
+        "fy",
+        "cx",
+        "cy"
+      ]
+    },
     "Iso3Schema": {
       "description": "JSON Schema proxy for [`Iso3`] (`nalgebra::Isometry3<f64>`).\n\n`nalgebra` does not implement [`schemars::JsonSchema`], so `*Export` and\nparameter types that embed [`Iso3`] annotate the field with\n`#[cfg_attr(feature = \"schemars\", schemars(with = \"Iso3Schema\"))]`\n(or `Vec<Iso3Schema>` / `Option<Iso3Schema>`). This proxy mirrors the exact\nserde wire format of `Isometry3`:\n`{ \"rotation\": [qx, qy, qz, qw], \"translation\": [tx, ty, tz] }`.\n\nIt exists only to describe that shape to `schemars`; it is never\nconstructed at runtime.",
       "type": "object",
@@ -484,6 +889,98 @@
         "rms_px",
         "max_px",
         "rms_m"
+      ]
+    },
+    "LensFallback": {
+      "description": "Why a camera of a distortion-aware run kept its plain detections.",
+      "oneOf": [
+        {
+          "description": "The first calibration failed the run's quality checks\n([`assess`](crate::analysis::assess)) for this camera, or as a\nwhole: its lens is not trusted.",
+          "type": "object",
+          "properties": {
+            "checks": {
+              "description": "The checks that failed.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CheckKind"
+              }
+            },
+            "reason": {
+              "type": "string",
+              "const": "quality_failed"
+            }
+          },
+          "required": [
+            "reason",
+            "checks"
+          ]
+        },
+        {
+          "description": "The lens model cannot map the whole image: at `pixel` its inverse\ndoes not return to the pixel (outside the model's valid domain).",
+          "type": "object",
+          "properties": {
+            "pixel": {
+              "description": "The first image pixel found unmappable, `[x, y]`.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "reason": {
+              "type": "string",
+              "const": "outside_domain"
+            }
+          },
+          "required": [
+            "reason",
+            "pixel"
+          ]
+        },
+        {
+          "description": "The lens model folds inside the image: near `pixel` its map stops\nbeing one-to-one (for a radial distortion, the distorted radius\nstops growing with the radius), as an overfit higher-order\ncoefficient can make it. Two image points there share an undistorted\npoint, so no detection through it is trusted.",
+          "type": "object",
+          "properties": {
+            "pixel": {
+              "description": "The image pixel nearest the first fold found, `[x, y]`.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "reason": {
+              "type": "string",
+              "const": "folds"
+            }
+          },
+          "required": [
+            "reason",
+            "pixel"
+          ]
+        },
+        {
+          "description": "No lens model can be built from the camera.",
+          "type": "object",
+          "properties": {
+            "message": {
+              "description": "Why.",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "const": "invalid"
+            }
+          },
+          "required": [
+            "reason",
+            "message"
+          ]
+        }
       ]
     },
     "Loss": {
@@ -855,6 +1352,37 @@
         "stages"
       ]
     },
+    "ProjectionParams": {
+      "description": "Serializable projection model parameters.",
+      "oneOf": [
+        {
+          "description": "Classic pinhole model.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pinhole"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Equidistant (fisheye) projection.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "equidistant"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
     "QualityCheck": {
       "description": "One check of a [`QualityReport`].",
       "type": "object",
@@ -930,6 +1458,24 @@
       "description": "What a real dataset's calibration has that a synthetic one's does not: the manifest's view\ncounts, the views left out, and residuals per view.",
       "type": "object",
       "properties": {
+        "calibration_rs": {
+          "description": "The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this\netendue made it): its detection cache is keyed by it, so another release cannot read it.\n`real calibrate`'s release detected and calibrated the dataset; `real import`'s only\ndetected it, the calibration came from elsewhere. `None` in a run kept before etendue\nrecorded it (calibration-rs 1.1.0 and earlier).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "first_pass": {
+          "description": "A distortion-aware run's first pass (`detector.ringgrid.distortion_aware`): which cameras\nthe result detected through their first calibration's lens, which kept their plain\ndetections and why, and a second calibration that failed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FirstPassSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lasers": {
           "description": "A laser workflow's stripe residuals, per camera with laser pixels.",
           "type": "array",
@@ -1515,6 +2061,78 @@
           "description": "A tilted (Scheimpflug) sensor.",
           "type": "string",
           "const": "scheimpflug"
+        }
+      ]
+    },
+    "SensorParams": {
+      "description": "Serializable sensor model parameters.",
+      "oneOf": [
+        {
+          "description": "Identity sensor model.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "identity"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Homography applied in the sensor plane.",
+          "type": "object",
+          "properties": {
+            "h": {
+              "description": "Row-major homography matrix mapping normalized to sensor coordinates.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "maxItems": 3,
+                "minItems": 3
+              },
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": {
+              "type": "string",
+              "const": "homography"
+            }
+          },
+          "required": [
+            "type",
+            "h"
+          ]
+        },
+        {
+          "description": "Scheimpflug/tilted sensor model.",
+          "type": "object",
+          "properties": {
+            "tilt_x": {
+              "description": "Tilt around X axis in radians. OpenCV's spelling of the tilt\nparameters, `tau_x`, is accepted on input.",
+              "type": "number",
+              "format": "double"
+            },
+            "tilt_y": {
+              "description": "Tilt around Y axis in radians. OpenCV's spelling of the tilt\nparameters, `tau_y`, is accepted on input.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "scheimpflug"
+            }
+          },
+          "required": [
+            "type",
+            "tilt_x",
+            "tilt_y"
+          ]
         }
       ]
     },

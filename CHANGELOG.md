@@ -119,6 +119,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 889 of 1 889 sightings agree with Blender's object-index pass, the planner's σ holds (0.98)
   and it picks no blocked view (`docs/measurements/g22a_occlusion.md`).
 
+- **Distortion-aware ring-grid detection** (calibration-rs 1.2.0): `etendue real calibrate
+  --config` takes a `[detector]` table laid over the manifest's detector settings, such as
+  `[detector.ringgrid.distortion_aware]`, which calibrates, detects the ring grid again through the
+  calibrated lens and calibrates again. The report holds the first pass (`real.first_pass`: per
+  camera its features and RMS error, whether the result detected it through its lens, or why it
+  kept its plain detections, and a second calibration that failed), and the command prints it.
+  `real replay` calibrates with it too, reports each camera's detections as the result used them,
+  and carries the first pass in `replay_report.json`. It improves the ring centres and what
+  depends on them; on etendue's replays the gated hand-eye rotation got worse on two of three
+  datasets, carried by the reference camera's principal point
+  ([record](docs/measurements/g24_4_replay_closure.md)).
+- `real replay` and `real twin` check a run's views against the images its result used (the
+  export's `diagnostics.image_manifest`), not only their number; a distortion-aware run whose
+  second detection kept other views than its plain detections is refused
+  (`DistortionAwareViews`). `real import` refuses a manifest that sets the distortion-aware pass,
+  with what to do.
+
 ### Fixed
 
 - A calibration view whose board points fix no homography (four or more, but no four with no
@@ -150,6 +167,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     rig's blur figures move with them ([record](docs/measurements/p25a_rerun.md)).
   - A sensor tilt beyond 45° about either axis is refused.
 
+- **calibration-rs 1.2.0** (was 1.1.0; the `vision-calibration` wheel of `tools/closed-loop`
+  likewise; calib-targets 0.18, ringgrid 0.19.3, chess-corners 2.1.1 in calibration-rs's detector
+  stack) ([record](docs/measurements/calibration_rs_1_2_0.md)). Its detection cache keys change,
+  so a run kept with 1.1.0 must be calibrated again before `real replay` or `real twin` read it;
+  they say so (`OtherCalibrationRs`) instead of blaming the images. A real run's report records
+  the release (`real.calibration_rs`).
+- **`cargo xtask check-layering`** reads `Cargo.lock` without changing it (`cargo metadata
+  --locked`; the `cargo xtask` alias runs `--locked` too), and fails when part of calibration-rs's
+  detector stack resolves onto the solvers' nalgebra 0.34, naming the recipe
+  (`cargo update -p nalgebra@0.34.2`).
 - **calibration-rs 1.1.0** (was 1.0.0-rc.3; the `vision-calibration` wheel of `tools/closed-loop`
   likewise). It is additive: the examples' reports are byte-identical, and the schemas are
   unchanged ([record](docs/measurements/calibration_rs_1_1_0.md)). Its ring-grid detection moves to

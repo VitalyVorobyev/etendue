@@ -24,6 +24,7 @@
 
 mod config;
 mod control;
+mod first_pass;
 mod import;
 mod laser;
 mod replay;
@@ -36,7 +37,8 @@ mod twin;
 mod twin_report;
 mod versus;
 
-pub use config::{calibration_config, read_config};
+pub use config::{DETECTOR, calibration_config, detector_spec, distortion_aware, read_config};
+pub use first_pass::{FirstPassCamera, FirstPassSummary};
 pub use import::import;
 pub use laser::{LaserResiduals, laser_residuals};
 pub use replay::*;
@@ -48,7 +50,9 @@ pub use split_half::{
     calibrate_splits, judge, learnt_model, planner_procedure, split_half, split_half_run,
 };
 pub use splits::{Split, splits};
-pub use twin::{TakenView, Twin, taken_views, twin, twin_of};
+pub use twin::{
+    DistortionAwareViews, OtherCalibrationRs, TakenView, Twin, taken_views, twin, twin_of,
+};
 pub use twin_report::{
     Calibration, Estimated, MapBin, ResidualMap, TWIN_REPORT, TWIN_REPORT_VERSION, TwinReport,
     ViewStat, ViewVersus, twin_report,

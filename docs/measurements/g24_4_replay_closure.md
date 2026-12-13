@@ -173,6 +173,170 @@ On the six-camera rig's real geometry two cameras find only 36–41 % of the rin
 Images: no pixel saturated. Paper 96–171 DN, ink 4.6–8.5 DN, Michelson contrast 0.90–0.91
 (the paper is lit by the environment only, the exposure set by the brighter background).
 
+## 2026-12-13: calibration-rs 1.2.0, the distortion-aware ring-grid pass off and on
+
+The three-camera rig's two targets re-measured on calibration-rs 1.2.0 (P26a), whose
+`detector.ringgrid.distortion_aware` detects each camera's rings again through its first
+calibration's lens and calibrates again (note 2's camera-aware pass). The real runs were
+calibrated again (`etendue real calibrate`, the record's configuration changes): 1.2.0's real
+calibrations equal 1.1.0's in every number (only the export's image root differs, the run's
+folder). Each was replayed in `examples/cell_closure.json` (Blender 5.2.2, Cycles, Metal,
+256 samples per pixel), and the same rendered images calibrated with the option off and on
+(`real::replay::recalibrate`, `ETENDUE_REPLAY_DETECTOR='{"ringgrid":{"distortion_aware":{}}}'`
+for on, both detecting afresh). σ_t and σ_r are the record's (the 1.1.0 renders' repeatability,
+plain detections): 0.0109 mm, 0.00213° (large rings), 0.0071 mm, 0.00145° (small). **The "on"
+columns' error / σ and verdicts use the same σ: the repeatability of plain detections, not
+re-measured through the lens.** Gate (ii) as above. The detections' tangential RMS (the part of
+their error across the radius from the principal point) is given off and on; the radial pull is
+the mean radial offset.
+
+Measured on etendue commit `d569a71` (branch `p26a/calibration-rs-1.2`, a release build; the
+same code is `e9d1ae0` after the branch was rebased onto P25b), calibration-rs 1.2.0, Apple M4
+Pro, with another job's renders and builds on the machine (load about 40 on 12 cores): the run
+times are of a loaded machine. The rows predate P25b's replay changes: its image blur exists now,
+off in the closure cell, and its default supersampling does not apply with the blur off, so the
+replay renders the same images.
+
+The reference camera's `cx`, `cy` error is cam0's, signed; the rig's frame is that camera's, and
+an error δc in its principal point is absorbed by a rotation of the rig of δc/f (about x by
+δcy/fy, about y by −δcx/fx), which the hand-eye takes. **Not gated**: the hand-eye rotation with
+the reference camera's δc/f removed, the norm of the rotation-vector difference between the
+gated hand-eye rotation error and that rotation (a characterisation, worked out from the kept
+results; the gated column and the verdicts are as measured).
+
+| | large rings, 1.1.0 | large rings, 1.2.0 off | large rings, 1.2.0 on | small rings, 1.1.0 | small rings, 1.2.0 off | small rings, 1.2.0 on |
+|---|---|---|---|---|---|---|
+| features detected / expected | 1 239 / 1 462 | 1 239 / 1 462 | 1 287 / 1 462 | 2 963 / 3 360 | 2 963 / 3 360 | 3 153 / 3 360 |
+| detections against true pixels, RMS | 0.082–0.089 px | 0.082–0.089 px | 0.026–0.027 px | 0.042–0.046 px | 0.042–0.046 px | 0.021–0.022 px |
+| their mean radial offset (towards the principal point) | −0.07 px | −0.065 to −0.076 px | −0.017 to −0.020 px | — | −0.030 to −0.037 px | −0.008 to −0.010 px |
+| tangential RMS | — | 0.025–0.031 px | 0.011–0.012 px | — | 0.016–0.018 px | 0.013–0.015 px |
+| reprojection RMS (per axis) | 0.0177 (0.0125) px | 0.0175 (0.0124) px | 0.0148 (0.0105) px | 0.0195 (0.0138) px | 0.0195 (0.0138) px | 0.0188 (0.0133) px |
+| `fx`, `fy` | 0.817 px | 0.820 px | 0.204 px | 0.418 px | 0.418 px | 0.159 px |
+| `cx`, `cy` (worst camera) | 0.354 px | 0.352 px | 0.175 px | 0.218 px | 0.218 px | 0.195 px |
+| reference camera's `cx`, `cy` | — | +0.038, +0.050 px | +0.164, +0.175 px | — | +0.207, −0.127 px | +0.195, −0.068 px |
+| `k1`, `k2` | 2.6e-3 | 2.6e-3 | 2.0e-3 | 2.3e-3 | 2.3e-3 | 1.4e-3 |
+| camera in the rig | 0.013°, 0.090 mm | 0.013°, 0.090 mm | 0.016°, 0.043 mm | 0.026°, 0.041 mm | 0.026°, 0.041 mm | 0.023°, 0.038 mm |
+| hand-eye (gated) | 0.0081°, 0.293 mm | 0.0077°, 0.292 mm | 0.0167°, 0.123 mm | 0.0181°, 0.059 mm | 0.0181°, 0.059 mm | 0.0149°, 0.020 mm |
+| its rotation as the reference camera's δc/f | — | 0.0050° | 0.0192° | — | 0.0194° | 0.0166° |
+| hand-eye rotation, the reference camera's δc/f removed (not gated) | — | 0.0031° | 0.0029° | — | 0.0015° | 0.0019° |
+| rig position (not gated) | 0.242 mm | 0.243 mm | 0.036 mm | 0.127 mm | 0.127 mm | 0.032 mm |
+| target pose | 0.0015°, 0.018 mm | 0.0013°, 0.017 mm | 0.0004°, 0.004 mm | 0.0009°, 0.009 mm | 0.0009°, 0.009 mm | 0.0005°, 0.002 mm |
+| error / σ (t, r) | 27, 3.8 | 27, 3.6 | 11, 7.8 | 8.4, 12 | 8.4, 12 | 2.8, 10 |
+| first pass: cameras through the lens, fallbacks | — | — | 3 of 3, none | — | — | 3 of 3, none |
+| calibration run time | — | 41 s | 208 s (5.1×) | — | 68 s | 256 s (3.7×) |
+| (ii) | **FAIL** | **FAIL** | **FAIL** | **FAIL** | **FAIL** | **FAIL** |
+
+- **Off, 1.2.0 is 1.1.0.** The small rings' replay is the record's to every printed digit; the
+  large rings' moves by 0.0004° and 0.001 mm with the same features: a GPU render is not
+  bit-identical from run to run (the cover study's note), and the real calibration did not move.
+- **On, the radial pull is mostly gone**: the mean radial offset falls fourfold (−0.07 to
+  −0.019 px on the large rings), as calibration-rs measured on ideal images of these views, and
+  the parameters the pull moved follow: the focal lengths (0.82 to 0.20 px, 0.42 to 0.16 px),
+  the worst camera's principal point, the rig's position in the base (0.24 to 0.036 mm, 0.13 to
+  0.032 mm), the target pose. Through the lens 4–6 % more rings are found.
+- **The hand-eye rotation is not closed.** It is 0.0167° (large) and 0.0149° (small) from the
+  truth, over max(0.01°, 3σ_r) on both, so (ii) fails on both with the option on as off. The
+  large rings' gated translation, 0.123 mm, is that rotation times the lever arm (the table
+  above); the lever-arm-free position is 0.036 mm. On the large rings the rotation error doubles
+  with the option on (0.0077° off).
+- **The gated rotation is the reference camera's principal-point error.** The rig's frame is
+  cam0's, and the rotation a principal-point error δc implies (δc/f) is most of the hand-eye
+  rotation error in every row: take it out and 0.0015–0.0031° is left, off and on, on all three
+  datasets. With the option the large rings' reference camera's principal point moved from
+  0.06 px to 0.24 px off its truth (+0.164, +0.175 px), while the worst camera's improved from
+  0.352 to 0.175 px: the option makes the cameras better on the whole and the reference camera
+  worse. The solver's own covariance couples the two: the correlation of cam0's `cx`, `cy` with
+  the hand-eye's rotation about x and y is 0.48–0.79 on the three-camera rig and 0.77–0.88 on the
+  six-camera one. With the option on, the large rings' cam0 `cx` is 0.164 px off at a stated σ
+  of 0.048 px (3.4σ): a bias, not noise. The reference camera's principal point is poorly
+  pinned by eight views. Ruled out, on the large rings: a tangential pattern in the detections
+  (their mean signed tangential offset is at most 0.0003 px with the option on and 0.0016 px
+  off, and the roll it would imply about 1e-5 rad; what is left of the detection error with the
+  option on is unstructured, 0.0105–0.0115 px RMS, plus a common x shift in every camera,
+  −0.0065 to −0.0114 px on and −0.0035 to −0.0074 px off), the first calibration's
+  lens being kept in the result (its cam0 principal point is +0.038, +0.050 px off, the result's
+  +0.164, +0.175 px), and the comparison using the wrong lens (each camera's detections are
+  compared through the lens the result used).
+- **On ideal images** (measured outside this repository, on ideal analytic images of the same
+  views, noise-free, with a pre-release of the pass; calibration-rs's own notes carry the table,
+  and it is not reproducible from etendue) the large rings closed: 0.0012°, 0.064 mm, detections
+  0.021–0.023 px. Off, the renders' tangential RMS is close to those images' (large rings
+  0.025–0.031 px against 0.024–0.030 px; small 0.016–0.018 px against 0.011–0.013 px); on, the
+  ideal images' falls to 0.002 px and the renders' only to 0.011–0.012 px (small rings
+  0.013–0.015 px). That residual's cause (the render's sampling, its 8-bit quantisation, or the
+  lens-mapped fit's response to them) was not investigated; what the data show is that it moves
+  the reference camera's principal point, which eight views pin poorly, and the hand-eye
+  rotation follows it.
+- **Run time**: the calibration with the option takes 3.7 and 5.1 times as long (fresh
+  detection both ways), near calibration-rs's "about four times".
+
+**Characterisation (no gate): the large rings with the principal points held at their truth.**
+The same rendered images calibrated again, with every camera's `cx`, `cy` held
+(`camera.fix.intrinsics = ["cx", "cy"]`, which holds the initial value) and seeded at the truth
+through a device spec (its focal length the truth's mean of `fx`, `fy`, free in the solve).
+Measured on the code of `89a86ad` (its working tree before a file split and doc edits; the
+calibration path is `e9d1ae0`'s) with `real::replay::recalibrate`, the replay's plain detections
+from its cache.
+The prediction from the reference camera's δc/f: a rotation near 0.003° and a translation near
+the lever-arm-free position.
+
+| | off | off, `cx`, `cy` at truth | on | on, `cx`, `cy` at truth |
+|---|---|---|---|---|
+| hand-eye (as gated) | 0.0077°, 0.292 mm | 0.0033°, 0.268 mm | 0.0167°, 0.123 mm | **0.0004°, 0.039 mm** |
+| rig position | 0.243 mm | 0.247 mm | 0.036 mm | 0.039 mm |
+| `fx`, `fy` (worst camera) | 0.820 px | 0.754 px | 0.204 px | 0.204 px |
+| reprojection RMS | 0.0175 px | 0.0177 px | 0.0148 px | 0.0149 px |
+
+With the option on and the principal points held, the hand-eye rotation falls from 0.0167° to
+0.0004° and the translation to the rig position's 0.039 mm, inside (ii)'s limits; off, the
+rotation falls to 0.0033° and the translation stays 0.27 mm, the focal lengths' bias. The
+principal point is what the rotation carries; the focal lengths' bias, which carries the
+translation off, is what the option removes.
+
+**Exercise (no gate): a distortion-aware real run, replayed.** The large rings' real run
+calibrated with the option (`real calibrate --config`, the record's changes plus the
+`[detector]` table: 8 of 8 views, every camera re-detected through its lens) and replayed end to
+end in the closure cell with it (`real replay`, the same build): its views, rebuilt from the plain
+detections, are the result's (checked against its `diagnostics.image_manifest`), and the replay
+calibrates through the lens. Against that run's own truth, whose σ was not measured: detections
+0.026–0.028 px, reprojection 0.0148 px, hand-eye 0.0962 mm, 0.0086°.
+
+**The six-camera tilted rig, coded ring grid (eye-in-hand)**, the same way: the real run
+calibrated again on 1.2.0 (its configuration changes and device spec; Scheimpflug sensors, the
+stated cover, which the replay replaces with none), replayed in the closure cell, the same images
+calibrated off and on. Its real run moves a little on 1.2.0: 14 954 points, mean residual
+0.1333 px, against 14 988 and 0.1339 px on 1.1.0 (verdict warn on both). σ_t, σ_r are the
+record's, 0.0004 mm, 0.00062°: the repeatability of plain detections, used for the "on" column
+too. Measured on `d569a71`, the machine nearly idle by then.
+
+| | 1.1.0 | 1.2.0 off | 1.2.0 on |
+|---|---|---|---|
+| features detected / expected | 21 343 / 25 217 | 21 352 / 25 217 | 23 000 / 25 217 |
+| detections against true pixels, RMS | 0.059–0.062 px | 0.059–0.063 px | 0.021–0.022 px |
+| their mean radial offset | — | −0.046 to −0.049 px | −0.010 to −0.012 px |
+| tangential RMS | — | 0.014–0.016 px | 0.013–0.014 px |
+| reprojection RMS (per axis) | 0.0178 (0.0126) px | 0.0179 (0.0127) px | 0.0168 (0.0119) px |
+| `fx`, `fy` | 0.442 px | 0.456 px | 0.084 px |
+| `cx`, `cy` (worst camera) | 0.372 px | 0.365 px | 0.194 px |
+| reference camera's `cx`, `cy` | — | −0.061, −0.060 px | −0.039, +0.097 px |
+| `k1`, `k2` | 4.6e-3 | 5.9e-3 | 3.5e-3 |
+| tilt | 0.0079° | 0.0081° | 0.0041° |
+| camera in the rig | 0.021°, 0.067 mm | 0.021°, 0.066 mm | 0.015°, 0.022 mm |
+| hand-eye (gated) | 0.0037°, 0.066 mm | 0.0039°, 0.067 mm | 0.0066°, 0.014 mm |
+| its rotation as the reference camera's δc/f | — | 0.0043° | 0.0052° |
+| hand-eye rotation, the reference camera's δc/f removed (not gated) | — | 0.0015° | 0.0016° |
+| target pose | 0.0006°, 0.020 mm | 0.0007°, 0.019 mm | 0.0002°, 0.0005 mm |
+| error / σ (t, r) | 165, 6.0 | 169, 6.3 | 36, 11 |
+| first pass: cameras through the lens, fallbacks | — | — | 6 of 6, none |
+| calibration run time | — | 293 s | 1 581 s (5.4×) |
+| (ii) | PASS (on the floor) | **PASS** (on the floor) | **PASS** (on the floor) |
+
+With the option the coded grid's bias, which note 3 left uninvestigated, turns out to be mostly
+the same radial pull (−0.047 to −0.011 px mean), and its focal lengths' error falls fivefold.
+As on the three-camera rig, the hand-eye translation improves and the rotation does not
+(0.0039° to 0.0066°), here still under the floor; with the reference camera's δc/f removed it is
+0.0015° and 0.0016°.
+
 ## Characterisation: the six-camera rig over the light table (no gate)
 
 **Superseded** by the cover study ([g24_5_cover_study.md](g24_5_cover_study.md)), which
