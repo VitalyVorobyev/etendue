@@ -275,17 +275,21 @@ fn print_replay(r: &real::ReplayReport) {
         );
     }
     if let Some(c) = &r.closure {
-        let rotation = match (c.handeye_invariant_deg, &c.reference_camera) {
-            (Some(d), Some(r)) => format!(
-                "{d:.5}° without {r}'s principal-point turn (as calibrated {:.5}°)",
-                c.handeye_deg
+        let handeye = match (
+            c.handeye_invariant_mm,
+            c.handeye_invariant_deg,
+            &c.reference_camera,
+        ) {
+            (Some(m), Some(d), Some(r)) => format!(
+                "{m:.4} mm, {d:.5}° without {r}'s principal-point turn (as calibrated {:.4} mm, \
+                 {:.5}°)",
+                c.handeye_mm, c.handeye_deg
             ),
-            _ => format!("{:.5}°", c.handeye_deg),
+            _ => format!("{:.4} mm, {:.5}°", c.handeye_mm, c.handeye_deg),
         };
         println!(
-            "G24.4 closure: RMS {:.4} px, hand-eye {:.4} mm, {rotation}: {}",
+            "G24.4 closure: RMS {:.4} px, hand-eye {handeye}: {}",
             c.reprojection_rms_px,
-            c.handeye_mm,
             if c.pass { "PASS" } else { "FAIL" }
         );
     }

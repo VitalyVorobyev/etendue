@@ -1,6 +1,6 @@
 //! A kept replay calibration judged again by the closure check as it stands, without rendering or
 //! calibrating: the kept calibration-rs export of a replay's calibration against its truth, the
-//! real run's (gate G24.4's restated rotation criterion, `docs/measurements/g24_4_replay_closure.md`).
+//! real run's (gate G24.4's restated criteria, `docs/measurements/g24_4_replay_closure.md`).
 //! `ETENDUE_REPLAY_OUT` names the replay's output folder (its `gt.json` gives the cameras),
 //! `ETENDUE_REPLAY_TRUTH` the real run (`result.json`, `report.json`), `ETENDUE_REPLAY_TAGS` the
 //! replay's run folders in it, comma-separated (default `run`). `#[ignore]`d; prints one JSON
