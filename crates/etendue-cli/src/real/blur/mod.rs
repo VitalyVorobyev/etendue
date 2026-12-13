@@ -49,7 +49,7 @@ pub const MIN_EXPLAINED: f64 = 0.3;
 pub struct BlurOptions {
     /// The f-number the defocus is computed at (the cell's `optics.f_number` by default).
     pub f_number: Option<f64>,
-    /// The replay's own detector ratio on its discs ([`render_ratio`] of the board by default).
+    /// The replay's own detector ratio on its discs (by default the board kind's, gate G25.3).
     pub render_ratio: Option<f64>,
     /// The soft-L1 scale (px).
     pub loss_px: f64,

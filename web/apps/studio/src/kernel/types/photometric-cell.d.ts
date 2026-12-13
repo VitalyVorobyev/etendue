@@ -437,6 +437,12 @@ export interface CameraBlurOverride {
    * The lens's pupil magnification.
    */
   pupil_magnification?: number | null;
+  /**
+   * How far the physical sensor tilt is turned about the optical axis from where the
+   * calibrated tilt puts it, degrees ([`turn`]): the plane of best focus turned with it, the
+   * projection unchanged. `etendue real blur` fits it; a camera's own only.
+   */
+  tilt_azimuth_deg?: number | null;
 }
 /**
  * A focus setting: the distance to the in-focus point on the axis, from a reference.

@@ -122,7 +122,7 @@
           "type": "string"
         },
         "defocus_identified": {
-          "description": "Whether the run identifies the defocus: the fit explains at least\n[`MIN_EXPLAINED`](super::MIN_EXPLAINED) of the variance and determines its parameters\n(`m_p`, focus and ratio each with a standard error under half its value, the floor under\nhalf a pixel). If not, the camera is in focus over the run, and the cell gives it the floor\nalone.",
+          "description": "Whether the run identifies the defocus: the fit explains at least\n30 % of the variance and determines its parameters\n(`m_p`, focus and ratio each with a standard error under half its value, the floor under\nhalf a pixel). If not, the camera is in focus over the run, and the cell gives it the floor\nalone.",
           "type": "boolean"
         },
         "detector_ratio": {
