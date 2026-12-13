@@ -13,6 +13,7 @@
 //! camera rendered at the f-number that gives the fitted `ratio · aperture` under the replay's own
 //! detector ratio ([`report::render_ratio`]).
 
+mod camera;
 mod compare;
 mod features;
 mod fit;
@@ -21,28 +22,30 @@ mod model;
 mod pattern;
 mod plane;
 mod report;
+mod sight;
 mod stats;
 mod truth;
 
 pub use compare::{BlurComparison, CameraComparison, compare_replay, compare_runs};
 pub use features::{Corrections, Feature, GeometryCheck, RunFeatures, run_features};
-pub use plane::{FreePlane, angle_deg, fit_plane, fit_quality};
+pub use plane::{FreePlane, angle_deg};
 pub use report::{
     BLUR_REPORT, BLUR_REPORT_VERSION, BlurReport, CameraBlurFit, FocusPlaneFit, RenderBlur,
-    cell_blur, render_ratio,
+    UndeterminedCamera, cell_blur, render_ratio,
 };
-pub use stats::{Estimate, SigmaBand, median, quantile, robust_sigma};
+pub use sight::Sight;
+pub use stats::{Estimate, SigmaBand};
 pub use truth::replay_features;
 
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
+use etendue_scene::{CoverFinish, CoverSpec};
 use etendue_synth::photometry::DEFAULT_BLUR_MARGIN_PX;
-use etendue_synth::twin::TwinCamera;
 
 use super::replay::{CELL_VERSION, CellSurface, PhotometricCell, read_cell};
 use crate::render::photometric::SensorSource;
-use fit::{Data, Params};
+use camera::{fit_camera, fit_cameras};
 pub use model::StatedOptics;
 
 /// The variance the defocus fit must explain for its optics to be taken, its parameters also
@@ -107,7 +110,16 @@ pub fn blur(
         pixel_pitch_m: pitch,
         wavelength_m: cell.wavelength_nm * 1e-9,
     };
-    let cameras = fit_cameras(&found, fixed, ratio, options)?;
+    let (cameras, undetermined) = fit_cameras(&found, fixed, ratio, options);
+    ensure!(
+        !cameras.is_empty(),
+        "no camera's blur fits: {}",
+        undetermined
+            .iter()
+            .map(|u| format!("`{}`: {}", u.camera, u.reason))
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
     let mut notes = vec![format!(
         "the ratio is fitted at f/{f_number}: only ratio · aperture is identifiable, so a stated \
          f-number other than the lens's scales the ratio, not the blur"
@@ -126,10 +138,26 @@ pub fn blur(
         given.map_or(super::replay::DEFAULT_BLUR_SUPERSAMPLE, |b| b.supersample),
         given.map_or(DEFAULT_BLUR_MARGIN_PX, |b| b.margin_px),
     );
+    let mut surface = read.surface;
+    if let (Some(c), None) = (&found.sight.cover, &surface.cover) {
+        // The replay must render the cover the calibration models (its refraction shifts the
+        // focus); calibration-rs states no finish, so it is drawn polished.
+        surface.cover = Some(CoverSpec {
+            thickness_m: c.thickness_m(),
+            refractive_index: c.refractive_index(),
+            finish: CoverFinish::Clear,
+        });
+        notes.push(format!(
+            "the calibration models a {:.2} mm cover of index {}: the cell's surface carries it \
+             (polished: calibration-rs states no finish)",
+            c.thickness_m() * 1e3,
+            c.refractive_index()
+        ));
+    }
     cell.version = cell.version.max(CELL_VERSION);
     cell.blur = Some(blur);
     cell.sensor = SensorSource::Part(read.sensor);
-    cell.surface = CellSurface::Surface(read.surface);
+    cell.surface = CellSurface::Surface(surface);
     let report = BlurReport {
         version: BLUR_REPORT_VERSION,
         dataset: found.dataset.clone(),
@@ -142,214 +170,16 @@ pub fn blur(
         without_blur: found.without_blur,
         corrections: found.corrections.clone(),
         geometry: found.geometry.clone(),
+        cover: found
+            .sight
+            .cover
+            .map(|c| [c.thickness_m(), c.refractive_index()]),
+        blur_shifts: !found.sight.shifts.is_empty(),
         cameras,
+        undetermined,
         notes,
     };
     Ok((report, cell))
-}
-
-/// Every camera's fit of `found` (module docs).
-///
-/// # Errors
-///
-/// A camera with too few features, or whose fit finds no optics.
-fn fit_cameras(
-    found: &RunFeatures,
-    fixed: StatedOptics,
-    ratio: f64,
-    options: &BlurOptions,
-) -> Result<Vec<CameraBlurFit>> {
-    found
-        .cameras
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let features: Vec<&Feature> = found.features.iter().filter(|f| f.camera == i).collect();
-            fit_camera(
-                c,
-                features,
-                fixed,
-                options.loss_px,
-                ratio,
-                options.fixed_tilt,
-            )
-            .with_context(|| format!("camera `{}`", c.id))
-        })
-        .collect()
-}
-
-fn estimate(value: f64, sigma: Option<f64>) -> Estimate {
-    Estimate { value, sigma }
-}
-
-/// One camera's fit (module docs).
-fn fit_camera(
-    camera: &TwinCamera,
-    features: Vec<&Feature>,
-    fixed: StatedOptics,
-    loss_px: f64,
-    ratio: f64,
-    fixed_tilt: bool,
-) -> Result<CameraBlurFit> {
-    ensure!(
-        features.len() >= 30,
-        "{} features with a blur: too few to fit",
-        features.len()
-    );
-    let measured: Vec<f64> = features.iter().map(|f| f.sigma_px()).collect();
-    let data = Data {
-        camera,
-        features,
-        measured,
-        fixed,
-        loss_px,
-    };
-    let (p0, cost0) = data.fit().context("no optics fit the blur")?;
-    let calibrated_tilt = data
-        .residuals(&p0)
-        .map(|r| fit_quality(&r, &data.measured))
-        .context("the fitted optics do not evaluate")?;
-    let p = match (fixed_tilt, data.fit_azimuth(&p0)) {
-        (false, Some((p, cost))) if cost < cost0 => p,
-        _ => p0,
-    };
-    let residuals = data
-        .residuals(&p)
-        .context("the fitted optics do not evaluate")?;
-    let se = stats::standard_errors(&data, &p, &residuals);
-    let (model, _) = data
-        .evaluate(&p.outer())
-        .context("the fitted optics do not evaluate")?;
-    let (rms_px, explained) = fit_quality(&residuals, &data.measured);
-    // Determined: every parameter's standard error under half its value (the floor's, under half
-    // a pixel: a floor near zero is determined too).
-    let values = [p.m_p, p.focus_m, p.k, p.floor_px.max(1.0), p.azimuth_rad];
-    let identified = explained >= MIN_EXPLAINED
-        && se
-            .iter()
-            .zip(values)
-            .enumerate()
-            .all(|(i, (s, v))| s.is_some_and(|s| i == 4 || s < 0.5 * v.abs()));
-    let (floor_only, _) = data.floor_only(model.airy_sigma_px);
-    let floor_residuals: Vec<f64> = data
-        .measured
-        .iter()
-        .map(|m| model::sigma(0.0, 1.0, model.airy_sigma_px.powi(2) + floor_only.powi(2)) - m)
-        .collect();
-    let (floor_rms, floor_explained) = fit_quality(&floor_residuals, &data.measured);
-    let halves = [0usize, 1]
-        .iter()
-        .filter_map(|&h| {
-            let keep: Vec<usize> = (0..data.features.len())
-                .filter(|&i| data.features[i].view % 2 == h)
-                .collect();
-            let half = Data {
-                camera,
-                features: keep.iter().map(|&i| data.features[i]).collect(),
-                measured: keep.iter().map(|&i| data.measured[i]).collect(),
-                fixed,
-                loss_px,
-            };
-            let (q, _) = half.fit_from(&p.outer(), [p.k, p.floor_px])?;
-            Some([
-                q.m_p,
-                q.focus_m,
-                q.k,
-                q.floor_px,
-                q.azimuth_rad.to_degrees(),
-            ])
-        })
-        .collect();
-    let focus_plane = focus_plane(&model.optics);
-    // The free plane starts from the plane at the calibrated tilt, not the fitted one.
-    let start = data
-        .evaluate(&p0.outer())
-        .map_or(focus_plane, |(m, _)| self::focus_plane(&m.optics));
-    let free_plane = {
-        let k = &camera.params.intrinsics;
-        let n = start.normal;
-        let c = start.axis_distance_m * n[2];
-        let model = camera.params.build().ok();
-        model.and_then(|model| {
-            fit_plane(
-                &data.features,
-                &data.measured,
-                &model,
-                (k.fx * k.fy).sqrt(),
-                [n[0] / c, n[1] / c, n[2] / c],
-                loss_px,
-            )
-        })
-    };
-    let plane_angle_deg = free_plane
-        .as_ref()
-        .map(|f| angle_deg(&f.normal, &focus_plane.normal));
-    Ok(CameraBlurFit {
-        camera: camera.id.clone(),
-        features: data.features.len(),
-        sigma_px: [
-            quantile(&data.measured, 0.05),
-            median(data.measured.clone()),
-            quantile(&data.measured, 0.95),
-        ],
-        pupil_magnification: estimate(p.m_p, se[0]),
-        focus_m: estimate(p.focus_m, se[1]),
-        detector_ratio: estimate(p.k, se[2]),
-        floor_sigma_px: estimate(p.floor_px, se[3]),
-        tilt_azimuth_deg: (se.len() == 5).then(|| Estimate {
-            value: p.azimuth_rad.to_degrees(),
-            sigma: se[4].map(f64::to_degrees),
-        }),
-        airy_sigma_px: model.airy_sigma_px,
-        rms_px,
-        robust_px: robust_sigma(&residuals),
-        explained,
-        floor_only: [floor_only, floor_rms, floor_explained],
-        calibrated_tilt: [calibrated_tilt.0, calibrated_tilt.1],
-        bands: stats::bands(&data, &p, &residuals),
-        halves,
-        focus_plane,
-        free_plane,
-        plane_angle_deg,
-        defocus_identified: identified,
-        render: if identified {
-            render(&p, model.airy_sigma_px, fixed.f_number, ratio)
-        } else {
-            RenderBlur {
-                f_number: fixed.f_number,
-                floor_sigma_px: floor_only,
-                detector_ratio: ratio,
-            }
-        },
-    })
-}
-
-/// The plane of best focus of `optics`, in its projection frame.
-fn focus_plane(optics: &etendue_core::optics::CameraOptics) -> FocusPlaneFit {
-    let pobf = optics.plane_of_best_focus();
-    let to_projection = optics.mech_se3_projection().inverse();
-    let point = to_projection * pobf.point;
-    let normal = to_projection.rotation * pobf.normal;
-    let normal = if normal.z < 0.0 { -normal } else { normal };
-    FocusPlaneFit {
-        normal: normal.into(),
-        axis_distance_m: normal.dot(&point.coords) / normal.z,
-        tilt_deg: normal.z.min(1.0).acos().to_degrees(),
-    }
-}
-
-/// What the cell renders for fit `p` (diffraction `airy` px at `f_number`): the f-number at which
-/// the replay's ratio `ratio` gives the fitted `k · aperture`, and the floor that keeps the
-/// Gaussian part (diffraction scales with the f-number).
-fn render(p: &Params, airy: f64, f_number: f64, ratio: f64) -> RenderBlur {
-    let n = f_number * ratio / p.k;
-    let airy_render = airy * n / f_number;
-    let gauss = airy * airy + p.floor_px * p.floor_px;
-    RenderBlur {
-        f_number: n,
-        floor_sigma_px: (gauss - airy_render * airy_render).max(0.0).sqrt(),
-        detector_ratio: ratio,
-    }
 }
 
 #[cfg(test)]

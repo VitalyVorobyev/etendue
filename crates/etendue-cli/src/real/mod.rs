@@ -41,8 +41,8 @@ mod versus;
 pub use blur::{
     BLUR_REPORT, BLUR_REPORT_VERSION, BlurComparison, BlurOptions, BlurReport, CameraBlurFit,
     CameraComparison, Corrections, Estimate, Feature, FocusPlaneFit, FreePlane, GeometryCheck,
-    RenderBlur, RunFeatures, SigmaBand, StatedOptics, blur, compare_replay, compare_runs,
-    replay_features, run_features,
+    RenderBlur, RunFeatures, Sight, SigmaBand, StatedOptics, UndeterminedCamera, blur,
+    compare_replay, compare_runs, replay_features, run_features,
 };
 pub use config::{DETECTOR, calibration_config, detector_spec, distortion_aware, read_config};
 pub use first_pass::{FirstPassCamera, FirstPassSummary};

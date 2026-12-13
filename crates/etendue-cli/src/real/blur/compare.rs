@@ -3,14 +3,16 @@
 //! blur puts, the detector ratio each needs, and the noise law of each.
 //!
 //! Features are matched by view, camera and board point. A replay's view is the real view whose
-//! robot pose it was rendered at (recorded or corrected). The detection maps are compared over the
-//! board points the real calibration projects inside each image. The replay's side is read
-//! against its own truth ([`replay_features`]), so a replay whose calibration failed compares too.
+//! robot pose it was rendered at (recorded or corrected). The detection maps (a board point
+//! detected or not) are compared over the board points the real calibration projects inside each
+//! image: per view (Pearson's r of the two maps of one image) and pooled over the views. The
+//! replay's side is read against its own truth ([`replay_features`]), so a replay whose
+//! calibration failed compares too.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 
@@ -53,13 +55,25 @@ pub struct CameraComparison {
     /// The correlation of the detection maps (a board point detected or not), pooled over the
     /// views: every point the real calibration projects inside the image.
     pub map_correlation: Option<f64>,
-    /// The correlation of the per-view detection counts.
+    /// The detection maps' correlation per view, its least and its median over the views that
+    /// have one: a view where one run detects nothing and the other something counts as 0 (a
+    /// view lost), one where either map is otherwise constant (all or nothing in both, or every
+    /// point in one) has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_correlation_per_view: Option<[f64; 2]>,
+    /// The views [`CameraComparison::map_correlation_per_view`] is taken over.
+    #[serde(default)]
+    pub map_views: usize,
+    /// The correlation of the two runs' detection counts across the views (one count per view
+    /// and run), not of their maps.
     pub view_count_correlation: Option<f64>,
     /// Real views with detections where the replay has none.
     pub views_lost: usize,
-    /// The angle between the planes of best focus each run's blur puts free of a lens model.
+    /// The angle between the planes of best focus each run's blur puts free of a lens model
+    /// (`None` unless both runs determine the camera's defocus).
     pub free_plane_angle_deg: Option<f64>,
-    /// The detector ratio each run's fit needs at [`BlurComparison::f_number`].
+    /// The detector ratio each run's fit needs at [`BlurComparison::f_number`] (`None` where the
+    /// run does not determine the camera's defocus).
     pub detector_ratio: [Option<f64>; 2],
     /// The ratio the replay's detector has on its renders: its fitted ratio times its rendering
     /// f-number over the cell's.
@@ -69,28 +83,44 @@ pub struct CameraComparison {
     #[serde(default)]
     pub residual_rms_px: [Option<f64>; 2],
     /// The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
-    /// residuals.
+    /// residuals: a straight line through binned variances. `a` is its intercept, not a variance,
+    /// and is negative where the variance grows faster than linearly in σ² (as a replay's
+    /// detection error against its truth does: flat at small σ, steeper above).
     pub noise_law: [Option<[f64; 2]>; 2],
 }
 
 /// The replay `etendue real replay` wrote to `replay` against the real run in `real_run`: both
-/// fitted at `fixed` (the cell's f-number, pitch and wavelength), the replay rendered at
-/// `render_f_number` per camera.
+/// fitted at `fixed` (the cell's f-number, pitch and wavelength; `options.f_number` replaces the
+/// f-number, `options.render_ratio` the replay's ratio, `options.fixed_tilt` holds the tilt), the
+/// replay rendered at `render_f_number` per camera.
 ///
 /// # Errors
 ///
 /// A run or replay that does not read or has no blur measurements ([`run_features`],
-/// [`replay_features`]).
+/// [`replay_features`]), or a replay none of whose views is a view of the run.
 pub fn compare_runs(
     real_run: &Path,
     replay: &Path,
     fixed: StatedOptics,
     render_f_number: &BTreeMap<String, f64>,
+    options: &BlurOptions,
 ) -> Result<BlurComparison> {
     let real = run_features(real_run)?;
     let replay = replay_features(replay, real_run)?;
-    let options = BlurOptions::default();
-    let ratio = render_ratio(&real.target);
+    let view_of = match_views(&real, &replay);
+    let views_matched = view_of.iter().flatten().count();
+    ensure!(
+        views_matched > 0,
+        "none of the replay's views is a view of the real run (no robot pose matches): a replay \
+         of another run?"
+    );
+    let fixed = StatedOptics {
+        f_number: options.f_number.unwrap_or(fixed.f_number),
+        ..fixed
+    };
+    let ratio = options
+        .render_ratio
+        .unwrap_or_else(|| render_ratio(&real.target));
     let fits = |found: &RunFeatures| -> Vec<Option<CameraBlurFit>> {
         found
             .cameras
@@ -99,12 +129,19 @@ pub fn compare_runs(
             .map(|(i, c)| {
                 let features: Vec<&Feature> =
                     found.features.iter().filter(|f| f.camera == i).collect();
-                fit_camera(c, features, fixed, options.loss_px, ratio, false).ok()
+                fit_camera(
+                    c,
+                    features,
+                    fixed,
+                    options.loss_px,
+                    ratio,
+                    options.fixed_tilt,
+                )
+                .ok()
             })
             .collect()
     };
     let (real_fits, replay_fits) = (fits(&real), fits(&replay));
-    let view_of = match_views(&real, &replay);
     let cameras = real
         .cameras
         .iter()
@@ -112,7 +149,11 @@ pub fn compare_runs(
         .filter_map(|(i, c)| {
             let j = replay.cameras.iter().position(|r| r.id == c.id)?;
             let mut out = camera(&real, &replay, i, j, &view_of);
-            let (a, b) = (real_fits[i].as_ref(), replay_fits[j].as_ref());
+            // The ratios and planes of a fit whose defocus is not determined mean nothing.
+            let (a, b) = (
+                real_fits[i].as_ref().filter(|f| f.defocus_identified),
+                replay_fits[j].as_ref().filter(|f| f.defocus_identified),
+            );
             out.detector_ratio = [
                 a.map(|f| f.detector_ratio.value),
                 b.map(|f| f.detector_ratio.value),
@@ -133,19 +174,23 @@ pub fn compare_runs(
         .collect();
     Ok(BlurComparison {
         f_number: fixed.f_number,
-        views_matched: view_of.iter().flatten().count(),
+        views_matched,
         cameras,
     })
 }
 
 /// The replay `etendue real replay` wrote to `replay` against the real run in `real_run`
 /// ([`compare_runs`] at the optics of the cell its report records, each camera at the f-number it
-/// was rendered at).
+/// was rendered at, with `options`).
 ///
 /// # Errors
 ///
 /// A replay without its report, or as [`compare_runs`].
-pub fn compare_replay(real_run: &Path, replay: &Path) -> Result<BlurComparison> {
+pub fn compare_replay(
+    real_run: &Path,
+    replay: &Path,
+    options: &BlurOptions,
+) -> Result<BlurComparison> {
     let report: ReplayReport = read_json(&replay.join(REPLAY_REPORT), "replay report")?;
     let pitch = report
         .cell
@@ -168,7 +213,7 @@ pub fn compare_replay(real_run: &Path, replay: &Path) -> Result<BlurComparison> 
         .iter()
         .filter_map(|c| Some((c.camera.clone(), c.blur.as_ref()?.optics.lens.f_number)))
         .collect();
-    compare_runs(real_run, replay, stated, &render_f_number)
+    compare_runs(real_run, replay, stated, &render_f_number, options)
 }
 
 /// For each replay view, the real view rendered at its robot pose.
@@ -226,14 +271,24 @@ fn camera(
     }
     let (mut x, mut y) = (Vec::new(), Vec::new());
     let (mut counts_real, mut counts_replay) = (Vec::new(), Vec::new());
+    let mut per_view = Vec::new();
     let mut views_lost = 0;
     for (k, kr) in replay_view.iter().enumerate() {
         let found_real = &real.detected[i][k];
         let found_replay: &[usize] = kr.map_or(&[], |kr| &replay.detected[j][kr]);
+        let (mut xv, mut yv) = (Vec::new(), Vec::new());
         for p in &real.expected[i][k] {
-            x.push(f64::from(u8::from(found_real.contains(p))));
-            y.push(f64::from(u8::from(found_replay.contains(p))));
+            xv.push(f64::from(u8::from(found_real.contains(p))));
+            yv.push(f64::from(u8::from(found_replay.contains(p))));
         }
+        let some = |v: &[f64]| v.iter().any(|&b| b > 0.0);
+        match correlation(&xv, &yv) {
+            Some(r) => per_view.push(r),
+            None if some(&xv) != some(&yv) => per_view.push(0.0),
+            None => {}
+        }
+        x.extend(xv);
+        y.extend(yv);
         counts_real.push(found_real.len() as f64);
         counts_replay.push(found_replay.len() as f64);
         views_lost += usize::from(!found_real.is_empty() && found_replay.is_empty());
@@ -252,6 +307,13 @@ fn camera(
         detected,
         detected_change: detected[1] as f64 / detected[0].max(1) as f64 - 1.0,
         map_correlation: correlation(&x, &y),
+        map_correlation_per_view: (!per_view.is_empty()).then(|| {
+            [
+                per_view.iter().copied().fold(f64::INFINITY, f64::min),
+                median(per_view.clone()),
+            ]
+        }),
+        map_views: per_view.len(),
         view_count_correlation: correlation(&counts_real, &counts_replay),
         views_lost,
         free_plane_angle_deg: None,

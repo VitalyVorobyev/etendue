@@ -24,9 +24,8 @@ pub struct Params {
     pub m_p: f64,
     /// The focus distance from the image-plane datum (m).
     pub focus_m: f64,
-    /// The azimuth the physical tilt is turned by beyond the calibrated tilt's (rad): zero unless
-    /// fitted.
-    pub azimuth_rad: f64,
+    /// The azimuth the physical tilt is turned by beyond the calibrated tilt's (rad), if fitted.
+    pub azimuth_rad: Option<f64>,
     /// The detector's σ per model σ on the defocus term, at the fixed f-number.
     pub k: f64,
     /// The floor σ (px).
@@ -38,11 +37,18 @@ impl Params {
     #[must_use]
     pub fn outer(&self) -> Vec<f64> {
         let mut v = vec![self.m_p, self.focus_m];
-        if self.azimuth_rad != 0.0 {
-            v.push(self.azimuth_rad);
-        }
+        v.extend(self.azimuth_rad);
         v
     }
+}
+
+/// A fit's parameters, its robust cost, and whether every simplex in it met its cost tolerance
+/// (rather than stopping at its iteration cap).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fitted {
+    pub params: Params,
+    pub cost: f64,
+    pub converged: bool,
 }
 
 /// A camera's features and what its fit is scored on.
@@ -62,9 +68,21 @@ fn soft_l1(r: f64, s: f64) -> f64 {
     2.0 * s * s * ((1.0 + (r / s) * (r / s)).sqrt() - 1.0)
 }
 
-impl Data<'_> {
+impl<'a> Data<'a> {
+    /// The features `keep` (indices) alone, fitted alike.
+    #[must_use]
+    pub fn subset(&self, keep: &[usize]) -> Data<'a> {
+        Data {
+            camera: self.camera,
+            features: keep.iter().map(|&i| self.features[i]).collect(),
+            measured: keep.iter().map(|&i| self.measured[i]).collect(),
+            fixed: self.fixed,
+            loss_px: self.loss_px,
+        }
+    }
+
     /// The robust cost of `(k, floor)` on defocus variances `defocus` with diffraction `airy`.
-    fn cost(&self, defocus: &[f64], airy: f64, k: f64, floor: f64) -> f64 {
+    pub(super) fn cost(&self, defocus: &[f64], airy: f64, k: f64, floor: f64) -> f64 {
         let gauss = airy * airy + floor * floor;
         defocus
             .iter()
@@ -79,8 +97,8 @@ impl Data<'_> {
             .sum()
     }
 
-    /// The best `(k, floor)` on `defocus`, from `start`.
-    fn inner(&self, defocus: &[f64], airy: f64, start: [f64; 2]) -> ([f64; 2], f64) {
+    /// The best `(k, floor)` on `defocus`, from `start`, its cost and whether it converged.
+    fn inner(&self, defocus: &[f64], airy: f64, start: [f64; 2]) -> ([f64; 2], f64, bool) {
         let cost = |p: &[f64]| {
             if p[0] <= 0.0 || p[1] < 0.0 {
                 return f64::INFINITY;
@@ -96,7 +114,7 @@ impl Data<'_> {
                 max_iterations: 400,
             },
         );
-        ([m.point[0], m.point[1]], m.cost)
+        ([m.point[0], m.point[1]], m.cost, m.converged)
     }
 
     fn scale(&self) -> f64 {
@@ -119,17 +137,17 @@ impl Data<'_> {
     /// The fit at the calibrated tilt from the grid of starts: `m_p` 1, 2, 3 and focus at the
     /// features' depth quartiles (plus the image distance, for a datum distance).
     #[must_use]
-    pub fn fit(&self) -> Option<(Params, f64)> {
+    pub fn fit(&self) -> Option<Fitted> {
         let mut z: Vec<f64> = self.features.iter().map(|f| f.in_camera.z).collect();
         z.sort_by(f64::total_cmp);
         let q = |p: f64| z[((z.len() - 1) as f64 * p).round() as usize];
         let k = &self.camera.params.intrinsics;
         let v0 = (k.fx * k.fy).sqrt() * self.fixed.pixel_pitch_m;
-        let mut best: Option<(Params, f64)> = None;
+        let mut best: Option<Fitted> = None;
         for m_p in [1.0, 2.0, 3.0] {
             for depth in [q(0.25), q(0.5), q(0.75)] {
                 if let Some(found) = self.fit_from(&[m_p, depth + v0], [1.0, 0.5])
-                    && best.is_none_or(|b| found.1 < b.1)
+                    && best.is_none_or(|b| found.cost < b.cost)
                 {
                     best = Some(found);
                 }
@@ -140,19 +158,19 @@ impl Data<'_> {
 
     /// The fit with the tilt's azimuth free too, from the fit `p` at the calibrated tilt.
     #[must_use]
-    pub fn fit_azimuth(&self, p: &Params) -> Option<(Params, f64)> {
+    pub fn fit_azimuth(&self, p: &Params) -> Option<Fitted> {
         self.fit_from(&[p.m_p, p.focus_m, 0.0], [p.k, p.floor_px])
     }
 
     /// The fit from `outer` (`m_p`, focus[, azimuth]) and an inner start `(k, floor)`.
     #[must_use]
-    pub fn fit_from(&self, outer: &[f64], inner: [f64; 2]) -> Option<(Params, f64)> {
+    pub fn fit_from(&self, outer: &[f64], inner: [f64; 2]) -> Option<Fitted> {
         let mut last = inner;
         let cost = |p: &[f64]| -> f64 {
             let Some((model, defocus)) = self.evaluate(p) else {
                 return f64::INFINITY;
             };
-            let (found, c) = self.inner(&defocus, model.airy_sigma_px, last);
+            let (found, c, _) = self.inner(&defocus, model.airy_sigma_px, last);
             last = found;
             c
         };
@@ -185,7 +203,7 @@ impl Data<'_> {
                 let Some((model, defocus)) = self.evaluate(p) else {
                     return f64::INFINITY;
                 };
-                let (found, c) = self.inner(&defocus, model.airy_sigma_px, last);
+                let (found, c, _) = self.inner(&defocus, model.airy_sigma_px, last);
                 last = found;
                 c
             },
@@ -195,6 +213,8 @@ impl Data<'_> {
                 max_iterations: 300 * outer.len() as u32,
             },
         );
+        // The restart is what the result rests on: it must have met its tolerance.
+        let converged = again.converged;
         if again.cost < m.cost {
             m = again;
         }
@@ -202,17 +222,19 @@ impl Data<'_> {
             return None;
         }
         let (model, defocus) = self.evaluate(&m.point)?;
-        let ([k, floor_px], cost) = self.inner(&defocus, model.airy_sigma_px, inner);
-        Some((
-            Params {
+        let ([k, floor_px], cost, inner_converged) =
+            self.inner(&defocus, model.airy_sigma_px, inner);
+        Some(Fitted {
+            params: Params {
                 m_p: m.point[0],
                 focus_m: m.point[1],
-                azimuth_rad: m.point.get(2).copied().unwrap_or(0.0),
+                azimuth_rad: m.point.get(2).copied(),
                 k,
                 floor_px,
             },
             cost,
-        ))
+            converged: converged && inner_converged,
+        })
     }
 
     /// The residuals `σ_model − σ_measured` (px) of `p`, NaN where the model refuses a feature.
@@ -229,9 +251,9 @@ impl Data<'_> {
         )
     }
 
-    /// The floor-only model (no defocus): its σ (px) and robust cost.
+    /// The floor-only model (no defocus): its σ (px), robust cost and whether it converged.
     #[must_use]
-    pub fn floor_only(&self, airy: f64) -> (f64, f64) {
+    pub fn floor_only(&self, airy: f64) -> (f64, f64, bool) {
         let defocus = vec![0.0; self.measured.len()];
         let m = minimise(
             |p: &[f64]| {
@@ -247,12 +269,13 @@ impl Data<'_> {
                 max_iterations: 300,
             },
         );
-        (m.point[0], m.cost)
+        (m.point[0], m.cost, m.converged)
     }
 
-    /// The ratio alone that fits the features `subset` (indices) best, the rest of `p` held.
+    /// The ratio alone that fits the features `subset` (indices) best, the rest of `p` held, and
+    /// whether its search converged.
     #[must_use]
-    pub fn local_k(&self, p: &Params, defocus: &[f64], airy: f64, subset: &[usize]) -> f64 {
+    pub fn local_k(&self, p: &Params, defocus: &[f64], airy: f64, subset: &[usize]) -> (f64, bool) {
         let gauss = airy * airy + p.floor_px * p.floor_px;
         let m = minimise(
             |q: &[f64]| {
@@ -276,6 +299,6 @@ impl Data<'_> {
                 max_iterations: 300,
             },
         );
-        m.point[0]
+        (m.point[0], m.converged)
     }
 }

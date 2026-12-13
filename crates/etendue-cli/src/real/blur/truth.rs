@@ -17,6 +17,7 @@ use vision_calibration_core::CameraModel;
 use vision_calibration_dataset::DatasetSpec;
 
 use super::features::{RunFeatures, collect};
+use super::sight::Sight;
 use crate::calibrate::{CALIBRATION_RS, RUN_CONFIG, RunConfig};
 use crate::load::read_json;
 use crate::real::replay::{replay_patch, replay_target};
@@ -123,12 +124,18 @@ pub fn replay_features(out: &Path, real_run: &Path) -> Result<RunFeatures> {
         })
         .collect::<Result<Vec<_>>>()?;
 
+    // Seen through the cover the replay drew (no blur shift: the truth is the unshifted pixel).
+    let sight = Sight {
+        cover: gt.target.cover,
+        shifts: Vec::new(),
+    };
     let found = collect(
         &views.views,
         &cameras,
         &models,
         &poses,
         &board,
+        &sight,
         |i, k, p, px| {
             let truth = gt.captures[captures[k]].views[i].points.get(p)?;
             let t = truth.pixel.filter(|_| truth.visible())?;
@@ -156,6 +163,7 @@ pub fn replay_features(out: &Path, real_run: &Path) -> Result<RunFeatures> {
         corrections: None,
         corrected_poses: robot.clone(),
         recorded_poses: robot,
+        sight,
     })
 }
 

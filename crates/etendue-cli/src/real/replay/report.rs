@@ -111,7 +111,8 @@ pub struct ReplayReport {
     /// The real run's own residuals.
     pub real: ResidualStats,
     /// The replay's blur and detections against the real run's (gate G25.5), when the real run
-    /// measured its blur and the replay calibrated.
+    /// measured its blur: read against the replay's truth, whether or not its calibration
+    /// succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blur: Option<crate::real::BlurComparison>,
     /// Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.

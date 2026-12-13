@@ -81,8 +81,14 @@ fn features(camera: &TwinCamera, truth: &Params) -> Vec<Feature> {
             }
         }
     }
-    let lens =
-        CameraBlurModel::new(camera, &FIXED, truth.m_p, truth.focus_m, truth.azimuth_rad).unwrap();
+    let lens = CameraBlurModel::new(
+        camera,
+        &FIXED,
+        truth.m_p,
+        truth.focus_m,
+        truth.azimuth_rad.unwrap_or(0.0),
+    )
+    .unwrap();
     let refs: Vec<&Feature> = out.iter().collect();
     let defocus = lens.defocus_variance(&refs, false);
     let gauss = lens.airy_sigma_px.powi(2) + truth.floor_px.powi(2);
@@ -114,25 +120,29 @@ fn the_fit_recovers_the_optics_that_blurred_the_features() {
     let truth = Params {
         m_p: 2.4,
         focus_m: 0.142,
-        azimuth_rad: 6f64.to_radians(),
+        azimuth_rad: Some(6f64.to_radians()),
         k: 1.4,
         floor_px: 0.65,
     };
     let features = features(&camera, &truth);
     assert!(features.len() > 500, "{} features", features.len());
     let data = data(&camera, &features);
-    let (at_calibrated, _) = data.fit().unwrap();
-    let (p, _) = data.fit_azimuth(&at_calibrated).unwrap();
+    let at_calibrated = data.fit().unwrap();
+    assert!(at_calibrated.converged);
+    let fitted = data.fit_azimuth(&at_calibrated.params).unwrap();
+    assert!(fitted.converged);
+    let p = fitted.params;
     assert!((p.m_p - truth.m_p).abs() < 0.1, "m_p {}", p.m_p);
     assert!(
         (p.focus_m - truth.focus_m).abs() < 1e-3,
         "focus {}",
         p.focus_m
     );
+    let azimuth = p.azimuth_rad.unwrap();
     assert!(
-        (p.azimuth_rad - truth.azimuth_rad).abs() < 1f64.to_radians(),
+        (azimuth - truth.azimuth_rad.unwrap()).abs() < 1f64.to_radians(),
         "azimuth {}°",
-        p.azimuth_rad.to_degrees()
+        azimuth.to_degrees()
     );
     assert!((p.k - truth.k).abs() < 0.03, "ratio {}", p.k);
     assert!(
@@ -152,12 +162,19 @@ fn the_fit_recovers_the_optics_that_blurred_the_features() {
         .sqrt();
     assert!(relative < 0.02, "relative RMS {relative}");
     let se = stats::standard_errors(&data, &p, &residuals);
-    assert_eq!(se.len(), 5);
-    assert!(se.iter().all(Option::is_some), "{se:?}");
+    assert_eq!(se.sigma.len(), 5);
+    assert!(se.sigma.iter().all(Option::is_some), "{se:?}");
+    let correlation = se.correlation.unwrap();
+    for (a, row) in correlation.iter().enumerate() {
+        assert!((row[a] - 1.0).abs() < 1e-12);
+        assert!(row.iter().all(|r| r.abs() <= 1.0 + 1e-12));
+    }
 
     // One ratio over every band of the fit's σ (loosely below 1 px, where the floor dominates and
     // a band alone hardly sees the ratio).
-    for band in stats::bands(&data, &p, &residuals) {
+    let (bands, converged) = stats::bands(&data, &p, &residuals);
+    assert!(converged);
+    for band in bands {
         let tolerance = if band.sigma_px[1] <= 1.0 { 0.1 } else { 0.05 };
         assert!(
             (band.local_ratio - truth.k).abs() < tolerance,
@@ -169,7 +186,7 @@ fn the_fit_recovers_the_optics_that_blurred_the_features() {
 
     // The plane free of the lens model lies on the lens's plane of best focus.
     let (lens, _) = data.evaluate(&p.outer()).unwrap();
-    let focus = super::focus_plane(&lens.optics);
+    let focus = super::camera::focus_plane(&lens.optics);
     let n = focus.normal;
     let c = focus.axis_distance_m * n[2];
     let k = &camera.params.intrinsics;
@@ -196,7 +213,7 @@ fn a_camera_in_focus_over_the_run_is_its_floor_alone() {
         &Params {
             m_p: 2.0,
             focus_m: 0.15,
-            azimuth_rad: 0.0,
+            azimuth_rad: None,
             k: 0.0,
             floor_px: 0.5,
         },
@@ -211,4 +228,25 @@ fn a_camera_in_focus_over_the_run_is_its_floor_alone() {
     );
     assert!((fit.render.floor_sigma_px - fit.floor_only[0]).abs() < 1e-12);
     assert_eq!(fit.render.f_number, FIXED.f_number);
+}
+
+#[test]
+fn a_camera_with_too_few_features_is_undetermined_not_fatal() {
+    let camera = camera();
+    let features = features(
+        &camera,
+        &Params {
+            m_p: 2.4,
+            focus_m: 0.142,
+            azimuth_rad: None,
+            k: 1.4,
+            floor_px: 0.65,
+        },
+    );
+    let few: Vec<&Feature> = features
+        .iter()
+        .take(super::camera::MIN_FEATURES - 1)
+        .collect();
+    let e = super::fit_camera(&camera, few, FIXED, 0.2, 1.14, false).unwrap_err();
+    assert!(e.to_string().contains("too few"), "{e}");
 }

@@ -5,7 +5,8 @@
 //! images must still be where the run found them). Each view's target pose is the calibration's,
 //! through its robot-pose corrections when it refined them ([`super::super::twin::robot`]); the
 //! recorded poses are kept for [`GeometryCheck`], which says what the corrections are worth in
-//! pixels.
+//! pixels. The board is seen as the calibration says ([`Sight`]): through the cover it states, the
+//! blur shifts it estimated on every detection compared with a projection.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,6 +22,7 @@ use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 
 use super::super::replay::{ReplayTarget, replay_target};
 use super::super::twin::{self, robot};
+use super::sight::Sight;
 use crate::calibrate::{RUN_CONFIG, RUN_REPORT, RUN_RESULT, Run, RunConfig};
 use crate::load::read_json;
 
@@ -112,6 +114,8 @@ pub struct RunFeatures {
     pub corrected_poses: Vec<Isometry3<f64>>,
     /// The views' robot poses as the dataset gives them.
     pub recorded_poses: Vec<Isometry3<f64>>,
+    /// The cover and blur shifts the board is seen with.
+    pub sight: Sight,
 }
 
 /// A residual's key: the camera and the observed pixel on a 1e-6 px lattice.
@@ -255,12 +259,14 @@ pub fn run_features(run: &Path) -> Result<RunFeatures> {
     };
     let (poses, recorded_posed) = (posed(&views_corrected), posed(&views_recorded));
     let residuals = residuals(run);
+    let sight = Sight::of_export(&export);
     let found = collect(
         &taken,
         &truth.cameras,
         &models,
         &poses,
         &board,
+        &sight,
         |i, _, _, px| {
             residuals
                 .get(&residual_key(&truth.cameras[i].id, px))
@@ -268,7 +274,7 @@ pub fn run_features(run: &Path) -> Result<RunFeatures> {
         },
     )?;
     let [corrected_offsets, recorded_offsets] =
-        [&poses, &recorded_posed].map(|p| offsets(&taken, &models, p));
+        [&poses, &recorded_posed].map(|p| offsets(&taken, &models, p, &sight));
     let geometry = truth
         .cameras
         .iter()
@@ -298,6 +304,7 @@ pub fn run_features(run: &Path) -> Result<RunFeatures> {
         corrections,
         corrected_poses,
         recorded_poses: recorded,
+        sight,
     })
 }
 
@@ -310,15 +317,16 @@ pub(super) struct Collected {
 }
 
 /// The features of the views `taken` (each camera's detections) with the board posed at `poses`
-/// (per view, per camera: the target in the camera's projection frame), each with the residual
-/// `residual(camera, view, point, pixel)` gives, and per camera and view the board points the
-/// model projects inside the image and those detected.
+/// (per view, per camera: the target in the camera's projection frame) and seen through `sight`,
+/// each with the residual `residual(camera, view, point, pixel)` gives, and per camera and view the
+/// board points the model projects inside the image and those detected.
 pub(super) fn collect(
     taken: &[twin::TakenView],
     cameras: &[TwinCamera],
     models: &[CameraModel],
     poses: &[Vec<Isometry3<f64>>],
     board: &ReplayTarget,
+    sight: &Sight,
     residual: impl Fn(usize, usize, usize, [f64; 2]) -> Option<f64>,
 ) -> Result<Collected> {
     let index: HashMap<[i64; 3], usize> = board
@@ -337,7 +345,7 @@ pub(super) fn collect(
             let model = &models[i];
             let [w, h] = camera.resolution.map(f64::from);
             for (p, xyz) in board.calibration_xyz.iter().enumerate() {
-                let q = pose * xyz;
+                let q = sight.projected(&pose, xyz);
                 let inside = q.z > 0.0
                     && model.project_point(&q).is_some_and(|px| {
                         px.x >= 2.0 && px.y >= 2.0 && px.x <= w - 3.0 && px.y <= h - 3.0
@@ -367,7 +375,7 @@ pub(super) fn collect(
                         camera: i,
                         view: k,
                         point,
-                        in_camera: pose * p3,
+                        in_camera: sight.focused(&pose, p3),
                         normal,
                         pixel,
                         psf_px2: b.psf_px(),
@@ -386,12 +394,13 @@ pub(super) fn collect(
     })
 }
 
-/// Per camera, the distance (px) from each detection of `taken` to its point's projection with
-/// the board posed at `poses` (as [`collect`]'s).
+/// Per camera, the distance (px) from each detection of `taken` to the pixel `sight` predicts for
+/// it with the board posed at `poses` (as [`collect`]'s).
 fn offsets(
     taken: &[twin::TakenView],
     models: &[CameraModel],
     poses: &[Vec<Isometry3<f64>>],
+    sight: &Sight,
 ) -> Vec<Vec<f64>> {
     let mut out = vec![Vec::new(); models.len()];
     for (k, view) in taken.iter().enumerate() {
@@ -399,9 +408,10 @@ fn offsets(
             let Some(obs) = view.cameras.get(i).and_then(Option::as_ref) else {
                 continue;
             };
-            for (p3, p2) in obs.points_3d.iter().zip(&obs.points_2d) {
-                if let Some(px) = model.project_point(&(poses[k][i] * p3)) {
-                    out[i].push(((px.x - p2.x).powi(2) + (px.y - p2.y).powi(2)).sqrt());
+            for (j, (p3, p2)) in obs.points_3d.iter().zip(&obs.points_2d).enumerate() {
+                let sigma = obs.blur(j).map(|b| b.sigma_px());
+                if let Some(px) = sight.predicted_px(i, model, &poses[k][i], p3, sigma) {
+                    out[i].push(((px[0] - p2.x).powi(2) + (px[1] - p2.y).powi(2)).sqrt());
                 }
             }
         }

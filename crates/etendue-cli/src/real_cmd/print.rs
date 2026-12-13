@@ -265,13 +265,28 @@ pub(super) fn print_blur(r: &real::BlurReport) {
             c.rotation_deg[0], c.translation_mm[0], c.rotation_deg[1], c.translation_mm[1]
         );
     }
+    if let Some([t, n]) = r.cover {
+        println!(
+            "seen through the calibration's {:.2} mm cover (index {n}){}",
+            t * 1e3,
+            if r.blur_shifts {
+                ", detections with its blur shifts"
+            } else {
+                ""
+            }
+        );
+    }
     for g in &r.geometry {
         println!(
             "  {:<8} |detected − projected| median {:.3} px (recorded poses {:.3} px)",
             g.camera, g.median_px_corrected, g.median_px_recorded
         );
     }
-    let sd = |e: &real::Estimate| e.sigma.map_or("—".to_owned(), |s| format!("{s:.3}"));
+    // Each value ± its Gauss–Newton error (features independent) / its view-clustered one.
+    let sd = |e: &real::Estimate| {
+        let f = |v: Option<f64>| v.map_or("—".to_owned(), |s| format!("{s:.3}"));
+        format!("{}/{}", f(e.sigma), f(e.cluster_sigma))
+    };
     for c in &r.cameras {
         println!(
             "  {:<8} {} features, σ {:.2} ({:.2}–{:.2}) px; m_p {:.2}±{}, focus {:.1}±{} mm, \
@@ -285,9 +300,10 @@ pub(super) fn print_blur(r: &real::BlurReport) {
             c.pupil_magnification.value,
             sd(&c.pupil_magnification),
             c.focus_m.value * 1e3,
-            c.focus_m
-                .sigma
-                .map_or("—".to_owned(), |s| format!("{:.1}", s * 1e3)),
+            {
+                let f = |v: Option<f64>| v.map_or("—".to_owned(), |s| format!("{:.1}", s * 1e3));
+                format!("{}/{}", f(c.focus_m.sigma), f(c.focus_m.cluster_sigma))
+            },
             c.detector_ratio.value,
             sd(&c.detector_ratio),
             c.floor_sigma_px.value,
@@ -303,6 +319,19 @@ pub(super) fn print_blur(r: &real::BlurReport) {
                 .map_or("—".to_owned(), |a| format!("{a:.1}° apart")),
             c.render.f_number
         );
+        if !c.converged {
+            eprintln!(
+                "warning: camera `{}`'s fit stopped at an iteration cap: its values are where it \
+                 stopped",
+                c.camera
+            );
+        }
+    }
+    for u in &r.undetermined {
+        eprintln!(
+            "warning: camera `{}` ({} features) is not fitted: {}",
+            u.camera, u.features, u.reason
+        );
     }
 }
 
@@ -315,8 +344,9 @@ pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
     for k in &c.cameras {
         println!(
             "  {:<8} σ median {:.3} / {:.3} px ({:+.1} %), matched {} RMS {:.3} px (mean {:+.3}); \
-             detected {} / {} ({:+.1} %), map r {}, per-view r {}, views lost {}; free planes {}° \
-             apart; ratio {} / {} (render {}); residual RMS {} / {} px",
+             detected {} / {} ({:+.1} %), map r pooled {} / per view min {} median {} ({} views), \
+             count r {}, views lost {}; free planes apart {}; ratio {} / {} (render {}); residual \
+             RMS {} / {} px",
             k.camera,
             k.sigma_median_px[0],
             k.sigma_median_px[1],
@@ -328,9 +358,13 @@ pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
             k.detected[1],
             100.0 * k.detected_change,
             opt(k.map_correlation, 3),
+            opt(k.map_correlation_per_view.map(|m| m[0]), 3),
+            opt(k.map_correlation_per_view.map(|m| m[1]), 3),
+            k.map_views,
             opt(k.view_count_correlation, 3),
             k.views_lost,
-            opt(k.free_plane_angle_deg, 1),
+            k.free_plane_angle_deg
+                .map_or("—".to_owned(), |a| format!("{a:.1}°")),
             opt(k.detector_ratio[0], 3),
             opt(k.detector_ratio[1], 3),
             opt(k.replay_render_ratio, 3),

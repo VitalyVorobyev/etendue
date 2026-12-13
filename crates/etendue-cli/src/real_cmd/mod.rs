@@ -268,7 +268,7 @@ pub fn run(command: RealCommand) -> Result<()> {
             write(real::BLUR_REPORT, serde_json::to_string_pretty(&report)?)?;
             write("cell.json", serde_json::to_string_pretty(&cell)?)?;
             if let Some(replay) = replay {
-                let comparison = real::compare_replay(&run, &replay)?;
+                let comparison = real::compare_replay(&run, &replay, &options)?;
                 print_blur_comparison(&comparison);
                 write(
                     "blur_comparison.json",

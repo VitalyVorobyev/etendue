@@ -242,6 +242,17 @@ pub fn replay(
         ),
     };
     let ReplayPatch { patch, run_cover } = replay_patch(real.spec.topology, real.config.as_ref());
+    if let (Some(stated), None) = (&run_cover, cell_cover) {
+        let warning = format!(
+            "WARNING: the real run's calibration models a cover over the target ({stated}), but \
+             the cell draws none: the replay's images lack the cover's refraction, its \
+             longitudinal shift of the focus and its reflections, so their blur and detections \
+             are not the real cell's; give the cell's `surface` the run's `cover` (`etendue real \
+             blur` writes it)"
+        );
+        eprintln!("{warning}");
+        notes.push(warning);
+    }
 
     // The robot poses, as recorded or as the calibration corrected them.
     let poses = match options.robot_poses {
@@ -363,7 +374,12 @@ pub fn replay(
 
     // The render, into the dataset folder.
     let samples = options.samples.unwrap_or(cell.render.samples);
-    notes.extend(cover_samples_note(cell_cover.is_some(), samples));
+    let supersample = blur_section.map_or(1, |b| b.supersample);
+    notes.extend(cover_samples_note(
+        cell_cover.is_some(),
+        samples,
+        supersample,
+    ));
     let data = out.join("dataset");
     render::run(
         &loaded,
@@ -570,9 +586,15 @@ fn compare_blur(
         pixel_pitch_m: pitch,
         wavelength_m: cell.wavelength_nm * 1e-9,
     };
-    super::compare_runs(run, replay, fixed, &render_f_number)
-        .map_err(|e| notes.push(format!("no blur comparison with the real run: {e:#}")))
-        .ok()
+    super::compare_runs(
+        run,
+        replay,
+        fixed,
+        &render_f_number,
+        &super::BlurOptions::default(),
+    )
+    .map_err(|e| notes.push(format!("no blur comparison with the real run: {e:#}")))
+    .ok()
 }
 
 /// The board of a drawn target.

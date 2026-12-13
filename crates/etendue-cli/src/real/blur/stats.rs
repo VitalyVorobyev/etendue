@@ -1,11 +1,16 @@
 //! How good a camera's blur fit is: its residuals, its parameters' uncertainty, and whether one
 //! detector ratio holds over the camera's σ range.
 //!
-//! - The standard errors are the Gauss–Newton ones of the inliers (|r| ≤ 3 robust σ):
-//!   `s² (JᵀJ)⁻¹`, `J` the residuals' derivatives by central differences. They describe the
-//!   measurement noise only; the halves (even and odd views fitted apart) show what the model's
-//!   errors add.
-//! - The ratio over σ: in each band of measured σ the ratio alone is refitted with the rest held
+//! - The standard errors ([`Estimate::sigma`]) are the Gauss–Newton ones of the inliers
+//!   (|r| ≤ 3 robust σ): `s² (JᵀJ)⁻¹`, `J` the residuals' derivatives by central differences. They
+//!   assume independent features and carry no sandwich correction for the soft-L1 loss; a camera's
+//!   few thousand features come from a score of views, and a view's features share its pose's
+//!   errors, so they are too small. [`correlation`] is the same matrix normalised.
+//! - The view-clustered standard errors ([`Estimate::cluster_sigma`]) are a jackknife over the
+//!   views ([`view_jackknife`]): the fit repeated with each view left out, started from the full
+//!   fit. They allow for whatever a view's features share; with a score of views they are
+//!   themselves uncertain by about a sixth.
+//! - The ratio over σ: in each band of the fit's σ the ratio alone is refitted with the rest held
 //!   ([`super::fit::Data::local_k`]); a constant ratio gives the same in every band.
 
 use nalgebra::DMatrix;
@@ -13,15 +18,20 @@ use serde::{Deserialize, Serialize};
 
 use super::fit::{Data, Params};
 
-/// A value and its standard error.
+/// A value and its standard errors.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Estimate {
     pub value: f64,
-    /// Its standard error (the measurement noise only), if the fit determines it.
+    /// Its Gauss–Newton standard error on the inliers, `s² (JᵀJ)⁻¹`, if the fit determines it: the
+    /// features taken as independent, no correction for the robust loss (module docs). A lower
+    /// bound.
     pub sigma: Option<f64>,
+    /// Its view-clustered standard error, a jackknife over the views (module docs), if computed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster_sigma: Option<f64>,
 }
 
-/// One band of measured σ.
+/// One band of the fit's σ.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SigmaBand {
     /// The band of the fit's σ (px), `[low, high)`.
@@ -34,7 +44,7 @@ pub struct SigmaBand {
     pub local_ratio: f64,
 }
 
-/// The bands of measured σ the report splits a camera into (px).
+/// The bands of the fit's σ the report splits a camera into (px).
 pub const BANDS: [f64; 8] = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 99.0];
 
 /// The fewest features a band needs to be reported.
@@ -70,11 +80,12 @@ pub fn quantile(v: &[f64], p: f64) -> f64 {
     v[((v.len() - 1) as f64 * p).round() as usize]
 }
 
-fn to_vec(p: &Params) -> Vec<f64> {
+/// `p`'s parameters in the report's order: `m_p`, focus, ratio, floor, and the tilt's azimuth if
+/// it was fitted.
+#[must_use]
+pub fn to_vec(p: &Params) -> Vec<f64> {
     let mut v = vec![p.m_p, p.focus_m, p.k, p.floor_px];
-    if p.azimuth_rad != 0.0 {
-        v.push(p.azimuth_rad);
-    }
+    v.extend(p.azimuth_rad);
     v
 }
 
@@ -84,14 +95,21 @@ fn from_vec(v: &[f64]) -> Params {
         focus_m: v[1],
         k: v[2],
         floor_px: v[3],
-        azimuth_rad: v.get(4).copied().unwrap_or(0.0),
+        azimuth_rad: v.get(4).copied(),
     }
 }
 
-/// The standard errors of `p`'s parameters: `m_p`, focus, ratio, floor, and the tilt's azimuth if
-/// it was fitted.
+/// The Gauss–Newton uncertainty of a fit (module docs): each parameter's standard error, in
+/// [`to_vec`]'s order, and their correlation matrix if `JᵀJ` inverts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Uncertainty {
+    pub sigma: Vec<Option<f64>>,
+    pub correlation: Option<Vec<Vec<f64>>>,
+}
+
+/// The Gauss–Newton uncertainty of `p`'s parameters ([`to_vec`]'s order).
 #[must_use]
-pub fn standard_errors(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Vec<Option<f64>> {
+pub fn standard_errors(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Uncertainty {
     let s = robust_sigma(residuals);
     let inlier: Vec<bool> = residuals
         .iter()
@@ -99,7 +117,10 @@ pub fn standard_errors(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Vec<Op
         .collect();
     let base = to_vec(p);
     let n_p = base.len();
-    let none = vec![None; n_p];
+    let none = Uncertainty {
+        sigma: vec![None; n_p],
+        correlation: None,
+    };
     let steps: Vec<f64> = (0..n_p)
         .map(|i| match i {
             0 => 1e-4 * base[0],
@@ -144,27 +165,73 @@ pub fn standard_errors(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Vec<Op
         return none;
     }
     let s2 = ss / (n - n_p) as f64;
-    match jtj.try_inverse() {
-        Some(inv) => (0..n_p)
-            .map(|i| {
-                let v = inv[(i, i)] * s2;
-                (v.is_finite() && v >= 0.0).then(|| v.sqrt())
+    let Some(inv) = jtj.try_inverse() else {
+        return none;
+    };
+    let sigma: Vec<Option<f64>> = (0..n_p)
+        .map(|i| {
+            let v = inv[(i, i)] * s2;
+            (v.is_finite() && v >= 0.0).then(|| v.sqrt())
+        })
+        .collect();
+    let correlation = sigma.iter().all(Option::is_some).then(|| {
+        (0..n_p)
+            .map(|a| {
+                (0..n_p)
+                    .map(|b| inv[(a, b)] / (inv[(a, a)] * inv[(b, b)]).sqrt())
+                    .collect()
             })
-            .collect(),
-        None => none,
+            .collect()
+    });
+    Uncertainty { sigma, correlation }
+}
+
+/// The view-clustered standard errors of `p` ([`to_vec`]'s order): the jackknife over the views of
+/// `data`'s features, each view left out in turn and the rest refitted from `p` (the azimuth
+/// fitted if `p` fits it). `None` for a parameter with fewer than 5 views, or where a refit fails.
+#[must_use]
+pub fn view_jackknife(data: &Data<'_>, p: &Params) -> Vec<Option<f64>> {
+    let n_p = to_vec(p).len();
+    let mut views: Vec<usize> = data.features.iter().map(|f| f.view).collect();
+    views.sort_unstable();
+    views.dedup();
+    if views.len() < 5 {
+        return vec![None; n_p];
     }
+    let mut fits: Vec<Vec<f64>> = Vec::with_capacity(views.len());
+    for &v in &views {
+        let keep: Vec<usize> = (0..data.features.len())
+            .filter(|&i| data.features[i].view != v)
+            .collect();
+        let without = data.subset(&keep);
+        match without.fit_from(&p.outer(), [p.k, p.floor_px]) {
+            Some(f) => fits.push(to_vec(&f.params)),
+            None => return vec![None; n_p],
+        }
+    }
+    let g = fits.len() as f64;
+    (0..n_p)
+        .map(|i| {
+            let mean = fits.iter().map(|f| f[i]).sum::<f64>() / g;
+            let ss: f64 = fits.iter().map(|f| (f[i] - mean).powi(2)).sum();
+            Some(((g - 1.0) / g * ss).sqrt())
+        })
+        .collect()
 }
 
 /// The bands of the fit's σ with at least [`MIN_BAND`] features. They are bands of the model's σ,
 /// not the measured one: binned by the measured σ, the noise alone would put the low bands' features
 /// below the model and the high bands' above it (regression to the mean), a ratio rising with σ
 /// that is not there.
+///
+/// Also whether every band's ratio search converged.
 #[must_use]
-pub fn bands(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Vec<SigmaBand> {
+pub fn bands(data: &Data<'_>, p: &Params, residuals: &[f64]) -> (Vec<SigmaBand>, bool) {
     let Some((model, defocus)) = data.evaluate(&p.outer()) else {
-        return Vec::new();
+        return (Vec::new(), true);
     };
-    BANDS
+    let mut converged = true;
+    let bands = BANDS
         .windows(2)
         .filter_map(|w| {
             let subset: Vec<usize> = (0..data.measured.len())
@@ -184,8 +251,13 @@ pub fn bands(data: &Data<'_>, p: &Params, residuals: &[f64]) -> Vec<SigmaBand> {
                 features: subset.len(),
                 mean_residual_px: mean,
                 rms_px: rms,
-                local_ratio: data.local_k(p, &defocus, model.airy_sigma_px, &subset),
+                local_ratio: {
+                    let (k, ok) = data.local_k(p, &defocus, model.airy_sigma_px, &subset);
+                    converged &= ok;
+                    k
+                },
             })
         })
-        .collect()
+        .collect();
+    (bands, converged)
 }

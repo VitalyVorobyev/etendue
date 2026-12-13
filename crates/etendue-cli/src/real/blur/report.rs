@@ -14,7 +14,7 @@ use crate::real::replay::{CameraBlurOverride, CellBlur, CellFocus, FocusFrom};
 pub const BLUR_REPORT: &str = "blur_report.json";
 
 /// Its version.
-pub const BLUR_REPORT_VERSION: u32 = 1;
+pub const BLUR_REPORT_VERSION: u32 = 2;
 
 /// A run's blur.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -38,8 +38,28 @@ pub struct BlurReport {
     /// The calibration's robot-pose corrections, if it refined the poses.
     pub corrections: Option<Corrections>,
     pub geometry: Vec<GeometryCheck>,
+    /// The cover the calibration states and the board is seen through (thickness m, refractive
+    /// index), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<[f64; 2]>,
+    /// Whether the calibration's blur shifts are applied where detections meet projections.
+    #[serde(default)]
+    pub blur_shifts: bool,
     pub cameras: Vec<CameraBlurFit>,
+    /// The cameras without a fit (too few features, or no optics that fit them), which the
+    /// written cell leaves at its defaults.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undetermined: Vec<UndeterminedCamera>,
     pub notes: Vec<String>,
+}
+
+/// A camera the fit cannot determine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct UndeterminedCamera {
+    pub camera: String,
+    /// Its features with a blur.
+    pub features: usize,
+    pub reason: String,
 }
 
 /// One camera's fit.
@@ -57,8 +77,21 @@ pub struct CameraBlurFit {
     pub floor_sigma_px: Estimate,
     /// The azimuth the physical tilt is turned by beyond the calibrated tilt's (degrees), if
     /// fitted.
+    ///
+    /// With the calibrated projection held, the pupil magnification and this azimuth are
+    /// effective parameters of the plane of best focus, not the lens's: the projection does not
+    /// see them, only the blur does. The ratio and the f-number are exactly degenerate (only
+    /// their product enters), and the ratio trades against the pupil magnification.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilt_azimuth_deg: Option<Estimate>,
+    /// The correlation matrix of the parameters (`m_p`, focus, ratio, floor, and the azimuth if
+    /// fitted), from the Gauss–Newton covariance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correlation: Option<Vec<Vec<f64>>>,
+    /// Whether every search of the fit met its tolerance (else it stopped at its iteration cap,
+    /// and the values are where it stopped).
+    #[serde(default = "yes")]
+    pub converged: bool,
     /// Diffraction's σ (px) at the f-number.
     pub airy_sigma_px: f64,
     /// RMS and robust σ (1.4826 MAD) of `σ_model − σ_measured` (px), and the variance explained.
@@ -70,9 +103,10 @@ pub struct CameraBlurFit {
     /// The fit at the calibrated tilt (the azimuth not fitted): its RMS (px) and explained
     /// variance.
     pub calibrated_tilt: [f64; 2],
-    /// The residuals and the band-alone ratio over the measured σ.
+    /// The residuals and the band-alone ratio over the fit's σ.
     pub bands: Vec<SigmaBand>,
-    /// The fit of the even views and of the odd ones (`m_p`, focus m, ratio, floor px, azimuth °).
+    /// The fit of the even views and of the odd ones (`m_p`, focus m, ratio, floor px, azimuth °,
+    /// 0 when not fitted), each started from the full fit.
     pub halves: Vec<[f64; 5]>,
     /// The fitted lens's plane of best focus.
     pub focus_plane: FocusPlaneFit,
@@ -89,6 +123,10 @@ pub struct CameraBlurFit {
     /// What the written cell renders: the f-number, the floor σ (px) that keeps the Gaussian part,
     /// and the ratio.
     pub render: RenderBlur,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A lens's plane of best focus in the camera's projection frame.
