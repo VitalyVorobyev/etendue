@@ -18,7 +18,8 @@ use super::truth::{Truth, distortion_of, tilt_of};
 
 /// The calibration-rs release etendue is built against: the root `Cargo.toml`'s exact pin of the
 /// `vision-calibration-*` crates (`cargo xtask check-layering` checks they agree). A real run
-/// records it ([`super::RunConfig::calibration_rs`]): its detection cache is keyed by it.
+/// records it (`real.calibration_rs` in its report, `crate::real::RealSummary`): its detection
+/// cache is keyed by it.
 pub const CALIBRATION_RS: &str = "1.2.0";
 
 /// The detector settings of a manifest (`detector`, calibration-rs's `DetectorSpec`) with
