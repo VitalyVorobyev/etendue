@@ -13,13 +13,14 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the CI gates, G0.1, G2.1 and the six examples' reports on 1.1.0 (byte-identical to rc.3); R1, T1, P1, G20e and the full checks (P24a: R1 found the kept export's image root) | current |
+| Dependency bumps | [calibration_rs_1_2_0.md](calibration_rs_1_2_0.md) | the CI gates, G0.1, G2.1, G13.1 and the six examples' reports on 1.2.0 (byte-identical to 1.1.0); R1, T1, P1, G20e and the full checks; G24.4 with the distortion-aware ring-grid pass off and on | current |
+| | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the same on 1.1.0 (P24a: R1 found the kept export's image root) | superseded by 1.2.0 |
 | | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the same on 1.0.0-rc.3 | superseded by 1.1.0 |
 | | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 and 1.1.0 did not re-run |
 | | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
 | | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
-| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in p25a_rerun) |
-| | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in p25a_rerun) |
+| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_2_0) |
+| | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in calibration_rs_1_2_0) |
 | | [g2_3_generator.md](g2_3_generator.md) | G2.3 sphere generator time | current |
 | Kinematics | [g1_1_fk.md](g1_1_fk.md), [g1_2_ik.md](g1_2_ik.md), [g1_3_robot_assets.md](g1_3_robot_assets.md), [g1_4_motion.md](g1_4_motion.md) | G1.1–G1.4 | current |
 | Studio | [g2_2_perf.md](g2_2_perf.md) | G2.2 playback frame time (GPU, local) | current |
@@ -45,14 +46,14 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g25_6_blur_shift.md](g25_6_blur_shift.md) | G25.6 ideal optics through render, blur, detection and calibration: the estimated blur shift within 0.02 | current: PASS, \|c\| ≤ 0.014 (0.0027, 0.0137) |
 | | [p25a_rerun.md](p25a_rerun.md) | P25a's re-runs: G0.1, G2.1, G10.1–G10.3, G11.1–G11.3 before and after the exact circle of confusion | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
-| Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_0) |
+| Calibration | [g13_calibration.md](g13_calibration.md) | G13.1–G13.3 native calibration | current (G13.1 re-run in calibration_rs_1_2_0) |
 | | [g16_procedures.md](g16_procedures.md), [g17_sim_lab.md](g17_sim_lab.md), [g18_pose_planning.md](g18_pose_planning.md) | G16.1–G16.2, G17.1–G17.2, G18.1–G18.2 | current (re-run in calibration_rs_1_0) |
-| Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_1_0) |
-| | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14); re-run on 1.1.0 in calibration_rs_1_1_0, where `DS8` moves |
+| Real data | [p20a_r1.md](p20a_r1.md), [p20_twin.md](p20_twin.md) | R1, T1 (and T2) | current (re-run in calibration_rs_1_2_0) |
+| | [p20c_planner.md](p20c_planner.md), [p20c2_noise_model.md](p20c2_noise_model.md) | P1 | characterisation (retired 2026-11-14); re-run on 1.1.0 in calibration_rs_1_1_0, where `DS8` moves; unchanged on 1.2.0 (calibration_rs_1_2_0) |
 | | [p20d_laser.md](p20d_laser.md) | P20d laser rigs (no gate) | current; not re-run on 1.0 |
 | | [p20d2_twin_laser.md](p20d2_twin_laser.md) | T1-laser (a), (b) | frozen-rig stage pass; joint solve fails (upstream finding, open decision) |
-| | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current |
-| | [g24_4_replay_closure.md](g24_4_replay_closure.md) | G24.4 `etendue real replay` closure: a real cell rebuilt, lit, rendered and calibrated against its real calibration; the light-table and cover characterisation | revised 2026-12-12 (exactness, then closure against the pose set's noise-driven σ): exact on all; `kuka_1` and the six-camera rig (eye-in-hand; its first, eye-to-hand rows superseded) pass; the three-camera rig fails on detector bias: ring centres pulled by the lens's distortion on large rings; the coded six-camera dataset converges eye-in-hand and passes |
+| | [g20e_studio_real.md](g20e_studio_real.md) | G20e the studio's Real workspace = `etendue real twin`, bit for bit | current (re-run in calibration_rs_1_2_0) |
+| | [g24_4_replay_closure.md](g24_4_replay_closure.md) | G24.4 `etendue real replay` closure: a real cell rebuilt, lit, rendered and calibrated against its real calibration; the light-table and cover characterisation | revised 2026-12-12 (exactness, then closure against the pose set's noise-driven σ): exact on all; `kuka_1` and the six-camera rig (eye-in-hand; its first, eye-to-hand rows superseded) pass; the three-camera rig fails on detector bias: ring centres pulled by the lens's distortion on large rings; the coded six-camera dataset converges eye-in-hand and passes; re-measured on 1.2.0 (2026-12-13) with the distortion-aware pass off and on: the pull mostly gone, the three-camera rig's hand-eye rotation still over the limit, FAIL |
 | | [g24_5_cover_study.md](g24_5_cover_study.md) | G24.5 the cover study: an E-Ink target's protective cover over the light table (clear and anti-glare, the calibration's cover model, plain and coded ring grids), and render noise against the cover's physics | characterisation, no gate, on the six-camera rig's eye-in-hand truth: with the cover stated or estimated every cover calibrates as the bare target; ignored, 6–24× the hand-eye angle; a clear cover costs features in the table's mirror image; the plain ring grid is anchored wrongly in a view where the mirror image's edge crosses its anchor (3 of 10 renders), and one such image wrecks the calibration; the coded ring grid under the same cover had none and calibrated as bare |
 
 ## How to re-run
@@ -123,7 +124,7 @@ cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocap
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 
 # Real data (local; ids in the git-ignored local/datasets.toml)
-cargo install vision-calibration-cli --version =1.1.0 --locked          # vcal
+cargo install vision-calibration-cli --version =1.2.0 --locked          # vcal
 vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
 VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2
