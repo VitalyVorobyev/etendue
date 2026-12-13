@@ -18,7 +18,9 @@ use vision_calibration_dataset::TargetSpec;
 use super::cell::{BASE, TCP, replay_scene};
 use super::document::{LightTable, Noise, Placement, PlacementFrame};
 use super::poses::bake;
-use super::report::{Closure, CoverModel, ReplayCalibration, ResidualStats, handeye_errors};
+use super::report::{
+    Closure, CoverModel, ReplayCalibration, ResidualStats, handeye_errors, invariant_handeye,
+};
 use super::target::replay_target;
 
 fn params(fx: f64, aspect: f64, tilt: [f64; 2]) -> CameraParams {
@@ -335,6 +337,9 @@ fn the_closure_is_checked_without_a_cover_and_noise_only() {
         handeye: [0.001, 0.01],
         handeye_position_mm: 0.01,
         handeye_lever_m: None,
+        reference_camera: None,
+        principal_point_rotation_deg: None,
+        handeye_invariant: None,
         target: None,
         cover_thickness_m: None,
     };
@@ -345,3 +350,85 @@ fn the_closure_is_checked_without_a_cover_and_noise_only() {
     assert!(Closure::of_cell(c, CoverModel::None, false, Noise::On).is_none());
     assert!(Closure::of_cell(None, CoverModel::None, false, Noise::Off).is_none());
 }
+
+/// The closure judges the hand-eye rotation with the turn the reference camera's principal-point
+/// error implies removed: a calibration whose reference camera's `cx`, `cy` are off, its rig turned
+/// by the matching δc/f and a little more, is judged on the little more. The reference camera is
+/// the one at the rig's frame (here the second), a single camera itself.
+#[test]
+fn the_closure_judges_the_principal_point_invariant_rotation() {
+    let truth: Vec<TwinCamera> = cameras().into_iter().rev().collect();
+    assert_eq!(truth[1].id, "cam0");
+    let (dcx, dcy) = (0.4, -0.3);
+    let mut estimate = truth.clone();
+    estimate[1].params.intrinsics.cx += dcx;
+    estimate[1].params.intrinsics.cy += dcy;
+    // A principal-point error on the other camera turns nothing.
+    estimate[0].params.intrinsics.cx += 2.0;
+    let k = &truth[1].params.intrinsics;
+    let omega = Vector3::new(dcy / k.fy, -dcx / k.fx, 0.0);
+    assert!(omega.norm().to_degrees() > CLOSURE_DEG);
+    let eta = Vector3::new(0.0, 0.0, 0.004_f64.to_radians());
+    let truth_pose = pose(0.1, -0.2, 0.3, [0.4, -0.3, 1.2]);
+    let turn = |w: Vector3<f64>| Isometry3::rotation(w);
+    for eye_to_hand in [true, false] {
+        let estimate_pose = if eye_to_hand {
+            turn(omega) * turn(eta) * truth_pose
+        } else {
+            truth_pose * (turn(omega) * turn(eta)).inverse()
+        };
+        let (e, t) = (
+            handeye(eye_to_hand, estimate_pose),
+            handeye(eye_to_hand, truth_pose),
+        );
+        let (reference, rotation_deg, [deg, mm]) =
+            invariant_handeye(&estimate, Some(&e), &truth, Some(&t))
+                .unwrap()
+                .unwrap();
+        assert_eq!(reference, "cam0");
+        assert!((rotation_deg - omega.norm().to_degrees()).abs() < 1e-12);
+        assert!((deg - 0.004).abs() < 1e-9, "{deg}");
+        let raw = handeye_errors(Some(&e), Some(&t), false).unwrap();
+        assert!(raw.handeye[0] > CLOSURE_DEG);
+        let calibration = |invariant: [f64; 2]| ReplayCalibration {
+            residuals: ResidualStats {
+                count: 1,
+                mean_px: 0.0,
+                rms_px: 0.01,
+                rms_axis_px: 0.01 / std::f64::consts::SQRT_2,
+            },
+            cameras: Vec::new(),
+            handeye: [raw.handeye[0], 0.01],
+            handeye_position_mm: raw.position_mm,
+            handeye_lever_m: raw.lever_m,
+            reference_camera: Some(reference.clone()),
+            principal_point_rotation_deg: Some(rotation_deg),
+            handeye_invariant: Some(invariant),
+            target: None,
+            cover_thickness_m: None,
+        };
+        let c = Closure::of(&calibration([deg, mm]));
+        assert!(c.pass, "{c:?}");
+        assert_eq!(c.handeye_invariant_deg, Some(deg));
+        assert!(!Closure::of(&calibration([0.011, mm])).pass);
+        // Without a reference camera the raw rotation is judged.
+        let mut none = calibration([deg, mm]);
+        none.handeye_invariant = None;
+        assert!(!Closure::of(&none).pass);
+    }
+    // A single camera is its own reference camera; no camera at the rig's frame, none.
+    let one = &truth[1..];
+    let h = handeye(true, truth_pose);
+    let single = invariant_handeye(one, Some(&h), one, Some(&h))
+        .unwrap()
+        .unwrap();
+    assert_eq!(single.0, "cam0");
+    assert!(single.1 == 0.0 && single.2[0] < 1e-12, "{single:?}");
+    assert!(
+        invariant_handeye(&truth[..1], Some(&h), &truth[..1], Some(&h))
+            .unwrap()
+            .is_none()
+    );
+}
+
+const CLOSURE_DEG: f64 = super::report::CLOSURE_HANDEYE_DEG;

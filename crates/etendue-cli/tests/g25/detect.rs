@@ -55,10 +55,13 @@ impl MeanFeature {
     }
 }
 
-fn median(v: &mut [f64]) -> f64 {
+/// The median (NaN of none).
+pub fn median(v: &mut [f64]) -> f64 {
     v.sort_by(f64::total_cmp);
     let n = v.len();
-    if n % 2 == 1 {
+    if n == 0 {
+        f64::NAN
+    } else if n % 2 == 1 {
         v[n / 2]
     } else {
         0.5 * (v[n / 2 - 1] + v[n / 2])

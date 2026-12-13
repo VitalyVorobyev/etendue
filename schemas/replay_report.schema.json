@@ -517,19 +517,52 @@
       ]
     },
     "Closure": {
-      "description": "Gate G24.4: replay closure with no cover and a noise-free linear sensor.",
+      "description": "Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the\nreprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant\nhand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no\nreference camera).",
       "type": "object",
       "properties": {
         "handeye_deg": {
+          "description": "The hand-eye's rotation error, degrees, as calibrated: reported, not judged when\n`handeye_invariant_deg` is given.",
           "type": "number",
           "format": "double"
         },
+        "handeye_invariant_deg": {
+          "description": "The hand-eye's rotation error with the turn the reference camera's principal-point error\nimplies removed, degrees: judged.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "handeye_invariant_mm": {
+          "description": "The hand-eye's translation error with that turn removed, mm: reported, not judged.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "handeye_mm": {
+          "description": "The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.",
           "type": "number",
+          "format": "double"
+        },
+        "handeye_position_mm": {
+          "description": "The rig's position error, mm, free of the rotation's lever arm\n([`ReplayCalibration::handeye_position_mm`]): reported, not judged.",
+          "type": [
+            "number",
+            "null"
+          ],
           "format": "double"
         },
         "pass": {
           "type": "boolean"
+        },
+        "reference_camera": {
+          "description": "The rig's reference camera ([`ReplayCalibration::reference_camera`]).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "reprojection_rms_px": {
           "type": "number",
@@ -1912,6 +1945,19 @@
           "maxItems": 2,
           "minItems": 2
         },
+        "handeye_invariant": {
+          "description": "The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate\n(a first-order correction): its angle is the principal-point-invariant rotation error\nthe closure judges; its distance, eye-to-hand, the gated translation without the turn's\nshare (not judged).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
         "handeye_lever_m": {
           "description": "Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s\ndistance.",
           "type": [
@@ -1924,6 +1970,21 @@
           "description": "The rig's position error, mm, free of the hand-eye rotation's lever arm: eye-in-hand\n`gripper_se3_rig`'s translation (`handeye`'s distance), eye-to-hand `base_se3_rig`'s.",
           "type": "number",
           "format": "double"
+        },
+        "principal_point_rotation_deg": {
+          "description": "The turn (degrees) the reference camera's principal-point error implies:\n`|(δcy/fy, −δcx/fx)|`, δc estimate − truth, f the truth's.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "reference_camera": {
+          "description": "The rig's reference camera, whose frame is the rig's (its `cam_se3_rig` the identity in the\ntruth; a single camera itself). Absent when no camera's frame is the rig's, and in reports\nwritten before the closure's rotation was judged on `handeye_invariant`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "residuals": {
           "$ref": "#/$defs/ResidualStats"

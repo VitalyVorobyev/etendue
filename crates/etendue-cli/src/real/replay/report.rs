@@ -15,12 +15,16 @@
 //! - an estimated cover's thickness against the cell's.
 //!
 //! [`Closure`] is gate G24.4's check, made when the replay has neither a cover nor sensor noise
-//! ([`Closure::of_cell`]); its hand-eye distance is `handeye`'s (`rig_se3_base`'s eye-to-hand).
+//! ([`Closure::of_cell`]); its hand-eye distance is `handeye`'s (`rig_se3_base`'s eye-to-hand),
+//! its hand-eye rotation the principal-point-invariant one (`handeye_invariant`'s: the hand-eye
+//! rotation error with the turn the reference camera's principal-point error implies removed,
+//! [`super::principal_point`]).
 
 use anyhow::{Result, bail};
 use etendue_scene::OpticsSpec;
 use etendue_synth::dataset::GtHandeye;
 use etendue_synth::photometry::ResolvedExposure;
+use etendue_synth::twin::TwinCamera;
 use nalgebra::Isometry3;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +32,7 @@ use serde_json::Value;
 
 use super::document::{Noise, PhotometricCell};
 use super::poses::StationGeometry;
+use super::principal_point;
 use crate::calibrate::{Residuals, Workflow, difference};
 use crate::real::twin::Calibrated;
 
@@ -187,6 +192,21 @@ pub struct ReplayCalibration {
     /// Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s
     /// distance.
     pub handeye_lever_m: Option<f64>,
+    /// The rig's reference camera, whose frame is the rig's (its `cam_se3_rig` the identity in the
+    /// truth; a single camera itself). Absent when no camera's frame is the rig's, and in reports
+    /// written before the closure's rotation was judged on `handeye_invariant`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_camera: Option<String>,
+    /// The turn (degrees) the reference camera's principal-point error implies:
+    /// `|(δcy/fy, −δcx/fx)|`, δc estimate − truth, f the truth's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal_point_rotation_deg: Option<f64>,
+    /// The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate
+    /// (a first-order correction): its angle is the principal-point-invariant rotation error
+    /// the closure judges; its distance, eye-to-hand, the gated translation without the turn's
+    /// share (not judged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handeye_invariant: Option<[f64; 2]>,
     /// Target pose error: degrees, mm (as captured only).
     pub target: Option<[f64; 2]>,
     /// An estimated cover's thickness, metres, and the cell's.
@@ -208,13 +228,33 @@ pub struct CameraErrors {
     pub extrinsics: [f64; 2],
 }
 
-/// Gate G24.4: replay closure with no cover and a noise-free linear sensor.
+/// Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
+/// reprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant
+/// hand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no
+/// reference camera).
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Closure {
     pub reprojection_rms_px: f64,
+    /// The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.
     pub handeye_mm: f64,
+    /// The hand-eye's rotation error, degrees, as calibrated: reported, not judged when
+    /// `handeye_invariant_deg` is given.
     pub handeye_deg: f64,
+    /// The rig's reference camera ([`ReplayCalibration::reference_camera`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_camera: Option<String>,
+    /// The hand-eye's rotation error with the turn the reference camera's principal-point error
+    /// implies removed, degrees: judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handeye_invariant_deg: Option<f64>,
+    /// The hand-eye's translation error with that turn removed, mm: reported, not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handeye_invariant_mm: Option<f64>,
+    /// The rig's position error, mm, free of the rotation's lever arm
+    /// ([`ReplayCalibration::handeye_position_mm`]): reported, not judged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handeye_position_mm: Option<f64>,
     pub pass: bool,
 }
 
@@ -236,13 +276,19 @@ impl Closure {
     #[must_use]
     pub fn of(c: &ReplayCalibration) -> Self {
         let [deg, mm] = c.handeye;
+        let invariant = c.handeye_invariant;
+        let judged_deg = invariant.map_or(deg, |[d, _]| d);
         Self {
             reprojection_rms_px: c.residuals.rms_px,
             handeye_mm: mm,
             handeye_deg: deg,
+            reference_camera: c.reference_camera.clone(),
+            handeye_invariant_deg: invariant.map(|[d, _]| d),
+            handeye_invariant_mm: invariant.map(|[_, m]| m),
+            handeye_position_mm: Some(c.handeye_position_mm),
             pass: c.residuals.rms_px <= CLOSURE_REPROJECTION_RMS_PX
                 && mm <= CLOSURE_HANDEYE_MM
-                && deg <= CLOSURE_HANDEYE_DEG,
+                && judged_deg <= CLOSURE_HANDEYE_DEG,
         }
     }
 }
@@ -293,15 +339,57 @@ pub fn compare(
         truth.handeye.as_ref(),
         same_target,
     )?;
+    let invariant = invariant_handeye(
+        &estimate.cameras,
+        estimate.handeye.as_ref(),
+        &truth.cameras,
+        truth.handeye.as_ref(),
+    )?;
     Ok(ReplayCalibration {
         residuals,
         cameras,
         handeye,
         handeye_position_mm: position_mm,
         handeye_lever_m: lever_m,
+        reference_camera: invariant.as_ref().map(|i| i.0.clone()),
+        principal_point_rotation_deg: invariant.as_ref().map(|i| i.1),
+        handeye_invariant: invariant.map(|i| i.2),
         target,
         cover_thickness_m,
     })
+}
+
+/// The reference camera (of the truth's cameras), the turn its principal-point error implies
+/// (degrees) and the hand-eye error (degrees, mm) with that turn removed
+/// ([`super::principal_point`]); `None` without a hand-eye or a reference camera. The cameras
+/// are in the same order on both sides.
+///
+/// # Errors
+///
+/// Hand-eyes of different kinds ([`handeye_errors`]).
+pub(super) fn invariant_handeye(
+    estimate: &[TwinCamera],
+    estimate_handeye: Option<&GtHandeye>,
+    truth: &[TwinCamera],
+    truth_handeye: Option<&GtHandeye>,
+) -> Result<Option<(String, f64, [f64; 2])>> {
+    let reference = principal_point::reference_camera(truth.iter().map(|c| &c.cam_se3_rig));
+    let (Some(k), Some(e), Some(t)) = (reference, estimate_handeye, truth_handeye) else {
+        return Ok(None);
+    };
+    let (Some(ce), Some(ct)) = (estimate.get(k), truth.get(k)) else {
+        return Ok(None);
+    };
+    let (ke, kt) = (&ce.params.intrinsics, &ct.params.intrinsics);
+    let omega =
+        principal_point::principal_point_rotation([ke.cx - kt.cx, ke.cy - kt.cy], [kt.fx, kt.fy]);
+    let turned = principal_point::without_rotation(e, &omega);
+    let errors = handeye_errors(Some(&turned), Some(t), false)?;
+    Ok(Some((
+        ct.id.clone(),
+        omega.norm().to_degrees(),
+        errors.handeye,
+    )))
 }
 
 /// A hand-eye's errors ([`ReplayCalibration`]).
