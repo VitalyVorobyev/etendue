@@ -290,4 +290,6 @@ waits for PR 2's blur fit and the owner's decision.
   0.1523 px), hand-eye 0.0829 mm and 0.0014°; the sharp replay's closure is 0.0977 px. Against
   G24.4's closure criterion (≤ 0.1 px, set for sharp images) the blurred replay is 0.0016 px over.
   It took 7 min 48 s against 1 min 36 s without the blur (the Blender render at 2× included),
-  before the operator's speed-up above.
+  before the operator's speed-up above. At the default 4× (`6a9dfc8`) it closes at **0.1057 px**,
+  hand-eye 0.0879 mm and 0.0016°, all 14 280 features detected (detection RMS 0.1060 px), in
+  17 min 22 s (the Blender render at 4× included).
