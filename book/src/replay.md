@@ -190,13 +190,16 @@ noise): on a three-camera rig with rings of about 20 and 13 px outer radius in t
 focal-length error falls from 0.90 to 0.17 px and from 0.37 to 0.08 px, and the hand-eye
 translation error from 0.27 to 0.06 mm.
 
-On etendue's rendered closure replays of the same rig (a lens with k1 about −0.36, eight views),
-the ring centres come from 0.082–0.089 px to 0.026–0.027 px of their truth with the large rings
-and from 0.042–0.046 px to 0.021–0.022 px with the small ones, and 4–6 % more rings are found.
-The worst focal-length error falls from 0.82 to 0.20 px (0.42 to 0.16 px), and the rig's position
-in the robot base from 0.24 to 0.036 mm (0.13 to 0.032 mm). The hand-eye rotation does not
-improve: 0.017° and 0.015° from the truth, over the closure's 0.01°. The calibration takes three
-and a half to five times as long.
+On etendue's rendered closure replays of a real three-camera rig (a lens with k1 about −0.36,
+eight views, rings of about 20 and 13 px outer radius), the ring centres come from 0.082–0.089 px
+to 0.026–0.027 px of their truth with the large rings and from 0.042–0.046 px to 0.021–0.022 px
+with the small ones, and 4–6 % more rings are found. The worst focal-length error falls from 0.82
+to 0.20 px (0.42 to 0.16 px), and the rig's position in the robot base from 0.24 to 0.036 mm
+(0.13 to 0.032 mm). The hand-eye rotation does not close: 0.017° and 0.015° from the truth, over
+the closure's 0.01°. On a six-camera rig with tilted sensors and a coded ring grid the detections
+go from 0.059–0.063 to 0.021–0.022 px, the focal lengths' error from 0.46 to 0.08 px and the
+hand-eye translation from 0.067 to 0.014 mm, and the closure passes either way. The calibration
+takes three and a half to five and a half times as long.
 
 ## Covers
 

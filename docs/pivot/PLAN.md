@@ -70,7 +70,9 @@ under light it did not have.
     same rendered closure images: the ring centres 0.082–0.089 → 0.026–0.027 px (large) and
     0.042–0.046 → 0.021–0.022 px (small) of their truth, focal lengths 0.82 → 0.20 px and 0.42 →
     0.16 px, rig position 0.24 → 0.036 mm and 0.13 → 0.032 mm; the hand-eye rotation stays over
-    the limit (0.0167°, 0.0149°): (ii) still FAIL on both. 3.7–5.1× the calibration's run time.
+    the limit (0.0167°, 0.0149°): (ii) still FAIL on both. The six-camera coded dataset: 0.059–0.063
+    → 0.021–0.022 px, focal lengths 0.46 → 0.08 px, hand-eye 0.067 mm, 0.0039° → 0.014 mm,
+    0.0066°: PASS both ways. 3.7–5.4× the calibration's run time.
   - **Open items from P26a:**
     - The non-radial detection error left through the lens on renders (0.011 px tangential RMS,
       0.002 px on ideal images of the same views) and the hand-eye rotation it leaves: cause not

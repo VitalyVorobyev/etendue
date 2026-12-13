@@ -232,6 +232,37 @@ about 40 on 12 cores): the run times are of a loaded machine.
 - **Run time**: the calibration with the option takes 3.7 and 5.1 times as long (fresh
   detection both ways), near calibration-rs's "about four times".
 
+**The six-camera tilted rig, coded ring grid (eye-in-hand)**, the same way: the real run
+calibrated again on 1.2.0 (its configuration changes and device spec; Scheimpflug sensors, the
+stated cover, which the replay replaces with none), replayed in the closure cell, the same images
+calibrated off and on. Its real run moves a little on 1.2.0: 14 954 points, mean residual
+0.1333 px, against 14 988 and 0.1339 px on 1.1.0 (verdict warn on both). σ_t, σ_r are the
+record's: 0.0004 mm, 0.00062°. Measured on `d569a71`, the machine nearly idle by then.
+
+| | 1.1.0 | 1.2.0 off | 1.2.0 on |
+|---|---|---|---|
+| features detected / expected | 21 343 / 25 217 | 21 352 / 25 217 | 23 000 / 25 217 |
+| detections against true pixels, RMS | 0.059–0.062 px | 0.059–0.063 px | 0.021–0.022 px |
+| their mean radial offset | — | −0.046 to −0.049 px | −0.010 to −0.012 px |
+| tangential RMS | — | 0.014–0.016 px | 0.013–0.014 px |
+| reprojection RMS (per axis) | 0.0178 (0.0126) px | 0.0179 (0.0127) px | 0.0168 (0.0119) px |
+| `fx`, `fy` | 0.442 px | 0.456 px | 0.084 px |
+| `cx`, `cy` | 0.372 px | 0.365 px | 0.194 px |
+| `k1`, `k2` | 4.6e-3 | 5.9e-3 | 3.5e-3 |
+| tilt | 0.0079° | 0.0081° | 0.0041° |
+| camera in the rig | 0.021°, 0.067 mm | 0.021°, 0.066 mm | 0.015°, 0.022 mm |
+| hand-eye (gated) | 0.0037°, 0.066 mm | 0.0039°, 0.067 mm | 0.0066°, 0.014 mm |
+| target pose | 0.0006°, 0.020 mm | 0.0007°, 0.019 mm | 0.0002°, 0.0005 mm |
+| error / σ (t, r) | 165, 6.0 | 169, 6.3 | 36, 11 |
+| first pass: cameras through the lens, fallbacks | — | — | 6 of 6, none |
+| calibration run time | — | 293 s | 1 581 s (5.4×) |
+| (ii) | PASS (on the floor) | **PASS** (on the floor) | **PASS** (on the floor) |
+
+With the option the coded grid's bias, which note 3 left uninvestigated, turns out to be mostly
+the same radial pull (−0.047 to −0.011 px mean), and its focal lengths' error falls fivefold.
+As on the three-camera rig, the hand-eye translation improves and the rotation does not
+(0.0039° to 0.0066°), here still under the floor.
+
 ## Characterisation: the six-camera rig over the light table (no gate)
 
 **Superseded** by the cover study ([g24_5_cover_study.md](g24_5_cover_study.md)), which

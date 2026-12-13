@@ -91,10 +91,12 @@ moves an analytic example.
 | G13.1 native rows = the wheel's (1.2.0) | max \|Δ\| 2.2e-13, 1.6e-13 (`--camera`), 5.6e-13 (laser), 1.1e-12 (laser_scheimpflug) | 2.2e-13, 1.6e-13, 5.6e-13, 1.1e-12 | PASS |
 | G24.4 three-camera rig, large rings (ii) | FAIL (0.293 mm, 0.0081°) | off FAIL (0.292 mm, 0.0077°); distortion-aware FAIL (0.123 mm, 0.0167°) | FAIL |
 | G24.4 three-camera rig, small rings (ii) | FAIL (0.059 mm, 0.0181°) | off FAIL (0.059 mm, 0.0181°); distortion-aware FAIL (0.020 mm, 0.0149°) | FAIL |
+| G24.4 six-camera tilted rig, coded ring grid (ii) | PASS (0.066 mm, 0.0037°) | off PASS (0.067 mm, 0.0039°); distortion-aware PASS (0.014 mm, 0.0066°) | PASS |
 
 The real-data numbers are aggregates of the public datasets. The real calibrations of the
 three-camera rig's two targets are the same on 1.2.0 as on 1.1.0 in every number (the export's
-image root aside). G24.4's full rows, off and on, with the run times:
+image root aside); the six-camera tilted rig's coded dataset moves a little (14 954 points, mean
+0.1333 px, against 14 988 and 0.1339 px). G24.4's full rows, off and on, with the run times:
 [g24_4_replay_closure.md](g24_4_replay_closure.md#2026-12-13-calibration-rs-120-the-distortion-aware-ring-grid-pass-off-and-on).
 
 T2 (printed by T1) reads as on 1.1.0: `kuka_1`'s real σ / twin std 1.51–1.78 and the
