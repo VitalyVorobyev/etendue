@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "blur": {
-      "description": "The replay's blur and detections against the real run's (gate G25.5), when the real run\nmeasured its blur and the replay calibrated.",
+      "description": "The replay's blur and detections against the real run's (gate G25.5), when the real run\nmeasured its blur: read against the replay's truth, whether or not its calibration\nsucceeded.",
       "anyOf": [
         {
           "$ref": "#/$defs/BlurComparison"
@@ -266,7 +266,7 @@
           "format": "double"
         },
         "detector_ratio": {
-          "description": "The detector ratio each run's fit needs at [`BlurComparison::f_number`].",
+          "description": "The detector ratio each run's fit needs at [`BlurComparison::f_number`] (`None` where the\nrun does not determine the camera's defocus).",
           "type": "array",
           "items": {
             "type": [
@@ -279,7 +279,7 @@
           "minItems": 2
         },
         "free_plane_angle_deg": {
-          "description": "The angle between the planes of best focus each run's blur puts free of a lens model.",
+          "description": "The angle between the planes of best focus each run's blur puts free of a lens model\n(`None` unless both runs determine the camera's defocus).",
           "type": [
             "number",
             "null"
@@ -293,6 +293,26 @@
             "null"
           ],
           "format": "double"
+        },
+        "map_correlation_per_view": {
+          "description": "The detection maps' correlation per view, its least and its median over the views that\nhave one: a view where one run detects nothing and the other something counts as 0 (a\nview lost), one where either map is otherwise constant (all or nothing in both, or every\npoint in one) has none.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "map_views": {
+          "description": "The views [`CameraComparison::map_correlation_per_view`] is taken over.",
+          "type": "integer",
+          "format": "uint",
+          "default": 0,
+          "minimum": 0
         },
         "matched": {
           "description": "Features found with a blur in both, matched by view and board point.",
@@ -310,7 +330,7 @@
           "format": "double"
         },
         "noise_law": {
-          "description": "The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those\nresiduals.",
+          "description": "The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those\nresiduals: a straight line through binned variances. `a` is its intercept, not a variance,\nand is negative where the variance grows faster than linearly in σ² (as a replay's\ndetection error against its truth does: flat at small σ, steeper above).",
           "type": "array",
           "items": {
             "type": [
@@ -368,7 +388,7 @@
           "minItems": 2
         },
         "view_count_correlation": {
-          "description": "The correlation of the per-view detection counts.",
+          "description": "The correlation of the two runs' detection counts across the views (one count per view\nand run), not of their maps.",
           "type": [
             "number",
             "null"

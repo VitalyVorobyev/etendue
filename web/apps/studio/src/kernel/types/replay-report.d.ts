@@ -80,7 +80,8 @@ export type Workflow =
 export interface ReplayReport {
   /**
    * The replay's blur and detections against the real run's (gate G25.5), when the real run
-   * measured its blur and the replay calibrated.
+   * measured its blur: read against the replay's truth, whether or not its calibration
+   * succeeded.
    */
   blur?: BlurComparison | null;
   /**
@@ -178,14 +179,16 @@ export interface CameraComparison {
    */
   detected_change: number;
   /**
-   * The detector ratio each run's fit needs at [`BlurComparison::f_number`].
+   * The detector ratio each run's fit needs at [`BlurComparison::f_number`] (`None` where the
+   * run does not determine the camera's defocus).
    *
    * @minItems 2
    * @maxItems 2
    */
   detector_ratio: [number | null, number | null];
   /**
-   * The angle between the planes of best focus each run's blur puts free of a lens model.
+   * The angle between the planes of best focus each run's blur puts free of a lens model
+   * (`None` unless both runs determine the camera's defocus).
    */
   free_plane_angle_deg?: number | null;
   /**
@@ -193,6 +196,20 @@ export interface CameraComparison {
    * views: every point the real calibration projects inside the image.
    */
   map_correlation?: number | null;
+  /**
+   * The detection maps' correlation per view, its least and its median over the views that
+   * have one: a view where one run detects nothing and the other something counts as 0 (a
+   * view lost), one where either map is otherwise constant (all or nothing in both, or every
+   * point in one) has none.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  map_correlation_per_view?: [number, number] | null;
+  /**
+   * The views [`CameraComparison::map_correlation_per_view`] is taken over.
+   */
+  map_views?: number;
   /**
    * Features found with a blur in both, matched by view and board point.
    */
@@ -204,7 +221,9 @@ export interface CameraComparison {
   matched_rms_px: number;
   /**
    * The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
-   * residuals.
+   * residuals: a straight line through binned variances. `a` is its intercept, not a variance,
+   * and is negative where the variance grows faster than linearly in σ² (as a replay's
+   * detection error against its truth does: flat at small σ, steeper above).
    *
    * @minItems 2
    * @maxItems 2
@@ -235,7 +254,8 @@ export interface CameraComparison {
    */
   sigma_median_px: [number, number];
   /**
-   * The correlation of the per-view detection counts.
+   * The correlation of the two runs' detection counts across the views (one count per view
+   * and run), not of their maps.
    */
   view_count_correlation?: number | null;
   /**

@@ -4,6 +4,11 @@
   "description": "A run's blur.",
   "type": "object",
   "properties": {
+    "blur_shifts": {
+      "description": "Whether the calibration's blur shifts are applied where detections meet projections.",
+      "type": "boolean",
+      "default": false
+    },
     "cameras": {
       "type": "array",
       "items": {
@@ -20,6 +25,19 @@
           "type": "null"
         }
       ]
+    },
+    "cover": {
+      "description": "The cover the calibration states and the board is seen through (thickness m, refractive\nindex), if any.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "format": "double"
+      },
+      "maxItems": 2,
+      "minItems": 2
     },
     "dataset": {
       "description": "The dataset's id, else its manifest's file name.",
@@ -55,6 +73,13 @@
       "description": "The ratio the replay's own detector is taken to have on the replay's discs: the written\ncell renders each camera at the f-number that, under this ratio, gives the fitted\n`k · aperture`.",
       "type": "number",
       "format": "double"
+    },
+    "undetermined": {
+      "description": "The cameras without a fit (too few features, or no optics that fit them), which the\nwritten cell leaves at its defaults.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UndeterminedCamera"
+      }
     },
     "version": {
       "type": "integer",
@@ -102,7 +127,7 @@
           "format": "double"
         },
         "bands": {
-          "description": "The residuals and the band-alone ratio over the measured σ.",
+          "description": "The residuals and the band-alone ratio over the fit's σ.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SigmaBand"
@@ -120,6 +145,25 @@
         },
         "camera": {
           "type": "string"
+        },
+        "converged": {
+          "description": "Whether every search of the fit met its tolerance (else it stopped at its iteration cap,\nand the values are where it stopped).",
+          "type": "boolean",
+          "default": true
+        },
+        "correlation": {
+          "description": "The correlation matrix of the parameters (`m_p`, focus, ratio, floor, and the azimuth if\nfitted), from the Gauss–Newton covariance.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          }
         },
         "defocus_identified": {
           "description": "Whether the run identifies the defocus: the fit explains at least\n30 % of the variance and determines its parameters\n(`m_p`, focus and ratio each with a standard error under half its value, the floor under\nhalf a pixel). If not, the camera is in focus over the run, and the cell gives it the floor\nalone.",
@@ -171,7 +215,7 @@
           ]
         },
         "halves": {
-          "description": "The fit of the even views and of the odd ones (`m_p`, focus m, ratio, floor px, azimuth °).",
+          "description": "The fit of the even views and of the odd ones (`m_p`, focus m, ratio, floor px, azimuth °,\n0 when not fitted), each started from the full fit.",
           "type": "array",
           "items": {
             "type": "array",
@@ -218,7 +262,7 @@
           "minItems": 3
         },
         "tilt_azimuth_deg": {
-          "description": "The azimuth the physical tilt is turned by beyond the calibrated tilt's (degrees), if\nfitted.",
+          "description": "The azimuth the physical tilt is turned by beyond the calibrated tilt's (degrees), if\nfitted.\n\nWith the calibrated projection held, the pupil magnification and this azimuth are\neffective parameters of the plane of best focus, not the lens's: the projection does not\nsee them, only the blur does. The ratio and the f-number are exactly degenerate (only\ntheir product enters), and the ratio trades against the pupil magnification.",
           "anyOf": [
             {
               "$ref": "#/$defs/Estimate"
@@ -301,11 +345,19 @@
       ]
     },
     "Estimate": {
-      "description": "A value and its standard error.",
+      "description": "A value and its standard errors.",
       "type": "object",
       "properties": {
+        "cluster_sigma": {
+          "description": "Its view-clustered standard error, a jackknife over the views (module docs), if computed.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "sigma": {
-          "description": "Its standard error (the measurement noise only), if the fit determines it.",
+          "description": "Its Gauss–Newton standard error on the inliers, `s² (JᵀJ)⁻¹`, if the fit determines it: the\nfeatures taken as independent, no correction for the robust loss (module docs). A lower\nbound.",
           "type": [
             "number",
             "null"
@@ -460,7 +512,7 @@
       ]
     },
     "SigmaBand": {
-      "description": "One band of measured σ.",
+      "description": "One band of the fit's σ.",
       "type": "object",
       "properties": {
         "features": {
@@ -499,6 +551,29 @@
         "mean_residual_px",
         "rms_px",
         "local_ratio"
+      ]
+    },
+    "UndeterminedCamera": {
+      "description": "A camera the fit cannot determine.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "features": {
+          "description": "Its features with a blur.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "camera",
+        "features",
+        "reason"
       ]
     }
   }
