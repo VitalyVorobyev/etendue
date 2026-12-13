@@ -34,8 +34,11 @@ mod glare;
 mod images;
 mod patch;
 mod poses;
+mod principal_point;
 #[cfg(test)]
 mod recalibrate;
+#[cfg(test)]
+mod rejudge;
 #[cfg(test)]
 mod repeatability;
 mod report;

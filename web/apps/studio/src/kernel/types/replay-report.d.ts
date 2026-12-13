@@ -158,6 +158,16 @@ export interface ReplayCalibration {
    */
   handeye: [number, number];
   /**
+   * The hand-eye error (degrees, mm, as `handeye`) with that turn removed from the estimate
+   * (a first-order correction): its angle is the principal-point-invariant rotation error
+   * the closure judges; its distance, eye-to-hand, the gated translation without the turn's
+   * share (not judged).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  handeye_invariant?: [number, number] | null;
+  /**
    * Eye-to-hand: the truth's base-to-rig distance, metres, the lever arm of `handeye`'s
    * distance.
    */
@@ -167,6 +177,17 @@ export interface ReplayCalibration {
    * `gripper_se3_rig`'s translation (`handeye`'s distance), eye-to-hand `base_se3_rig`'s.
    */
   handeye_position_mm: number;
+  /**
+   * The turn (degrees) the reference camera's principal-point error implies:
+   * `|(δcy/fy, −δcx/fx)|`, δc estimate − truth, f the truth's.
+   */
+  principal_point_rotation_deg?: number | null;
+  /**
+   * The rig's reference camera, whose frame is the rig's (its `cam_se3_rig` the identity in the
+   * truth; a single camera itself). Absent when no camera's frame is the rig's, and in reports
+   * written before the closure's rotation was judged on `handeye_invariant`.
+   */
+  reference_camera?: string | null;
   residuals: ResidualStats;
   /**
    * Target pose error: degrees, mm (as captured only).
@@ -979,12 +1000,40 @@ export interface MarkerCircle {
   polarity: "white" | "black";
 }
 /**
- * Gate G24.4: replay closure with no cover and a noise-free linear sensor.
+ * Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
+ * reprojection RMS, the hand-eye translation (`handeye_mm`) and the principal-point-invariant
+ * hand-eye rotation (`handeye_invariant_deg`; the raw `handeye_deg` when the rig has no
+ * reference camera).
  */
 export interface Closure {
+  /**
+   * The hand-eye's rotation error, degrees, as calibrated: reported, not judged when
+   * `handeye_invariant_deg` is given.
+   */
   handeye_deg: number;
+  /**
+   * The hand-eye's rotation error with the turn the reference camera's principal-point error
+   * implies removed, degrees: judged.
+   */
+  handeye_invariant_deg?: number | null;
+  /**
+   * The hand-eye's translation error with that turn removed, mm: reported, not judged.
+   */
+  handeye_invariant_mm?: number | null;
+  /**
+   * The hand-eye's translation error, mm (`rig_se3_base`'s eye-to-hand): judged.
+   */
   handeye_mm: number;
+  /**
+   * The rig's position error, mm, free of the rotation's lever arm
+   * ([`ReplayCalibration::handeye_position_mm`]): reported, not judged.
+   */
+  handeye_position_mm?: number | null;
   pass: boolean;
+  /**
+   * The rig's reference camera ([`ReplayCalibration::reference_camera`]).
+   */
+  reference_camera?: string | null;
   reprojection_rms_px: number;
 }
 /**

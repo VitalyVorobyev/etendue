@@ -152,9 +152,17 @@ calibrate it with calibration-rs directly.
 
 With no cover and a noise-free sensor, a replay should give back its truth: the images are then
 as ideal as a render can make them, and every error is the detector's or the pipeline's. That is
-the closure check, reported with every such replay: reprojection RMS ≤ 0.1 px and hand-eye within
-0.1 mm and 0.01° of the truth. `examples/cell_closure.json` is a cell for it: a matte target
-lit by a uniform white surround (no table), a generic sensor, noise off.
+the closure check, reported with every such replay: reprojection RMS ≤ 0.1 px, the hand-eye's
+translation within 0.1 mm and its rotation within 0.01° of the truth. `examples/cell_closure.json`
+is a cell for it: a matte target lit by a uniform white surround (no table), a generic sensor,
+noise off.
+
+The rotation is judged without the turn that the reference camera's principal-point error
+implies. The rig's frame is that camera's, so an error δc in its principal point is absorbed by
+turning the whole rig by about δc/f, which the hand-eye takes; a principal point is the
+intrinsic a few views pin worst, and the turn says nothing about the hand-eye itself. The report
+gives the rotation both ways (`handeye_invariant_deg` judged, `handeye_deg` as calibrated), and
+the translation as calibrated is judged unchanged.
 
 A replay that closes tells you the cell, the detector and the calibration agree. One that does
 not points at the detector on this cell's images: the report's detection RMS against the true
