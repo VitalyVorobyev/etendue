@@ -300,14 +300,14 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
   exact only for a scene uniform across its edge.
 
 Measured against the exact image (gate G25.2: every pupil sample a homography, the target
-planar, sensors tilted up to 15°), the error is 0.27 % of the contrast at most over σ 0.5–4 px
-(0.027 % RMS) at 4× supersampling, 1.1 % at the replay's 2× and 6 % at pixel rate; the image is
-not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two images agrees within
-0.005 px only where the detector's own repeatability allows it: a plain ring grid's centres within
-0.0032 px, a chessboard's within 0.005 px up to σ 2 px but up to 0.018 px at 4 px (where noise of
-0.02 % of the contrast alone moves them 0.007 px), a coded ring grid's up to 0.4 px apart (its
-detector answers the PSF's fine shape). The detector's σ is not a constant multiple of the
-model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
+planar, sensors tilted up to 15°), the error is 0.31 % of the contrast at most over σ 0.5–4 px
+and the whole frame (0.027 % RMS) at 4× supersampling, 1.1 % at the replay's 2× and 6 % at pixel
+rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two
+images agrees within 0.005 px in most cases but not all: at 4×, chessboard corners up to 0.027 px
+apart at σ 4 px and on a 15° sensor, coded rings up to 0.016 px, and detection sets that differ by
+features the detector finds at only some dither offsets; noise of the images' RMS difference alone
+moves the same detectors' centres by up to 0.02 px. The detector's σ is not a constant multiple of
+the model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
 `docs/measurements/g25_2_blur_operator.md` in the repository.
 
 **The pixel's area.** The detector's $1/12$ px² is the pixel's own area, which the render

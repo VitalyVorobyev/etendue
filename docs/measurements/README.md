@@ -40,8 +40,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current (re-run in p25a_rerun) |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
 | | [g25_1_psf_model.md](g25_1_psf_model.md) | G25.1 the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace | current |
-| | [g25_2_blur_operator.md](g25_2_blur_operator.md) | G25.2 the production blur against the exact (pupil-sampled) image; G25.3 the detector constant per target kind; the operator's time per image | current: G25.2 FAIL on the detector criteria (images within 0.27 % of the contrast everywhere; centres: plain ring grid ≤ 0.0032 px where detected, chessboard to 0.030 px, coded ring grid to 0.44 px; untested where the plain grid is not detected), G25.3 not a constant (k 1.05–1.37); 3.4 s per 720×540 image at 2× |
-| | [g25_4_cycles_dof.md](g25_4_cycles_dof.md) | G25.4 Cycles' thin-lens depth of field against the production blur (Blender) | current: PASS, σ within 0.58 % |
+| | [g25_2_blur_operator.md](g25_2_blur_operator.md) | G25.2 the production blur against the exact (pupil-sampled) image; G25.3 the detector constant per target kind; the operator's time per image | current: G25.2 FAIL on the detector criteria in 28 of 72 cases at 4× (images within 0.31 % of the contrast over the whole frame; 1.09 % at 2×; centres to 0.016 px coded, 0.027 px chessboard, 0.006 px plain hex grid; all 72 measured), G25.3 not a constant (k 1.05–1.37; board tables within 0.6 % RMS to 5°); 0.53 s per 720×540 image at 2× |
+| | [g25_4_cycles_dof.md](g25_4_cycles_dof.md) | G25.4 Cycles' thin-lens depth of field against the production blur (Blender) | current: PASS, σ within 0.58 % (systematic, not noise) |
 | | [g25_6_blur_shift.md](g25_6_blur_shift.md) | G25.6 ideal optics through render, blur, detection and calibration: the estimated blur shift within 0.02 | current: PASS, \|c\| ≤ 0.014 (0.0027, 0.0137) |
 | | [p25a_rerun.md](p25a_rerun.md) | P25a's re-runs: G0.1, G2.1, G10.1–G10.3, G11.1–G11.3 before and after the exact circle of confusion | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
@@ -84,7 +84,8 @@ cargo test -p etendue-synth --test g3_2 -- --nocapture                        # 
 cargo run --release -p etendue-synth --example g3_1_remap                     # G3.1
 cargo test -p etendue-core --release --test rig_coverage -- --nocapture       # G11.2
 cargo test -p etendue-optics --test g25_1_psf_model -- --nocapture            # G25.1
-cargo test --release -p etendue-cli --test g25_2_blur -- --ignored --nocapture --test-threads 1   # G25.2, G25.3
+cargo test --release -p etendue-cli --test g25_2_blur -- --ignored --nocapture --test-threads 1   # G25.2
+cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocapture --test-threads 1   # G25.3
 cargo test --release -p etendue-cli --test g25_6_blur_shift -- --ignored --nocapture # G25.6
 cargo test --release -p etendue-cli --test g25_time -- --ignored --nocapture       # P25b blur time per image
 cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)

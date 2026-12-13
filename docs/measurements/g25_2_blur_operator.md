@@ -7,20 +7,23 @@
   0.005 px**; **identical detection sets**.
 - **Gate G25.3**: `k = σ_det / σ_model` per target kind, its mean and spread over σ; a constant if
   stable within **±0.02**, otherwise the curve and a proposal for carrying it.
-- **Result.** **G25.2: FAIL on the detector criteria, the image criterion passes in every case.**
-  The production images are within **0.27 % of the contrast** of the exact ones in all 72 cases
-  (0.027 % RMS at worst) at the gate's 4× supersampling, and as a whole picture they are not
-  shifted (least-squares shift ≤ 0.0011 px). What calibration-rs's detectors make of them passes
-  for the plain ring grid wherever it detects (12 of 24 cases; it finds nothing in the other 12,
-  most of them at 15°), and fails for the chessboard in 12 of 24 cases (centres up to 0.030 px,
-  median per case ≤ 0.0046 px) and for the coded ring grid in 21 of 24 (centres up to 0.44 px,
-  detection sets differing in 12, σ up to 3.15 % apart). The detectors move centres by up to
-  0.016 px when ±0.02 % of the contrast of noise is added to the exact image: the 0.005 px
-  criterion is at or below their own floor in those cases. Measured values below; the gate is
-  not relaxed. **G25.3: not a constant** for any target kind (k from 1.05–1.07 at σ 0.5 px to
-  1.12–1.37 at 4 px); the curves and a proposal below.
-- Measured 2026-12-12 on branch `p25b/image-blur` at `0b0b12e`, calibration-rs 1.1.0, Apple M4
-  Pro, release build, 5 302 s for both gates.
+- **Result (re-measured after the review of PR #112).** **G25.2: FAIL on the detector criteria
+  in 28 of 72 cases at the gate's 4×; the image criterion passes in all 72** (0.31 % of the
+  contrast at worst over the whole frame, borders included, 0.027 % RMS). At the replay's 2× the
+  image criterion fails (1.09 %). All 72 cases are measured (the plain ring grid on a hexagonal
+  lattice; on the rectangular one 12 cases had no features). With the frame's margin and a
+  converged reference, the coded ring grid's centres are within 0.0163 px (0.44 px at the first
+  run) and the chessboard's within 0.0265 px; the failures are set differences of marginal
+  features, centres at σ 4 px and at 15°, and σ on the hexagonal grid at 15°. Beside the gate:
+  without unstable and marginal features the sets are identical everywhere at 4×; the centres'
+  translation is ≤ 0.0033 px and their affine residual ≤ 0.0067 px RMS, against a noise floor of
+  ≤ 0.0042 px and ≤ 0.0059 px. **G25.3: not a constant** for any target kind (k from 1.05–1.07 at
+  σ 0.5 px to 1.12–1.37 at 4 px); defocus-only tables for the boards predict the detector's σ
+  within 0.6 % RMS up to 5° of tilt, 2–5 % RMS at 15°. The gates are not relaxed; their
+  restatement is the owner's decision.
+- Measured 2026-12-13 on branch `p25b/image-blur` at `f8b1f05` (G25.2, 7 992 s; G25.3, 4 327 s,
+  run alongside), calibration-rs 1.1.0, Apple M4 Pro, release build. The first run (at `0b0b12e`,
+  before the review) is superseded; its numbers are quoted where they explain a change.
 
 ## Procedure
 
@@ -76,75 +79,187 @@ cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocaptu
 
 ## G25.2 results
 
-Image differences, the largest over all cases of a σ (% of the contrast; the gate's 4× in bold):
+Image differences, the largest over all 72 cases of a σ, over the pixels whose σ is 0.5–4 px
+(the whole frame), % of the contrast (the gate's 4× in bold):
 
-| supersampling | σ 0.5 px | σ 1 px | σ 2 px | σ 4 px | RMS, worst case |
-|---|---|---|---|---|---|
-| 1 (pixel rate) | 6.0 | 5.5 | 5.7 | 5.4 | 0.64 |
-| 2 (the replay's) | 1.08 | 1.09 | 0.98 | 0.63 | 0.096 |
-| **4 (the gate's)** | **≤ 0.27 over all σ** | | | | **0.027** |
+| supersampling | σ 0.5 px | σ 1 px | σ 2 px | σ 4 px | RMS, worst case | every pixel, any σ |
+|---|---|---|---|---|---|---|
+| 1 (pixel rate) | 6.0 | 5.5 | 6.0 | 5.4 | 0.63 | |
+| 2 (the replay's) | **1.09** | 1.08 | 0.97 | 0.64 | 0.092 | 2.7 |
+| **4 (the gate's)** | **0.31** | **0.28** | **0.25** | **0.28** | **0.027** | 0.58 |
 
-At 2× the operator is 0.6–1.1 % of the contrast off, worst at the sharpest sources: it meets the
-0.5 % image criterion at 4× only. The replay's default stays 2× for its time (below), with that
-error; a cell can ask for 4 (`supersample`).
+**At 2× the image criterion fails** (1.09 % against 0.5 %, worst at the sharpest sources); at 4×
+it passes in every case, over the whole frame (0.31 %; over every pixel whatever its σ, 0.58 %).
+As a whole picture the production image is not shifted (least-squares shift ≤ 0.0008 px at both
+scales). The replay's default stays 2× for its time (below), with that error; a cell can ask for 4
+(`supersample`).
 
-Per target, the 4× images:
+Per target, **(i) the gate as approved**:
 
-| target | cases tested | pass | image max | centres: worst / worst median / cases ≤ 0.005 px | σ, worst | sets identical | detector floor, worst |
+| target | scale | cases tested | pass | image max | sets identical | centres: worst / worst median / cases ≤ 0.005 px | σ, worst |
 |---|---|---|---|---|---|---|---|
-| plain ring grid | 12 of 24 | 12 | 0.23 % | 0.0032 / 0.0011 px / 12 | 0.80 % | 12 | 0.0026 px |
-| coded ring grid | 24 | 3 | 0.26 % | 0.44 / 0.018 px / 3 | 3.15 % | 12 | 0.016 px |
-| chessboard | 24 | 12 | 0.27 % | 0.030 / 0.0046 px / 12 | 0.33 % | 24 | 0.0092 px |
+| plain ring grid (hex) | 2× | 24 | 8 | 0.79 % | 21 | 0.0116 / 0.0017 px / 21 | 3.66 % |
+| coded ring grid | 2× | 24 | 4 | 1.09 % | 16 | 0.0141 / 0.0051 px / 18 | 2.98 % |
+| chessboard | 2× | 24 | 4 | 1.08 % | 24 | 0.0265 / 0.0048 px / 8 | 2.72 % |
+| plain ring grid (hex) | **4×** | 24 | **17** | 0.28 % | 20 | 0.0060 / 0.0018 px / 22 | 4.05 % |
+| coded ring grid | **4×** | 24 | **13** | 0.31 % | 17 | 0.0163 / 0.0056 px / 18 | 2.61 % |
+| chessboard | **4×** | 24 | **14** | 0.27 % | 24 | 0.0265 / 0.0050 px / 14 | 0.58 % |
 
-- **The plain ring grid** is not detected at 15° at all, nor in four cases at 5° (σ 0.5 and 1 far,
-  1 and 4 near), in either image: those 12 cases measure nothing. Where it is, every criterion
-  passes (centres ≤ 0.0032 px).
-- **The chessboard**: at σ 4 px all six cases fail with 9–22 of 48 corners beyond 0.005 px
-  (worst 0.009–0.018 px, median 0.0023–0.0046 px), where the detector's floor is 0.0036–0.0072 px;
-  at σ 0.5–1 px four tilted cases fail on a single corner each (worst 0.030 px, 5°, σ 0.5 px), and
-  at 15°, σ 2 px, on 8 and 6 corners (worst 0.013 and 0.017 px); the medians of all these cases
-  are within 0.0019 px. Sets identical and σ within 0.33 % everywhere.
-- **The coded ring grid**: untilted, 0.0011–0.0041 px at σ 0.5–1 far and 4 far; elsewhere
-  0.007–0.13 px at 0°, and 0.011–0.44 px at 5° and 15°, with detection sets that differ by one to
-  three rings and σ up to 3.15 % apart. At 0°, σ 0.5 px near, every ring moves by 0.012 px the same
-  way (+0.0085, +0.0079) while the images agree to 0.15 % and are not shifted (3·10⁻⁵ px), and its
-  floor there is 0.0001 px: the detector answers this particular difference, not noise. That case
-  was taken further: refining the production image (8× supersampling, nodes every 0.25 sub-pixel,
-  image difference down to 0.047 %) leaves the 0.012 px; drawing both with a uniformly filled
-  pupil leaves 0.011 px; halfway between the two images the centres move half as far. The coded
-  detector's centre depends on the PSF's fine shape at a level the image metric does not see.
+**G25.2: FAIL at 4× on the detector criteria in 28 of 72 cases** (7 plain, 11 coded, 10
+chessboard); the image criterion passes in all 72. All 72 cases are measured (both images yield
+features in every one).
 
-So the operator reproduces the exact image to the gate's image criterion everywhere, and a
-chessboard's or a plain ring grid's features through calibration-rs within 0.005 px where the
-detector's own repeatability allows it; the coded ring grid's detector does not resolve the gate.
+**(ii) Without the exact image's unstable and marginal features** (counts summed over the 24
+cases of a target; no verdict):
+
+| target | scale | unstable | marginal | sets identical | centres: worst / cases ≤ 0.005 px | σ, worst | cases meeting every detection criterion |
+|---|---|---|---|---|---|---|---|
+| plain ring grid (hex) | 2× | 5 | 43 | 24 | 0.0060 px / 22 | 3.66 % | 21 |
+| coded ring grid | 2× | 77 | 40 | 22 | 0.0141 px / 18 | 2.98 % | 15 |
+| chessboard | 2× | 3 | 0 | 24 | 0.0265 px / 8 | 2.72 % | 6 |
+| plain ring grid (hex) | 4× | 5 | 43 | 24 | 0.0060 px / 22 | 4.05 % | 20 |
+| coded ring grid | 4× | 77 | 40 | 24 | 0.0163 px / 18 | 2.61 % | 18 |
+| chessboard | 4× | 3 | 0 | 24 | 0.0265 px / 14 | 0.58 % | 14 |
+
+The sets' differences are all marginal features: without them the sets are identical in every
+case at 4×. The coded grid's unstable features are whole cases (e.g. all 24 rings at 0°, far,
+σ 0.5 px), where its centres take one of two values across the dithers in both images alike; their
+centres agree within 0.0002 px there.
+
+**(iii) The centre differences as a translation and an affine map**, beside the detector's floor
+(the exact image with noise of the production image's RMS difference, two seeds); the largest
+over a target's cases (no verdict):
+
+| target | scale | translation | residual RMS | residual max | floor: translation | floor: residual RMS | floor: centre max |
+|---|---|---|---|---|---|---|---|
+| plain ring grid (hex) | 2× | 0.0018 | 0.0026 | 0.0100 | 0.0013 | 0.0024 | 0.0098 |
+| coded ring grid | 2× | 0.0048 | 0.0038 | 0.0085 | 0.0068 | 0.0054 | 0.0200 |
+| chessboard | 2× | 0.0029 | 0.0066 | 0.0198 | 0.0031 | 0.0224 | 0.157 |
+| plain ring grid (hex) | 4× | 0.0020 | 0.0022 | 0.0056 | 0.0009 | 0.0016 | 0.0055 |
+| coded ring grid | 4× | 0.0033 | 0.0061 | 0.0137 | 0.0042 | 0.0056 | 0.0203 |
+| chessboard | 4× | 0.0032 | 0.0067 | 0.0196 | 0.0017 | 0.0059 | 0.0201 |
+
+(px.) Where the detector criteria fail at 4×:
+
+- **Chessboard**: all six cases at σ 4 px (worst corner 0.0098–0.0265 px; residual RMS 0.0040–0.0067
+  px against a floor of 0.0030–0.0059 px), and 15° at σ 0.5 and 2 px on both sides (0.0053–0.019
+  px). The tilted cases keep a translation along the tilt (y) that changes sign with the side of
+  focus: −0.0016 and −0.0032 px focused beyond at σ 2 and 4 px, +0.0027 and +0.0029 px before
+  (5°, σ 4: −0.0025 and +0.0015 px), against a floor's 0.0005 px; untilted it is ≤ 0.0005 px.
+  The whole-picture shift is ≤ 0.0008 px. Its source is not settled (the probes of the first
+  run's x shift, below, were untilted in the target's turn and uniformly filled).
+- **Coded ring grid**: five of the eleven fail on a set difference of marginal rings alone; six on
+  centres of 0.0056–0.0163 px (worst 15°, near, σ 4; two with a set difference too, one with σ
+  2.61 % apart), where the floor's centres reach 0.020 px. The first run's
+  0.44 px (15°, far, σ 2 px) was the border: the operator continued the scene beyond the frame
+  with its edge pixels, and that case's top row was 40 % of the contrast off; with the margin the
+  case is within 0.0075 px. The first run's other explanation (the coded detector answering the
+  PSF's fine shape) is not supported once the border and the reference's rule are fixed: the
+  untilted cases now agree within 0.0047 px.
+- **Plain ring grid (hex)**: four cases fail on a set difference of marginal rings (one of them
+  also on σ, 4.05 %), two on a centre (0.0060 px at 5°, near, σ 4; 0.0054 px at 15°, near, σ 2)
+  and one on σ alone (2.08 %, 15°, far, σ 0.5). At 15° this lattice is found ring by ring at only
+  part of the offsets (8 marginal rings of 17 at σ 0.5 px).
+
+## The reference's convergence, and the tilted images' common shift
+
+The first run's chessboard at σ 4 px showed a common shift between the two images on tilted
+sensors: +0.0033 to +0.0038 px in x focused beyond the print, −0.0046 px before it. Which side was
+wrong was decided without either image path, then by convergence:
+
+- **Third moments.** The production kernel's centroid, covariance and third moments match the
+  exact footprint (the optics' pupil traced, independently of both paths) to 10⁻⁵ px, 10⁻⁴ px² and
+  0.002 px³ (of 0.04–19 px³), at 5° and 15°, both sides; the reference's sample set matches them
+  too (to 7·10⁻⁵ px and 0.01 px³). Neither PSF is wrong to third order: the shift is in how the
+  image is integrated, not in the PSF.
+- **The reference's own rule.** Chessboard, sensor tilted 5°, focused beyond, σ 4 px, σ_g 0.3,
+  pupil filled uniformly, production at 4× drawn at the finest level; the mean over 48 corners of
+  production − reference:
+
+  | reference rule | samples | mean shift (x, y), px | median / largest per corner, px |
+  |---|---|---|---|
+  | antithetic pairs (the first run's) | 16 384 | (+0.0043, −0.0005) | 0.0048 / 0.0092 |
+  | antithetic, the same points turned 90° | 16 384 | (−0.0047, −0.0003), from the two references' difference | |
+  | antithetic | 65 536 | (+0.0004, +0.0000) | 0.0012 / 0.0034 |
+  | antithetic, turned 90° | 65 536 | (−0.0017, −0.0002) | 0.0017 / 0.0050 |
+  | antithetic | 262 144 | (+0.0002, −0.0002) | 0.0008 / 0.0023 |
+  | the square's 8 symmetries | 16 384 | (+0.0000, −0.0008) | 0.0014 / 0.0043 |
+  | the square's 8 symmetries (this run's) | 65 536 | (+0.0000, −0.0005) | 0.0009 / 0.0037 |
+
+  Turning the reference's sample set by a quarter turn moved its corners by about 0.009 px at
+  16 384 samples: the antithetic rule's anisotropy (its second moments not exactly isotropic)
+  shifts a tilted image along the tilt. The shift falls as the samples grow and the production
+  image stays within 0.0002 px of the 262 144-sample reference. **The reference was the wrong
+  side**; its rule now takes each point under the square's 8 symmetries (odd moments zero, second
+  moments isotropic exactly) at 65 536 samples. Against 262 144 antithetic samples that rule is
+  within 0.0010 px (median) and 0.0031 px (largest) per corner: the reference's own resolution, to
+  be read beside the 0.005 px criterion.
 
 ## G25.3 results
 
-`k = √(σ_det² − 1/12) / σ_model`, mean over the features (their SD in parentheses):
+**As approved** (`k = √(σ_det² − 1/12) / σ_model`, untilted, focused beyond the print, no
+Gaussian), the mean over the features (their SD in parentheses):
 
-| σ_model (px) | plain ring grid | coded ring grid | chessboard | PuzzleBoard |
+| σ_model (px) | plain ring grid (hex) | coded ring grid | chessboard | PuzzleBoard |
 |---|---|---|---|---|
-| 0.5 | 1.073 (0.003) | 1.070 (0.004) | 1.051 (0.022) | 1.061 (0.016) |
-| 0.75 | 1.082 (0.004) | 1.078 (0.004) | 1.076 (0.007) | 1.080 (0.005) |
-| 1 | 1.102 (0.004) | 1.094 (0.005) | 1.087 (0.001) | 1.090 (0.002) |
-| 1.5 | 1.140 (0.004) | 1.125 (0.004) | 1.096 (0.0004) | 1.101 (0.001) |
-| 2 | 1.253 (0.006) | 1.118 (0.001) | 1.104 (0.0003) | 1.112 (0.002) |
-| 3 | 1.207 (0.003) | 1.187 (0.003) | 1.107 (0.0004) | 1.124 (0.004) |
-| 4 | 1.140 (0.017) | 1.367 (0.020) | 1.123 (0.003) | 1.190 (0.012) |
-| mean, range | 1.143, 1.073–1.253 | 1.148, 1.070–1.367 | 1.092, 1.051–1.123 | 1.108, 1.061–1.190 |
+| 0.5 | 1.069 (0.003) | 1.066 (0.004) | 1.046 (0.023) | 1.058 (0.017) |
+| 0.75 | 1.078 (0.003) | 1.076 (0.004) | 1.073 (0.008) | 1.078 (0.005) |
+| 1 | 1.089 (0.005) | 1.092 (0.005) | 1.085 (0.002) | 1.088 (0.002) |
+| 1.5 | 1.123 (0.003) | 1.123 (0.005) | 1.094 (0.001) | 1.100 (0.001) |
+| 2 | 1.173 (0.001) | 1.117 (0.002) | 1.102 (0.001) | 1.110 (0.002) |
+| 3 | 1.239 (0.001) | 1.186 (0.003) | 1.105 (0.001) | 1.123 (0.004) |
+| 4 | 1.192 (0.004) | 1.366 (0.020) | 1.121 (0.003) | 1.191 (0.013) |
+| mean, range | 1.138, 1.069–1.239 | 1.147, 1.066–1.366 | 1.089, 1.046–1.121 | 1.107, 1.058–1.191 |
 
-Not a constant within ±0.02 for any kind. Within one σ the spread over the features is small
-(SD ≤ 0.02), so k is a function of σ and of the target kind, not noise. For the board detectors it
-rises smoothly, about 1.05 → 1.12 (chessboard) and 1.06 → 1.19 (PuzzleBoard) over σ 0.5–4 px; for
-the ring grids it is not monotonic (the plain grid peaks at σ 2 px, the coded rises steeply at
-4 px), so it depends on the ring geometry too.
+**G25.3: not a constant** within ±0.02 for any kind (the verdict of the first run, with the plain
+grid now on a hexagonal lattice). Within one σ the spread over the features is small (SD ≤ 0.023),
+so k is a function of σ and of the target kind, not noise. For the ring grids it depends on the
+ring geometry (k only, as asked: no table is fitted for them).
 
-**Proposal.** Carry k as a per-target-kind table over σ_model, interpolated linearly in σ and held
-at its ends: `σ_det² = k(σ)² σ_model² + 1/12` wherever etendue predicts what the detector will
-measure (the replay's `cameras[].blur` report and the per-camera fit from a real run in PR 2),
-measured by this gate for the boards and per ring geometry for ring grids (the table above for
-these two). The replay cell's `detector_ratio` stays a single number in this PR (default 1); it
-would become that table, or a target kind's name to look it up, when PR 2 fits the blur.
+**k on the defocus term only**, `σ_det² = k(σ_def)² σ_def² + σ_g² + 1/12`, boards, untilted, far
+side (at σ_g = 0 this is the table above):
+
+| σ_def (px) | chessboard σ_g 0 | 0.3 | 0.6 | PuzzleBoard σ_g 0 | 0.3 | 0.6 |
+|---|---|---|---|---|---|---|
+| 0.5 | 1.046 | 1.042 | 1.023 | 1.058 | 1.046 | 1.026 |
+| 0.75 | 1.073 | 1.064 | 1.044 | 1.078 | 1.067 | 1.046 |
+| 1 | 1.085 | 1.077 | 1.060 | 1.088 | 1.080 | 1.063 |
+| 1.5 | 1.094 | 1.090 | 1.079 | 1.100 | 1.095 | 1.085 |
+| 2 | 1.102 | 1.099 | 1.092 | 1.110 | 1.108 | 1.101 |
+| 3 | 1.105 | 1.104 | 1.101 | 1.123 | 1.121 | 1.118 |
+| 4 | 1.121 | 1.120 | 1.119 | 1.191 | not detected | not detected |
+
+**Held out** (σ off the tables' grid, σ_g between theirs, tilted, both sides): σ_det predicted
+from the table (linear in σ_def and σ_g, held at the ends), relative error per feature (mean,
+RMS, largest); beside it the prediction with k = 1:
+
+| target | tilt | side | σ | σ_g | features | table: mean / RMS / max | k = 1: mean / RMS / max |
+|---|---|---|---|---|---|---|---|
+| chessboard | 0° | near | 1.25 | 0.15 | 48 | −0.15 / 0.16 / 0.30 % | −7.7 / 7.7 / 7.9 % |
+| chessboard | 0° | near | 2.5 | 0.45 | 48 | −0.55 / 0.56 / 0.73 % | −9.2 / 9.2 / 9.4 % |
+| chessboard | 5° | far | 0.9 | 0.5 | 48 | −0.02 / 0.10 / 0.34 % | −3.8 / 4.5 / 7.2 % |
+| chessboard | 5° | near | 1.75 | 0 | 48 | 0.01 / 0.19 / 0.50 % | −8.5 / 8.6 / 9.7 % |
+| chessboard | 5° | far | 3.5 | 0.2 | 48 | 0.02 / 0.41 / 0.96 % | −10.0 / 10.0 / 11.4 % |
+| chessboard | 15° | far | 1.25 | 0.35 | 45 | −0.86 / 2.7 / 7.4 % | −6.7 / 7.0 / 9.3 % |
+| chessboard | 15° | near | 2.5 | 0.1 | 45 | −0.21 / 2.9 / 15.2 % | −8.4 / 8.7 / 16.7 % |
+| chessboard | 15° | far | 3.0 | 0.5 | 44 | 1.4 / 4.4 / 16.6 % | −7.0 / 8.0 / 10.8 % |
+| PuzzleBoard | 0° | near | 1.25 | 0.15 | 80 | −0.16 / 0.18 / 0.35 % | −8.0 / 8.0 / 8.4 % |
+| PuzzleBoard | 0° | near | 2.5 | 0.45 | 80 | 0.05 / 0.33 / 0.89 % | −9.7 / 9.7 / 10.5 % |
+| PuzzleBoard | 5° | far | 0.9 | 0.5 | 80 | −0.01 / 0.31 / 0.71 % | −4.0 / 4.9 / 8.2 % |
+| PuzzleBoard | 5° | near | 1.75 | 0 | 80 | 0.09 / 0.39 / 1.2 % | −9.0 / 9.0 / 10.5 % |
+| PuzzleBoard | 5° | far | 3.5 | 0.2 | 67 | −0.86 / 1.6 / 5.6 % | −12.2 / 12.3 / 17.0 % |
+| PuzzleBoard | 15° | far | 1.25 | 0.35 | 80 | −0.29 / 2.1 / 5.8 % | −7.3 / 7.7 / 13.1 % |
+| PuzzleBoard | 15° | near | 2.5 | 0.1 | 63 | −0.35 / 5.3 / 15.3 % | −8.7 / 9.2 / 15.4 % |
+| PuzzleBoard | 15° | far | 3.0 | 0.5 | 0 | not detected | |
+
+Up to 5° the table predicts the detector's σ within 0.6 % RMS (1.6 % on the PuzzleBoard at σ 3.5
+px, near the end of its detection), where k = 1 is 4–12 % low. At 15° the mean stays within 1.4 %
+but single features are off by up to 15–17 %, and the RMS is 2–5 %: there the PSF is strongly
+anisotropic and varies across a feature's support, which a σ-only table does not describe.
+
+**Not wired in.** The replay cell's `detector_ratio` stays one number (default 1); nothing in the
+cell or the report uses these tables. Carrying them (or a target kind's name to look one up)
+waits for PR 2's blur fit and the owner's decision.
 
 ## The pixel aperture, determinism, blur off, time per image
 
@@ -153,17 +268,26 @@ would become that table, or a target kind's name to look it up, when PR 2 fits t
   the sampling phase (`blur::input` test `the_box_remap_supplies_the_pixel_aperture`, impulse
   responses at 64 phases, s = 1, 2, 4, within 2·10⁻⁴ px²); the operator's kernels have exactly
   the PSF's covariance (Keys cubic splatting, `blur::kernel` tests to 10⁻¹²).
-- **Determinism**: the operator scatters in fixed bands of 16 source rows, so the bytes do not
-  depend on the thread count (`blur::operator` test
-  `the_result_does_not_depend_on_the_thread_count`).
-- **Blur off**: a document without `blur` renders through the unchanged box remap, byte for byte
-  (`remap_image_box` against main's at random images, irregular LUTs with holes, both pixel-centre
-  conventions, taps 1–4; the photometric document omits an empty `blur`, a version 1 cell reads as
-  before).
+- **Determinism**: the operator scatters in fixed bands of 16 sub-pixel rows, merged in band
+  order, so the bytes do not depend on the thread count (`blur::operator` test
+  `the_result_does_not_depend_on_the_thread_count`, 1, 2, 3, 8 and 13 threads at 1× and 2×); its
+  transcendentals are `libm`'s.
+- **Blur off**: a document without `blur` renders through the box remap, byte for byte: P25b
+  refactored `remap_image_box`, and `crates/etendue-synth/tests/box_remap.rs` checks it bit for bit
+  against its body at main (`e2e61ce`, copied into the test) on random images, irregular LUTs with
+  holes, both pixel-centre conventions, taps 1–4. The photometric document omits an empty `blur`;
+  a version 1 cell reads as before.
 - **Time per image** (not a gate, target 0.3–1 s at 720×540; `cargo test --release -p etendue-cli
   --test g25_time -- --ignored --nocapture`, 12 threads, a plane turned 20° behind a sensor tilted
-  5°, σ up to 3.6 px): the field 0.03 s; the operator 0.30 s at pixel rate, **3.4 s at the
-  replay's 2×** and 8.9 s at 4×. The 2× time is over the target: the levels at 4 samples (needed
-  for the 0.5 % image criterion; at 2.5 samples the error was 0.53 % at σ 2.7 px) draw every source
-  with σ under 2 px at the sub-pixels. A replay of `kuka_1` (30 images, 1928×1208, 2×) took 7 min
-  40 s with the blur against 1 min 36 s without, the Blender render at 2× included.
+  5°, σ up to 3.6 px), at `208db3d` against the first run's (`0b0b12e`): the field 0.03 s (0.03);
+  the operator **0.20 s** at pixel rate (0.30), **0.53 s at the replay's 2×** (3.45) and **1.60 s at
+  4×** (8.90). The review's changes: one kernel per pixel for its s² sub-pixels, a grey image
+  blurred once instead of in three channels, the reach from the disc's true extent, bands merged as
+  they complete. In G25.6 the blur of a 1280×1024 image at 2× went from 12.9 s to 2.9 s (machine
+  shared both times).
+- **An observation on G24.4** (its text unchanged): a blurred replay of `kuka_1` (the cell's
+  `blur` on, 2×, at `44e56f2`) closes at a reprojection RMS of **0.1016 px** (the real run's
+  0.1523 px), hand-eye 0.0829 mm and 0.0014°; the sharp replay's closure is 0.0977 px. Against
+  G24.4's closure criterion (≤ 0.1 px, set for sharp images) the blurred replay is 0.0016 px over.
+  It took 7 min 48 s against 1 min 36 s without the blur (the Blender render at 2× included),
+  before the operator's speed-up above.

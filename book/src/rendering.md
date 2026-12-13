@@ -117,14 +117,15 @@ lights, a camera that sees only the environment images the radiance `A` W/(m²·
 
 | Field | Default | Meaning |
 |---|---|---|
-| `optics` | — | The camera's optics as in a scene camera (`OpticsSpec`): its lens and pupils, its focus distance from the image plane and the sensor's physical tilt. Its pixel pitch must be the sensor's. The projection stays the scene camera's model; these optics give only the blur. |
+| `optics` | the camera's | The optics of the blur as in a scene camera (`OpticsSpec`): its lens and pupils, its focus distance from the image plane and the sensor's physical tilt. By default the camera's own (its scene's, else the photometric document's `optics`); given here, they replace them for the blur only, and their pixel pitch must be the camera's (another is refused). The projection stays the scene camera's model. |
 | `floor_sigma_px` | 0 | A Gaussian σ (px) beyond defocus and diffraction, in quadrature with the Airy σ at `wavelength_nm`. |
+| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). A blur that reaches farther is refused: raise it. |
 
 Each pixel is blurred by its defocus footprint and the Gaussian, in linear radiance, on the
 remapped image and before the sensor: the model, which depth each pixel takes and the operator's
 accuracy are in [Defocus and the blur budget](models/blur.md#blur-in-the-images). Render at
 `--supersample 2` or more: the blur is drawn at the render's sub-pixels, within 1.1 % of the
-contrast of the exact image at 2 and 0.27 % at 4 (G25.2). The exposure is set on the sharp images. A document
+contrast of the exact image at 2 and 0.31 % at 4 (G25.2). The exposure is set on the sharp images. A document
 without `blur` renders as before, byte for byte.
 
 ## Light tables, surfaces and covers
