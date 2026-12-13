@@ -306,7 +306,10 @@ pixel rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detec
 images agrees within 0.005 px in most cases but not all: at 4×, chessboard corners up to 0.027 px
 apart at σ 4 px and on a 15° sensor, coded rings up to 0.016 px, and detection sets that differ by
 features the detector finds at only some dither offsets; noise of the images' RMS difference alone
-moves the same detectors' centres by up to 0.02 px. The detector's σ is not a constant multiple of
+moves the same detectors' centres by up to 0.02 px. Over the features the detector finds stably,
+the two images' centres differ by a common shift of at most 0.004 px plus an affine residual of at
+most 0.007 px RMS, the sets are identical and the detector's σ agrees within 3.6 % (median), which
+is what the gate, as restated, asks at 4×. The detector's σ is not a constant multiple of
 the model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
 `docs/measurements/g25_2_blur_operator.md` in the repository.
 

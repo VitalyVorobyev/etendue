@@ -573,8 +573,8 @@ calibration against its truth (reprojection RMS; per camera `fx, fy, cx, cy`, di
 the pose on the rig; the hand-eye and the target pose in degrees and mm; an estimated cover's
 thickness); the real run's residuals beside it; with a blur, per camera its optics, Gaussian σ,
 floor and detector ratio (`blur`); and, with no cover and no noise, the closure check of gate
-G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°, the rotation without the turn
-the reference camera's principal-point error implies: [Closure](replay.md#closure)).
+G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°, both without the turn the
+reference camera's principal-point error implies: [Closure](replay.md#closure)).
 
 ```bash
 etendue real calibrate my_rig --config my_rig_config.toml -o runs/real

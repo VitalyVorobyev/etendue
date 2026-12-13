@@ -157,12 +157,13 @@ translation within 0.1 mm and its rotation within 0.01° of the truth. `examples
 is a cell for it: a matte target lit by a uniform white surround (no table), a generic sensor,
 noise off.
 
-The rotation is judged without the turn that the reference camera's principal-point error
+The hand-eye is judged without the turn that the reference camera's principal-point error
 implies. The rig's frame is that camera's, so an error δc in its principal point is absorbed by
 turning the whole rig by about δc/f, which the hand-eye takes; a principal point is the
-intrinsic a few views pin worst, and the turn says nothing about the hand-eye itself. The report
-gives the rotation both ways (`handeye_invariant_deg` judged, `handeye_deg` as calibrated), and
-the translation as calibrated is judged unchanged.
+intrinsic a few views pin worst, and the turn says nothing about the hand-eye itself. Eye-to-hand
+the turn also moves the hand-eye's translation, by the turn times the rig's distance from the
+robot base. The report gives the hand-eye both ways: `handeye_invariant_mm` and
+`handeye_invariant_deg` judged, `handeye_mm` and `handeye_deg` as calibrated.
 
 A replay that closes tells you the cell, the detector and the calibration agree. One that does
 not points at the detector on this cell's images: the report's detection RMS against the true
@@ -218,9 +219,10 @@ views pin that principal point poorly, with the option or without. With the opti
 rings' reference camera's principal point went from 0.06 to 0.24 px off its truth, while the
 worst camera's improved from 0.35 to 0.18 px. Take the reference camera's δc/f out of the
 hand-eye rotation and 0.0015–0.0031° is left in every case, off and on: the rotation the closure
-judges. The large rings' closure still fails on the translation either way (0.29 mm off; 0.12 mm
-on, the turn times the rig's 0.42 m distance from the robot base), the small rings' and the
-six-camera rig's pass either way.
+judges. With the turn removed from the translation too, the three-camera rig's closure fails
+with the option off (0.26 mm large rings, 0.14 mm small: the focal lengths' bias) and passes with
+it on (0.03 mm both; the large rings' 0.12 mm as calibrated was the turn times the rig's 0.42 m
+distance from the robot base); the six-camera rig's passes either way.
 
 So the option removes most of the pull from the ring centres, and the intrinsics and translations
 that depend on them follow; it does not by itself correct a hand-eye rotation on a real cell, which
