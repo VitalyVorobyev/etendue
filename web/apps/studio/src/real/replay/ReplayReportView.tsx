@@ -278,7 +278,9 @@ function ClosureView({ report }: { report: ReplayReport }) {
           </>
         ) : (
           <>
-            <span title={`Hand-eye error without ${c.reference_camera ?? "the reference camera"}'s principal-point turn`}>
+            <span
+              title={`Hand-eye error without ${c.reference_camera ?? "the reference camera"}'s principal-point turn`}
+            >
               <Num value={dist}>{mm(dist / 1000, 3)}</Num> ≤ 0.1 mm, <Num value={deg}>{withUnit(deg, 4, "°")}</Num> ≤
               0.01°
             </span>{" "}
