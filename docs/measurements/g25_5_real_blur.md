@@ -21,11 +21,14 @@
   - `kuka_1` (30 views, a chessboard detected with `detector.measure_blur`), in focus.
 
   The private rigs are given as aggregate and per-camera numbers only.
-- Measured 2026-12-13 on branch `p25b/real-blur`, rebased on `42a42bd` (calibration-rs 1.2.0).
-  The fits and comparisons are at `27f5702`. The first replays (plain, sharp, in-focus rigs) were
-  rendered with the code of `ae032ee`, the coded replay with that of `1bbaf5e` (the cell's margin);
-  the rebase added only main's closure reporting to the replay, the render path is unchanged. The
-  re-rendered arms are at `27f5702`'s render path; after a GPU out-of-memory interruption (another
+- Measured 2026-12-13 on branch `p25b/real-blur` on calibration-rs 1.2.0, before the branch was
+  rebased onto calibration-rs 1.3.0 (`f455a0d`). The fits and comparisons are at the code of
+  `1e2e533`. The first replays (plain, sharp, in-focus rigs) were rendered with that of `3d48bf5`,
+  the coded replay with that of `6e09cf4` (the cell's margin). On the `real` and render paths the
+  first rebase added only main's closure reporting to the replay, the second only changed the
+  board drawing's calib-targets (0.16.1 then, the 0.18.0 facade now). With 1.3.0 a kept 1.2.0 run must be calibrated again before `real replay` reads it, so
+  repeating this record starts from new real runs. The re-rendered arms are at `1e2e533`'s render
+  path; after a GPU out-of-memory interruption (another
   job on the machine) they were resumed by a scratch build that skips the images already rendered.
   The closed-loop arm the review suggested (the replay's own ratio and floor fed back) was not
   rendered: each arm took 1.5–3 h on the shared machine. Renders: Blender 5.2.2 (Cycles, Metal,
