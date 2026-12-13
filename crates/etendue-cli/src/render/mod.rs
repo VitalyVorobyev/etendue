@@ -272,6 +272,27 @@ pub fn run(
         }
         None => None,
     };
+    let frame_of = |name: &str| {
+        baked
+            .frames
+            .iter()
+            .position(|f| f == name)
+            .ok_or_else(|| anyhow!("frame `{name}` is not in the baked scenario"))
+    };
+    // A blur that reaches past the margin on the targets alone should not cost a render either.
+    if let Some(blurs) = &blurs {
+        for shot in &job.shots {
+            let sample = &baked.samples[shot.sample];
+            for o in shot.outputs.iter().filter(images) {
+                if let Some(camera) = blurs.get(&o.camera) {
+                    let world_se3_camera = sample.world_se3_frame[frame_of(&o.camera)?];
+                    camera
+                        .check_reach(&blurs.surfaces(sample, &world_se3_camera, frame_of)?)
+                        .with_context(|| format!("camera `{}`, {}", o.camera, shot.capture))?;
+                }
+            }
+        }
+    }
     ctl.log(format!(
         "rendering {n} image(s) with Blender {}: {} shot(s) × {} camera(s), {} samples{}",
         blender.version,
@@ -311,13 +332,6 @@ pub fn run(
         photo.resolve();
     }
 
-    let frame_of = |name: &str| {
-        baked
-            .frames
-            .iter()
-            .position(|f| f == name)
-            .ok_or_else(|| anyhow!("frame `{name}` is not in the baked scenario"))
-    };
     let sensor = args.sensor.as_ref();
     let mut write = |image: LinearImage, camera: &str, laser: bool, png: &Path, frame: u64| {
         // Temporal noise per image: the frame counter is unique within the job.

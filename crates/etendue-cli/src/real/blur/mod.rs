@@ -35,6 +35,7 @@ pub use truth::replay_features;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
+use etendue_synth::photometry::DEFAULT_BLUR_MARGIN_PX;
 use etendue_synth::twin::TwinCamera;
 
 use super::replay::{CELL_VERSION, CellSurface, PhotometricCell, read_cell};
@@ -116,12 +117,12 @@ pub fn blur(
                 .to_owned(),
         );
     }
+    let given = cell.blur.as_ref();
     let blur = cell_blur(
         &cameras,
         ratio,
-        cell.blur
-            .as_ref()
-            .map_or(super::replay::DEFAULT_BLUR_SUPERSAMPLE, |b| b.supersample),
+        given.map_or(super::replay::DEFAULT_BLUR_SUPERSAMPLE, |b| b.supersample),
+        given.map_or(DEFAULT_BLUR_MARGIN_PX, |b| b.margin_px),
     );
     cell.version = cell.version.max(CELL_VERSION);
     cell.blur = Some(blur);

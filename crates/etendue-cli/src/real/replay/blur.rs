@@ -54,6 +54,10 @@ pub struct CellBlur {
     /// ([`DEFAULT_BLUR_SUPERSAMPLE`] by default).
     #[serde(default = "supersample")]
     pub supersample: u32,
+    /// How far beyond the frame the render reaches for the light the blur brings into it, px
+    /// ([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.
+    #[serde(default = "margin")]
+    pub margin_px: u32,
     /// Per-camera values, by camera id, over the ones above.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cameras: BTreeMap<String, CameraBlurOverride>,
@@ -73,6 +77,10 @@ fn ratio() -> f64 {
 
 fn supersample() -> u32 {
     DEFAULT_BLUR_SUPERSAMPLE
+}
+
+fn margin() -> u32 {
+    DEFAULT_BLUR_MARGIN_PX
 }
 
 /// One camera's blur values over the cell's.
@@ -257,7 +265,7 @@ impl CellBlur {
                         blur: CameraBlur {
                             optics: Some(optics),
                             floor_sigma_px: o.floor_sigma_px.unwrap_or(self.floor_sigma_px),
-                            margin_px: DEFAULT_BLUR_MARGIN_PX,
+                            margin_px: self.margin_px,
                         },
                         detector_ratio: o.detector_ratio.unwrap_or(self.detector_ratio),
                     },

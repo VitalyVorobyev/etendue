@@ -203,6 +203,13 @@
             }
           ]
         },
+        "margin_px": {
+          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px\n([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 32,
+          "minimum": 0
+        },
         "pupil_magnification": {
           "description": "The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).",
           "type": "number",

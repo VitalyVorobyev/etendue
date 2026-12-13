@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ratios, the residuals and noise laws (`blur_comparison.json`; a replay's report carries the same
   as `blur` when the real run measured its blur). A replay cell's per-camera blur
   takes `tilt_azimuth_deg`.
+- **A replay cell's `blur.margin_px`** (32 by default), and a blur that reaches past the margin on
+  a flat target is refused before the render rather than after it.
 - **`etendue real replay --robot-poses corrected`**: the views posed by the robot poses as the real
   calibration corrected them (calibration-rs refines each view's pose), which its hand-eye and
   target pose were found with; the replay's dataset gets those poses. The report says which

@@ -178,6 +178,26 @@ fn ensure_floor(sigma: f64, id: &str) -> Result<()> {
 }
 
 impl CameraBlur {
+    /// Refuse, before anything is rendered, an image whose flat targets `surfaces` alone (their
+    /// planes, no depth pass) already blur farther beyond the frame than the margin: the render
+    /// would be refused after it ran ([`CameraBlur::apply`] checks the whole scene's depth).
+    ///
+    /// # Errors
+    ///
+    /// The blur's reach past the margin, or the field's.
+    pub fn check_reach(&self, surfaces: &[BlurSurface]) -> Result<()> {
+        let (field, _) = self.camera.field(surfaces, None)?;
+        let reach = self.operator.reach_px(&field);
+        if reach > f64::from(self.margin) {
+            bail!(
+                "the blur of the targets alone reaches {reach:.1} px beyond the frame, past its \
+                 margin of {} px: raise the camera's `blur.margin_px` (checked before rendering)",
+                self.margin
+            );
+        }
+        Ok(())
+    }
+
     /// The canonical `render` (and its `passes`' depth) resampled at `taps × taps` sub-pixels over
     /// the frame and the margin, blurred over `surfaces` and the depth, integrated over each pixel
     /// and cropped to the frame.
@@ -220,5 +240,65 @@ impl CameraBlur {
         Ok(self
             .operator
             .apply_with_margin(&fine, &field, taps, self.margin)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etendue_scene::OpticsSpec;
+    use serde_json::json;
+
+    /// A 320×240 camera (f 8 mm, f/2, 5 µm pixels) focused at 0.2 m, its blur over `margin` px.
+    fn camera(margin: u32) -> CameraBlur {
+        let params: CameraParams = serde_json::from_value(json!({
+            "projection": {"type": "pinhole"},
+            "distortion": {"type": "none"},
+            "sensor": {"type": "identity"},
+            "intrinsics": {"fx": 1600.0, "fy": 1600.0, "cx": 160.0, "cy": 120.0}
+        }))
+        .unwrap();
+        let spec: OpticsSpec = serde_json::from_value(json!({
+            "sensor": {"name": "test", "pixel_pitch_m": 5e-6},
+            "lens": {
+                "name": "ideal",
+                "focal_length_m": 0.008,
+                "f_number": 2.0,
+                "principal_gap_m": 0.0,
+                "entrance_pupil_m": 0.0,
+                "focusing": {"type": "unit"}
+            },
+            "focus_distance_m": 0.2
+        }))
+        .unwrap();
+        let optics = camera_optics(&spec, [160.0, 120.0]).unwrap();
+        let camera = BlurCamera::with_margin(&optics, &params, 320, 240, margin).unwrap();
+        let sigma = camera.gaussian_sigma_px(500e-9, 0.0);
+        CameraBlur {
+            camera,
+            operator: BlurOperator::new(sigma),
+            margin,
+            wide: (params, [320 + 2 * margin, 240 + 2 * margin]),
+            lut: None,
+        }
+    }
+
+    /// A target filling the view, square to the axis at `z` m.
+    fn target(z: f64) -> BlurSurface {
+        BlurSurface {
+            camera_se3_surface: Isometry3::translation(0.0, 0.0, z),
+            half_size_m: [1.0, 1.0],
+        }
+    }
+
+    #[test]
+    fn a_target_blurred_past_the_margin_is_refused_before_rendering() {
+        // In focus: well within the default margin.
+        camera(32).check_reach(&[target(0.2)]).unwrap();
+        // Far out of focus, its blur reaches past a small margin, not past a large one.
+        let far = [target(0.6)];
+        let e = camera(8).check_reach(&far).unwrap_err().to_string();
+        assert!(e.contains("before rendering"), "{e}");
+        camera(256).check_reach(&far).unwrap();
     }
 }

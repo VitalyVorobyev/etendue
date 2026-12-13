@@ -128,9 +128,14 @@ pub fn render_ratio(target: &TargetSpec) -> f64 {
 
 /// The cell blur that replays `cameras` (each its fitted `m_p`, focus, tilt azimuth, floor and the
 /// rendering f-number; a camera whose defocus the run does not identify its floor alone, focused
-/// where the replay focuses by default), with the cell's `supersample`.
+/// where the replay focuses by default), with the cell's `supersample` and `margin_px`.
 #[must_use]
-pub fn cell_blur(cameras: &[CameraBlurFit], render_ratio: f64, supersample: u32) -> CellBlur {
+pub fn cell_blur(
+    cameras: &[CameraBlurFit],
+    render_ratio: f64,
+    supersample: u32,
+    margin_px: u32,
+) -> CellBlur {
     CellBlur {
         enabled: true,
         pupil_magnification: 1.0,
@@ -139,6 +144,7 @@ pub fn cell_blur(cameras: &[CameraBlurFit], render_ratio: f64, supersample: u32)
         floor_sigma_px: 0.0,
         detector_ratio: render_ratio,
         supersample,
+        margin_px,
         cameras: cameras
             .iter()
             .map(|c| {

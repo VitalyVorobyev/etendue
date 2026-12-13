@@ -130,6 +130,7 @@ features the real images do not have. A cell of version 2 can blur them (`blur`)
 | `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
 | `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
 | `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
+| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). An image whose blur reaches farther is refused: before the render when the target alone reaches farther, after it otherwise. Raise it for a strongly defocused camera. |
 | `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above, and `tilt_azimuth_deg`: the physical sensor tilt turned that far about the optical axis from where the calibrated tilt puts it (it turns the plane of best focus; the projection stays the calibration's). |
 
 Each camera keeps its calibrated projection: the blur takes from the cell only what a calibration

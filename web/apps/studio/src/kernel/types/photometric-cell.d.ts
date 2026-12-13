@@ -404,6 +404,11 @@ export interface CellBlur {
    */
   focus?: CellFocus | null;
   /**
+   * How far beyond the frame the render reaches for the light the blur brings into it, px
+   * ([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.
+   */
+  margin_px?: number;
+  /**
    * The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).
    */
   pupil_magnification?: number;
