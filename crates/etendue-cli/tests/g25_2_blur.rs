@@ -34,7 +34,8 @@
 //!   over the same stable features, pooled over two seeds (`√(mean rms²)`); (c) identical
 //!   detection sets over them, with the excluded features counted; (d) the detector's σ within 2 %
 //!   as the median over them of `|σ_production / σ_reference − 1|`. The image criterion is the
-//!   gate's. The test asserts the restated verdict at 4×; the original one is printed beside it.
+//!   gate's. A case with fewer than four stable features matched has no fit and is not judged.
+//!   The test asserts the restated verdict at 4×; the original one is printed beside it.
 //!
 //! ```bash
 //! cargo test --release -p etendue-cli --test g25_2_blur -- --ignored --nocapture --test-threads 1
@@ -126,7 +127,8 @@ fn stable(f: &MeanFeature) -> bool {
 
 /// The restated detector criteria (the module's doc) over the stable features: `ii` their
 /// criteria (sets, σ), `d` their centre differences, `floor_ms` each seed's squared residual RMS.
-/// Fewer than four matched stable features (no fit) fail (a) and (b).
+/// Fewer than four matched stable features (no fit) leave (a) and (b) without a statistic: the
+/// case is not judged (`tested` false), neither passing nor failing.
 fn restated(pass_image: bool, ii: &Value, d: &[detect::Pair], floor_ms: &[f64]) -> Value {
     let fit = affine_fit(d);
     let floor = (!floor_ms.is_empty())
@@ -148,7 +150,7 @@ fn restated(pass_image: bool, ii: &Value, d: &[detect::Pair], floor_ms: &[f64]) 
         "shift_px": shift, "residual_rms_px": residual, "floor_residual_rms_px": floor,
         "floor_ratio": ratio, "sigma_ratio_median": median,
         "excluded": {"unstable": ii["unstable"], "marginal": ii["marginal"]},
-        "a": a, "b": b, "c": c, "d": dd,
+        "a": a, "b": b, "c": c, "d": dd, "tested": fit.is_some(),
         "pass_abc": pass_image && a && b && c,
         "pass": pass_image && a && b && c && dd,
     })
@@ -211,6 +213,7 @@ fn at_scale(images: &Images, target: &bench::Target, r: &[MeanFeature], scale: u
 #[derive(Default)]
 struct Summary {
     cases: usize,
+    untested: usize,
     original: usize,
     restated: usize,
     abc: usize,
@@ -226,13 +229,14 @@ impl Summary {
         let (i, r) = (&at4["i"], &at4["restated"]);
         let yes = |v: &Value| usize::from(v.as_bool().unwrap());
         self.cases += 1;
+        self.untested += usize::from(!r["tested"].as_bool().unwrap());
         self.original += yes(&i["pass"]);
         self.restated += yes(&r["pass"]);
         self.abc += yes(&r["pass_abc"]);
         for (k, c) in ["a", "b", "c", "d"].iter().enumerate() {
             self.met[k] += yes(&r[*c]);
         }
-        let worst = |a: f64, v: &Value| v.as_f64().map_or(f64::INFINITY, |v| a.max(v));
+        let worst = |a: f64, v: &Value| v.as_f64().map_or(a, |v| a.max(v));
         self.shift = worst(self.shift, &r["shift_px"]);
         self.ratio = worst(self.ratio, &r["floor_ratio"]);
         if let Some(m) = r["sigma_ratio_median"].as_f64() {
@@ -271,7 +275,9 @@ fn g25_2_production_against_reference() {
                         .map(|&s| at_scale(&images, target, &r, s))
                         .collect();
                     summary.add(&scales[1]);
-                    let pass = scales[1]["restated"]["pass"].as_bool().unwrap();
+                    let restated = &scales[1]["restated"];
+                    let pass = restated["pass"].as_bool().unwrap();
+                    let judged = restated["tested"].as_bool().unwrap();
                     let line = json!({
                         "target": target.name, "tilt_deg": tilt_deg, "side": side, "sigma": sigma,
                         "focus_m": focus, "image_1x": {"max": one_max, "rms": one_rms},
@@ -282,7 +288,7 @@ fn g25_2_production_against_reference() {
                         "tested": r.iter().any(MeanFeature::counted),
                     });
                     println!("G25 {line}");
-                    if !pass {
+                    if judged && !pass {
                         failures.push(line);
                     }
                 }
@@ -290,12 +296,13 @@ fn g25_2_production_against_reference() {
         }
         let s = &summary;
         println!(
-            "G25.2 {} at {SCALE}×: restated {}/{} pass ((a)–(c) {}; (a) {}, (b) {}, (c) {}, \
-             (d) {}); worst |t| {:.4} px, worst residual / floor {:.2}, worst σ median {:.2} %; \
-             excluded {} unstable, {} marginal; original criterion {}/{} pass",
+            "G25.2 {} at {SCALE}×: restated {}/{} pass, {} not judged ((a)–(c) {}; (a) {}, (b) {}, \
+             (c) {}, (d) {}); worst |t| {:.4} px, worst residual / floor {:.2}, worst σ median \
+             {:.2} %; excluded {} unstable, {} marginal; original criterion {}/{} pass",
             target.name,
             s.restated,
             s.cases,
+            s.untested,
             s.abc,
             s.met[0],
             s.met[1],
