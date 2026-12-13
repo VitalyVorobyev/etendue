@@ -209,16 +209,18 @@ rig with tilted sensors and a coded ring grid. Off → on, the result is mixed:
   0.16 px and 0.46 to 0.08 px; the hand-eye translation, 0.29 to 0.12 mm, 0.059 to 0.020 mm and
   0.067 to 0.014 mm; the three-camera rig's position in the robot base, 0.24 to 0.036 mm and
   0.13 to 0.032 mm.
-- **The gated hand-eye rotation worse on two of three**: 0.0077° to 0.0167° (large rings) and
-  0.0039° to 0.0066° (coded); 0.0181° to 0.0149° (small rings). The three-camera rig's closure
-  fails either way (its rotation limit is 0.01°), the six-camera rig's passes either way.
+- **The hand-eye rotation as calibrated worse on two of three**: 0.0077° to 0.0167° (large rings)
+  and 0.0039° to 0.0066° (coded); 0.0181° to 0.0149° (small rings).
 
 Why the rotation: the rig's frame is its reference camera's, and an error δc in that camera's
 principal point is absorbed by a rotation of the rig of δc/f, which the hand-eye takes. Eight
 views pin that principal point poorly, with the option or without. With the option the large
 rings' reference camera's principal point went from 0.06 to 0.24 px off its truth, while the
 worst camera's improved from 0.35 to 0.18 px. Take the reference camera's δc/f out of the
-hand-eye rotation and 0.0015–0.0031° is left in every case, off and on.
+hand-eye rotation and 0.0015–0.0031° is left in every case, off and on: the rotation the closure
+judges. The large rings' closure still fails on the translation either way (0.29 mm off; 0.12 mm
+on, the turn times the rig's 0.42 m distance from the robot base), the small rings' and the
+six-camera rig's pass either way.
 
 So the option removes most of the pull from the ring centres, and the intrinsics and translations
 that depend on them follow; it does not by itself correct a hand-eye rotation on a real cell, which

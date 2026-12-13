@@ -25,7 +25,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
 | — | calibration-rs 1.2.0 (P26a, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.1.0; R1, T1 pass; the distortion-aware ring-grid pass exposed; G24.4 re-measured off and on: still FAIL on the three-camera rig ([record](../measurements/calibration_rs_1_2_0.md)) |
-| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12) pass on `kuka_1` and the six-camera rig, fail on the three-camera rig (detector bias) |
+| P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation restated 2026-12-13) pass on `kuka_1`, the six-camera coded dataset and the three-camera small rings, fail on the three-camera large rings (translation) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
 
@@ -78,12 +78,23 @@ under light it did not have.
     With the option the large rings' cam0 principal point is 0.24 px off (0.06 off), the worst
     camera's 0.175 px (0.352). Held at their truth (characterisation), the large rings' hand-eye
     with the option is 0.0004°, 0.039 mm.
+  - **G24.4 (ii)'s rotation restated (2026-12-13, by the owner's decision after the
+    measurements; the revised gate and its verdicts kept in the record):** the hand-eye rotation
+    is judged on the principal-point-invariant rotation error, the hand-eye rotation error with
+    the turn (δcy/fy, −δcx/fx) of the reference camera's principal-point error removed (a
+    first-order correction, `real::replay::principal_point`), against max(0.01°, 3σ_r); the raw
+    rotation is reported, not gated; the translation criterion is unchanged. `replay_report.json`'s
+    closure judges it so. Re-evaluated on the kept 1.2.0 calibrations without re-rendering and on
+    `kuka_1` re-run: invariant rotation 0.0015–0.0031° everywhere; **(ii) PASS** on `kuka_1`, the
+    small rings (off, on) and the six-camera coded dataset (off, on); **FAIL** on the large rings,
+    off and on, on the translation (0.292 mm; 0.123 mm, almost exactly the 0.0167° raw rotation ×
+    the 0.42 m lever arm: with the turn removed 0.029 mm, not gated). The six-camera plain grid is
+    not re-evaluated (no kept output).
   - **Open items from P26a:**
-    - **The three-camera G24.4 FAIL with the option on is explained** by the reference camera's
-      principal point, which eight views pin poorly (the solver's covariance couples it to the
-      hand-eye rotation, correlation 0.5–0.9). Open decision for the owner: whether G24.4's
-      rotation criterion should be stated on a principal-point-invariant pointing error. The
-      gate is unchanged until then.
+    - **The three-camera large rings' G24.4 FAIL with the option on** is now the translation
+      criterion alone, which carries the reference camera's principal-point turn × the lever arm
+      (0.123 mm; 0.029 mm without the turn). Whether the translation is to be judged without the
+      turn too is the owner's call; the gate's translation is unchanged.
     - The non-radial detection error left through the lens on renders (0.011 px tangential RMS;
       0.002 px on ideal images of the same views, measured outside this repository) moves that
       principal point: its cause not investigated; the repeatability (σ) of detections through
@@ -456,18 +467,19 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   `defocus_coc_px` / `effective_psf_*` become adapters over it (its focus reference is the lens,
   `e = 0`); `vg-sim` bumps its pins and takes per-pixel depth of field (its F41).
 
-**Gates (owner-approved, 2026-12-12).**
+**Gates (owner-approved, 2026-12-12; G25.2's detector criteria restated by the owner on
+2026-12-13, after the measurements, the original text kept in its record).**
 
-| Gate | What | Threshold |
-|---|---|---|
-| G25.1 | Model vs pupil trace | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 |
-| G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast; detector σ 2 %; centres 0.005 px, same detection set |
-| G25.3 | Detector constant per target kind | ±0.02 |
-| G25.4 | Untilted Cycles depth of field vs production σ | 3 % |
-| G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px |
-| G25.5 | Real focus plane | 2° from the blur-fitted plane |
-| G25.5 | Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 |
-| G25.6 | Ideal-optics blur shift c | ≤ 0.02 |
+| Gate | What | Threshold | Status |
+|---|---|---|---|
+| G25.1 | Model vs pupil trace | σ 1 % RMS, 3 % max; centroid 0.002 px; focus plane 1e-9 | pass |
+| G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast (the whole frame, at 4×), unchanged; per case, over the features stable on the reference (neither unstable nor marginal): (a) the centre differences' common shift (the translation of an affine fit) ≤ 0.005 px, (b) their residual RMS after the fit ≤ 1.5 × the detector's noise floor on the same image, (c) identical detection sets, (d) detector σ within 2 % (median); *originally* centres 0.005 px per feature, same detection set, σ 2 % | G25_2_STATUS |
+| G25.3 | Detector constant per target kind | ±0.02 | FAIL and open: no constant detector ratio exists; the ratio is fitted per camera from a real run (P25b PR 2) and judged by G25.5 |
+| G25.4 | Untilted Cycles depth of field vs production σ | 3 % | pass |
+| G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px | — |
+| G25.5 | Real focus plane | 2° from the blur-fitted plane | — |
+| G25.5 | Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 | — |
+| G25.6 | Ideal-optics blur shift c | ≤ 0.02 | pass |
 
 **Open, not gated.** The origin of the measured blur shift c (20–60× the ideal-optics value, of
 constant sign); the floor's origin (lens or display); the f-number, which only `k_d · A` fixes.
@@ -531,7 +543,19 @@ working volume left this list on 2026-10-19 (P11). After P8–P13:
 - a Monte Carlo sweeps UI;
 - OPW branches in wasm and the reach envelope;
 - calibration in the browser (calibration-rs optim without `getrandom` and `rayon`);
-- `ApertureModel` upstream.
+- `ApertureModel` upstream;
+- **Adopt calibration-rs's target frame** (backlog, the owner's decision of 2026-12-13: etendue's
+  frame stays for now). The contracts differ: etendue's target faces +Z with its origin at the
+  board's centre and print-down −Y; calibration-rs's real data and calib-light face −Z with +Y
+  print-down; calib-targets puts the origin at a board corner. Today the two frames meet in one
+  place only, `real/replay/target.rs` (Rx(π) plus a shift, checked to 1e-9 m). Sized at 40–60
+  files and 800–1 500 lines: scenes, projects and library cells need a version bump with a
+  migration; the ground truth's and the datasets' points change; the gates are re-run. The files,
+  by group: `etendue-synth` `board`, `ringgrid`, `target_mesh`, `job`, `laser`, `poses`, `plan`,
+  `gt`; the `etendue-scene` documents; `etendue-cli` `real/replay/target` and `detect`; Blender's
+  shapes and `convert.py`; the studio's `targets.ts` and `RigView`; `closed_loop.py`; the 13
+  example JSONs and the library and project examples; the book's frames and scenes pages; ADRs
+  0002 and 0006.
 
 
 ## Publishing
