@@ -125,7 +125,7 @@ cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocap
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 
 # Real data (local; ids in the git-ignored local/datasets.toml)
-cargo install vision-calibration-cli --version =1.2.0 --locked          # vcal
+cargo install vision-calibration-cli --version =1.3.0 --locked          # vcal
 vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
 VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2

@@ -741,6 +741,24 @@ export interface TargetSpec {
                * `"puzzle_12x12"`; the `puzzle_` prefix is optional).
                */
               layout: string;
+              /**
+               * The column of the master pattern the board's left column of
+               * squares is cut from. Omitted keeps 0, the master's left column;
+               * `origin_col` plus the layout's cols must not exceed 501.
+               */
+              origin_col?: number;
+              /**
+               * The row of the 501 × 501-square master pattern the board's top
+               * row of squares is cut from. Omitted keeps 0, the master's top
+               * row; `origin_row` plus the layout's rows must not exceed 501.
+               *
+               * A board printed from elsewhere on the master pattern decodes to
+               * its own place there and is found only with that place declared.
+               * Its target points are in the board's own frame whatever the
+               * origin: the top-left outer corner of the board is the origin of
+               * the target frame.
+               */
+              origin_row?: number;
             }
           | {
               /**

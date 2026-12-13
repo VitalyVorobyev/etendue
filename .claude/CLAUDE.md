@@ -120,10 +120,10 @@ What each part owns, and the invariants that are easy to break:
   `meshes/*.glb` are git-ignored and rebuilt byte-identically by `tools/robot-assets`.
 
 **calibration-rs dependency: crates.io only**
-- `vision-calibration-{core,dataset,pipeline,detect} = "=1.2.0"` (root `Cargo.toml`, an exact
+- `vision-calibration-{core,dataset,pipeline,detect} = "=1.3.0"` (root `Cargo.toml`, an exact
   pin). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
-  (PEP 440 spelling, `1.2.0`).
+  (PEP 440 spelling, `1.3.0`).
 - Bump calibration-rs in one change: the four requirements, the detector-stack pins
   (`calib-targets`, `ringgrid`, `chess-corners`: the versions `vision-calibration-detect` resolves), the shell's lock, the wheel,
   `CALIBRATION_RS` in `etendue-cli`'s `calibrate/upstream.rs` (what a real run records; its
@@ -153,7 +153,7 @@ match calibration-rs exactly.
 **One exception** (ADR 0001 amendments of 2026-10-19 and 2026-12-13, user decision):
 - `vision-calibration-detect` (in `etendue-cli`, for `etendue detect`, `calibrate` and `real`) is
   calibration-rs's detector stack (calib-targets, projective-grid, ringgrid, chess-corners). It
-  runs on nalgebra 0.35, as it does in calibration-rs (1.2.0: calib-targets 0.18.0 on
+  runs on nalgebra 0.35, as it does in calibration-rs (1.3.0: calib-targets 0.18.0 on
   projective-grid 0.15.0, ringgrid 0.19.3, chess-corners 2.1.1).
 - etendue's direct `calib-targets`, `ringgrid` and `chess-corners` are pinned exactly to those
   versions, for what calibration-rs's public API does not export (the print model, the marker board

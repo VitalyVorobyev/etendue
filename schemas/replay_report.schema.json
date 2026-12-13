@@ -2662,7 +2662,7 @@
           ]
         },
         {
-          "description": "Puzzleboard target: a self-identifying chessboard. The layout name\ncarries the board's dimensions, so the manifest fully determines\ndetection.",
+          "description": "Puzzleboard target: a self-identifying chessboard. The layout name\ncarries the board's dimensions, and the origin its place on the\nmaster pattern, so the manifest fully determines detection.",
           "type": "object",
           "properties": {
             "cell_size_m": {
@@ -2677,6 +2677,18 @@
             "layout": {
               "description": "Board dimensions as `puzzle_<rows>x<cols>` (e.g.\n`\"puzzle_12x12\"`; the `puzzle_` prefix is optional).",
               "type": "string"
+            },
+            "origin_col": {
+              "description": "The column of the master pattern the board's left column of\nsquares is cut from. Omitted keeps 0, the master's left column;\n`origin_col` plus the layout's cols must not exceed 501.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "origin_row": {
+              "description": "The row of the 501 × 501-square master pattern the board's top\nrow of squares is cut from. Omitted keeps 0, the master's top\nrow; `origin_row` plus the layout's rows must not exceed 501.\n\nA board printed from elsewhere on the master pattern decodes to\nits own place there and is found only with that place declared.\nIts target points are in the board's own frame whatever the\norigin: the top-left outer corner of the board is the origin of\nthe target frame.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
             }
           },
           "additionalProperties": false,
