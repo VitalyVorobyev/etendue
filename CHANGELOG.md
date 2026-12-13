@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue real blur`** (P25b): a real camera's blur, fitted from its calibration run. From the
+  blur calibration-rs's detectors measured at every feature (`PointBlur`) and the calibration's
+  geometry, per camera: the pupil magnification and focus distance (the plane of best focus), the
+  azimuth of the physical sensor tilt about the axis, the detector ratio at the stated f-number
+  (only ratio · aperture is identifiable) and the floor; a deterministic Nelder–Mead on a soft-L1
+  loss. `blur_report.json` gives each fit with its standard errors, residuals over bands of σ (one
+  ratio per camera, or not), even and odd views, a floor-only fit, the plane of best focus the
+  blur puts free of any lens model, and how far detections lie from their projections with the
+  recorded and the corrected robot poses; `cell.json` is the cell with that blur. A camera in focus
+  over the run gets its floor alone. With `--against <real run>` a replay's run is compared with
+  the real one (gate G25.5): σ per camera and per matched feature, detections per camera and per
+  view, the free planes, the ratios, the noise laws (`blur_comparison.json`; a replay's report
+  carries the same as `blur` when the real run measured its blur). A replay cell's per-camera blur
+  takes `tilt_azimuth_deg`.
+- **`etendue real replay --robot-poses corrected`**: the views posed by the robot poses as the real
+  calibration corrected them (calibration-rs refines each view's pose), which its hand-eye and
+  target pose were found with; the replay's dataset gets those poses. The report says which
+  (`robot_poses`, recorded by default).
+
 - **Defocus and diffraction blur in synthetic images** (P25b). A photometric document's `blur`
   (per camera: a floor σ, a margin, and optionally optics other than the camera's own, of its
   pixel pitch) blurs that camera's images in linear radiance, after the remap and before the
@@ -177,6 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ringgrid` and `chess-corners` are pinned to calibration-rs's versions: one calib-targets and
     one projective-grid in both locks, which `cargo xtask check-layering` now enforces, with the
     calib-targets release `features.json` records.
+- A replay cell's `placement: auto` now places the light table at an eye-in-hand rig's station,
+  fixed to the rig (it was refused); the report's station geometry is in the table's frame.
 
 - **Breaking (`etendue-core`, P25a):** the optics moved to `etendue-optics`, which
   `etendue_core::optics` re-exports.

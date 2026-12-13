@@ -224,6 +224,13 @@ projection a calibration fixes the tilt by, and the skew left over is at most 1.
 length for tilts up to 15° and a second axis up to 1° (with $m_p$ = 0.5; 0.4 % with
 $m_p$ = 2.3).
 
+A real camera's $m_p$, focus and detector ratio can be fitted from its own calibration run:
+[`etendue real blur`](../cli.md#real-blur) fits them to the blur the detectors measured at every
+feature. On real tilted cameras the calibrated tilt's direction also needed a turn of a few
+degrees about the axis (one more parameter, `tilt_azimuth_deg`) for the plane of best focus to
+lie where the blur puts it (the same turn on two datasets of the same rig). Why the calibrated
+direction is off is not settled; a calibration fixes the tilt by the projection alone.
+
 ## Assumptions and limits
 
 - **Ideal lens.** No aberrations: spherical aberration, coma, astigmatism and field curvature

@@ -28,6 +28,8 @@ etendue real replay runs/real --cell examples/cell_table.json -o runs/replay
 - `--samples N` sets the render's samples per pixel (the cell's `render.samples` by default).
 - `--cover-model none | stated | estimate` sets how the replay's calibration treats a cover
   (below).
+- `--robot-poses recorded | corrected` poses the views by the robot's recorded poses (the
+  default) or as the calibration corrected them ([below](#robot-poses)).
 - `--cpu` renders on the CPU.
 
 The images of the real dataset must still be where `real calibrate` found them: the replay takes
@@ -45,15 +47,26 @@ cover](#samples-under-a-cover).
 - **The target** is the board of the real dataset, drawn where the calibration put it. A cell
   may draw another board at the same place.
 - **The light** is an annular light table and, if you want, a uniform white surround. With
-  `"placement": "auto"` (rigs that look at a target the robot holds), the table lies under the
-  cameras with its hole on their mean axis, so they look up through the hole at the target. A
-  rig on the robot (eye-in-hand) takes the same table fixed to the rig:
-  `{"frame": "rig", "pose": …}`, the pose of that station in the rig. The report says how high
-  the target is above the table in each view and whether a view's target reaches below it.
+  `"placement": "auto"` the table lies under the cameras with its hole on their mean axis, so
+  they look up through the hole at the target. A rig on the robot (eye-in-hand) carries the table
+  with it, fixed at the same station in the rig; `{"frame": "base" | "rig", "pose": …}` places it
+  anywhere else. The report says how high the target is above the table in each view and whether
+  a view's target reaches below it.
 - **The images** are photometric renders: radiance from the table and the surface, through each
   camera's lens and sensor, to digital numbers, with an automatic exposure per camera.
 - **The calibration** is the real run's: the same detector, the same workflow, the same
   configuration changes and device spec.
+
+### Robot poses
+
+calibration-rs refines each view's robot pose with the hand-eye (a small rotation and
+translation per view, in the gripper's frame), so the hand-eye and the target pose it gives fit
+the corrected poses, not the recorded ones. A replay at the recorded poses puts the board where
+the recorded poses and the calibrated hand-eye put it, which is off the real images by the
+corrections: on a rig corrected by about 2 mm and 0.3° per view that is some 14 px. `--robot-poses
+corrected` renders each view at its corrected pose and writes those poses into the replay's
+dataset; [`real blur`](cli.md#real-blur) reports, per camera, how far the detections lie from
+their projections with either.
 
 ## The cell file
 
@@ -117,7 +130,7 @@ features the real images do not have. A cell of version 2 can blur them (`blur`)
 | `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
 | `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
 | `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
-| `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above. |
+| `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above, and `tilt_azimuth_deg`: the physical sensor tilt turned that far about the optical axis from where the calibrated tilt puts it (it turns the plane of best focus; the projection stays the calibration's). |
 
 Each camera keeps its calibrated projection: the blur takes from the cell only what a calibration
 does not give. Its lens is the thin lens of that `m_p` and f-number whose image, focused as the
@@ -127,6 +140,25 @@ calibrated tilt converted by `m_p`. The images are then blurred as
 rays' projection: what the blur does to a feature's centre is the detector's bias in the report.
 The report lists each camera's blur (`cameras[].blur`). A version 1 cell, which has no blur,
 reads as before; a cell with `blur` must say version 2.
+
+### A real camera's blur
+
+[`etendue real blur`](cli.md#real-blur) fits these values from the real run itself: the blur
+calibration-rs's detector measured at every feature, against the blur the replay would render
+there. It writes the cell with each camera's fitted pupil magnification, focus, tilt azimuth,
+floor and rendering f-number:
+
+```bash
+etendue real blur runs/real --cell examples/cell_table.json -o runs/blur
+etendue real replay runs/real --cell runs/blur/cell.json --robot-poses corrected -o runs/replay_blur
+```
+
+Only the product of the detector ratio and the aperture shows in the measured blur, so the
+f-number is stated (the cell's) and the ratio fitted. The replay's own detector reads its
+rendered discs with its own ratio, so each camera is rendered at the f-number that gives the
+fitted product under that ratio. When the real run measured its blur, the replay's report
+compares the two (`blur`): σ per camera and per feature, detections per camera and per view, the
+planes of best focus, the ratios and the noise laws.
 
 ## The report
 
