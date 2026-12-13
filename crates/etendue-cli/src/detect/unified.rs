@@ -38,33 +38,26 @@ enum Labels {
 /// calibration-rs's detector for one target.
 pub(super) struct Calibration {
     target: TargetSpec,
-    detector: Option<DetectorSpec>,
+    detector: DetectorSpec,
     labels: Labels,
 }
 
 /// The manifest target calibration-rs's detector reads for a scene target, with the kind's name;
-/// `None` for a kind it has no detector for (a marker board, a PuzzlePole).
-///
-/// # Errors
-///
-/// A printed target calibration-rs's detector cannot read as printed: a PuzzleBoard cut from the
-/// master pattern away from its origin (the detector's PuzzleBoard is the master's top-left
-/// corner).
-pub(super) fn manifest_target(
-    geometry: &TargetGeometry,
-) -> Result<Option<(&'static str, TargetSpec)>> {
+/// `None` for a kind it has no detector for (a marker board, a PuzzlePole). A printed
+/// PuzzleBoard keeps its place on the master pattern (`origin_row`, `origin_col`).
+pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str, TargetSpec)> {
     let printed = match geometry {
         TargetGeometry::Board { board } => {
-            return Ok(match board {
+            return match board {
                 TargetSpec::Chessboard { .. } => Some(("chessboard", board.clone())),
                 TargetSpec::Charuco { .. } => Some(("charuco", board.clone())),
                 _ => None,
-            });
+            };
         }
         TargetGeometry::Printed { target } => target,
-        _ => return Ok(None),
+        _ => return None,
     };
-    Ok(match printed {
+    match printed {
         PrintedTarget::Chessboard {
             inner_rows,
             inner_cols,
@@ -95,26 +88,22 @@ pub(super) fn manifest_target(
             origin_row,
             origin_col,
             ..
-        } => {
-            if (*origin_row, *origin_col) != (0, 0) {
-                return Err(anyhow!(
-                    "the PuzzleBoard is cut from the master pattern at row {origin_row}, column \
-                     {origin_col}; calibration-rs's PuzzleBoard detector reads a board at the \
-                     master's origin only"
-                ));
-            }
-            Some((
-                "puzzle_board",
-                TargetSpec::puzzleboard(format!("puzzle_{rows}x{cols}"), square_size_mm / 1000.0),
-            ))
-        }
+        } => Some((
+            "puzzle_board",
+            TargetSpec::puzzleboard_with_origin(
+                format!("puzzle_{rows}x{cols}"),
+                square_size_mm / 1000.0,
+                *origin_row,
+                *origin_col,
+            ),
+        )),
         _ => None,
-    })
+    }
 }
 
 impl Calibration {
     /// The detector for `target` (a [`manifest_target`] of kind `kind`), matching to the points
-    /// of `layout`, finding corners as `corners` says (`None`: the detector's default).
+    /// of `layout`, finding corners as `corners` says (its `[detector.chess_corners]`).
     ///
     /// # Errors
     ///
@@ -124,15 +113,10 @@ impl Calibration {
         kind: &str,
         target: TargetSpec,
         layout: BoardLayout,
-        corners: Option<Corners>,
+        corners: Corners,
     ) -> Result<Self> {
-        let detector = corners
-            .map(|c| {
-                serde_json::from_value::<DetectorSpec>(
-                    json!({ "chess_corners": { "strategy": c.name() } }),
-                )
-            })
-            .transpose()?;
+        let detector: DetectorSpec =
+            serde_json::from_value(json!({ "chess_corners": corners.chess_corners() }))?;
         let labels = if kind == "chessboard" {
             Labels::Chessboard(chessboard::Chessboard::new(layout)?)
         } else {
@@ -142,7 +126,7 @@ impl Calibration {
         // blank image surfaces what it refuses here, not as a failed view in every image.
         let blank = [0_u8; 64];
         let image = GrayImageView::new(8, 8, &blank)?;
-        detect_target_detail(image, &target, detector.as_ref())
+        detect_target_detail(image, &target, Some(&detector))
             .map_err(|e| anyhow!("calibration-rs's detector: {e}"))?;
         Ok(Self {
             target,
@@ -151,12 +135,9 @@ impl Calibration {
         })
     }
 
-    /// The `[detector]` section the target is detected with, as JSON (`{}` for the defaults).
+    /// The `[detector]` section the target is detected with, as JSON.
     pub(super) fn detector_json(&self) -> String {
-        self.detector
-            .as_ref()
-            .and_then(|d| serde_json::to_string(d).ok())
-            .unwrap_or_else(|| "{}".into())
+        serde_json::to_string(&self.detector).unwrap_or_default()
     }
 
     /// Detect and label the target in one 8-bit image.
@@ -167,8 +148,7 @@ impl Calibration {
             .ok_or_else(|| anyhow!("a {width} × {height} image"))
             .and_then(|(w, h)| Ok(GrayImageView::new(w, h, gray)?))
             .and_then(|image| {
-                detect_target_detail(image, &self.target, self.detector.as_ref())
-                    .map_err(Into::into)
+                detect_target_detail(image, &self.target, Some(&self.detector)).map_err(Into::into)
             });
         match detail {
             Ok(detail) => self.label(gray, width, height, &detail),

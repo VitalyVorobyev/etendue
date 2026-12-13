@@ -129,10 +129,11 @@ enum Command {
     Detect {
         /// Dataset directory (gt.json, images/).
         dir: PathBuf,
-        /// The corner detector of a chessboard or ChArUco board (calibration-rs's
-        /// `[detector.chess_corners] strategy`): `chess` or `radon`. Without it, Radon on a
-        /// chessboard and calibration-rs's default (ChESS) on a ChArUco board. Both were
-        /// compared on synthetic renders only.
+        /// How corners are found and placed (calibration-rs's `[detector.chess_corners]`):
+        /// `chess`, `radon`, `saddle_point` (ChESS placed by the saddle-point refiner) or
+        /// `radon_locator` (ChESS placed by Radon). Without it, the saddle point on a
+        /// chessboard or PuzzleBoard and the Radon locator on the other kinds. They were compared on
+        /// synthetic renders only.
         #[arg(long)]
         corners: Option<etendue_cli::detect::Corners>,
     },

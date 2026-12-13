@@ -19,6 +19,12 @@
 //!   board's grid placed by its three circles and matched by grid label, the
 //!   pole's corners by pole id).
 //!
+//! Every kind takes the same corner settings ([`Corners`]): calibration-rs's
+//! `[detector.chess_corners]` for its detectors, calib-targets' corner pass for the
+//! other two. By default a chessboard's and a PuzzleBoard's corners are placed by
+//! the saddle-point refiner, the other kinds' by the Radon locator (ChESS finds,
+//! Radon places).
+//!
 //! The analytic ground truth is used **only to check** the labels: every
 //! labelled corner must lie within [`MATCH_PX`] of its own point's analytic
 //! pixel and nearer to it than to any other. Mismatches are reported, never
@@ -28,6 +34,7 @@
 
 mod chessboard;
 mod features;
+mod front;
 pub mod laser;
 mod marker;
 mod pole;
@@ -51,6 +58,7 @@ pub use features::{
     CameraSummary, Check, FEATURES_VERSION, Feature, FeatureCapture, FeatureView, Features,
     MATCH_PX, ViewStatus, check, nearest, summary_table,
 };
+pub use front::Corners;
 
 /// What the labeller made of one image.
 #[derive(Clone, Debug, PartialEq)]
@@ -127,55 +135,6 @@ enum Backend {
     PuzzlePole(Box<pole::PuzzlePole>),
 }
 
-/// The corner detector calibration-rs's chessboard and ChArUco detectors run
-/// (its `[detector.chess_corners] strategy`).
-///
-/// Both were measured on etendue's own renders (`one_detection_path.md`), whose clean,
-/// box-filtered corners suit some detectors better than a real camera's would: the comparison
-/// says which is better on synthetic images, not on real ones.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Corners {
-    /// ChESS, calibration-rs's default.
-    Chess,
-    /// chess-corners' Radon detector (Duda & Frese): several times slower, less biased on sharp,
-    /// finely sampled corners.
-    Radon,
-}
-
-impl Corners {
-    /// The default for a target of `kind` (a printed target's kind name): Radon on a
-    /// chessboard, whose renders it locates about twice as accurately as ChESS
-    /// (`one_detection_path.md`); calibration-rs's own default (`None`) on the others. A
-    /// ChArUco board keeps ChESS: with Radon, calibration-rs's ChArUco detector loses boards
-    /// that ChESS finds (a 35° roll, an illumination gradient).
-    #[must_use]
-    pub fn default_for(kind: &str) -> Option<Self> {
-        (kind == "chessboard").then_some(Self::Radon)
-    }
-
-    /// The name on the command line, in `features.json` and in calibration-rs's
-    /// `[detector.chess_corners] strategy`.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Chess => "chess",
-            Self::Radon => "radon",
-        }
-    }
-}
-
-impl std::str::FromStr for Corners {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "chess" => Ok(Self::Chess),
-            "radon" => Ok(Self::Radon),
-            _ => Err(format!("unknown corner detector `{s}` (chess, radon)")),
-        }
-    }
-}
-
 /// A target's detector, its labels matched to the target's points
 /// (`etendue_synth::board::layout` order, as in `gt.json`).
 pub struct Detector {
@@ -195,16 +154,13 @@ impl Detector {
     }
 
     /// The detector for a scene target, finding corners as `corners` says (`None`: the
-    /// kind's default, [`Corners::default_for`]). Only calibration-rs's chessboard and ChArUco
-    /// detectors take a corner setting.
+    /// kind's default, [`Corners::default_for`]).
     ///
     /// # Errors
     ///
     /// If the target has nothing to detect (a plain rectangle), is not one
     /// calib-targets prints (a `board` PuzzleBoard named by layout, a ring
-    /// grid), is one calibration-rs's detector cannot read as printed (a
-    /// PuzzleBoard away from the master's origin), the detector rejects it, or
-    /// `corners` is given for a kind that takes none.
+    /// grid), or the detector rejects it or the corner setting.
     pub fn with_corners(geometry: &TargetGeometry, corners: Option<Corners>) -> Result<Self> {
         if matches!(geometry, TargetGeometry::Rectangle { .. }) {
             return Err(anyhow!(
@@ -220,31 +176,28 @@ impl Detector {
         let spec = etendue_synth::board::printable(geometry)?.ok_or_else(unsupported)?;
         let layout = etendue_synth::board::layout(geometry)?.ok_or_else(unsupported)?;
         let points = layout.points.clone();
-        let (kind, backend) = if let Some((kind, target)) = unified::manifest_target(geometry)? {
-            let corners = corners.or_else(|| Corners::default_for(kind));
-            if corners.is_some() && kind == "puzzle_board" {
-                return Err(anyhow!(
-                    "--corners applies to chessboard and ChArUco targets; calibration-rs's \
-                     PuzzleBoard detector runs its own corner pass"
-                ));
-            }
+        let (kind, backend) = if let Some((kind, target)) = unified::manifest_target(geometry) {
+            let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
             let detector = unified::Calibration::new(kind, target, layout, corners)?;
             (kind, Backend::Calibration(Box::new(detector)))
         } else {
-            if corners.is_some() {
-                return Err(anyhow!(
-                    "--corners applies to chessboard and ChArUco targets, which calibration-rs \
-                     detects; this target's detector runs calib-targets' own corner pass"
-                ));
-            }
+            let corners = |kind| corners.unwrap_or_else(|| Corners::default_for(kind));
             match &spec {
                 TargetSpec::MarkerBoard(s) => (
                     "marker_board",
-                    Backend::MarkerBoard(Box::new(marker::MarkerBoard::new(s, &points)?)),
+                    Backend::MarkerBoard(Box::new(marker::MarkerBoard::new(
+                        s,
+                        &points,
+                        corners("marker_board"),
+                    )?)),
                 ),
                 TargetSpec::PuzzlePole(s) => (
                     "puzzlepole",
-                    Backend::PuzzlePole(Box::new(pole::PuzzlePole::new(s, &points)?)),
+                    Backend::PuzzlePole(Box::new(pole::PuzzlePole::new(
+                        s,
+                        &points,
+                        corners("puzzlepole"),
+                    )?)),
                 ),
                 other => {
                     return Err(anyhow!(
@@ -290,12 +243,15 @@ impl Detector {
                     d.detector_json()
                 )
             }
-            Backend::MarkerBoard(_) => format!(
-                "calib-targets {CALIB_TARGETS} marker board detector, matched by grid label"
+            Backend::MarkerBoard(d) => format!(
+                "calib-targets {CALIB_TARGETS} marker board detector, corners {}, matched by grid \
+                 label",
+                d.corners().name()
             ),
-            Backend::PuzzlePole(_) => {
-                format!("calib-targets {CALIB_TARGETS} PuzzlePole detector, matched by pole id")
-            }
+            Backend::PuzzlePole(d) => format!(
+                "calib-targets {CALIB_TARGETS} PuzzlePole detector, corners {}, matched by pole id",
+                d.corners().name()
+            ),
         }
     }
 
