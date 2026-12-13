@@ -455,8 +455,28 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   tables for the boards within 0.6 % RMS up to 5°, not wired in;
   [record](../measurements/g25_2_blur_operator.md)). **G25.4 pass** (Cycles' depth of field, σ
   within 0.58 %, a systematic excess; [record](../measurements/g25_4_cycles_dof.md)); **G25.6
-  pass** (|c| ≤ 0.014; [record](../measurements/g25_6_blur_shift.md)). PR 2 (`etendue real blur`, G25.5, eye-in-hand
-  `placement: auto`) waits for review.
+  pass** (|c| ≤ 0.014; [record](../measurements/g25_6_blur_shift.md)). PR 2 (`p25b/real-blur`, in review): `etendue real blur`
+  fits each camera's pupil magnification, focus, tilt azimuth, one detector ratio and the floor from
+  a real run's measured blur. `real replay --robot-poses corrected` uses the calibration's corrected
+  robot poses (the 14 px twin offset). `placement: auto` now places an eye-in-hand rig's table at
+  its station. The G25.5 comparison reads a replay against its truth.
+  **G25.5 fails** on the six-camera rig ([record](../measurements/g25_5_real_blur.md)):
+  - plain dataset: σ median −1 to −5 % on 5 of 6 cameras (−11.8 % on one), per-feature 0.11–0.19 px
+    and the focus plane pass; counts (−3 to −90 %) and maps (0.26–0.88) fail, because ringgrid's
+    dot anchoring loses 58 of 114 replay images (18 real);
+  - coded dataset: σ median ±4 %, counts −1 to −5 % and the focus plane pass; per-feature
+    0.21–0.27 px and maps 0.83–0.86 fail.
+
+  The detector ratio differs between the two patterns by +0.04…+0.19 per camera (5.8–20 standard
+  errors). The detector alone gives a coded / plain ratio of 1.09–1.10 on the replays' images.
+  - **Open items from P25b PR 2:**
+    - Plain ring grids: ringgrid's dot anchoring is marginal on the six-camera rig. Noise of 2 DN
+      flips it, and the sharp replay loses the same 8 views on cameras 1 and 4. To report upstream.
+    - One k per camera depends on the pattern (mostly the detector's estimator). Above 4 px the
+      model over-predicts the real σ by 0.13–0.30 px, against 0.04–0.09 px for the detector on the
+      model's images. Cameras 4 and 5's lower plain k is not explained, and neither is the tilt
+      azimuth turn of 3–14°.
+    - A blur that reaches past the margin through the depth pass is found only after the render.
   - **Open items from P25b PR 1:**
     - G25.2's detector criteria restated by the owner (2026-12-13, after the measurements; the
       gate table above, the original text in the record) and re-measured on calibration-rs 1.2.0:

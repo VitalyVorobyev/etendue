@@ -45,6 +45,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g25_1_psf_model.md](g25_1_psf_model.md) | G25.1 the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace | current |
 | | [g25_2_blur_operator.md](g25_2_blur_operator.md) | G25.2 the production blur against the exact (pupil-sampled) image; G25.3 the detector constant per target kind; the operator's time per image | current: G25.2's detector criteria restated by the owner (2026-12-13), (b) and (d) restated again the same day (residual RMS ≤ 0.01 px, median σ within 5 %): PASS in all 68 judged cases at 4× (worst residual 0.0067 px, worst median σ 3.64 %; 4 coded cases not judged), re-judged from the kept run; first restatement on calibration-rs 1.2.0: FAIL in 22 of 72 cases at 4× (21 on the residual against the noise floor, 1 on σ; common shift ≤ 0.004 px and sets identical everywhere; 4 coded cases not judged); as first stated FAIL in 28 of 72 cases at 4× (images within 0.31 % of the contrast over the whole frame; 1.09 % at 2×; centres to 0.016 px coded, 0.027 px chessboard, 0.006 px plain hex grid; all 72 measured), G25.3 not a constant (k 1.05–1.37; board tables within 0.6 % RMS to 5°); 0.53 s per 720×540 image at 2× |
 | | [g25_4_cycles_dof.md](g25_4_cycles_dof.md) | G25.4 Cycles' thin-lens depth of field against the production blur (Blender) | current: PASS, σ within 0.58 % (systematic, not noise) |
+| | [g25_5_real_blur.md](g25_5_real_blur.md) | G25.5 a real camera's blur fitted from its run (`etendue real blur`) and the replay with it against the real images; one detector ratio per camera across two patterns; blur on and off; views that anchor no grid | current: FAIL on both six-camera datasets (plain: counts and maps, ringgrid's dot anchoring; coded: per-feature RMS 0.21–0.27 px and maps 0.83–0.86); σ median within ±5 % on 11 of 12 camera-datasets; k pattern-dependent (+0.04…+0.19) |
 | | [g25_6_blur_shift.md](g25_6_blur_shift.md) | G25.6 ideal optics through render, blur, detection and calibration: the estimated blur shift within 0.02 | current: PASS, \|c\| ≤ 0.014 (0.0027, 0.0137) |
 | | [p25a_rerun.md](p25a_rerun.md) | P25a's re-runs: G0.1, G2.1, G10.1–G10.3, G11.1–G11.3 before and after the exact circle of confusion | current |
 | | [g24_2_camera_equation.md](g24_2_camera_equation.md) | G24.2 the camera equation: radiance to electrons, falloff, photon transfer (Blender part re-run on P24d's photometric settings) | current |
@@ -142,6 +143,11 @@ etendue real replay runs/<id> --cell <cell.json> --samples 1024 -o replay/<cell>
 ETENDUE_REPLAY_OUT=replay/<cell> ETENDUE_REPLAY_RUN=runs/<id> ETENDUE_REPLAY_COVER_MODEL=none \
   cargo test --release -p etendue-cli --lib replay::recalibrate -- --ignored --nocapture   #   another cover model (none, stated, estimate)
 ETENDUE_REPLAY_OUT=replay/<cell> cargo test -p etendue-cli --lib replay::glare -- --ignored --nocapture   #   the glare and the detector
+etendue real blur runs/<id> --cell <bare cell> -o blur/<id>                                # G25.5 (Blender too): the fit,
+etendue real replay runs/<id> --cell blur/<id>/cell.json --robot-poses corrected -o replay/<id>_blur   #   its replay,
+etendue real blur runs/<id> --cell <bare cell> -o cmp/<id> --replay replay/<id>_blur       #   the comparison
+ETENDUE_BLUR_RUNS=runs/<plain>,runs/<coded> ETENDUE_BLUR_CELL=<bare cell> [ETENDUE_BLUR_REPLAYS=<replays>] \
+  cargo test --release -p etendue-cli pattern_dependence -- --ignored --nocapture        #   one ratio across two patterns
 ```
 
 Private datasets are named by id only; anything committed gives aggregate numbers only.
