@@ -5,7 +5,8 @@
 //!    poses of the views it took ([`super::twin::run_views`], [`super::twin::calibrated`]);
 //! 2. the cell's scene ([`cell`]): those cameras with their calibrated models, the target drawn
 //!    where calibration-rs's target frame puts it ([`target`]), the cell's surface and light
-//!    table; the robot posed by its recorded poses ([`poses`]);
+//!    table; the robot posed by its recorded poses, or by the poses as the calibration corrected
+//!    them ([`RobotPoses`], [`poses`]);
 //! 3. the ground truth (`gt.json`) from that scene, and a photometric render at every recorded
 //!    pose: each camera's optics a thin lens with its calibrated focal length (`etendue-core`
 //!    `optics::equivalent`), automatic exposure per camera, adaptive sampling off;
@@ -65,6 +66,7 @@ use vision_calibration_pipeline::dataset_runner::camera_image_sizes;
 use blur::replay_blur;
 pub use blur::{
     CameraBlurOverride, CellBlur, CellFocus, DEFAULT_BLUR_SUPERSAMPLE, FocusFrom, ResolvedBlur,
+    turn,
 };
 pub use cell::station_se3_rig;
 use compare::calibrate_replay;
@@ -80,7 +82,7 @@ pub use poses::{StationCamera, StationGeometry};
 pub use report::{
     CLOSURE_HANDEYE_DEG, CLOSURE_HANDEYE_MM, CLOSURE_REPROJECTION_RMS_PX, CameraErrors, Closure,
     CoverModel, CoverReport, REPLAY_REPORT, REPLAY_REPORT_VERSION, ReplayBlur, ReplayCalibration,
-    ReplayCamera, ReplayReport, ResidualStats,
+    ReplayCamera, ReplayReport, ResidualStats, RobotPoses,
 };
 pub use target::{MAPPING_TOLERANCE_M, ReplayTarget, replay_target};
 pub use views::{DetectedFeature, ReplayImage, replay_images};
@@ -103,6 +105,8 @@ pub struct ReplayOptions {
     pub cpu: bool,
     /// The cover the calibration models (`stated` with a cover in the cell, else `none`).
     pub cover_model: Option<CoverModel>,
+    /// The robot poses the views are posed by (recorded by default).
+    pub robot_poses: RobotPoses,
 }
 
 /// The real run a replay replays.
@@ -239,6 +243,21 @@ pub fn replay(
     };
     let ReplayPatch { patch, run_cover } = replay_patch(real.spec.topology, real.config.as_ref());
 
+    // The robot poses, as recorded or as the calibration corrected them.
+    let poses = match options.robot_poses {
+        RobotPoses::Recorded => real.poses.clone(),
+        RobotPoses::Corrected => {
+            if real.truth.robot_deltas.is_empty() {
+                notes.push(
+                    "the real calibration did not refine the robot poses: the corrected poses are \
+                     the recorded ones"
+                        .to_owned(),
+                );
+            }
+            twin::robot::corrected(&real.poses, &real.truth.robot_deltas)
+        }
+    };
+
     // The scene, its captures and its truth.
     let captured = replay_target(&real.spec.target)?;
     let (drawn, same_target) = match &cell.target {
@@ -255,9 +274,9 @@ pub fn replay(
         &drawn,
         &surface,
         &cell.table,
-        &real.poses[0],
+        &poses[0],
     )?;
-    let baked = poses::bake(&built.scene, &real.poses)?;
+    let baked = poses::bake(&built.scene, &poses)?;
     let out = &options.output;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     write(out, "scene.json", &built.scene)?;
@@ -382,7 +401,7 @@ pub fn replay(
         workflow,
         drawn_board(&drawn)?,
         manifest_cover,
-        &real.poses,
+        &poses,
     )?;
     let source = DatasetSource {
         id: None,
@@ -493,6 +512,9 @@ pub fn replay(
         cell.render.noise,
     );
     let focus_from_cell = cell.optics.focus_distance_m.is_some();
+    let blur = calibration
+        .as_ref()
+        .and_then(|_| compare_blur(run, &run_dir, &cell, pitch, &blurs, &mut notes));
     let report = ReplayReport {
         version: REPLAY_REPORT_VERSION,
         dataset: real.source.id.clone().unwrap_or_else(|| {
@@ -507,7 +529,8 @@ pub fn replay(
         } else {
             Workflow::RigHandeye
         },
-        views: real.poses.len(),
+        views: poses.len(),
+        robot_poses: options.robot_poses,
         cell,
         cover: CoverReport {
             model,
@@ -521,12 +544,37 @@ pub fn replay(
         calibration,
         calibration_error,
         real: (&real.report.residuals).into(),
+        blur,
         closure,
         notes,
         first_pass,
     };
     write(out, REPLAY_REPORT, &report)?;
     Ok(report)
+}
+
+/// The replay's blur against the real run's ([`super::compare_runs`]), if the real run measured
+/// its blur; why not in `notes` otherwise.
+fn compare_blur(
+    run: &Path,
+    replay_run: &Path,
+    cell: &PhotometricCell,
+    pitch: f64,
+    blurs: &BTreeMap<String, ResolvedBlur>,
+    notes: &mut Vec<String>,
+) -> Option<super::BlurComparison> {
+    let render_f_number = blurs
+        .iter()
+        .filter_map(|(id, r)| Some((id.clone(), r.blur.optics.as_ref()?.lens.f_number)))
+        .collect();
+    let fixed = super::StatedOptics {
+        f_number: cell.optics.f_number,
+        pixel_pitch_m: pitch,
+        wavelength_m: cell.wavelength_nm * 1e-9,
+    };
+    super::compare_runs(run, replay_run, fixed, &render_f_number)
+        .map_err(|e| notes.push(format!("no blur comparison with the real run: {e:#}")))
+        .ok()
 }
 
 /// The board of a drawn target.

@@ -88,9 +88,10 @@ fn outer() -> f64 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Placement {
-    /// `"auto"`: in the station frame of an eye-to-hand rig, the rig looking up through the
-    /// table's hole: the cameras' entrance-pupil centroid at the origin, their mean optical axis
-    /// along +Z, the table in `z = 0` emitting along +Z.
+    /// `"auto"`: at the rig's station, the rig looking up through the table's hole: the cameras'
+    /// entrance-pupil centroid at the table's centre, their mean optical axis along its normal.
+    /// Under an eye-to-hand rig the station is the world; an eye-in-hand rig carries the table
+    /// there.
     Auto(Auto),
     /// A pose in the robot's base frame or the rig's.
     Fixed {

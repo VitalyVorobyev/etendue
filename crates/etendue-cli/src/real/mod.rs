@@ -22,6 +22,7 @@
 //! `local/datasets.toml` maps ids to manifests, so a private dataset's path never leaves the
 //! machine.
 
+mod blur;
 mod config;
 mod control;
 mod first_pass;
@@ -37,6 +38,12 @@ mod twin;
 mod twin_report;
 mod versus;
 
+pub use blur::{
+    BLUR_REPORT, BLUR_REPORT_VERSION, BlurComparison, BlurOptions, BlurReport, CameraBlurFit,
+    CameraComparison, Corrections, Estimate, Feature, FocusPlaneFit, FreePlane, GeometryCheck,
+    RenderBlur, RunFeatures, SigmaBand, StatedOptics, blur, compare_in_cell, compare_runs,
+    run_features,
+};
 pub use config::{DETECTOR, calibration_config, detector_spec, distortion_aware, read_config};
 pub use first_pass::{FirstPassCamera, FirstPassSummary};
 pub use import::import;

@@ -253,3 +253,87 @@ pub(super) fn print(report: &Report) {
         }
     }
 }
+
+pub(super) fn print_blur(r: &real::BlurReport) {
+    println!(
+        "{}: {} views, defocus at f/{}, render ratio {:.3}",
+        r.dataset, r.views, r.f_number, r.render_ratio
+    );
+    if let Some(c) = &r.corrections {
+        println!(
+            "robot-pose corrections: median {:.3}° {:.2} mm, largest {:.3}° {:.2} mm",
+            c.rotation_deg[0], c.translation_mm[0], c.rotation_deg[1], c.translation_mm[1]
+        );
+    }
+    for g in &r.geometry {
+        println!(
+            "  {:<8} |detected − projected| median {:.3} px (recorded poses {:.3} px)",
+            g.camera, g.median_px_corrected, g.median_px_recorded
+        );
+    }
+    let sd = |e: &real::Estimate| e.sigma.map_or("—".to_owned(), |s| format!("{s:.3}"));
+    for c in &r.cameras {
+        println!(
+            "  {:<8} {} features, σ {:.2} ({:.2}–{:.2}) px; m_p {:.2}±{}, focus {:.1}±{} mm, \
+             ratio {:.3}±{}, floor {:.3}±{} px, azimuth {}; RMS {:.3} px, explained {:.2} \
+             (at the calibrated tilt {:.3} px, {:.2}); plane {:.1}° (free {}); renders f/{:.2}",
+            c.camera,
+            c.features,
+            c.sigma_px[1],
+            c.sigma_px[0],
+            c.sigma_px[2],
+            c.pupil_magnification.value,
+            sd(&c.pupil_magnification),
+            c.focus_m.value * 1e3,
+            c.focus_m
+                .sigma
+                .map_or("—".to_owned(), |s| format!("{:.1}", s * 1e3)),
+            c.detector_ratio.value,
+            sd(&c.detector_ratio),
+            c.floor_sigma_px.value,
+            sd(&c.floor_sigma_px),
+            c.tilt_azimuth_deg
+                .map_or("—".to_owned(), |a| format!("{:.1}±{}°", a.value, sd(&a))),
+            c.rms_px,
+            c.explained,
+            c.calibrated_tilt[0],
+            c.calibrated_tilt[1],
+            c.focus_plane.tilt_deg,
+            c.plane_angle_deg
+                .map_or("—".to_owned(), |a| format!("{a:.1}° apart")),
+            c.render.f_number
+        );
+    }
+}
+
+pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
+    let opt = |v: Option<f64>, d: usize| v.map_or("—".to_owned(), |v| format!("{v:.d$}"));
+    println!(
+        "against the real run: {} views matched, ratios at f/{}",
+        c.views_matched, c.f_number
+    );
+    for k in &c.cameras {
+        println!(
+            "  {:<8} σ median {:.3} / {:.3} px ({:+.1} %), matched {} RMS {:.3} px (mean {:+.3}); \
+             detected {} / {} ({:+.1} %), map r {}, per-view r {}, views lost {}; free planes {}° \
+             apart; ratio {} / {} (render {})",
+            k.camera,
+            k.sigma_median_px[0],
+            k.sigma_median_px[1],
+            100.0 * k.sigma_median_change,
+            k.matched,
+            k.matched_rms_px,
+            k.matched_mean_px,
+            k.detected[0],
+            k.detected[1],
+            100.0 * k.detected_change,
+            opt(k.map_correlation, 3),
+            opt(k.view_count_correlation, 3),
+            k.views_lost,
+            opt(k.free_plane_angle_deg, 1),
+            opt(k.detector_ratio[0], 3),
+            opt(k.detector_ratio[1], 3),
+            opt(k.replay_render_ratio, 3),
+        );
+    }
+}

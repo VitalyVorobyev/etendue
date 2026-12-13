@@ -11,7 +11,7 @@ use etendue_synth::observe::ObservationNoise;
 
 mod print;
 
-use print::{print, print_replay, print_split_half, print_twin};
+use print::{print, print_blur, print_blur_comparison, print_replay, print_split_half, print_twin};
 
 /// `etendue real …`.
 #[derive(Subcommand)]
@@ -97,6 +97,40 @@ pub enum RealCommand {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Fit a real run's blur (P25b): from the blur its detector measured at every feature (a ring
+    /// grid always measures it, a chessboard with the manifest's `detector.measure_blur`) and its
+    /// calibration, each camera's pupil magnification and focus (its plane of best focus), its
+    /// detector ratio at the cell's f-number and its blur floor. Writes `blur_report.json` (the
+    /// fit, its residuals over σ, its uncertainty) and `cell.json`: the cell with that blur, which
+    /// `real replay` renders.
+    Blur {
+        /// The real run's folder (`real calibrate`'s, with its `.detections`; the dataset's images
+        /// must still be where it found them).
+        run: PathBuf,
+        /// The photometric cell whose optics the fit uses (pixel pitch, f-number, wavelength).
+        #[arg(long)]
+        cell: PathBuf,
+        /// The output folder: `blur_report.json` and `cell.json`.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// The lens's f-number, if not the cell's `optics.f_number`: the detector ratio is fitted
+        /// against it.
+        #[arg(long)]
+        f_number: Option<f64>,
+        /// The replay's own detector ratio on its discs (by default the board's, gate G25.3): the
+        /// cell renders at the f-number that gives the fitted blur under it.
+        #[arg(long)]
+        render_ratio: Option<f64>,
+        /// Keep the physical tilt where the calibrated tilt puts it (by default its azimuth about
+        /// the axis is fitted too, which turns the plane of best focus).
+        #[arg(long)]
+        fixed_tilt: bool,
+        /// The real run this run replays (`run` is then a replay's `run/`, `--cell` the cell it
+        /// was rendered in): also compare the two runs' blur and detections (gate G25.5) and write
+        /// `blur_comparison.json`.
+        #[arg(long)]
+        against: Option<PathBuf>,
+    },
     /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
     /// target pose, robot poses) with a light table, a target surface and a sensor
     /// (`cell.json`), render it photometrically at every recorded pose, write the images as a
@@ -123,6 +157,10 @@ pub enum RealCommand {
         /// cell) or `estimate` its thickness, or `none` (default without one).
         #[arg(long, value_enum)]
         cover_model: Option<real::CoverModel>,
+        /// The robot poses the views are posed by: as `recorded`, or as the real calibration
+        /// `corrected` them (the poses its hand-eye was found with).
+        #[arg(long, value_enum, default_value_t = real::RobotPoses::Recorded)]
+        robot_poses: real::RobotPoses,
         /// Blender executable (default: $ETENDUE_BLENDER, then the platform default).
         #[arg(long)]
         blender: Option<PathBuf>,
@@ -204,6 +242,42 @@ pub fn run(command: RealCommand) -> Result<()> {
             println!("report → {}", output.display());
             Ok(())
         }
+        RealCommand::Blur {
+            run,
+            cell,
+            output,
+            f_number,
+            render_ratio,
+            fixed_tilt,
+            against,
+        } => {
+            let options = real::BlurOptions {
+                f_number,
+                render_ratio,
+                fixed_tilt,
+                ..real::BlurOptions::default()
+            };
+            let cell_path = cell;
+            let (report, cell) = real::blur(&run, &cell_path, &options)?;
+            print_blur(&report);
+            std::fs::create_dir_all(&output)?;
+            let write = |name: &str, text: String| -> Result<()> {
+                std::fs::write(output.join(name), text + "\n")?;
+                Ok(())
+            };
+            write(real::BLUR_REPORT, serde_json::to_string_pretty(&report)?)?;
+            write("cell.json", serde_json::to_string_pretty(&cell)?)?;
+            if let Some(real_run) = against {
+                let comparison = real::compare_in_cell(&real_run, &run, &cell_path)?;
+                print_blur_comparison(&comparison);
+                write(
+                    "blur_comparison.json",
+                    serde_json::to_string_pretty(&comparison)?,
+                )?;
+            }
+            println!("blur → {}", output.display());
+            Ok(())
+        }
         RealCommand::Replay {
             run,
             cell,
@@ -211,6 +285,7 @@ pub fn run(command: RealCommand) -> Result<()> {
             samples,
             cpu,
             cover_model,
+            robot_poses,
             blender,
             allow_blender_version,
         } => {
@@ -220,6 +295,7 @@ pub fn run(command: RealCommand) -> Result<()> {
                 samples,
                 cpu,
                 cover_model,
+                robot_poses,
             };
             let report = real::replay(&run, &cell, &options, &blender, &crate::console())?;
             print_replay(&report);

@@ -318,6 +318,41 @@ impl BlurCamera {
         Ok((field, sources))
     }
 
+    /// The defocus PSF of one scene point, `point` in the projection frame, in the calibrated
+    /// image's pixels: the pixel its chief ray lands on (the calibrated model's projection), the
+    /// footprint's centroid offset from it and its covariance (px²). The pupil is filled as a
+    /// Lambertian surface of unit `normal` (projection frame, toward the camera) fills it, or
+    /// uniformly without one. The same footprint as [`BlurCamera::field`]'s, exact rather than
+    /// interpolated: for a caller with scene points rather than an image (a blur fit).
+    ///
+    /// `None` where the model does not project the point or the defocus model refuses it.
+    #[must_use]
+    pub fn psf_at(
+        &self,
+        point: &Point3<f64>,
+        normal: Option<&Vector3<f64>>,
+    ) -> Option<(Point2<f64>, Vector2<f64>, Matrix2<f64>)> {
+        let px = self.model.project_point(point)?;
+        let to_mech = self.optics.mech_se3_projection();
+        let weighting = match normal {
+            Some(n) => PupilWeighting::Lambertian {
+                normal: to_mech * n,
+            },
+            None => PupilWeighting::Uniform,
+        };
+        let f = self
+            .optics
+            .defocus_footprint(&(to_mech * point), &weighting)
+            .ok()?;
+        let j = self.jacobian.at(px.x, px.y);
+        let j = Matrix2::new(j[0], j[1], j[2], j[3]);
+        Some((
+            px,
+            j * f.centroid_offset_px,
+            j * f.covariance_px2 * j.transpose(),
+        ))
+    }
+
     /// The ray of pixel `px` in the projection frame, scaled to `z = 1`.
     fn ray(&self, px: &Point2<f64>) -> Option<Vector3<f64>> {
         let d = self.model.backproject_pixel(px).direction;
@@ -476,6 +511,14 @@ mod tests {
         assert_eq!(sources.depth_map, 128 * 96);
         let (dcov, _) = from_depth.get(63, 47);
         assert!((dcov[0] - cov[0]).abs() < 1e-3 * cov[0]);
+        // One point's PSF is the field's at its pixel.
+        let point = Point3::new(0.01, -0.005, 0.6);
+        let (px, _, one) = cam.psf_at(&point, None).unwrap();
+        let (at, _) = from_depth.get(px.x.round() as u32, px.y.round() as u32);
+        assert!((one[(0, 0)] - at[0]).abs() < 1e-2 * at[0], "{one} {at:?}");
+        let facing = Vector3::new(0.0, 0.0, -1.0);
+        let (_, _, lambertian) = cam.psf_at(&point, Some(&facing)).unwrap();
+        assert!((lambertian[(0, 0)] - one[(0, 0)]).abs() < 1e-2 * one[(0, 0)]);
         // The depth pass hides the surface where something stands well in front of it (an
         // occluder at 0.3 m), not where it sees the surface itself or a cover on it (1 mm above).
         let mut depth = vec![0.599_f32; 128 * 96];

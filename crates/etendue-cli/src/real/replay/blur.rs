@@ -94,6 +94,19 @@ pub struct CameraBlurOverride {
     /// The detector's σ per model σ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detector_ratio: Option<f64>,
+    /// How far the physical sensor tilt is turned about the optical axis from where the
+    /// calibrated tilt puts it, degrees ([`turn`]): the plane of best focus turned with it, the
+    /// projection unchanged. `etendue real blur` fits it; a camera's own only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tilt_azimuth_deg: Option<f64>,
+}
+
+/// A sensor tilt `[about x, about y]` (rad) turned by `azimuth_rad` about the optical axis: the
+/// same tilt about an axis turned that much in the sensor's plane.
+#[must_use]
+pub fn turn(tilt: [f64; 2], azimuth_rad: f64) -> [f64; 2] {
+    let (s, c) = azimuth_rad.sin_cos();
+    [c * tilt[0] - s * tilt[1], s * tilt[0] + c * tilt[1]]
 }
 
 /// A focus setting: the distance to the in-focus point on the axis, from a reference.
@@ -164,6 +177,12 @@ impl CellBlur {
                     ensure!(v.is_finite() && v > 0.0, "{at}.{name} must be > 0, got {v}");
                 }
             }
+            if let Some(v) = o.tilt_azimuth_deg {
+                ensure!(
+                    id.is_some() && v.is_finite() && v.abs() <= 180.0,
+                    "{at}.tilt_azimuth_deg must be a camera's, in −180 … 180°, got {v}"
+                );
+            }
             if let Some(v) = o.floor_sigma_px {
                 ensure!(
                     v.is_finite() && v >= 0.0,
@@ -186,6 +205,7 @@ impl CellBlur {
             f_number: self.f_number,
             floor_sigma_px: Some(self.floor_sigma_px),
             detector_ratio: Some(self.detector_ratio),
+            tilt_azimuth_deg: None,
         }
     }
 
@@ -219,7 +239,7 @@ impl CellBlur {
                     reference: FocusFrom::Datum,
                 });
                 let n = o.f_number.or(self.f_number).unwrap_or(f_number);
-                let optics = blur_optics(
+                let mut optics = blur_optics(
                     params,
                     pixel_pitch_m,
                     n,
@@ -228,6 +248,9 @@ impl CellBlur {
                     focus.reference.into(),
                 )
                 .with_context(|| format!("camera `{id}`'s blur optics"))?;
+                if let Some(a) = o.tilt_azimuth_deg {
+                    optics.tilt_rad = turn(optics.tilt_rad, a.to_radians());
+                }
                 Ok((
                     id.clone(),
                     ResolvedBlur {
@@ -320,5 +343,49 @@ mod tests {
             serde_json::from_value::<CellBlur>(json!({"focus": {"distance_m": 1, "from": "x"}}))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_cameras_tilt_azimuth_turns_its_physical_tilt() {
+        let mut tilted = params();
+        tilted.sensor = SensorParams::Scheimpflug {
+            params: vision_calibration_core::ScheimpflugParams {
+                tilt_x: 0.05,
+                tilt_y: 0.0,
+            },
+        };
+        let cameras = [("cam0".to_owned(), tilted)];
+        let blur: CellBlur = serde_json::from_value(json!({
+            "pupil_magnification": 2.0,
+            "cameras": {"cam0": {"tilt_azimuth_deg": 90}}
+        }))
+        .unwrap();
+        blur.check().unwrap();
+        let plain = CellBlur {
+            cameras: BTreeMap::new(),
+            ..blur.clone()
+        };
+        let tilt = |b: &CellBlur| {
+            b.resolve(&cameras, 3.45e-6, 5.6, 0.5).unwrap()["cam0"]
+                .blur
+                .optics
+                .as_ref()
+                .unwrap()
+                .tilt_rad
+        };
+        let (a, b) = (tilt(&plain), tilt(&blur));
+        assert!(a[0] > 0.0 && a[1].abs() < 1e-15);
+        assert!(
+            (b[0]).abs() < 1e-15 && (b[1] - a[0]).abs() < 1e-15,
+            "{a:?} → {b:?}"
+        );
+        assert_eq!(turn([0.3, -0.1], 0.0), [0.3, -0.1]);
+        // A camera's own only, and finite.
+        let shared: Result<CellBlur, _> = serde_json::from_value(json!({"tilt_azimuth_deg": 3}));
+        assert!(shared.is_err());
+        let wild: CellBlur =
+            serde_json::from_value(json!({"cameras": {"cam0": {"tilt_azimuth_deg": 400}}}))
+                .unwrap();
+        assert!(wild.check().is_err());
     }
 }

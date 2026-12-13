@@ -193,6 +193,7 @@ fn a_replay_cancelled_or_failing_keeps_the_kept_one_and_leaves_nothing_else() {
         samples: None,
         cpu: true,
         cover_model: None,
+        robot_poses: RobotPoses::default(),
     };
     let blender = Blender {
         exe: "blender".into(),

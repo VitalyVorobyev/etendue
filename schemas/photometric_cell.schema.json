@@ -144,6 +144,14 @@
             "null"
           ],
           "format": "double"
+        },
+        "tilt_azimuth_deg": {
+          "description": "How far the physical sensor tilt is turned about the optical axis from where the\ncalibrated tilt puts it, degrees ([`turn`]): the plane of best focus turned with it, the\nprojection unchanged. `etendue real blur` fits it; a camera's own only.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false
@@ -568,7 +576,7 @@
       "description": "Where the light table is.",
       "anyOf": [
         {
-          "description": "`\"auto\"`: in the station frame of an eye-to-hand rig, the rig looking up through the\ntable's hole: the cameras' entrance-pupil centroid at the origin, their mean optical axis\nalong +Z, the table in `z = 0` emitting along +Z.",
+          "description": "`\"auto\"`: at the rig's station, the rig looking up through the table's hole: the cameras'\nentrance-pupil centroid at the table's centre, their mean optical axis along its normal.\nUnder an eye-to-hand rig the station is the world; an eye-in-hand rig carries the table\nthere.",
           "$ref": "#/$defs/Auto"
         },
         {
