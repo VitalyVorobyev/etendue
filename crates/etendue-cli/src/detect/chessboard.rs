@@ -1,9 +1,9 @@
-//! Chessboards: calib-targets' chessboard labeller, the rotation decided by
-//! square colour.
+//! Chessboards: calibration-rs's chessboard detector ([`super::unified`]), the
+//! rotation decided by square colour.
 //!
-//! calib-targets labels a plain chessboard only up to the view: the lowest
-//! label is `(0, 0)` and `u` runs along the image's +x, with no board size and
-//! no colour. A view is kept only when the labels span the whole board, which
+//! calibration-rs (calib-targets) labels a plain chessboard only up to the view:
+//! the lowest label is `(0, 0)` and `u` runs along the image's +x, with no
+//! board size and no colour. A view is kept only when the labels span the whole board, which
 //! leaves two rotations; the colour of the squares between the corners (the
 //! print's, `etendue_synth::board`) decides between them. A board that looks
 //! the same turned by 180° cannot be decided and its views are dropped.
@@ -11,7 +11,6 @@
 use std::collections::HashMap;
 
 use anyhow::{Result, anyhow};
-use calib_targets_chessboard::{ChessCorner, ChessboardDetector, ChessboardParams};
 use etendue_synth::board::BoardLayout;
 
 use super::{Detection, Feature, ViewStatus};
@@ -28,7 +27,6 @@ pub(super) struct Chessboard {
     /// Inner corners `[columns, rows]`.
     size: [i32; 2],
     by_grid: HashMap<[i32; 2], usize>,
-    labeller: ChessboardDetector,
 }
 
 impl Chessboard {
@@ -47,13 +45,10 @@ impl Chessboard {
             by_grid.insert(g, i);
             size = [size[0].max(g[0] + 1), size[1].max(g[1] + 1)];
         }
-        let labeller = ChessboardDetector::new(ChessboardParams::default())
-            .map_err(|e| anyhow!("chessboard params: {e}"))?;
         Ok(Self {
             layout,
             size,
             by_grid,
-            labeller,
         })
     }
 
@@ -66,28 +61,19 @@ impl Chessboard {
             .map(|c| c.dark)
     }
 
-    /// Label the corners of one 8-bit image.
+    /// Name the points of the detector's labelled corners (`(grid label, pixel)`, the labels
+    /// rebased to start at `(0, 0)`) in one 8-bit image.
     pub(super) fn label(
         &self,
         gray: &[u8],
         width: usize,
         height: usize,
-        corners: &[ChessCorner],
+        corners: impl IntoIterator<Item = ([i32; 2], [f64; 2])>,
     ) -> Detection {
-        let Some(detection) = self.labeller.detect(corners) else {
+        let labels: HashMap<[i32; 2], [f64; 2]> = corners.into_iter().collect();
+        if labels.is_empty() {
             return Detection::failed(ViewStatus::NoBoard, "no chessboard grid");
-        };
-        // calib-targets rebases the labels to start at (0, 0).
-        let labels: HashMap<[i32; 2], [f64; 2]> = detection
-            .corners
-            .iter()
-            .map(|c| {
-                (
-                    [c.grid.u, c.grid.v],
-                    [f64::from(c.position.x), f64::from(c.position.y)],
-                )
-            })
-            .collect();
+        }
         let w = labels.keys().map(|g| g[0]).max().unwrap_or(0) + 1;
         let h = labels.keys().map(|g| g[1]).max().unwrap_or(0) + 1;
 
@@ -165,12 +151,11 @@ impl Chessboard {
                 "the square colours do not decide the rotation",
             );
         }
-        let points: Vec<Feature> = detection
-            .corners
+        let points: Vec<Feature> = labels
             .iter()
-            .map(|c| Feature {
-                point: self.by_grid[&map(c.grid.u, c.grid.v, w, h)],
-                pixel: [f64::from(c.position.x), f64::from(c.position.y)],
+            .map(|(&[u, v], &pixel)| Feature {
+                point: self.by_grid[&map(u, v, w, h)],
+                pixel,
             })
             .collect();
         Detection::ok(points, 0)

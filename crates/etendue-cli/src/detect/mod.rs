@@ -1,23 +1,23 @@
 //! `etendue detect` — detect the target in a rendered dataset (P5-1b, P7-5).
 //!
 //! Reads a dataset directory (`gt.json` from `etendue gt`, images from
-//! `etendue render`), finds the corners of every image with chess-corners
-//! ([`Corners`]: ChESS with the saddle-point refiner on a chessboard, Radon on
-//! the other kinds), labels them with calib-targets' detector for the target's
-//! kind, and writes `features.json`: per view, the detected
-//! pixel of each target point. `tools/closed-loop` calibrates from it.
+//! `etendue render`), detects the target in every image with calibration-rs's
+//! detector, and writes `features.json`: per view, the detected pixel of each
+//! target point. `tools/closed-loop` and `etendue calibrate --features`
+//! calibrate from it.
 //!
 //! The target is `gt.json`'s `target.geometry`; a dataset written before it
-//! was recorded takes its board from `dataset.json`. One corner detection per
-//! image feeds the labeller of the kind:
+//! was recorded takes its board from `dataset.json`. Each kind is detected by:
 //!
-//! - chessboard: calib-targets' chessboard labeller, the rotation decided by
-//!   square colour (`chessboard`);
-//! - ChArUco: the ChArUco detector, corners matched by ChArUco id;
-//! - marker board: the marker board detector, its grid placed by the three
-//!   circles, corners matched by grid label;
-//! - PuzzleBoard: the PuzzleBoard detector, corners matched by master id;
-//! - PuzzlePole: the PuzzlePole detector, corners matched by pole id.
+//! - chessboard, ChArUco, PuzzleBoard: `vision-calibration-detect`, through the
+//!   dataset runner's own entry point ([`unified`]), so a synthetic dataset is
+//!   detected by the code and version `etendue real calibrate` detects a real
+//!   one with. A chessboard's rotation is decided by square colour
+//!   ([`chessboard`]); ChArUco and PuzzleBoard corners are matched by id.
+//! - marker board, PuzzlePole: calibration-rs has no detector for them, so
+//!   calib-targets' own, at the version calibration-rs resolves (the marker
+//!   board's grid placed by its three circles and matched by grid label, the
+//!   pole's corners by pole id).
 //!
 //! The analytic ground truth is used **only to check** the labels: every
 //! labelled corner must lie within [`MATCH_PX`] of its own point's analytic
@@ -26,28 +26,26 @@
 //! label that names no point of the target (a corner the detector places off
 //! the board) cannot be a feature; it is counted as `off_board`.
 
-mod charuco;
 mod chessboard;
 mod features;
 pub mod laser;
 mod marker;
 mod pole;
-mod puzzleboard;
+mod unified;
 
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::Path;
 
-use crate::progress::{Control, Stage};
 use anyhow::{Context, Result, anyhow};
-use calib_targets_chessboard::{
-    ChessCorner, DetectorConfig, GrayImageView, default_chess_config, detect_corners,
-};
-use calib_targets_print::TargetSpec;
+use calib_targets::core::GrayImageView;
+use calib_targets::printable::TargetSpec;
 use etendue_scene::TargetGeometry;
 use etendue_synth::dataset::GroundTruth;
 use etendue_synth::gt::{BoardPoint, Occlusion};
 use etendue_synth::images::read_png_luma8;
+
+use crate::progress::{Control, Stage};
 
 pub use features::{
     CameraSummary, Check, FEATURES_VERSION, Feature, FeatureCapture, FeatureView, Features,
@@ -104,70 +102,62 @@ fn by_id(points: &[BoardPoint]) -> Result<HashMap<u32, usize>> {
 /// knows names its point; any other (`None` included) is off the board.
 fn labelled<K: Eq + Hash>(
     index: &HashMap<K, usize>,
-    // Plain arrays: calib-targets' points are its own nalgebra's (the detector stack's, which
+    // Plain arrays: the detectors' points are their own nalgebra's (the detector stack's, which
     // may differ from the solvers'; ADR 0001 amendment).
-    corners: impl IntoIterator<Item = (Option<K>, [f32; 2])>,
+    corners: impl IntoIterator<Item = (Option<K>, [f64; 2])>,
 ) -> Detection {
     let mut points = Vec::new();
     let mut off_board = 0;
-    for (label, p) in corners {
+    for (label, pixel) in corners {
         match label.and_then(|k| index.get(&k)) {
-            Some(&point) => points.push(Feature {
-                point,
-                pixel: [f64::from(p[0]), f64::from(p[1])],
-            }),
+            Some(&point) => points.push(Feature { point, pixel }),
             None => off_board += 1,
         }
     }
     Detection::ok(points, off_board)
 }
 
-/// The labeller of a target kind.
-enum Labeller {
-    Chessboard(chessboard::Chessboard),
-    Charuco(Box<charuco::Charuco>),
-    MarkerBoard(marker::MarkerBoard),
-    PuzzleBoard(puzzleboard::PuzzleBoard),
+/// The detector behind a target kind.
+enum Backend {
+    /// calibration-rs's (chessboard, ChArUco, PuzzleBoard).
+    Calibration(Box<unified::Calibration>),
+    /// calib-targets' marker board detector.
+    MarkerBoard(Box<marker::MarkerBoard>),
+    /// calib-targets' PuzzlePole detector.
     PuzzlePole(Box<pole::PuzzlePole>),
 }
 
-/// How `etendue detect` finds and locates corners.
+/// The corner detector calibration-rs's chessboard and ChArUco detectors run
+/// (its `[detector.chess_corners] strategy`).
 ///
-/// Both were measured on etendue's own renders (G4.2, P5-1b, P5-1c), whose clean, box-filtered
-/// corners suit some refiners better than a real camera's would: the comparison says which is
-/// better on synthetic images, not on real ones.
+/// Both were measured on etendue's own renders (`one_detection_path.md`), whose clean,
+/// box-filtered corners suit some detectors better than a real camera's would: the comparison
+/// says which is better on synthetic images, not on real ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corners {
-    /// chess-corners' Radon detector (Duda & Frese) locates every corner. A chessboard's are
-    /// found by Radon too; the other kinds' by ChESS, then moved to the Radon corner.
+    /// ChESS, calibration-rs's default.
+    Chess,
+    /// chess-corners' Radon detector (Duda & Frese): several times slower, less biased on sharp,
+    /// finely sampled corners.
     Radon,
-    /// ChESS finds the corners and its saddle-point image refiner locates them.
-    SaddlePoint,
 }
 
 impl Corners {
-    /// The default for a target of `kind` (a printed target's kind name).
-    ///
-    /// - A chessboard: the saddle point. On the closed-loop renders it is about 5 times more
-    ///   accurate than Radon (0.012 against 0.058 px RMS), and its calibration is within the
-    ///   white-noise spread of that error (P5-1c).
-    /// - The other kinds: Radon. Their marker bits and edges near a corner disturb the saddle
-    ///   fit, which loses or mis-places a few corners of a turned ChArUco board and a PuzzlePole.
+    /// The default for a target of `kind` (a printed target's kind name): Radon on a
+    /// chessboard, whose renders it locates about three times more accurately than ChESS
+    /// (`one_detection_path.md`); calibration-rs's own default (`None`) on the others.
     #[must_use]
-    pub fn default_for(kind: &str) -> Self {
-        if kind == "chessboard" {
-            Self::SaddlePoint
-        } else {
-            Self::Radon
-        }
+    pub fn default_for(kind: &str) -> Option<Self> {
+        (kind == "chessboard").then_some(Self::Radon)
     }
 
-    /// The name on the command line and in `features.json`.
+    /// The name on the command line, in `features.json` and in calibration-rs's
+    /// `[detector.chess_corners] strategy`.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Chess => "chess",
             Self::Radon => "radon",
-            Self::SaddlePoint => "saddle_point",
         }
     }
 }
@@ -177,57 +167,19 @@ impl std::str::FromStr for Corners {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
+            "chess" => Ok(Self::Chess),
             "radon" => Ok(Self::Radon),
-            "saddle_point" => Ok(Self::SaddlePoint),
-            _ => Err(format!(
-                "unknown corner detector `{s}` (radon, saddle_point)"
-            )),
+            _ => Err(format!("unknown corner detector `{s}` (chess, radon)")),
         }
     }
 }
 
-/// The corner front end of a [`Detector`].
-enum Front {
-    /// One detector finds and locates.
-    One(DetectorConfig),
-    /// `finder` finds; each of its corners moves to the `locator`'s corner within
-    /// [`LOCATE_PX`], and one with none is dropped.
-    Located {
-        finder: DetectorConfig,
-        locator: DetectorConfig,
-    },
-}
-
-/// A ChESS corner is located at the Radon corner within this distance.
-const LOCATE_PX: f32 = 1.0;
-/// Radon's response floor, relative to the frame's strongest corner, when it
-/// only locates corners ChESS found (its preset's 0.28 drops the corners of a
-/// dimly lit part of the board, which ChESS's absolute floor keeps).
-const LOCATE_THRESHOLD_REL: f32 = 0.05;
-
-/// A target's detector: corners from chess-corners ([`Corners`]), labelled by
-/// calib-targets' detector for the target's kind and matched to the target's
-/// points (`etendue_synth::board::layout` order, as in `gt.json`).
-///
-/// A chessboard is labelled from one detector's corners: by default ChESS with
-/// the saddle-point refiner (P5-1c), or Radon's alone (G4.2, P5-1b). The
-/// other kinds' labellers are tuned on calib-targets' ChESS front end: its
-/// absolute response floor and their corner-strength floors (on ChESS's
-/// scale) keep marker bits and edges out of the grid, where Radon's
-/// threshold, relative to the frame's strongest corner, lets a turned board's
-/// edges through by the thousand. So ChESS finds those corners and Radon
-/// locates them: each ChESS corner moves to the Radon corner within
-/// `LOCATE_PX` (Radon run with the floor `LOCATE_THRESHOLD_REL`), keeping
-/// ChESS's axes and strength, and one Radon does not confirm is dropped.
-///
-/// With [`Corners::SaddlePoint`] (a chessboard's default), ChESS (calib-targets'
-/// configuration) finds the corners and its saddle-point refiner locates them.
+/// A target's detector, its labels matched to the target's points
+/// (`etendue_synth::board::layout` order, as in `gt.json`).
 pub struct Detector {
     kind: &'static str,
     points: Vec<BoardPoint>,
-    corners: Corners,
-    front: Front,
-    labeller: Labeller,
+    backend: Backend,
 }
 
 impl Detector {
@@ -241,13 +193,16 @@ impl Detector {
     }
 
     /// The detector for a scene target, finding corners as `corners` says (`None`: the
-    /// kind's default, [`Corners::default_for`]).
+    /// kind's default, [`Corners::default_for`]). Only calibration-rs's chessboard and ChArUco
+    /// detectors take a corner setting.
     ///
     /// # Errors
     ///
     /// If the target has nothing to detect (a plain rectangle), is not one
     /// calib-targets prints (a `board` PuzzleBoard named by layout, a ring
-    /// grid), or calib-targets rejects it.
+    /// grid), is one calibration-rs's detector cannot read as printed (a
+    /// PuzzleBoard away from the master's origin), the detector rejects it, or
+    /// `corners` is given for a kind that takes none.
     pub fn with_corners(geometry: &TargetGeometry, corners: Option<Corners>) -> Result<Self> {
         if matches!(geometry, TargetGeometry::Rectangle { .. }) {
             return Err(anyhow!(
@@ -263,61 +218,44 @@ impl Detector {
         let spec = etendue_synth::board::printable(geometry)?.ok_or_else(unsupported)?;
         let layout = etendue_synth::board::layout(geometry)?.ok_or_else(unsupported)?;
         let points = layout.points.clone();
-        let (kind, labeller) = match &spec {
-            TargetSpec::Chessboard(_) => (
-                "chessboard",
-                Labeller::Chessboard(chessboard::Chessboard::new(layout)?),
-            ),
-            TargetSpec::Charuco(s) => (
-                "charuco",
-                Labeller::Charuco(Box::new(charuco::Charuco::new(s, &points)?)),
-            ),
-            TargetSpec::MarkerBoard(s) => (
-                "marker_board",
-                Labeller::MarkerBoard(marker::MarkerBoard::new(s, &points)?),
-            ),
-            TargetSpec::PuzzleBoard(s) => (
-                "puzzle_board",
-                Labeller::PuzzleBoard(puzzleboard::PuzzleBoard::new(s, &points)?),
-            ),
-            TargetSpec::PuzzlePole(s) => (
-                "puzzlepole",
-                Labeller::PuzzlePole(Box::new(pole::PuzzlePole::new(s, &points)?)),
-            ),
-            other => {
+        let (kind, backend) = if let Some((kind, target)) = unified::manifest_target(geometry)? {
+            let corners = corners.or_else(|| Corners::default_for(kind));
+            if corners.is_some() && kind == "puzzle_board" {
                 return Err(anyhow!(
-                    "etendue detect has no detector for a {} target",
-                    other.kind_name()
+                    "--corners applies to chessboard and ChArUco targets; calibration-rs's \
+                     PuzzleBoard detector runs its own corner pass"
                 ));
             }
+            let detector = unified::Calibration::new(kind, target, layout, corners)?;
+            (kind, Backend::Calibration(Box::new(detector)))
+        } else {
+            if corners.is_some() {
+                return Err(anyhow!(
+                    "--corners applies to chessboard and ChArUco targets, which calibration-rs \
+                     detects; this target's detector runs calib-targets' own corner pass"
+                ));
+            }
+            match &spec {
+                TargetSpec::MarkerBoard(s) => (
+                    "marker_board",
+                    Backend::MarkerBoard(Box::new(marker::MarkerBoard::new(s, &points)?)),
+                ),
+                TargetSpec::PuzzlePole(s) => (
+                    "puzzlepole",
+                    Backend::PuzzlePole(Box::new(pole::PuzzlePole::new(s, &points)?)),
+                ),
+                other => {
+                    return Err(anyhow!(
+                        "etendue detect has no detector for a {} target",
+                        other.kind_name()
+                    ));
+                }
+            }
         };
-        let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
-        let front = match corners {
-            // chess-corners' Radon preset (G4.2).
-            Corners::Radon if kind == "chessboard" => Front::One(DetectorConfig::radon()),
-            Corners::Radon => Front::Located {
-                finder: default_chess_config(),
-                locator: DetectorConfig::radon().with_threshold(LOCATE_THRESHOLD_REL),
-            },
-            Corners::SaddlePoint => Front::One(
-                default_chess_config().with_refiner(chess_corners::ImageRefiner::saddle_point()),
-            ),
-        };
-        // `detect_corners` reports a config chess-corners rejects as "no corners"
-        // in every view, so check it here.
-        let configs = match &front {
-            Front::One(c) => vec![*c],
-            Front::Located { finder, locator } => vec![*finder, *locator],
-        };
-        for c in configs {
-            chess_corners::Detector::new(c).map_err(|e| anyhow!("corner detector config: {e}"))?;
-        }
         Ok(Self {
             kind,
             points,
-            corners,
-            front,
-            labeller,
+            backend,
         })
     }
 
@@ -333,37 +271,34 @@ impl Detector {
         &self.points
     }
 
-    /// The corner detector and the labeller, for `features.json`.
+    /// The detector and how its labels are matched, for `features.json`.
     #[must_use]
     pub fn describe(&self) -> String {
-        let labeller = match self.labeller {
-            Labeller::Chessboard(_) => "calib-targets-chessboard labels, rotation by square colour",
-            Labeller::Charuco(_) => "calib-targets-charuco labels, matched by ChArUco id",
-            Labeller::MarkerBoard(_) => "calib-targets-marker labels, matched by grid label",
-            Labeller::PuzzleBoard(_) => {
-                "calib-targets-puzzleboard labels (fixed board), matched by master id"
+        match &self.backend {
+            Backend::Calibration(d) => {
+                let labels = if self.kind == "chessboard" {
+                    "rotation by square colour"
+                } else {
+                    "matched by id"
+                };
+                format!(
+                    "vision-calibration-detect {} (the dataset runner's detector), [detector] {}, \
+                     {labels}",
+                    crate::calibrate::CALIBRATION_RS,
+                    d.detector_json()
+                )
             }
-            Labeller::PuzzlePole(_) => "calib-targets-puzzleboard pole labels, matched by pole id",
-        };
-        let corners = match (&self.front, self.corners) {
-            (Front::Located { .. }, _) => format!(
-                "chess-corners ChESS (calib-targets default_chess_config) located by Radon \
-                 (DetectorConfig::radon, threshold {LOCATE_THRESHOLD_REL}) within {LOCATE_PX} px"
+            Backend::MarkerBoard(_) => format!(
+                "calib-targets {CALIB_TARGETS} marker board detector, matched by grid label"
             ),
-            (Front::One(_), Corners::Radon) => {
-                "chess-corners Radon (DetectorConfig::radon)".to_owned()
+            Backend::PuzzlePole(_) => {
+                format!("calib-targets {CALIB_TARGETS} PuzzlePole detector, matched by pole id")
             }
-            (Front::One(_), Corners::SaddlePoint) => {
-                "chess-corners ChESS (calib-targets default_chess_config) with the saddle-point \
-                 image refiner"
-                    .to_owned()
-            }
-        };
-        format!("{corners}, {labeller}")
+        }
     }
 
-    /// Detect and label the target in one 8-bit image. Pixels are in
-    /// chess-corners' convention (pixel `i` at coordinate `i`).
+    /// Detect and label the target in one 8-bit image. Pixels are in the
+    /// detectors' convention (pixel `i` at coordinate `i`).
     #[must_use]
     pub fn detect(&self, gray: &[u8], width: usize, height: usize) -> Detection {
         let image = GrayImageView {
@@ -371,38 +306,17 @@ impl Detector {
             height,
             data: gray,
         };
-        let corners = match &self.front {
-            Front::One(c) => detect_corners(&image, c),
-            Front::Located { finder, locator } => locate(
-                &detect_corners(&image, finder),
-                &detect_corners(&image, locator),
-            ),
-        };
-        match &self.labeller {
-            Labeller::Chessboard(l) => l.label(gray, width, height, &corners),
-            Labeller::Charuco(l) => l.label(&image, &corners),
-            Labeller::MarkerBoard(l) => l.label(&image, &corners),
-            Labeller::PuzzleBoard(l) => l.label(&image, &corners),
-            Labeller::PuzzlePole(l) => l.label(&image, &corners),
+        match &self.backend {
+            Backend::Calibration(d) => d.detect(gray, width, height),
+            Backend::MarkerBoard(d) => d.detect(&image),
+            Backend::PuzzlePole(d) => d.detect(&image),
         }
     }
 }
 
-/// `found` at the positions of the `radon` corners within [`LOCATE_PX`]
-/// (the nearest); those with none are dropped.
-fn locate(found: &[ChessCorner], radon: &[ChessCorner]) -> Vec<ChessCorner> {
-    found
-        .iter()
-        .filter_map(|c| {
-            let near = radon
-                .iter()
-                .map(|r| (r, (r.position - c.position).norm()))
-                .filter(|(_, d)| *d <= LOCATE_PX)
-                .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            Some(ChessCorner::new(near.0.position, c.axes, c.strength))
-        })
-        .collect()
-}
+/// The calib-targets release the marker board and PuzzlePole detectors are: calibration-rs's
+/// (`xtask check-layering` keeps one calib-targets in the lock).
+const CALIB_TARGETS: &str = "0.18.0";
 
 /// The target of the dataset in `dir`: `gt.json`'s, or for a dataset written
 /// before `gt.json` recorded it, `dataset.json`'s board.
@@ -552,7 +466,7 @@ mod tests {
     #[test]
     fn labels_off_the_board_are_counted_not_kept() {
         let index: HashMap<u32, usize> = [(7, 0), (9, 1)].into();
-        let p = |x| [x, 0.0_f32];
+        let p = |x| [x, 0.0_f64];
         let d = labelled(
             &index,
             [

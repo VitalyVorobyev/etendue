@@ -19,6 +19,13 @@
 //!   With two nalgebras in the graph, no detector-stack crate may be on the
 //!   solvers' one: calib-targets and projective-grid accept both, and a lock
 //!   re-resolution can drag them back, where they no longer compile.
+//! - One detection path ([`check_one_detector_stack`]): each crate of the
+//!   detector stack ([`DETECTOR_STACK`]) is in the graph at one version, and
+//!   every `calib-targets*` crate at the same one. etendue takes calib-targets,
+//!   ringgrid and chess-corners directly only where calibration-rs's public API
+//!   does not reach, at the versions `vision-calibration-detect` resolves, so a
+//!   synthetic image and a real one are detected by the same release (ADR 0001,
+//!   amendment of 2026-12-13).
 //! - The check reads `Cargo.lock` as committed (`cargo metadata --locked`) and
 //!   never rewrites it; a lock that needs updating is an error.
 //! - calibration-rs comes from crates.io at one version: the
@@ -31,7 +38,8 @@
 //! studio's Tauri shell), whose graph the workspace's `cargo metadata` does
 //! not see, on the graph rules only ([`check_graph`]): its lock read as
 //! committed, the solvers' nalgebra at the 0.34 pin, a second nalgebra for the
-//! detector stack only and none of it dragged back, no `k`. The layer, scene,
+//! detector stack only and none of it dragged back, one version of each
+//! detector-stack crate, no `k`. The layer, scene,
 //! optics and calibration-rs rules are the workspace's.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -98,9 +106,56 @@ fn metadata(root: &Path, manifest: Option<&Path>) -> Result<Value> {
 /// detectors, which convert to plain arrays at their boundary.
 const DETECTORS: &[&str] = &["calib-targets", "projective-grid", "ringgrid"];
 
-/// The nalgebra and no-`k` rules on a `cargo metadata` graph; returns the solvers' nalgebra.
+/// Crates (by name prefix) of calibration-rs's detector stack, each of which the graph may hold at
+/// one version only: the wrapped detection crates `vision-calibration-detect` names in its cache
+/// key, and what they detect with.
+const DETECTOR_STACK: &[&str] = &[
+    "calib-targets",
+    "projective-grid",
+    "ringgrid",
+    "chess-corners",
+    "box-image-pyramid",
+    "radsym",
+];
+
+/// One version of each detector-stack crate in the graph, and one for the whole calib-targets
+/// family (the facade and its sub-crates move together): no second detection path.
+fn check_one_detector_stack(packages: &[Value], errors: &mut Vec<String>) {
+    let mut versions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut family: BTreeSet<&str> = BTreeSet::new();
+    for p in packages {
+        let (Some(name), Some(version)) = (p["name"].as_str(), p["version"].as_str()) else {
+            continue;
+        };
+        if DETECTOR_STACK.iter().any(|d| name.starts_with(d)) {
+            versions.entry(name).or_default().insert(version);
+        }
+        if name.starts_with("calib-targets") {
+            family.insert(version);
+        }
+    }
+    for (name, v) in &versions {
+        if v.len() > 1 {
+            errors.push(format!(
+                "{name} is in the graph at {v:?}: the detector stack is calibration-rs's, one \
+                 version of each crate (etendue's direct requirements pin exactly the versions \
+                 vision-calibration-detect resolves)"
+            ));
+        }
+    }
+    if family.len() > 1 {
+        errors.push(format!(
+            "the calib-targets crates are at {family:?}: the facade and its sub-crates move \
+             together, at the release vision-calibration-detect resolves"
+        ));
+    }
+}
+
+/// The nalgebra, one-detector-stack and no-`k` rules on a `cargo metadata` graph; returns the
+/// solvers' nalgebra.
 fn check_graph(meta: &Value, errors: &mut Vec<String>) -> String {
     let packages = meta["packages"].as_array().map_or(&[][..], Vec::as_slice);
+    check_one_detector_stack(packages, errors);
     let version_of: BTreeMap<&str, (&str, &str)> = packages
         .iter()
         .filter_map(|p| {
@@ -393,6 +448,57 @@ mod version_tests {
         assert_eq!(pep440("1.0.0-rc.1"), "1.0.0rc1");
         assert_eq!(pep440("1.0.0-beta.2"), "1.0.0b2");
         assert_eq!(pep440("1.0.0-alpha.3"), "1.0.0a3");
+    }
+}
+
+#[cfg(test)]
+mod detector_stack_tests {
+    use super::*;
+
+    fn packages(list: &[(&str, &str)]) -> Vec<Value> {
+        list.iter()
+            .map(|(name, version)| serde_json::json!({"name": name, "version": version}))
+            .collect()
+    }
+
+    #[test]
+    fn a_second_detector_stack_version_is_refused() {
+        let mut errors = Vec::new();
+        let one = [
+            ("calib-targets", "0.18.0"),
+            ("calib-targets-core", "0.18.0"),
+            ("projective-grid", "0.15.0"),
+            ("ringgrid", "0.19.3"),
+            ("nalgebra", "0.34.2"),
+            ("nalgebra", "0.35.0"),
+        ];
+        check_one_detector_stack(&packages(&one), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        let two = [
+            ("calib-targets-core", "0.18.0"),
+            ("calib-targets-core", "0.16.1"),
+            ("projective-grid", "0.15.0"),
+            ("projective-grid", "0.14.6"),
+        ];
+        check_one_detector_stack(&packages(&two), &mut errors);
+        // Two calib-targets-core, two projective-grids, and a split family.
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert!(
+            errors.iter().any(|e| e.contains("projective-grid")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn the_calib_targets_family_moves_together() {
+        let mut errors = Vec::new();
+        let split = [
+            ("calib-targets", "0.18.0"),
+            ("calib-targets-print", "0.16.3"),
+        ];
+        check_one_detector_stack(&packages(&split), &mut errors);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("move"), "{}", errors[0]);
     }
 }
 

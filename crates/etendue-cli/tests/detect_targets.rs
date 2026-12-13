@@ -261,6 +261,14 @@ fn detect(
 ) -> (ViewStatus, usize, f64) {
     let found = detector.detect(gray, camera.size[0], camera.size[1]);
     let c = check(&found.points, &camera.truth(layout));
+    // One line per view, for the measurement records (`--nocapture`).
+    eprintln!(
+        "detect | {what} | {:?} | {} | {:.4} | {:.4}",
+        found.status,
+        found.points.len(),
+        c.rms_px,
+        c.max_px
+    );
     assert_eq!(
         (c.mislabelled, c.unmatched, found.off_board),
         (0, 0, 0),
@@ -289,7 +297,7 @@ fn labels_a_chessboard_in_every_rotation() {
     let print = Print::new(&layout);
     for degrees in [0.0_f64, 12.0, 90.0, 105.0, 180.0, 200.0, 270.0, 290.0] {
         let camera = facing(1500.0, [480, 480], 1.0, degrees.to_radians(), 0.0);
-        let what = format!("{degrees}°");
+        let what = format!("chessboard: roll {degrees}°");
         let (status, n, max) = detect(&detector, &camera.image(&print), &camera, &layout, &what);
         assert_eq!((status, n), (ViewStatus::Ok, 54), "{what}");
         assert!(max < 0.2, "{what}: {max}");
@@ -311,7 +319,7 @@ fn chessboard_colours_survive_an_illumination_gradient() {
         let camera = facing(1500.0, [480, 480], 1.0, degrees.to_radians(), 0.0);
         let mut gray = camera.image(&print);
         graded(&mut gray, 480);
-        let what = format!("{degrees}°");
+        let what = format!("chessboard under a gradient: roll {degrees}°");
         assert_eq!(
             detect(&detector, &gray, &camera, &layout, &what).0,
             ViewStatus::Ok
@@ -380,7 +388,18 @@ fn planar(geometry: &TargetGeometry, f: f64, size: [usize; 2], views: &[(f64, f6
         } else {
             assert!(n * 10 >= all * 9, "{what}: {n} of {all}");
         }
-        assert!(max < 0.25, "{what}: {max}");
+        assert!(max < max_error_px(&detector), "{what}: {max}");
+    }
+}
+
+/// The largest error a planar kind's corner may have here. ChArUco corners come from
+/// calibration-rs's default corner pass (ChESS), whose refiner places these area-sampled
+/// corners up to 0.31 px off (`one_detection_path.md`); the other kinds' come from Radon.
+fn max_error_px(detector: &Detector) -> f64 {
+    if detector.kind() == "charuco" {
+        0.35
+    } else {
+        0.25
     }
 }
 
@@ -458,12 +477,11 @@ fn self_identifying_boards_survive_an_illumination_gradient() {
     }
 }
 
-/// A 12 × 10 PuzzleBoard, 26 px squares, cut from the master away from its
-/// origin, so a local label would not pass for a master one.
+/// A 12 × 10 PuzzleBoard, 26 px squares, at the master's origin (calibration-rs's
+/// PuzzleBoard detector reads no other).
 fn puzzleboard() -> (TargetGeometry, f64, [usize; 2]) {
     let geometry = printed(json!({
-        "kind": "puzzle_board", "rows": 10, "cols": 12, "square_size_mm": 20.0,
-        "origin_row": 31, "origin_col": 57
+        "kind": "puzzle_board", "rows": 10, "cols": 12, "square_size_mm": 20.0
     }));
     (geometry, 1300.0, [440, 400])
 }
@@ -473,6 +491,17 @@ fn labels_a_puzzleboard_by_master_id() {
     let (geometry, f, size) = puzzleboard();
     planar(&geometry, f, size, &VIEWS);
     planar(&geometry, f, size, &TURNED);
+}
+
+#[test]
+fn a_puzzleboard_away_from_the_master_origin_is_refused() {
+    // calibration-rs's PuzzleBoard detector decodes a board at the master's origin only.
+    let geometry = printed(json!({
+        "kind": "puzzle_board", "rows": 10, "cols": 12, "square_size_mm": 20.0,
+        "origin_row": 31, "origin_col": 57
+    }));
+    let err = Detector::new(&geometry).err().unwrap();
+    assert!(err.to_string().contains("master's origin"), "{err}");
 }
 
 #[test]
