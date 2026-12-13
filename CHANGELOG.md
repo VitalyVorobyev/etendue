@@ -14,18 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   geometry, per camera: the pupil magnification and focus distance (the plane of best focus), the
   azimuth of the physical sensor tilt about the axis, the detector ratio at the stated f-number
   (only ratio · aperture is identifiable) and the floor; a deterministic Nelder–Mead on a soft-L1
-  loss. `blur_report.json` gives each fit with its standard errors, residuals over bands of σ (one
-  ratio per camera, or not), even and odd views, a floor-only fit, the plane of best focus the
-  blur puts free of any lens model, and how far detections lie from their projections with the
-  recorded and the corrected robot poses; `cell.json` is the cell with that blur. A camera in focus
-  over the run gets its floor alone. With `--replay <replay>` a replay of the run is compared with
-  it (gate G25.5), the replay read against its own truth whether or not its calibration succeeded:
-  σ per camera and per matched feature, detections per camera and per view, the free planes, the
-  ratios, the residuals and noise laws (`blur_comparison.json`; a replay's report carries the same
-  as `blur` when the real run measured its blur). A replay cell's per-camera blur
+  loss. The board is seen through the cover the calibration states and with its blur shifts.
+  `blur_report.json` gives each fit with Gauss–Newton and view-clustered (jackknife) standard
+  errors, the parameters' correlation matrix and whether every search converged, residuals over
+  bands of σ (one ratio per camera, or not), even and odd views, a floor-only fit, the plane of
+  best focus the blur puts free of any lens model, and how far detections lie from their
+  projections with the recorded and the corrected robot poses; a camera it cannot fit is listed
+  as undetermined; `cell.json` is the cell with that blur, and with the calibration's cover when
+  the cell has none. A camera in focus over the run gets its floor alone. With
+  `--replay <replay>` a replay of the run is compared with it (gate G25.5), the replay read against
+  its own truth whether or not its calibration succeeded: σ per camera and per matched feature,
+  detections per camera, the detection maps' correlation per view (least, median) and pooled, the
+  free planes, the ratios, the residuals and noise laws (`blur_comparison.json`; a replay's report
+  carries the same as `blur` when the real run measured its blur). A replay cell's per-camera blur
   takes `tilt_azimuth_deg`.
-- **A replay cell's `blur.margin_px`** (32 by default), and a blur that reaches past the margin on
-  a flat target is refused before the render rather than after it.
+- **A replay cell's `blur.margin_px`** (32 by default), and a blur that could reach past the margin
+  is refused before the render rather than after it: the targets exactly, everything behind them
+  at infinity.
+- **`etendue real replay` warns** when the real calibration models a cover and the cell draws none,
+  and its cover-samples note counts a blurred cell's supersampled pixels (`samples · supersample²`
+  per output pixel).
 - **`etendue real replay --robot-poses corrected`**: the views posed by the robot poses as the real
   calibration corrected them (calibration-rs refines each view's pose), which its hand-eye and
   target pose were found with; the replay's dataset gets those poses. The report says which

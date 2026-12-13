@@ -119,7 +119,7 @@ lights, a camera that sees only the environment images the radiance `A` W/(m²·
 |---|---|---|
 | `optics` | the camera's | The optics of the blur as in a scene camera (`OpticsSpec`): its lens and pupils, its focus distance from the image plane and the sensor's physical tilt. By default the camera's own (its scene's, else the photometric document's `optics`); given here, they replace them for the blur only, and their pixel pitch must be the camera's (another is refused). The projection stays the scene camera's model. |
 | `floor_sigma_px` | 0 | A Gaussian σ (px) beyond defocus and diffraction, in quadrature with the Airy σ at `wavelength_nm`. |
-| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). A blur that reaches farther is refused: raise it. A flat target's blur is checked before the render (its plane alone), the rest of the scene's after it (its depth pass). |
+| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). A blur that could reach farther is refused before the render: the flat targets by their planes, everything else at infinity, which bounds every surface beyond half the focus distance (behind the focus the footprint grows toward its limit at infinity; in front of it, down to half the focus distance, it stays under that limit). A nearer surface is checked after the render, by its depth pass. The refusal names the margin needed. |
 
 Each pixel is blurred by its defocus footprint and the Gaussian, in linear radiance, on the
 remapped image and before the sensor: the model, which depth each pixel takes and the operator's

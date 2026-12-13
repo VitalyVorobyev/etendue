@@ -130,7 +130,7 @@ features the real images do not have. A cell of version 2 can blur them (`blur`)
 | `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
 | `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
 | `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
-| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). An image whose blur reaches farther is refused: before the render when the target alone reaches farther, after it otherwise. Raise it for a strongly defocused camera. |
+| `margin_px` | 32 | How far beyond the frame the render reaches for the light the blur brings into it (px). An image whose blur could reach farther is refused before the render: the targets exactly, with anything behind them at its farthest (the blur at infinity bounds every surface beyond half the focus distance). A nearer surface is checked after the render. Raise it for a strongly defocused camera; the refusal names the margin needed. |
 | `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above, and `tilt_azimuth_deg`: the physical sensor tilt turned that far about the optical axis from where the calibrated tilt puts it (it turns the plane of best focus; the projection stays the calibration's). |
 
 Each camera keeps its calibrated projection: the blur takes from the cell only what a calibration
@@ -162,6 +162,48 @@ compares the two (`blur`): σ per camera and per feature, detections per camera 
 planes of best focus, the ratios, the residuals and the noise laws. The replay's side is read
 against its truth (its detections where its ground truth puts the board), so the comparison does
 not need the replay's calibration to succeed; `real blur --replay` writes it for a kept replay.
+
+### Limits of the fit
+
+What `real blur` fits is a model of the measured blur, and some of its numbers mean less than
+they seem:
+
+- **One detector ratio per camera and run.** The ratio $k_d$ is fitted once per camera, with no
+  dependence on σ or on the pattern. On a real rig the same cameras needed different ratios for a
+  plain and a coded ring grid; at equal σ the difference stayed on some cameras and vanished on
+  others, so it is partly the σ range each pattern covers. Each run gets its own fit.
+- **The replay's detector ratio is assumed.** The cell renders at the f-number that gives the fitted
+  $k_d \cdot A$ under `--render-ratio` (by default the board's from gate G25.3, measured untilted).
+  The replay's detector then reads its own renders with its own ratio, which on tilted cameras
+  came out a few per cent away from the assumed one (lower on a plain ring grid, higher on a coded
+  one), and the replay's σ is off by as much. The comparison reports the replay's actual ratio
+  (`replay_render_ratio`).
+- **The floor holds the detector's own minimum.** The fitted floor is everything beyond defocus,
+  diffraction and the pixel, the detector's minimum σ on a sharp image included (about 0.56 px on
+  a rendered ring grid). The replay renders that floor and its detector adds its minimum again; on
+  an in-focus rig, whose σ is close to that minimum, the replay's σ comes out several per cent
+  high.
+- **Truncated features.** Only the features the detector finds are fitted. Where the blur is large
+  the detector loses the weakest features first, so the measured σ at the largest blur is biased
+  toward what survives.
+- **Two kinds of standard error.** `sigma` is Gauss–Newton's on the inliers and takes every feature
+  as independent; the features of one view share its pose and its light, so it understates the
+  uncertainty (the even and odd halves disagree by about twice as much). `cluster_sigma`, a
+  jackknife over the views, allows for that and is the one to quote; it needs five views. A
+  camera's defocus counts as determined only when both are under half the value.
+- **Effective parameters.** The pupil magnification and the tilt azimuth place the plane of best
+  focus; they are what makes the model's plane match the blur, not measurements of the lens.
+  The ratio and the f-number enter only as a product ($k_d$ and the f-number are exactly
+  degenerate), and $k_d$ trades against $m_p$ (their errors correlate). With the azimuth free the
+  model spans every plane, so its plane agrees with the plane fitted free of the model by
+  construction; `--fixed-tilt` keeps the calibrated direction and tests it.
+- **The cover.** The board is seen through the cover the calibration states: points are projected
+  through it and their defocus is that of the pattern's image through the slab (a slab of
+  thickness $t$ and index $n$ lifts it by $t(1 - 1/n)$ along the line of sight, to first order
+  off the axis). The cell carries the cover so the replay renders it. Its blur depth, though, is
+  read from the render's depth pass, which stops at the cover's top face rather than at the lifted
+  image: a covered replay's blur is computed for a surface $t/n$ nearer than the image the real
+  lens sees.
 
 ## The report
 

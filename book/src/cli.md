@@ -538,8 +538,10 @@ calibration](replay.md) is the guide: the cell, the report, closure and covers.
   manifest's workflow, the run's `--config` changes. The cover follows `--cover-model`: `none`
   (no cover; the default without one in the cell), `stated` (the cell's cover, its thickness
   given; the default with one) or `estimate` (its thickness estimated). The run's own cover
-  setting is replaced, and the report states both. calibration-rs's single-camera hand-eye
-  workflow takes no cover. A laser workflow's run is replayed by its target images (rig
+  setting is replaced, and the report states both. A run whose calibration models a cover,
+  replayed with a cell that draws none, is warned about on the terminal and in the report's
+  `notes`: its images lack the cover's refraction and its shift of the focus. calibration-rs's
+  single-camera hand-eye workflow takes no cover. A laser workflow's run is replayed by its target images (rig
   hand-eye) with the `handeye` part of its `--config` changes (the rig hand-eye's configuration:
   hand-eye mode, camera model, reference camera), and the report says so. A run's detector
   settings (its `[detector]` table, such as the distortion-aware ring-grid detection) apply to
@@ -573,10 +575,11 @@ give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). A cell of
 images, `examples/cell_table_blur.json`. `examples/cell_table.json`
 is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5
 rendered at 1 024 samples per pixel, and `examples/cell_closure.json` the noise-free, ambient-lit
-cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples (its own or
-`--samples`) is noted in the report's `notes`: under a cover the render's noise is several times a
-sensor's below that (about 10 % per pixel at 256), so the cell's contrast, detection rate and
-detection error are the render's. (A misassigned image does not depend on the samples: G24.5.)
+cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples per output pixel
+(its own or `--samples`; a blurred cell renders `samples · supersample²` per output pixel, its
+supersampled pixels averaged) is noted in the report's `notes`: under a cover the render's noise
+is several times a sensor's below that (about 10 % per pixel at 256), so the cell's contrast,
+detection rate and detection error are the render's. (A misassigned image does not depend on the samples: G24.5.)
 
 The output folder:
 
@@ -631,20 +634,31 @@ Per camera, by a deterministic Nelder–Mead on a soft-L1 loss in σ (0.2 px):
 - the floor σ beyond defocus, diffraction and the pixel.
 
 `<run>` is the folder `real calibrate` kept, with its images where it found them; the views are
-posed by the calibration's corrected robot poses. A camera whose fit explains less than 30 % of
-the variance, or leaves its pupil magnification, focus or ratio undetermined (a standard error
-over half the value), is in focus over the run: its blur is the floor alone.
+posed by the calibration's corrected robot poses, and the board is seen as the calibration says:
+through the cover it states (each point where its refracted ray leaves the cover, its defocus that
+of the pattern's image through the slab) and, where a detection meets its projection, with the
+blur shifts it estimated. A camera whose fit explains less than 30 % of the variance, or leaves
+its pupil magnification, focus or ratio undetermined (a standard error, the larger of the two
+below, over half the value), is in focus over the run: its blur is the floor alone. A camera with
+fewer than 30 features, or whose features no optics fit, is reported as not fitted
+(`undetermined`) and the others are fitted; a fit that stops at an iteration cap is flagged
+(`converged`) and warned about.
 
 The output folder holds `blur_report.json` (schema `schemas/blur_report.schema.json`) and
-`cell.json`. The report gives, per camera: the
-fitted values with their standard errors, the RMS and explained variance (and those of the fit at
-the calibrated tilt), a floor-only fit, the fit of the even and of the odd views, the residuals
+`cell.json`. The report gives, per camera: the fitted values with two standard errors each
+(`sigma`, Gauss–Newton on the inliers, which takes the features as independent; `cluster_sigma`,
+a jackknife over the views, which allows for what a view's features share and is the one to
+quote), the parameters' correlation matrix, the RMS and explained variance (and those of the fit
+at the calibrated tilt), a floor-only fit, the fit of the even and of the odd views, the residuals
 and the ratio a band alone needs over bands of the fitted σ (one ratio holds across the camera's
 σ range if those agree), the lens's plane of best focus and the plane the blur puts free of any
 lens model, and what the cell renders. Per camera too, how far a detection lies from its point's
 projection with the corrected robot poses and with the recorded ones (`geometry`), and the size
 of the corrections. `cell.json` is the given cell with this blur (`blur.cameras`) and its sensor
-and surface inline. The replay's own detector reads a rendered disc with ratio `--render-ratio`
+and surface inline; when the calibration states a cover and the cell's surface has none, the
+surface carries the calibration's (polished: calibration-rs states no finish), so the replay
+renders it. What the fit can and cannot tell is on the replay page:
+[Limits of the fit](replay.md#limits-of-the-fit). The replay's own detector reads a rendered disc with ratio `--render-ratio`
 (by default the board's, from gate G25.3), so each camera renders at the f-number that gives the
 fitted $k_d \cdot A$ under it, with the floor that keeps its Gaussian part.
 
@@ -653,12 +667,14 @@ with the run, per camera (`blur_comparison.json`). The replay's side is read aga
 truth (`gt.json`, its detection cache), so a replay whose calibration failed compares too: the
 median σ, the σ of features matched by view and board point (RMS and mean of the difference), the
 detections, the correlation of the detection maps over the points the real calibration projects
-inside each image and of the per-view counts, the views the replay loses, the angle between the
+inside each image (per view, its least and its median; and pooled over the views), the
+correlation of the two runs' per-view counts, the views the replay loses, the angle between the
 two runs' free planes, the ratio each fit needs, the ratio of the replay's detector on its renders
 (its fitted ratio at its rendering f-number), each side's RMS residual (the real calibration's
 reprojection residual; the replay's detection error against its true pixels) and each side's
-noise law `var = a + b·σ²` from those residuals. A replay writes the same comparison into its
-report.
+noise law `var = a + b·σ²` from those residuals. `--f-number`, `--render-ratio` and
+`--fixed-tilt` apply to both fits. A replay none of whose views is a view of the run is refused. A
+replay writes the same comparison into its report.
 
 ```bash
 etendue real calibrate my_rig --config my_rig_config.toml -o runs/real
