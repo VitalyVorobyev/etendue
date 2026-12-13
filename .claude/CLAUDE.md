@@ -36,7 +36,7 @@ across the whole workspace.
 | `etendue-core` | none | the head optimiser runs on an in-tree deterministic Nelder–Mead (`solver::nelder_mead`), no `getrandom` (G9.3) |
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
-| `etendue-synth` | `images`, `schemars` | canonical camera, remap LUT, GT, dataset, render jobs, pose generator, a real calibration's twin (P20b); `images` = EXR ingest + PNG + the laser-image compositor (native render path, off in wasm); `schemars` = JSON Schema of the observation noise and the photometric document (turns on `etendue-scene/schemars`; for etendue-cli's report schemas) |
+| `etendue-synth` | `images`, `schemars`, `blur-reference` | canonical camera, remap LUT, GT, dataset, render jobs, pose generator, a real calibration's twin (P20b); `images` = EXR ingest + PNG + the laser-image compositor (native render path, off in wasm); `blur-reference` = the gate-only pupil-sampling reference of the image blur (`blur::reference`, G25.2); `schemars` = JSON Schema of the observation noise and the photometric document (turns on `etendue-scene/schemars`; for etendue-cli's report schemas) |
 | `etendue-cli` | none | lib `etendue_cli` (the pipeline) + binary `etendue` |
 | `etendue-wasm` | none | wasm32 build + G0.1 parity in CI job `wasm` |
 | `xtask` | none | not published; `emit-schemas`, `check-layering`, `app` (aliases `cargo app`, `cargo app-release`) |
@@ -90,7 +90,9 @@ What each part owns, and the invariants that are easy to break:
   (ADR 0004; the pixel-centre convention is an explicit `PixelCentre`, default `Integer`), board
   geometry as calib-targets prints it (the target faces +Z, print-down is −Y:
   `target = (x/1000 − w/2, h/2 − y/1000)`; `board` is the only place board space meets the target
-  frame), render jobs, observation noise, the pose planner, the twin.
+  frame), render jobs, observation noise, the pose planner, the twin. It also owns the image blur
+  (`blur`, feature `images`): a per-pixel PSF field from `etendue-optics` scattered over the
+  remapped linear image by `BlurOperator`, at the render's supersampling and over the frame's margin.
 - **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …).
   `calibrate/upstream.rs` is the typed boundary with calibration-rs: configs, seeds and inputs go
   through `strict`, which refuses any key calibration-rs does not read. Blender (ADR 0005) is
