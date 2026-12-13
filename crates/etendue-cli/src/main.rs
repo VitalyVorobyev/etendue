@@ -121,17 +121,19 @@ enum Command {
         #[arg(long)]
         no_occlusion: bool,
     },
-    /// Detect the target (any calib-targets kind) in a rendered dataset
-    /// (`etendue gt` plus `etendue render` in one directory) and write
-    /// `features.json`: the detected pixel of each target point per view,
-    /// checked against the analytic ground truth.
+    /// Detect the target in a rendered dataset (`etendue gt` plus `etendue
+    /// render` in one directory) with calibration-rs's detector (calib-targets'
+    /// for a marker board and a PuzzlePole) and write `features.json`: the
+    /// detected pixel of each target point per view, checked against the
+    /// analytic ground truth.
     Detect {
         /// Dataset directory (gt.json, images/).
         dir: PathBuf,
-        /// How corners are found and located: `saddle_point` (ChESS with its saddle-point
-        /// refiner) or `radon` (chess-corners' Radon detector). Without it, the saddle point on
-        /// a chessboard and Radon on the other kinds. Both were compared on synthetic renders
-        /// only.
+        /// How corners are found and placed (calibration-rs's `[detector.chess_corners]`):
+        /// `chess`, `radon`, `saddle_point` (ChESS placed by the saddle-point refiner) or
+        /// `radon_locator` (ChESS placed by Radon). Without it, the saddle point on a
+        /// chessboard or PuzzleBoard and the Radon locator on the other kinds. They were compared on
+        /// synthetic renders only.
         #[arg(long)]
         corners: Option<etendue_cli::detect::Corners>,
     },

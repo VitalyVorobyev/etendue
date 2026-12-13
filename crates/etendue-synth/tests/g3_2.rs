@@ -13,7 +13,7 @@
 //! - a PuzzlePole's points agree with calib-targets' pole object frame to
 //!   1e-3 mm, and its surface closes at the seam.
 
-use calib_targets_print::{
+use calib_targets::printable::{
     CharucoTargetSpec, ChessboardTargetSpec, MarkerBoardTargetSpec, PuzzleBoardTargetSpec,
     PuzzlePoleTargetSpec, TargetSpec,
 };
@@ -22,7 +22,7 @@ use etendue_synth::board::{BoardLayout, Surface, layout};
 use etendue_synth::target_mesh::{CHORD_ERROR_M, DISC_LIFT_M, target_mesh};
 
 fn targets() -> Vec<(&'static str, TargetSpec)> {
-    let dict = calib_targets_charuco::builtins::builtin_dictionary("DICT_4X4_50").unwrap();
+    let dict = calib_targets::charuco::builtins::builtin_dictionary("DICT_4X4_50").unwrap();
     vec![
         (
             "chessboard",
@@ -208,7 +208,7 @@ fn g3_2_the_pole_matches_calib_targets_and_closes_at_its_seam() {
     let mut worst = 0.0_f64;
     for p in &l.points {
         let [axial, cyclic] = p.grid.unwrap();
-        let theirs = calib_targets_puzzleboard::pole::geometry::object_position(
+        let theirs = calib_targets::puzzleboard::pole::geometry::object_position(
             12,
             axial as u32,
             cyclic as u32,

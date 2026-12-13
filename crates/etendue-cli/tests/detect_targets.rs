@@ -261,6 +261,14 @@ fn detect(
 ) -> (ViewStatus, usize, f64) {
     let found = detector.detect(gray, camera.size[0], camera.size[1]);
     let c = check(&found.points, &camera.truth(layout));
+    // One line per view, for the measurement records (`--nocapture`).
+    eprintln!(
+        "detect | {what} | {:?} | {} | {:.4} | {:.4}",
+        found.status,
+        found.points.len(),
+        c.rms_px,
+        c.max_px
+    );
     assert_eq!(
         (c.mislabelled, c.unmatched, found.off_board),
         (0, 0, 0),
@@ -289,7 +297,7 @@ fn labels_a_chessboard_in_every_rotation() {
     let print = Print::new(&layout);
     for degrees in [0.0_f64, 12.0, 90.0, 105.0, 180.0, 200.0, 270.0, 290.0] {
         let camera = facing(1500.0, [480, 480], 1.0, degrees.to_radians(), 0.0);
-        let what = format!("{degrees}°");
+        let what = format!("chessboard: roll {degrees}°");
         let (status, n, max) = detect(&detector, &camera.image(&print), &camera, &layout, &what);
         assert_eq!((status, n), (ViewStatus::Ok, 54), "{what}");
         assert!(max < 0.2, "{what}: {max}");
@@ -311,7 +319,7 @@ fn chessboard_colours_survive_an_illumination_gradient() {
         let camera = facing(1500.0, [480, 480], 1.0, degrees.to_radians(), 0.0);
         let mut gray = camera.image(&print);
         graded(&mut gray, 480);
-        let what = format!("{degrees}°");
+        let what = format!("chessboard under a gradient: roll {degrees}°");
         assert_eq!(
             detect(&detector, &gray, &camera, &layout, &what).0,
             ViewStatus::Ok
@@ -393,6 +401,15 @@ fn charuco() -> (TargetGeometry, f64, [usize; 2]) {
     (geometry, 1800.0, [520, 440])
 }
 
+/// [`charuco`] printed with `bits`-bit marker borders, which calibration-rs's ChArUco target
+/// cannot state.
+fn charuco_border(bits: usize) -> TargetGeometry {
+    printed(json!({
+        "kind": "charuco", "rows": 7, "cols": 10, "square_size_mm": 20.0,
+        "marker_size_rel": 0.75, "dictionary": "DICT_4X4_50", "border_bits": bits
+    }))
+}
+
 /// A 10 × 7-square marker board, 30 px squares.
 fn marker_board() -> (TargetGeometry, f64, [usize; 2]) {
     let geometry = printed(json!({
@@ -410,6 +427,30 @@ fn marker_board() -> (TargetGeometry, f64, [usize; 2]) {
 fn labels_a_charuco_board_by_id() {
     let (geometry, f, size) = charuco();
     planar(&geometry, f, size, &VIEWS);
+}
+
+/// A wider marker border goes to calib-targets' ChArUco detector, which reads it (3.4 px a bit
+/// at 2 bits, 2.7 at 3).
+#[test]
+fn labels_a_charuco_board_with_a_wide_marker_border() {
+    let (_, f, size) = charuco();
+    for bits in [2, 3] {
+        let geometry = charuco_border(bits);
+        let describe = Detector::new(&geometry).unwrap().describe();
+        assert!(describe.contains("ChArUco detector"), "{describe}");
+        planar(&geometry, f, size, &VIEWS);
+        planar(&geometry, f, size, &TURNED);
+    }
+    // Read with a 1-bit border, as calibration-rs's ChArUco target reads every board, a 3-bit
+    // print is not found once the board turns. (A 2-bit one still is, on these clean images.)
+    let geometry = charuco_border(3);
+    let layout = layout(&geometry).unwrap().unwrap();
+    let camera = facing(f, size, 1.0, (-35.0_f64).to_radians(), 0.0);
+    let gray = camera.image(&Print::new(&layout));
+    let found = Detector::new(&charuco().0)
+        .unwrap()
+        .detect(&gray, size[0], size[1]);
+    assert_eq!(found.status, ViewStatus::NoBoard, "{:?}", found.reason);
 }
 
 #[test]

@@ -149,30 +149,45 @@ etendue render scene.json scenario.json -o out --supersample 4 --samples 16 --se
 ## `detect`
 
 ```text
-etendue detect <dir> [--corners saddle_point|radon]
+etendue detect <dir> [--corners saddle_point|radon_locator|radon|chess]
 ```
 
 Detects the target in every image of a rendered dataset (`gt` and `render` into the same
 directory) and writes `features.json`: per view, the detected pixel of each target point, checked
-against the ground truth. The target's kind comes from `gt.json`:
+against the ground truth. The target's kind comes from `gt.json`. The detector is calibration-rs's,
+the one `etendue real calibrate` detects real images with, at the same version:
 
 | Kind | Detected by | Labels |
 |---|---|---|
-| chessboard | chess-corners' ChESS corners with the saddle-point refiner, and calib-targets' chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
-| ChArUco | calib-targets' ChArUco detector | ChArUco corner id |
+| chessboard | calibration-rs's chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
+| ChArUco | calibration-rs's ChArUco detector; a board printed with a marker border other than 1 bit, calib-targets' | ChArUco corner id |
+| PuzzleBoard | calibration-rs's PuzzleBoard detector | corner id |
 | marker board | calib-targets' marker-board detector (the three circles fix the grid) | grid position |
-| PuzzleBoard | calib-targets' PuzzleBoard detector | corner id |
 | PuzzlePole | calib-targets' PuzzlePole detector | corner id on the cylinder |
 
-For the last four, calib-targets' own corner finder proposes the corners and each moves to
-chess-corners' Radon corner within 1 px. The saddle-point refiner is not used for them: their
-marker bits and edges near a corner disturb its fit.
+calibration-rs has no detector for a marker board or a PuzzlePole, so those two use calib-targets',
+at the version calibration-rs's detectors are. Its ChArUco target reads 1-bit marker borders only,
+so a ChArUco board printed with `border_bits` above 1 goes to calib-targets' ChArUco detector, set
+up as calibration-rs sets it up.
 
-`--corners` sets the corner detector for every kind: `saddle_point` (ChESS with the saddle-point
-refiner) or `radon` (chess-corners' Radon detector, the chessboard's default before). On etendue's
-closed-loop renders the saddle point is about five times more accurate on a chessboard (0.012
-against 0.058 px RMS). These are synthetic images, whose clean corners suit the saddle-point fit:
-the comparison does not carry over to real cameras unmeasured.
+`--corners` sets how corners are found and placed, for every kind (calibration-rs's
+`[detector.chess_corners]` for its three):
+
+| `--corners` | Found by | Placed by | Default for |
+|---|---|---|---|
+| `saddle_point` | ChESS | chess-corners' saddle-point refiner (a corner the fit rejects keeps its ChESS position) | chessboard, PuzzleBoard |
+| `radon_locator` | ChESS | the nearest Radon corner within 1 px; a corner without one is dropped | ChArUco, marker board, PuzzlePole |
+| `radon` | chess-corners' Radon detector | the same | |
+| `chess` | ChESS | ChESS's centre of mass (calibration-rs's own default) | |
+
+On etendue's closed-loop renders the saddle point is about five times nearer the truth than the
+Radon locator on every planar kind (0.011–0.013 against 0.058 px RMS). On a PuzzlePole it leaves
+grazing corners more than 1.5 px off.
+
+ChArUco and marker boards still default to the Radon locator, because renders are not evidence for
+real data. On a real six-camera ChArUco rig the ranking reverses: reprojection RMS is 0.52 px with
+the Radon locator, which keeps 39 % of the features, against 0.82 px with the saddle point. The
+default is under study in calibration-rs.
 
 Every label
 is then checked against the ground truth — reported, never corrected — and a table per camera is
@@ -263,7 +278,7 @@ calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its 
 downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
 
 ```bash
-cargo install vision-calibration-cli --version =1.2.0 --locked   # `vcal`
+cargo install vision-calibration-cli --version =1.3.0 --locked   # `vcal`
 vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
 vcal sample fetch ds8         # prints …/ds8/dataset.toml
 ```

@@ -2,8 +2,8 @@
 //! [ADR 0006](https://github.com/VitalyVorobyev/etendue/blob/main/docs/adrs/0006-ground-truth.md)).
 //!
 //! A board target is what `calib-targets-print` prints: its pattern comes from
-//! [`calib_targets_print::board_primitives`] and its feature points from
-//! [`calib_targets_print::TargetSpec::resolved_points`], so the drawn board and
+//! [`calib_targets::printable::board_primitives`] and its feature points from
+//! [`calib_targets::printable::TargetSpec::resolved_points`], so the drawn board and
 //! the ground truth share one source.
 //!
 //! calib-targets works in board space (millimetres, origin at the board's
@@ -24,8 +24,10 @@
 //! [`Surface::Cylinder`] maps them into calib-targets' pole object frame with
 //! `θ = 2π v / C`, so the ink faces outward.
 
-use calib_targets_charuco::{MarkerLayout, builtins::builtin_dictionary};
-use calib_targets_print::{CharucoTargetSpec, ChessboardTargetSpec, Fill, Primitive, TargetSpec};
+use calib_targets::charuco::{MarkerLayout, builtins::builtin_dictionary};
+use calib_targets::printable::{
+    CharucoTargetSpec, ChessboardTargetSpec, Fill, Primitive, TargetSpec,
+};
 use etendue_scene::{PrintedTarget, TargetGeometry};
 use serde::{Deserialize, Serialize};
 use vision_calibration_dataset::TargetSpec as Board;
@@ -206,10 +208,11 @@ pub fn layout(geometry: &TargetGeometry) -> Result<Option<BoardLayout>> {
     let Some(spec) = printable(geometry)? else {
         return Ok(None);
     };
-    let invalid =
-        |e: calib_targets_print::PrintableTargetError| Error::InvalidInput(format!("board: {e}"));
+    let invalid = |e: calib_targets::printable::PrintableTargetError| {
+        Error::InvalidInput(format!("board: {e}"))
+    };
     let (w_mm, h_mm) = spec.board_size_mm().map_err(invalid)?;
-    let primitives = calib_targets_print::board_primitives(&spec).map_err(invalid)?;
+    let primitives = calib_targets::printable::board_primitives(&spec).map_err(invalid)?;
     let mut shapes = Vec::new();
     let mut circles = Vec::new();
     for p in &primitives {
@@ -326,7 +329,7 @@ pub fn layout(geometry: &TargetGeometry) -> Result<Option<BoardLayout>> {
 /// `start_row`.
 #[must_use]
 pub fn pole_periods() -> Vec<(u32, u32)> {
-    calib_targets_puzzleboard::SUPPORTED_PERIODS
+    calib_targets::puzzleboard::SUPPORTED_PERIODS
         .iter()
         .map(|p| (p.squares, p.start_row))
         .collect()

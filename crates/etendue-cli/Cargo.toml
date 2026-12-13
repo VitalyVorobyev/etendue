@@ -22,13 +22,9 @@ name = "etendue"
 path = "src/main.rs"
 
 [dependencies]
+calib-targets = { workspace = true }
 etendue-core = { workspace = true }
 anyhow = { workspace = true }
-calib-targets-charuco = { workspace = true }
-calib-targets-chessboard = { workspace = true }
-calib-targets-marker = { workspace = true }
-calib-targets-print = { workspace = true }
-calib-targets-puzzleboard = { workspace = true }
 chess-corners = { workspace = true }
 ringgrid = { workspace = true }
 clap = { workspace = true }
