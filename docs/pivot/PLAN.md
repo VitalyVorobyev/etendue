@@ -72,13 +72,25 @@ under light it did not have.
     0.16 px, rig position 0.24 → 0.036 mm and 0.13 → 0.032 mm; the hand-eye rotation stays over
     the limit (0.0167°, 0.0149°): (ii) still FAIL on both. The six-camera coded dataset: 0.059–0.063
     → 0.021–0.022 px, focal lengths 0.46 → 0.08 px, hand-eye 0.067 mm, 0.0039° → 0.014 mm,
-    0.0066°: PASS both ways. 3.7–5.4× the calibration's run time.
+    0.0066°: PASS both ways. 3.7–5.4× the calibration's run time. The gated rotation, worse on
+    two of three, is the reference camera's principal-point error: the rig's frame is cam0's,
+    and its δc turns the rig by δc/f; removed, 0.0015–0.0031° is left in every row, off and on.
+    With the option the large rings' cam0 principal point is 0.24 px off (0.06 off), the worst
+    camera's 0.175 px (0.352). Held at their truth (characterisation), the large rings' hand-eye
+    with the option is 0.0004°, 0.039 mm.
   - **Open items from P26a:**
-    - The non-radial detection error left through the lens on renders (0.011 px tangential RMS,
-      0.002 px on ideal images of the same views) and the hand-eye rotation it leaves: cause not
-      investigated; the repeatability (σ) of detections through the lens not measured.
+    - **The three-camera G24.4 FAIL with the option on is explained** by the reference camera's
+      principal point, which eight views pin poorly (the solver's covariance couples it to the
+      hand-eye rotation, correlation 0.5–0.9). Open decision for the owner: whether G24.4's
+      rotation criterion should be stated on a principal-point-invariant pointing error. The
+      gate is unchanged until then.
+    - The non-radial detection error left through the lens on renders (0.011 px tangential RMS;
+      0.002 px on ideal images of the same views, measured outside this repository) moves that
+      principal point: its cause not investigated; the repeatability (σ) of detections through
+      the lens not measured.
     - The twin refuses a distortion-aware run (its views would need the second pass's
-      detections).
+      detections); `real replay` refuses one whose second detection kept other views than its
+      plain detections (it checks the views against the result's images).
     - The studio shows neither the first pass nor the option.
   - The six-camera rig is eye-in-hand: its first rows, measured on an eye-to-hand calibration
     (the bench entry's mode, wrong for it), are superseded; so is the characterisation below,

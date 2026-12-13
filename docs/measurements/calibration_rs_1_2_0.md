@@ -42,7 +42,11 @@ packages as the root lock, and nothing else.
   refused on a target that is not a ring grid. The replay carries it (a laser run's too, with the
   `handeye` part), measures each camera's detections through the lens the result used, and the
   report and the CLI give the first pass (`real.first_pass`, `replay_report.json`'s
-  `first_pass`). The twin refuses such a run. G24.4 off and on: below.
+  `first_pass`). The twin refuses such a run. The replay rebuilds a run's views from its plain
+  detections and checks them against the images its result used (the export's
+  `diagnostics.image_manifest`), so a distortion-aware run whose second detection kept other
+  views is refused (`DistortionAwareViews`) instead of replaying the plain set. `real import`
+  refuses a manifest that sets the option, with what to do. G24.4 off and on: below.
 - **`strict`'s test**: 1.2.0's laserline device reads `target.cover` (the stated cover), so the
   key passes there now.
 - **Schemas**: `calibration_run`, `kept_runs` and `replay_report` gain the release and the first
@@ -98,6 +102,10 @@ three-camera rig's two targets are the same on 1.2.0 as on 1.1.0 in every number
 image root aside); the six-camera tilted rig's coded dataset moves a little (14 954 points, mean
 0.1333 px, against 14 988 and 0.1339 px). G24.4's full rows, off and on, with the run times:
 [g24_4_replay_closure.md](g24_4_replay_closure.md#2026-12-13-calibration-rs-120-the-distortion-aware-ring-grid-pass-off-and-on).
+With the option the gated hand-eye rotation gets worse on two of the three datasets; it is
+carried by the reference camera's principal point (the rig's frame is that camera's, and its
+principal-point error δc turns the rig by δc/f): removed, 0.0015–0.0031° is left in every row,
+off and on. The record gives both, and the verdicts as measured.
 
 T2 (printed by T1) reads as on 1.1.0: `kuka_1`'s real σ / twin std 1.51–1.78 and the
 view-scatter variance factor 2.76; `DS8`'s variance factor 36.94.

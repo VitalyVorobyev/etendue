@@ -323,20 +323,23 @@ The run calibrates once, detects every camera's rings again through the lens it 
 calibrates again; the second calibration is the result. Without it, a ring's centre is pulled
 towards the principal point on a strongly distorting lens, the more the larger the ring is in the
 image, and the calibration absorbs the pull into its focal lengths, distortion and hand-eye at a
-small reprojection error. Use it for ring grids under visible distortion, with rings larger than
-about 18–20 px outer radius in the image. It costs about four times calibration-rs's run time (one
-plain and four lens-mapped detections per image, and a second calibration). calibration-rs has
-shown the gain on synthetic and ideal images of real cells; on etendue's rendered replays of a
-real three-camera rig it brings the ring centres from about 0.085 to 0.026 px of their truth, and
-the hand-eye rotation is still over the closure's limit ([Replaying a real
-calibration](replay.md#ring-grids-on-a-distorting-lens)). On real captures the gain is not yet
-shown. It applies to a ring-grid target only; on another target it is refused.
+small reprojection error. The option takes most of that pull out of the ring centres: on
+etendue's rendered replays of real rigs their error falls about threefold, and the focal lengths,
+distortion and translations follow. It costs 3.7 to 5.4 times calibration-rs's run time (one plain
+and four lens-mapped detections per image, and a second calibration). It does not by itself
+correct a hand-eye rotation: on those replays the gated rotation got worse on two of three
+datasets, carried by the reference camera's principal point, which eight views pin poorly
+([Replaying a real calibration](replay.md#ring-grids-on-a-distorting-lens)). On real captures the
+gain is not yet shown. It applies to a ring-grid target only; on another target it is refused.
 
 The report then holds the first pass (`real.first_pass`), and the command prints it: per camera,
 its features and RMS error in the first calibration, and whether the result detected it through its
 lens or why it kept its plain detections (its first calibration failed a quality check, or its lens
 model cannot map or folds inside the image); and, when the second calibration failed, why: the
-result is then the first calibration. `real twin` refuses a distortion-aware run for now.
+result is then the first calibration. `real twin` refuses a distortion-aware run for now, and
+`real replay` one whose second detection kept other views than its plain detections (it rebuilds
+the views from those). `real import` refuses a manifest that sets the option: the pass needs a
+calibration made in the same run.
 
 **Runs of another calibration-rs.** A run records the calibration-rs release that made it
 (`real.calibration_rs` in its report), and its detection cache is keyed by that release. `real
@@ -518,8 +521,9 @@ calibration](replay.md) is the guide: the cell, the report, closure and covers.
   hand-eye mode, camera model, reference camera), and the report says so. A run's detector
   settings (its `[detector]` table, such as the distortion-aware ring-grid detection) apply to
   the replay too, a laser run's included: the report then gives each camera's detections as the
-  result used them (through its lens) and the first pass (`first_pass`), and the views come from
-  the real run's plain detections.
+  result used them (through its lens) and the first pass (`first_pass`). The views come from the
+  real run's plain detections, checked against the images its result used (the export's
+  `diagnostics.image_manifest`); a run whose second detection kept other views is refused.
 
 The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
 

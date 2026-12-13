@@ -126,7 +126,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   camera its features and RMS error, whether the result detected it through its lens, or why it
   kept its plain detections, and a second calibration that failed), and the command prints it.
   `real replay` calibrates with it too, reports each camera's detections as the result used them,
-  and carries the first pass in `replay_report.json`.
+  and carries the first pass in `replay_report.json`. It improves the ring centres and what
+  depends on them; on etendue's replays the gated hand-eye rotation got worse on two of three
+  datasets, carried by the reference camera's principal point
+  ([record](docs/measurements/g24_4_replay_closure.md)).
+- `real replay` and `real twin` check a run's views against the images its result used (the
+  export's `diagnostics.image_manifest`), not only their number; a distortion-aware run whose
+  second detection kept other views than its plain detections is refused
+  (`DistortionAwareViews`). `real import` refuses a manifest that sets the distortion-aware pass,
+  with what to do.
 
 ### Fixed
 
