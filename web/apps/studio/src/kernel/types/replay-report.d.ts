@@ -222,7 +222,7 @@ export interface CameraComparison {
    * @minItems 2
    * @maxItems 2
    */
-  residual_rms_px: [number | null, number | null];
+  residual_rms_px?: [number | null, number | null];
   /**
    * The replay's median over the real one's, minus one.
    */

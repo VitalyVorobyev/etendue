@@ -17,6 +17,8 @@ mod compare;
 mod features;
 mod fit;
 mod model;
+#[cfg(test)]
+mod pattern;
 mod plane;
 mod report;
 mod stats;

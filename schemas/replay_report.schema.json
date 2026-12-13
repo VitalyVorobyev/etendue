@@ -338,6 +338,10 @@
         "residual_rms_px": {
           "description": "The RMS residual of each (px): the real calibration's reprojection residual, the replay's\ndetection error against its truth.",
           "type": "array",
+          "default": [
+            null,
+            null
+          ],
           "items": {
             "type": [
               "number",
@@ -389,7 +393,6 @@
         "detected_change",
         "views_lost",
         "detector_ratio",
-        "residual_rms_px",
         "noise_law"
       ]
     },

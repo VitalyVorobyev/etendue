@@ -66,6 +66,7 @@ pub struct CameraComparison {
     pub replay_render_ratio: Option<f64>,
     /// The RMS residual of each (px): the real calibration's reprojection residual, the replay's
     /// detection error against its truth.
+    #[serde(default)]
     pub residual_rms_px: [Option<f64>; 2],
     /// The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
     /// residuals.
