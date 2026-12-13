@@ -263,7 +263,7 @@ calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its 
 downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
 
 ```bash
-cargo install vision-calibration-cli --version =1.1.0 --locked   # `vcal`
+cargo install vision-calibration-cli --version =1.2.0 --locked   # `vcal`
 vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
 vcal sample fetch ds8         # prints …/ds8/dataset.toml
 ```
@@ -309,6 +309,40 @@ Give only what differs from the default. A key calibration-rs does not read is r
 is a key set to its default value where calibration-rs does not write that key back (a key it
 cannot tell from absent). The changes are kept in the run's `config.json`; `real replay`
 calibrates its images with them. `real twin` refuses a run calibrated with changes for now.
+
+**Detector settings.** A `[detector]` table in the same file changes the manifest's detector
+settings (calibration-rs's `[detector]`, which `vcal run` reads from the manifest only): etendue
+lays it over the manifest's, with the same check. Its use is calibration-rs's distortion-aware
+ring-grid detection:
+
+```toml
+[detector.ringgrid.distortion_aware]
+```
+
+The run calibrates once, detects every camera's rings again through the lens it calibrated, and
+calibrates again; the second calibration is the result. Without it, a ring's centre is pulled
+towards the principal point on a strongly distorting lens, the more the larger the ring is in the
+image, and the calibration absorbs the pull into its focal lengths, distortion and hand-eye at a
+small reprojection error. Use it for ring grids under visible distortion, with rings larger than
+about 18–20 px outer radius in the image. It costs about four times calibration-rs's run time (one
+plain and four lens-mapped detections per image, and a second calibration). calibration-rs has
+shown the gain on synthetic and ideal images of real cells; on etendue's rendered replays of a
+real three-camera rig it brings the ring centres from about 0.085 to 0.026 px of their truth, and
+the hand-eye rotation is still over the closure's limit ([Replaying a real
+calibration](replay.md#ring-grids-on-a-distorting-lens)). On real captures the gain is not yet
+shown. It applies to a ring-grid target only; on another target it is refused.
+
+The report then holds the first pass (`real.first_pass`), and the command prints it: per camera,
+its features and RMS error in the first calibration, and whether the result detected it through its
+lens or why it kept its plain detections (its first calibration failed a quality check, or its lens
+model cannot map or folds inside the image); and, when the second calibration failed, why: the
+result is then the first calibration. `real twin` refuses a distortion-aware run for now.
+
+**Runs of another calibration-rs.** A run records the calibration-rs release that made it
+(`real.calibration_rs` in its report), and its detection cache is keyed by that release. `real
+replay` and `real twin` of a run another release made (or one kept before etendue recorded the
+release) stop and say so: calibrate the dataset again with `real calibrate`. They never detect
+again on their own, since the views and detections would no longer be the run's.
 
 **A device spec.** `--device-spec spec.json` starts the calibration from a device's nominal values
 instead of calibration-rs's own initialisation: calibration-rs's device spec, as `vcal run
@@ -478,10 +512,14 @@ calibration](replay.md) is the guide: the cell, the report, closure and covers.
   manifest's workflow, the run's `--config` changes. The cover follows `--cover-model`: `none`
   (no cover; the default without one in the cell), `stated` (the cell's cover, its thickness
   given; the default with one) or `estimate` (its thickness estimated). The run's own cover
-  setting is replaced, and the report states both. calibration-rs 1.1.0's single-camera hand-eye
+  setting is replaced, and the report states both. calibration-rs's single-camera hand-eye
   workflow takes no cover. A laser workflow's run is replayed by its target images (rig
   hand-eye) with the `handeye` part of its `--config` changes (the rig hand-eye's configuration:
-  hand-eye mode, camera model, reference camera), and the report says so.
+  hand-eye mode, camera model, reference camera), and the report says so. A run's detector
+  settings (its `[detector]` table, such as the distortion-aware ring-grid detection) apply to
+  the replay too, a laser run's included: the report then gives each camera's detections as the
+  result used them (through its lens) and the first pass (`first_pass`), and the views come from
+  the real run's plain detections.
 
 The cell, `cell.json` (schema `schemas/photometric_cell.schema.json`):
 

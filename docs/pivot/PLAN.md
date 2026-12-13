@@ -24,6 +24,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | P22b | stripe radiometry and SNR for exposure and laser-power planning (below) | G22b pass |
 | P20e | the studio's Real workspace: a real dataset (or calibration-rs's export of its calibration) against its twin, and the planner's split-half check (below) | G20e pass |
 | P23 | studio gaps: narrower re-renders, drafts kept, one kernel-error display, units; `export` and `project check` in the studio; URDF `<mimic>`; byte-stable robot build (below) | G23.1–G23.7 pass |
+| — | calibration-rs 1.2.0 (P26a, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.1.0; R1, T1 pass; the distortion-aware ring-grid pass exposed; G24.4 re-measured off and on: still FAIL on the three-camera rig ([record](../measurements/calibration_rs_1_2_0.md)) |
 | P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12) pass on `kuka_1` and the six-camera rig, fail on the three-camera rig (detector bias) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
@@ -64,6 +65,19 @@ under light it did not have.
     strongly distorting lens towards the principal point (0.086 px RMS at 40 px rings; 0.004 px
     with the distortion zeroed). The owner's remedy: smaller rings on such lenses
     (calibration-rs's backlog).
+  - **calibration-rs 1.2.0's distortion-aware pass** (P26a; `[detector.ringgrid.distortion_aware]`
+    in `real calibrate --config`, carried by the replay, the first pass in the report), on the
+    same rendered closure images: the ring centres 0.082–0.089 → 0.026–0.027 px (large) and
+    0.042–0.046 → 0.021–0.022 px (small) of their truth, focal lengths 0.82 → 0.20 px and 0.42 →
+    0.16 px, rig position 0.24 → 0.036 mm and 0.13 → 0.032 mm; the hand-eye rotation stays over
+    the limit (0.0167°, 0.0149°): (ii) still FAIL on both. 3.7–5.1× the calibration's run time.
+  - **Open items from P26a:**
+    - The non-radial detection error left through the lens on renders (0.011 px tangential RMS,
+      0.002 px on ideal images of the same views) and the hand-eye rotation it leaves: cause not
+      investigated; the repeatability (σ) of detections through the lens not measured.
+    - The twin refuses a distortion-aware run (its views would need the second pass's
+      detections).
+    - The studio shows neither the first pass nor the option.
   - The six-camera rig is eye-in-hand: its first rows, measured on an eye-to-hand calibration
     (the bench entry's mode, wrong for it), are superseded; so is the characterisation below,
     which the cover study re-measures. With the right mode the coded dataset converges; the only

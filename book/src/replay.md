@@ -163,8 +163,40 @@ pixels says by how much.
 With few views, a hand-eye error over those limits can still be what the views allow: etendue's
 own closure gate (G24.4) judges each pose set against its own uncertainty under the detector's
 random error, and counts what is beyond it as the detector's bias. One such bias is known: large
-rings on a strongly distorting lens have their centres pulled towards the image centre, so use
-smaller rings on such lenses.
+rings on a strongly distorting lens have their centres pulled towards the image centre (next
+section).
+
+### Ring grids on a distorting lens
+
+calibration-rs fits a ring's centre through the board's homography, without the lens. On a
+strongly distorting lens the distortion bends a large ring in the image, and the fitted centre is
+pulled towards the principal point: the more, the larger the ring in the image and the farther
+from the centre. The calibration absorbs the pull into the focal lengths, the distortion and the
+hand-eye, at a small reprojection error, so the residuals do not show it.
+
+Two remedies: smaller rings on such lenses, or the distortion-aware detection, which a run turns on
+in its `--config` file ([`real calibrate`](cli.md#real-calibrate)):
+
+```toml
+[detector.ringgrid.distortion_aware]
+```
+
+The run calibrates once, detects every camera's rings again through the lens it found, and
+calibrates again. A replay of such a run calibrates its images the same way, and its report gives
+each camera's detections as the result used them.
+
+calibration-rs shows the gain on ideal synthetic images of real cells (true poses and lenses, no
+noise): on a three-camera rig with rings of about 20 and 13 px outer radius in the image, the worst
+focal-length error falls from 0.90 to 0.17 px and from 0.37 to 0.08 px, and the hand-eye
+translation error from 0.27 to 0.06 mm.
+
+On etendue's rendered closure replays of the same rig (a lens with k1 about −0.36, eight views),
+the ring centres come from 0.082–0.089 px to 0.026–0.027 px of their truth with the large rings
+and from 0.042–0.046 px to 0.021–0.022 px with the small ones, and 4–6 % more rings are found.
+The worst focal-length error falls from 0.82 to 0.20 px (0.42 to 0.16 px), and the rig's position
+in the robot base from 0.24 to 0.036 mm (0.13 to 0.032 mm). The hand-eye rotation does not
+improve: 0.017° and 0.015° from the truth, over the closure's 0.01°. The calibration takes three
+and a half to five times as long.
 
 ## Covers
 
