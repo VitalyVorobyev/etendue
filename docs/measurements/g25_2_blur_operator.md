@@ -5,24 +5,67 @@
   chessboard, sensor tilts 0°, 5° and 15°, both sides of focus, σ 0.5–4 px: the images differ by
   **less than 0.5 % of the contrast**; the detector's σ **within 2 %**; centres **within
   0.005 px**; **identical detection sets**.
+- **Gate G25.2, detector criteria restated on 2026-12-13 by the owner's decision, after the
+  measurements** ("0.005 px per feature is not realistic"; the original gate and its verdicts are
+  kept below). Per case, production image against reference image, over the features **stable on
+  the reference** (neither unstable, multimodal across the dithers, nor marginal, found at
+  25–75 % of the reference's dithers):
+  - (a) the **common shift**, the translation `t` of an affine fit `d ≈ t + A (x − x̄)` to the
+    matched centre differences: **|t| ≤ 0.005 px**;
+  - (b) the fit's **residual RMS ≤ 1.5 × the detector's noise floor** on the same image: the same
+    statistic between the reference and the reference plus noise matched to the measured RMS
+    image difference, two seeds, pooled (`√(mean rms²)`);
+  - (c) **identical detection sets** over those features, the excluded features counted per case;
+  - (d) the detector's σ **within 2 %**, as the median over those features of
+    `|σ_production / σ_reference − 1|` (the restatement did not mention σ: the threshold is kept,
+    evaluated as a median).
+
+  The image criterion (0.5 % of the contrast over the whole frame, at the default 4×) is
+  unchanged. A case with fewer than four stable features matched has no fit: it is not judged.
 - **Gate G25.3**: `k = σ_det / σ_model` per target kind, its mean and spread over σ; a constant if
   stable within **±0.02**, otherwise the curve and a proposal for carrying it.
-- **Result (re-measured after the review of PR #112).** **G25.2: FAIL on the detector criteria
-  in 28 of 72 cases at the gate's 4×; the image criterion passes in all 72** (0.31 % of the
-  contrast at worst over the whole frame, borders included, 0.027 % RMS). At the replay's 2× the
-  image criterion fails (1.09 %). All 72 cases are measured (the plain ring grid on a hexagonal
-  lattice; on the rectangular one 12 cases had no features). With the frame's margin and a
-  converged reference, the coded ring grid's centres are within 0.0163 px (0.44 px at the first
-  run) and the chessboard's within 0.0265 px; the failures are set differences of marginal
-  features, centres at σ 4 px and at 15°, and σ on the hexagonal grid at 15°. Beside the gate:
-  without unstable and marginal features the sets are identical everywhere at 4×; the centres'
-  translation is ≤ 0.0033 px and their affine residual ≤ 0.0067 px RMS, against a noise floor of
-  ≤ 0.0042 px and ≤ 0.0059 px. **G25.3: not a constant** for any target kind (k from 1.05–1.07 at
-  σ 0.5 px to 1.12–1.37 at 4 px); defocus-only tables for the boards predict the detector's σ
-  within 0.6 % RMS up to 5° of tilt, 2–5 % RMS at 15°. The gates are not relaxed; their
-  restatement is the owner's decision.
-- Measured 2026-12-13 on branch `p25b/image-blur` at `f8b1f05` (G25.2, 7 992 s; G25.3, 4 327 s,
-  run alongside), calibration-rs 1.1.0, Apple M4 Pro, release build. The first run (at `0b0b12e`,
+- **Result (restated gate, calibration-rs 1.2.0): G25.2 FAIL in 22 of 72 cases at 4×, all on
+  (b) but one on (d); (a) and (c) pass in every judged case, the image criterion in all 72.** Per
+  target at 4× (judged cases):
+
+  | target | judged / cases | pass | (a) worst \|t\| | (b) worst residual / floor, cases ≤ 1.5 | (c) sets identical | excluded (unstable, marginal) | (d) worst median σ, cases within 2 % |
+  |---|---|---|---|---|---|---|---|
+  | plain ring grid (hex) | 24 / 24 | **13** | 0.0020 px | 2.84, 14 of 24 | 24 of 24 | 5, 43 | 3.64 %, 23 of 24 |
+  | coded ring grid | 20 / 24 | **17** | 0.0040 px | 1.91, 17 of 20 | 20 of 20 | 76, 40 | 0.22 %, 20 of 20 |
+  | chessboard | 24 / 24 | **16** | 0.0032 px | 1.89, 16 of 24 | 24 of 24 | 3, 0 | 0.19 %, 24 of 24 |
+
+  The failures of (b) lie where the floor is smallest: the sharpest sources (10 of the 21 at
+  σ 0.5 px), where at 4× the images differ by about 0.005 % of the contrast RMS and the floor is
+  0.00005–0.0007 px; the largest residual among them is 0.0049 px (chessboard, 15°, σ 2 px, floor
+  0.0027 px). (d) fails once (plain ring grid, 15°, far, σ 1 px: 3.64 %). Four coded cases are not
+  judged: every reference ring there is unstable (whole cases whose centres take one of two values
+  across the dithers in both images, as on 1.1.0). Detail in "G25.2 restated" below.
+- **Result (original gate, re-measured on calibration-rs 1.2.0): FAIL at 4× on the detector
+  criteria in 28 of 72 cases** (17, 13, 14 pass of 24: plain, coded, chessboard), the image
+  criterion passing in all 72 (0.311 % at worst); every statistic of table (i) below as on 1.1.0
+  to the printed digit except the chessboard's worst σ (0.62 %, 0.58 % on 1.1.0) and the image
+  maxima in the last digit; so are (ii) and (iii) but for one last digit.
+- **Result on calibration-rs 1.1.0 (re-measured after the review of PR #112; history).** **G25.2:
+  FAIL on the detector criteria in 28 of 72 cases at the gate's 4×; the image criterion passes in
+  all 72** (0.31 % of the contrast at worst over the whole frame, borders included, 0.027 % RMS).
+  At the replay's 2× the image criterion fails (1.09 %). All 72 cases are measured (the plain ring
+  grid on a hexagonal lattice; on the rectangular one 12 cases had no features). With the frame's
+  margin and a converged reference, the coded ring grid's centres are within 0.0163 px (0.44 px at
+  the first run) and the chessboard's within 0.0265 px; the failures are set differences of
+  marginal features, centres at σ 4 px and at 15°, and σ on the hexagonal grid at 15°. Beside the
+  gate: without unstable and marginal features the sets are identical everywhere at 4×; the
+  centres' translation is ≤ 0.0033 px and their affine residual ≤ 0.0067 px RMS, against a noise
+  floor of ≤ 0.0042 px and ≤ 0.0059 px (target-wide maxima, not per case). **G25.3: not a
+  constant** for any target kind (k from 1.05–1.07 at σ 0.5 px to 1.12–1.37 at 4 px);
+  defocus-only tables for the boards predict the detector's σ within 0.6 % RMS up to 5° of tilt,
+  2–5 % RMS at 15°. G25.3 stands as FAIL and open: no constant detector ratio exists; the ratio
+  is fitted per camera from a real run (P25b PR 2) and judged by G25.5.
+- Measured: the restated gate and the original one on calibration-rs 1.2.0 on 2026-12-13, branch
+  `p26c/gates-restated` (based on main at `c4b4749`), the harness of `00a4912` (its later commits
+  `34acff3`, `3893f4b` change a lint and mark a case without stable features "not judged"
+  instead of failed, read the same way from the run's output), 9 902 s, Apple M4 Pro, release
+  build, the machine shared with other builds. On calibration-rs 1.1.0: branch `p25b/image-blur`
+  at `f8b1f05` (G25.2, 7 992 s; G25.3, 4 327 s, run alongside). The first run (at `0b0b12e`,
   before the review) is superseded; its numbers are quoted where they explain a change.
 
 ## Procedure
@@ -61,7 +104,7 @@ cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocaptu
   (`measure_blur`; the ring grids with photometric centres). Each image is detected at 32 offsets
   across one DN before the rounding; a feature's centre and PSF are the **medians** over the
   offsets that found it, and an image's detection set the features found at 16 offsets or more.
-- **Per case and supersampling (2× and 4×), three tables**:
+- **Per case and supersampling (2× and 4×), four tables**:
   - **(i)** the gate's criteria as approved, with that statistic;
   - **(ii)** the same without the exact image's *unstable* features (a coordinate's centres over
     the 32 offsets split at their largest gap into two groups of at least 10 % each, the gap wider
@@ -71,13 +114,81 @@ cargo test --release -p etendue-cli --test g25_3_detector -- --ignored --nocaptu
     mean (`d ≈ t + A (x − x̄)`): |t|, the residual's RMS and largest, beside the detector's floor,
     the same numbers for the exact image against itself with uniform noise of the production
     image's RMS difference (over every pixel) added, two seeds; no verdict.
+- **(iv) the restated criteria** (`restated` in each case's line; a per-target summary line,
+  `G25.2 <target> at 4×: …`): (a)–(d) as above, from the same detections as (ii) and (iii), the
+  floor's fit over the same stable features; the test asserts them.
 - **G25.3**: the exact images (no Gaussian) of each print, untilted, focused beyond it, at σ 0.5,
   0.75, 1, 1.5, 2, 3 and 4 px; per feature `k = √(σ_det² − 1/12) / σ_model`, `σ_det` the detector's
   `√(tr Σ/2)` (which holds the pixel's 1/12) and `σ_model` the field's at the feature. Beside it,
   for the boards, k on the defocus term only at Gaussians of 0, 0.3 and 0.6 px, and those tables
   tested on held-out conditions (below).
 
-## G25.2 results
+## G25.2 restated (2026-12-13, calibration-rs 1.2.0)
+
+The restated criteria at 4× (the gate's) and, for comparison, at 2×; the image criterion beside
+them. Counts are of cases; the worst values over a target's judged cases.
+
+| target | scale | image criterion passes | judged | (a) | (b) | (c) | (d) | restated pass | worst \|t\| | worst residual / floor | worst median σ |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| plain ring grid (hex) | 2× | 9 | 24 | 24 | 20 | 24 | 23 | 6 | 0.0018 px | 1.93 | 2.37 % |
+| coded ring grid | 2× | 6 | 20 | 20 | 20 | 18 | 20 | 6 | 0.0050 px | 1.39 | 0.60 % |
+| chessboard | 2× | 10 | 24 | 24 | 23 | 24 | 24 | 10 | 0.0029 px | 1.61 | 1.05 % |
+| plain ring grid (hex) | **4×** | 24 | 24 | 24 | 14 | 24 | 23 | **13** | 0.0020 px | 2.84 | 3.64 % |
+| coded ring grid | **4×** | 24 | 20 | 20 | 17 | 20 | 20 | **17** | 0.0040 px | 1.91 | 0.22 % |
+| chessboard | **4×** | 24 | 24 | 24 | 16 | 24 | 24 | **16** | 0.0032 px | 1.89 | 0.19 % |
+
+**The cases that fail the restated gate at 4×** (residual RMS / floor, px; "m" marginal features
+excluded):
+
+| target | tilt | side | σ | \|t\| | residual / floor | ratio | fails |
+|---|---|---|---|---|---|---|---|
+| plain | 0° | far | 4 | 0.0002 | 0.0012 / 0.0007 | 1.59 | (b) |
+| plain | 0° | near | 1 | 0.0000 | 0.0001 / 0.0001 | 1.52 | (b) |
+| plain | 5° | far | 0.5 | 0.0003 | 0.0002 / 0.0001 | 2.10 | (b); 4 m |
+| plain | 5° | near | 0.5 | 0.0001 | 0.0002 / 0.0001 | 2.05 | (b); 4 m |
+| plain | 5° | near | 4 | 0.0008 | 0.0022 / 0.0015 | 1.51 | (b); 1 m |
+| plain | 15° | far | 0.5 | 0.0009 | 0.0016 / 0.0006 | 2.84 | (b); 2 unstable, 8 m |
+| plain | 15° | far | 1 | 0.0002 | 0.0003 / 0.0004 | 0.92 | (d) 3.64 %; 5 m |
+| plain | 15° | far | 2 | 0.0003 | 0.0008 / 0.0005 | 1.51 | (b); 1 m |
+| plain | 15° | near | 0.5 | 0.0006 | 0.0011 / 0.0005 | 2.10 | (b); 2 m |
+| plain | 15° | near | 1 | 0.0002 | 0.0004 / 0.0002 | 1.74 | (b); 8 m |
+| plain | 15° | near | 4 | 0.0004 | 0.0015 / 0.0009 | 1.79 | (b); 1 m |
+| coded | 0° | near | 0.5 | 0.0001 | 0.0001 / 0.0000 | 1.66 | (b); 1 m |
+| coded | 5° | far | 1 | 0.0003 | 0.0004 / 0.0002 | 1.91 | (b); 3 m |
+| coded | 5° | far | 2 | 0.0003 | 0.0006 / 0.0004 | 1.61 | (b); 1 m |
+| chessboard | 0° | far | 0.5 | 0.0001 | 0.0008 / 0.0005 | 1.64 | (b) |
+| chessboard | 0° | near | 0.5 | 0.0001 | 0.0010 / 0.0005 | 1.89 | (b) |
+| chessboard | 5° | far | 0.5 | 0.0001 | 0.0012 / 0.0007 | 1.65 | (b); 1 unstable |
+| chessboard | 5° | near | 0.5 | 0.0002 | 0.0011 / 0.0007 | 1.59 | (b) |
+| chessboard | 5° | near | 1 | 0.0001 | 0.0008 / 0.0005 | 1.51 | (b); 1 unstable |
+| chessboard | 15° | far | 0.5 | 0.0002 | 0.0015 / 0.0009 | 1.71 | (b) |
+| chessboard | 15° | far | 2 | 0.0017 | 0.0049 / 0.0027 | 1.81 | (b) |
+| chessboard | 15° | near | 2 | 0.0027 | 0.0046 / 0.0027 | 1.70 | (b) |
+
+**Not judged** (no stable reference feature; their centres agree within 0.001 px by the original
+statistic): coded, 0° far σ 0.5 (24 unstable, 1 marginal), 0° near σ 1 (24 unstable), 5° far
+σ 0.5 (14 unstable, 3 marginal of 15 found), 5° near σ 0.5 (13 unstable, 1 marginal of 12 found).
+
+- **(b) is a ratio to a floor that shrinks as the images agree.** The floor is the detector's
+  response to noise of the production image's RMS difference; at 4× that difference is
+  0.003–0.03 % of the contrast RMS, and at the sharpest sources the floor is 0.00005–0.0007 px. Every
+  failure of (b) has a residual of 0.0049 px or less, and at 2×, where the images differ about
+  three times more, (b) passes in 63 of 68 judged cases while the image criterion fails in 47.
+- **The floor from two seeds** differs between its seeds by 12 % (median) and up to 55 % of their
+  mean over the 72 cases; several ratios lie within that of 1.5 (1.51–1.66 in 11 of the 21 (b)
+  failures).
+- (a) holds everywhere (≤ 0.0040 px; the coded grid's 0.0040 px is over its stable rings, where
+  (iii) below, over all of them, reads 0.0033 px); the chessboard's 15° translation along the tilt (an open
+  item below) is 0.0017 and 0.0027 px at σ 2 px.
+- The restatement leaves the 15° chessboard's sign-changing translation and the reference's own
+  resolution (0.0010 px median, 0.0031 px largest per corner against 262 144 samples) as they were
+  read below.
+
+## G25.2 results (the original gate; calibration-rs 1.1.0)
+
+On 1.2.0 the tables (i)–(iii) are the same to the printed digit, except the chessboard's worst σ
+in (i) at 4× (0.62 %), the coded grid's residual RMS in (iii) at 2× (0.0039 px) and the image
+maxima in their last digit.
 
 Image differences, the largest over all 72 cases of a σ, over the pixels whose σ is 0.5–4 px
 (the whole frame), % of the contrast (the gate's 4× in bold):
