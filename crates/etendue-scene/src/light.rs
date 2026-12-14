@@ -65,4 +65,29 @@ pub enum LightShape {
         /// Outer radius `r_out` in metres, `> inner_radius_m`.
         outer_radius_m: f64,
     },
+    /// An indirect annular calibration station (`calib-light`'s
+    /// `bowl_with_side_wall`): a concave diffuse reflector bowl plus vertical
+    /// outer side wall and an inner matte-black baffle collar at `r_in`. A
+    /// segmented LED emitter ring recessed behind the baffle illuminates the
+    /// reflector bowl (zero direct LED-to-pupil or LED-to-target sightlines).
+    IndirectAnnular {
+        /// Inner aperture radius `r_in` in metres (`> 0`).
+        inner_radius_m: f64,
+        /// Outer reflector radius `r_out` in metres (`> inner_radius_m`).
+        outer_radius_m: f64,
+        /// Concave bowl rise from `r_in` to `r_out`, metres (`≥ 0`).
+        bowl_rise_m: f64,
+        /// Vertical outer side-wall height above the bowl rim, metres (`≥ 0`).
+        side_wall_height_m: f64,
+        /// Inner cylindrical matte-black baffle height at `r_in`, metres (`≥ 0`).
+        baffle_height_m: f64,
+        /// Diffuse reflectance of the bowl and side wall at the operating
+        /// wavelength, in `(0, 1]` (e.g. `0.955` for PTFE Spectralon at 405 nm).
+        reflector_albedo: f64,
+        /// Optional per-sector relative weights (e.g. 16 sectors for 2-shot
+        /// complementary illumination). `None` distributes `power_w` uniformly
+        /// across 16 sectors.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sector_weights: Option<Vec<f64>>,
+    },
 }

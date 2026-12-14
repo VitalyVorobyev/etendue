@@ -8,9 +8,9 @@ robot's pose error cost, and how close do rendered and detected images come to t
 
 Two tools do it:
 - **`etendue calibrate <dataset>`** on the command line ([Command line](cli.md#calibrate));
-- the studio's **Calibrate** workspace, which generates the dataset of the open cell, calibrates
-  it the same way, and draws the estimate beside the truth
-  ([The studio](studio.md#calibrate)).
+- the studio's **Simulate** workspace (**Active 3D Scene**), which generates the dataset of the
+  open cell, calibrates it the same way, and draws the estimate beside the truth
+  ([The studio](studio.md#simulate)).
 
 The theory — what a closed loop proves and why — is in
 [Ground truth and closed-loop calibration](models/closed_loop.md).

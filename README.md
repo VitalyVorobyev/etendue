@@ -8,39 +8,43 @@ etendue designs camera and laser sensors, lays them out on robots, and generates
 calibration datasets with exact ground truth — then calibrates them and tells you how close the
 calibration came to the truth.
 
-![etendue studio: the closed-loop calibration example in the Setup workspace, with the UR5e, its two-camera rig and the board in 3D at a capture](book/src/images/studio.png)
+![etendue studio: the closed-loop calibration example in the Scene workspace, with textured UR5e arm, worktable, calibration rig, and target](docs/media/workcell-hero.webp)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/workcell-orbit.webp" alt="Animated orbit around the textured 3D calibration workcell" width="100%"/></td>
+<td width="50%"><img src="docs/media/rig3-laser-cell.webp" alt="Three-camera triangulation rig and robot trajectory around an ABB IRB 1200 cell" width="100%"/></td>
+</tr>
+<tr>
+<td align="center"><em>Textured UR5e workcell orbit (<code>closed_loop_ur5e</code>)</em></td>
+<td align="center"><em>3-camera laser rig trajectory on an IRB 1200 cell (<code>rig3_laser_ur5e</code>)</em></td>
+</tr>
+</table>
 
 ## What it does
 
-- **Optics**: design a laser-triangulation head — sensor, lens, line laser, f-number, focus and
-  Scheimpflug tilt — against the window it must measure, with blur, depth resolution and stripe
-  width mapped over the window, an optimiser and a lens search over your library.
-- **Rigs**: repeat a camera or a head as a stereo pair or a ring, and see which points two or
-  more cameras see sharply, and which a laser and its camera measure.
-- **Cells and robots**: build a cell around a Universal Robots UR5e, an ABB IRB 1200 or an igus
-  ReBeL; program it point to point and in straight lines, jog it by hand, or generate calibration
-  viewpoints on spheres around the target. Every move is jerk-limited within the robot's limits,
-  and a motion report flags joint limits and singularities.
-- **Ground truth**: every camera's true model and pose, the hand-eye transform, the laser planes,
-  and the pixel of every target corner and laser-stripe point in every view, as
-  [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs) datasets.
-- **Synthetic images**: Blender renders each capture, mapped exactly onto the real camera model
-  (distortion, Scheimpflug tilt), through an optional noisy sensor, with laser-stripe images.
-- **Targets**: chessboards, ChArUco boards, marker boards, PuzzleBoards and the PuzzlePole
-  cylinder, drawn, ground-truthed and detected, every label checked against the truth.
-- **Calibration**: calibrate a dataset from exact, noisy or detected observations with a staged
-  procedure (which parameters are fixed or free in each stage, and where each stage is seeded
-  from), compare every estimate with the truth, and keep and compare the runs. Over many noisy
-  trials, see each parameter's spread beside the solver's predicted σ, and every view's residuals.
+- **Library & Visual Designers**: manage sensors, lenses, lasers, cameras, heads, rigs, mounts,
+  targets, robots, illumination stations, and calibration procedures across built-ins, your shared
+  bank, and the active project — with visual editors, the **Head Designer** (Scheimpflug,
+  optimiser, lens search), and the **Rig Designer** (stereo/ring volumetric coverage).
+- **Scene & Motion**: assemble a textured 3-D workcell around a Universal Robots UR5e, ABB IRB 1200
+  or igus ReBeL; inspect dynamic scene controls separately from collapsed **Hardware specs**; program
+  jerk-limited point-to-point and linear moves, jog in joints/Cartesian, preview **Camera Views**,
+  or generate and rank calibration viewpoints on spheres around the target.
+- **Ground truth & Synthetic images**: every camera's true model and pose, the hand-eye transform,
+  and the pixel of every target corner and laser-stripe point in every view as
+  [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs) datasets. Blender renders
+  photometric captures — including covers, defocus/diffraction blur, laser stripes, and
+  [calib-light](https://github.com/VitalyVorobyev/calib-light) 405 nm `indirect_annular`
+  multi-sector bowl stations — mapped onto physical sensor noise.
+- **Targets**: chessboards, ChArUco boards, marker boards, PuzzleBoards and coded RingGrids
+  (`PuzzlePole`), drawn, ground-truthed and detected, every label checked against the truth.
+- **Simulate (Synthetic & Real Replay)**: generate synthetic datasets, calibrate from exact, noisy
+  or detected observations with staged procedures, compare estimates in 3-D beside the truth, or
+  import real `calibration-rs` datasets, exports (`calibration.json`), and standalone scenes directly
+  in the desktop app to twin, blur-fit, and photometrically replay your cell.
 - **Pose planning**: suggest the robot poses that calibrate the cell best for a pose budget,
   ranked by the predicted error of a measured point in the robot's base, in mm.
-- **Real data** (command line): calibrate a real [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs)
-  dataset, laser rigs included, then build its simulated twin at the same robot poses. The twin
-  shows where the simulation and the planner's σ differ from the real cell.
-- **Library**: sensors, lenses, lasers, cameras, heads, rigs, mounts, targets and calibration
-  procedures, plus imported robots, from the built-ins, your own bank and the project, with a
-  guided builder that turns
-  them into a cell: optics, rig, mounting, target, robot.
 
 ## Install
 
@@ -62,15 +66,18 @@ has the details and how to build from source.
 ## Quick start: the studio
 
 1. Open **etendue studio**. The first time it opens the built-in examples; pick another cell from
-   the **File** menu, or open your own project with **File › Open project…**.
-2. **Setup** shows the cell in 3-D. Press play to run the robot program; **Images** shows what
-   every camera sees, with the target projected through each camera's model.
-3. **Motion** lists the program with its timing and warnings; **Jog** moves the robot by hand,
-   and **Generate poses** makes calibration viewpoints.
-4. **Optics** and **Rigs** design heads and rigs from the project's library; **Library** browses
-   and edits it, and **New cell** in Setup builds a cell from it step by step.
-5. **Calibrate** generates the dataset (ground truth, Blender renders, detection), calibrates it,
-   and draws the estimate beside the truth.
+   the **File** menu, open your own project with **File › Open project…**, or import a scene or
+   dataset with **Import…** (**File › Import…**).
+2. **Library** manages your project, bank, and built-in items across four tabs: **Components**
+   (visual editors for optics, targets, mounts, and procedures), **Head Designer**, **Rig
+   Designer**, and **Stations & Robots** — add any component or rig directly into the active cell.
+3. **Scene** shows the textured 3-D workcell. Edit dynamic controls (joint angles, capture poses,
+   target cover state, and station illumination shots) separately from collapsed **Hardware specs**,
+   or open the bottom **Camera Views** and **Motion** docks (`Jog`, `Generate poses`, `Suggest
+   poses`).
+4. **Simulate** unifies synthetic dataset generation & calibration (**Active 3D Scene**) with
+   **Real Dataset & Replay** (importing real datasets, `calibration.json` exports, or replays with
+   live 3-D rig preview).
 
 ## Quick start: the command line
 

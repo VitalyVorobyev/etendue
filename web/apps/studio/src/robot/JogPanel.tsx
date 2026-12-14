@@ -7,7 +7,7 @@ import type { EtendueScene, RobotSource } from "@etendue/wasm";
 import type { Iso3 } from "@vitavision/three";
 import { Button, Callout, SegmentedControl, Select } from "@vitavision/ui";
 import { Camera, MoveRight, RefreshCw, RotateCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Euler, Quaternion } from "three";
 
 import { Fold, RowLabel, Rows } from "../panels/controls/Fold";
@@ -35,10 +35,84 @@ function delta(kind: "move" | "turn", axis: number, size: number): Iso3 {
   return { rotation: [q.x, q.y, q.z, q.w], translation: [0, 0, 0] };
 }
 
+const CartesianFold = memo(function CartesianFold({
+  frame,
+  move,
+  turn,
+  onFrame,
+  onMove,
+  onTurn,
+  onStep,
+}: {
+  frame: "base" | "tool";
+  move: number;
+  turn: number;
+  onFrame: (f: "base" | "tool") => void;
+  onMove: (m: number) => void;
+  onTurn: (t: number) => void;
+  onStep: (kind: "move" | "turn", axis: number, sign: number) => void;
+}) {
+  return (
+    <Fold title="Cartesian" summary={`${frame} axes`}>
+      <Rows>
+        <RowLabel>axes</RowLabel>
+        <SegmentedControl
+          aria-label="Jog axes"
+          size="sm"
+          value={frame}
+          options={[
+            { value: "tool", label: "Tool" },
+            { value: "base", label: "Base" },
+          ]}
+          onValueChange={(v) => (v === "tool" || v === "base") && onFrame(v)}
+        />
+        <RowLabel>step</RowLabel>
+        <div className="flex gap-1.5">
+          <Select
+            aria-label="Move step"
+            className="min-w-0 flex-1"
+            value={String(move)}
+            options={[0.001, 0.01, 0.05].map((v) => ({ value: String(v), label: `${v * 1000} mm` }))}
+            onValueChange={(v) => v !== "" && onMove(Number(v))}
+          />
+          <Select
+            aria-label="Turn step"
+            className="min-w-0 flex-1"
+            value={String(turn)}
+            options={[1, 5, 15].map((v) => ({ value: String(v / DEG), label: `${v}°` }))}
+            onValueChange={(v) => v !== "" && onTurn(Number(v))}
+          />
+        </div>
+      </Rows>
+      <div className="grid grid-cols-6 gap-1" role="group" aria-label="Cartesian jog">
+        {(["move", "turn"] as const).flatMap((kind) =>
+          AXES.flatMap((a, axis) =>
+            [-1, 1].map((sign) => {
+              const label = `${sign < 0 ? "−" : "+"}${kind === "turn" ? "R" : ""}${a}`;
+              return (
+                <Button
+                  key={label}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onStep(kind, axis, sign)}
+                  aria-label={`Jog ${label}`}
+                >
+                  {label}
+                </Button>
+              );
+            }),
+          ),
+        )}
+      </div>
+    </Fold>
+  );
+});
+
 export function JogPanel({
   session,
   robots,
   jog,
+  tcp: passedTcp,
   onJog,
   onReset,
   onTeach,
@@ -49,6 +123,7 @@ export function JogPanel({
   session: EtendueScene;
   robots: readonly RobotSource[];
   jog: Jog;
+  tcp?: ReturnType<EtendueScene["robotTcp"]> | null | undefined;
   onJog: (jog: Jog) => void;
   /** Back to the robot's joints at the playhead, or another robot's. */
   onReset: (robot: string) => void;
@@ -65,17 +140,30 @@ export function JogPanel({
   const [move, setMove] = useState(0.01);
   const [turn, setTurn] = useState(5 / DEG);
   const robot = robots.find((r) => r.id === jog.robot);
-  const tcp = useMemo(() => session.robotTcp(jog.robot, jog.q), [session, jog.robot, jog.q]);
-  if (!robot) return null;
+  const computedTcp = useMemo(
+    () => (passedTcp ? null : session.robotTcp(jog.robot, jog.q)),
+    [passedTcp, session, jog.robot, jog.q],
+  );
+  const tcp = passedTcp ?? computedTcp;
+  const stepStateRef = useRef({ tcp, jog, onJog, frame, move, turn });
+  useEffect(() => {
+    stepStateRef.current = { tcp, jog, onJog, frame, move, turn };
+  }, [tcp, jog, onJog, frame, move, turn]);
+  const step = useCallback(
+    (kind: "move" | "turn", axis: number, sign: number) => {
+      const s = stepStateRef.current;
+      if (!s.tcp) return;
+      const size = sign * (kind === "move" ? s.move : s.turn);
+      const target = jogged(s.tcp.base_se3_tcp, delta(kind, axis, size), s.frame);
+      const answer = session.robotIk(s.jog.robot, target, s.jog.q, { restarts: 0 });
+      s.onJog({ ...s.jog, q: answer.converged ? answer.q : s.jog.q, unreachable: !answer.converged });
+    },
+    [session],
+  );
+  if (!robot || !tcp) return null;
   const joints = robot.manifest.joints;
   const chosen =
     picked !== null && steps.some((s) => s.index === picked) ? picked : (defaultStep ?? steps.at(-1)?.index ?? 0);
-
-  const step = (kind: "move" | "turn", axis: number, sign: number) => {
-    const target = jogged(tcp.base_se3_tcp, delta(kind, axis, sign * (kind === "move" ? move : turn)), frame);
-    const answer = session.robotIk(jog.robot, target, jog.q, { restarts: 0 });
-    onJog({ ...jog, q: answer.converged ? answer.q : jog.q, unreachable: !answer.converged });
-  };
   const near = joints.filter((j, i) => {
     const q = jog.q[i]!;
     return q - j.lower < NEAR_LIMIT || j.upper - q < NEAR_LIMIT;
@@ -153,58 +241,15 @@ export function JogPanel({
           <p className="text-xs text-warn">Near a singularity: small TCP motions need large joint motions.</p>
         )}
       </Fold>
-      <Fold title="Cartesian" summary={`${frame} axes`}>
-        <Rows>
-          <RowLabel>axes</RowLabel>
-          <SegmentedControl
-            aria-label="Jog axes"
-            size="sm"
-            value={frame}
-            options={[
-              { value: "tool", label: "Tool" },
-              { value: "base", label: "Base" },
-            ]}
-            onValueChange={(v) => (v === "tool" || v === "base") && setFrame(v)}
-          />
-          <RowLabel>step</RowLabel>
-          <div className="flex gap-1.5">
-            <Select
-              aria-label="Move step"
-              className="min-w-0 flex-1"
-              value={String(move)}
-              options={[0.001, 0.01, 0.05].map((v) => ({ value: String(v), label: `${v * 1000} mm` }))}
-              onValueChange={(v) => v !== "" && setMove(Number(v))}
-            />
-            <Select
-              aria-label="Turn step"
-              className="min-w-0 flex-1"
-              value={String(turn)}
-              options={[1, 5, 15].map((v) => ({ value: String(v / DEG), label: `${v}°` }))}
-              onValueChange={(v) => v !== "" && setTurn(Number(v))}
-            />
-          </div>
-        </Rows>
-        <div className="grid grid-cols-6 gap-1" role="group" aria-label="Cartesian jog">
-          {(["move", "turn"] as const).flatMap((kind) =>
-            AXES.flatMap((a, axis) =>
-              [-1, 1].map((sign) => {
-                const label = `${sign < 0 ? "−" : "+"}${kind === "turn" ? "R" : ""}${a}`;
-                return (
-                  <Button
-                    key={label}
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => step(kind, axis, sign)}
-                    aria-label={`Jog ${label}`}
-                  >
-                    {label}
-                  </Button>
-                );
-              }),
-            ),
-          )}
-        </div>
-      </Fold>
+      <CartesianFold
+        frame={frame}
+        move={move}
+        turn={turn}
+        onFrame={setFrame}
+        onMove={setMove}
+        onTurn={setTurn}
+        onStep={step}
+      />
       <div className="flex flex-wrap gap-1.5 px-3 pt-2">
         <Button size="sm" icon={<MoveRight className="size-3.5" />} onClick={() => onTeach(false)}>
           Add PTP step

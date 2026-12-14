@@ -8,6 +8,7 @@
  * shell's and `etendue_cli::real::SplitHalf`.
  */
 
+import type { BakedScenario, SceneSpec } from "@etendue/wasm";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type { Progress } from "./native";
@@ -180,4 +181,45 @@ export function realKeptSplitHalf(folder: string): Promise<SplitHalfView | null>
 /** A text file the studio may read (a kept run's, in the datasets folder). */
 export function readText(path: string): Promise<string> {
   return invoke<string>("read_text", { path });
+}
+
+export type ImportedKind = "dataset" | "scene" | "calibration_export";
+
+export interface ImportedItem {
+  id: string;
+  name: string;
+  kind: ImportedKind;
+  path: string;
+  export_path?: string;
+}
+
+export interface RealScenePreview {
+  label: string;
+  scene: SceneSpec;
+  baked: BakedScenario;
+}
+
+/** Imported private datasets, scenes, and calibration exports saved in the desktop shell. */
+export function importedItems(): Promise<ImportedItem[]> {
+  return invoke<ImportedItem[]>("imported_items");
+}
+
+/** Import and persist a path (`dataset.toml`, `dataset.json`, `calibration-rs` project/export, or `scene.json`). */
+export function importPath(path: string): Promise<ImportedItem> {
+  return invoke<ImportedItem>("import_path", { path });
+}
+
+/** Remove an imported item from the persistent desktop list. */
+export function removeImported(path: string): Promise<void> {
+  return invoke("remove_imported", { path });
+}
+
+/** Open the native file/folder picker to import a dataset, calibration project/export, or scene. */
+export function pickAnyImport(title: string, directory = false): Promise<ImportedItem | null> {
+  return invoke<ImportedItem | null>("pick_any_import", { title, directory });
+}
+
+/** Build a live 3D workcell preview scene and baked poses for a real calibration run or replay. */
+export function realScenePreview(runOrReplay: string): Promise<RealScenePreview> {
+  return invoke<RealScenePreview>("real_scene_preview", { runOrReplay });
 }

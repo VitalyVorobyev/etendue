@@ -24,7 +24,7 @@ import { SurfaceEditor } from "./SurfaceEditor";
 import { TargetEditor } from "./TargetEditor";
 import { countRender } from "../state/renders";
 import { KernelError } from "./KernelError";
-import { DEG, deg, nm, px, seconds, withUnit } from "../units";
+import { DEG, deg, nm, px, seconds, um, withUnit } from "../units";
 
 /** Apply an edit of the document; whether it was accepted. */
 export type OnEdit = (label: string, change: (doc: Doc) => Doc) => boolean;
@@ -446,15 +446,23 @@ export function Inspector({
         }
       : null;
 
-  let details: ReactNode = null;
+  let dynamicExtras: ReactNode = null;
+  let hardwareSummary = "";
+  let hardwareBody: ReactNode = null;
+
   if (selected !== null) {
     const camera = scene.cameras?.find((c) => c.id === selected);
     const laser = scene.lasers?.find((l) => l.id === selected);
     const target = scene.targets?.find((t) => t.id === selected);
     const light = scene.lights?.find((l) => l.id === selected);
-    if (camera) details = <CameraDetails camera={camera} field={field} />;
-    else if (laser) details = <LaserDetails laser={laser} field={field} />;
-    else if (target) {
+
+    if (camera) {
+      hardwareSummary = `${camera.resolution[0]}×${camera.resolution[1]} px · ${camera.params.projection.type}`;
+      hardwareBody = <CameraDetails camera={camera} field={field} />;
+    } else if (laser) {
+      hardwareSummary = `${nm(laser.wavelength_nm, 0)} · waist ${um(laser.beam_waist_m, 0)}`;
+      hardwareBody = <LaserDetails laser={laser} field={field} />;
+    } else if (target) {
       const setTarget =
         onEdit &&
         ((next: typeof target, f: string) =>
@@ -462,21 +470,136 @@ export function Inspector({
             ...d,
             scene: updateEntity(d.scene, selected, () => next),
           })));
-      details = (
-        <Fold title="Target" summary={target.geometry.type}>
+      const cover = target.surface?.cover;
+      const coverMode = !cover ? "bare" : cover.finish.type === "anti_glare" ? "anti_glare" : "clear";
+      if (setTarget) {
+        dynamicExtras = (
+          <Fold
+            title="Target cover state"
+            summary={coverMode === "bare" ? "Bare" : coverMode === "clear" ? "Clear glass" : "Anti-glare"}
+            testId="target-cover-state"
+          >
+            <Rows>
+              <RowLabel>cover</RowLabel>
+              <SegmentedControl
+                aria-label="Quick cover state"
+                size="sm"
+                value={coverMode}
+                options={[
+                  { value: "bare", label: "Bare" },
+                  { value: "clear", label: "Clear" },
+                  { value: "anti_glare", label: "Anti-glare" },
+                ]}
+                onValueChange={(nextMode) => {
+                  const baseSurface = target.surface ?? { white_reflectance: 0.72, black_reflectance: 0.05 };
+                  if (nextMode === "bare") {
+                    const { cover: _, ...rest } = baseSurface;
+                    setTarget({ ...target, surface: rest }, "cover");
+                  } else {
+                    const thickness = cover?.thickness_m ?? 0.0015;
+                    const n = cover?.refractive_index ?? 1.52;
+                    setTarget(
+                      {
+                        ...target,
+                        surface: {
+                          ...baseSurface,
+                          cover: {
+                            thickness_m: thickness,
+                            refractive_index: n,
+                            finish:
+                              nextMode === "clear"
+                                ? { type: "clear" }
+                                : { type: "anti_glare", lobe_fwhm_rad: 20 / DEG },
+                          },
+                        },
+                      },
+                      "cover",
+                    );
+                  }
+                }}
+              />
+            </Rows>
+          </Fold>
+        );
+      }
+      hardwareSummary = target.geometry.type;
+      hardwareBody = (
+        <>
           <TargetEditor target={target} extent={current.session.targetExtent(target.id)} set={setTarget} />
           <SurfaceEditor target={target} set={setTarget} />
-        </Fold>
+        </>
       );
-    } else if (light) details = <LightDetails light={light} field={field} />;
-    else if (robotSpec) details = <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />;
-    else if (onEdit && scene.rigs?.some((r) => r.id === selected))
-      details = (
+    } else if (light) {
+      const shape = light.shape;
+      if (shape.type === "indirect_annular" && onEdit) {
+        const w = shape.sector_weights;
+        const shot = !w ? "uniform" : w[0] === 1 && w[2] === 0 ? "shot_a" : "shot_b";
+        const SHOT_A = [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
+        const SHOT_B = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1];
+        dynamicExtras = (
+          <Fold
+            title="Illumination shot"
+            summary={shot === "uniform" ? "Uniform 360°" : shot === "shot_a" ? "Shot A" : "Shot B"}
+            testId="station-shot-state"
+          >
+            <Rows>
+              <RowLabel>16-sector</RowLabel>
+              <SegmentedControl
+                aria-label="Illumination sector pattern"
+                size="sm"
+                value={shot}
+                options={[
+                  { value: "uniform", label: "Uniform" },
+                  { value: "shot_a", label: "Shot A" },
+                  { value: "shot_b", label: "Shot B" },
+                ]}
+                onValueChange={(nextShot) =>
+                  onEdit(`set ${selected} sector pattern`, (d) => ({
+                    ...d,
+                    scene: updateEntity(d.scene, selected, (e) => {
+                      if (!("shape" in e) || e.shape.type !== "indirect_annular") return e;
+                      const nextShape = { ...e.shape };
+                      if (nextShot === "uniform") delete nextShape.sector_weights;
+                      else nextShape.sector_weights = nextShot === "shot_a" ? SHOT_A : SHOT_B;
+                      return { ...e, shape: nextShape };
+                    }),
+                  }))
+                }
+              />
+            </Rows>
+          </Fold>
+        );
+      }
+      hardwareSummary = `${shape.type} · ${withUnit(light.power_w, 0, "W")}`;
+      hardwareBody = <LightDetails light={light} field={field} />;
+    } else if (robotSpec) {
+      dynamicExtras = <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />;
+    } else if (onEdit && scene.rigs?.some((r) => r.id === selected)) {
+      hardwareSummary = "Rig layout";
+      hardwareBody = (
         <Fold title="Layout">
           <RigBuilder scene={scene} rig={selected} onEdit={onEdit} />
         </Fold>
       );
+    }
   }
+
+  const details: ReactNode = (
+    <>
+      {dynamicExtras}
+      {hardwareBody && (
+        <Fold
+          key={selected}
+          title="Hardware specs"
+          summary={hardwareSummary}
+          defaultOpen={false}
+          testId="hardware-specs"
+        >
+          {hardwareBody}
+        </Fold>
+      )}
+    </>
+  );
 
   return (
     <div className="pb-3" data-testid="inspector">

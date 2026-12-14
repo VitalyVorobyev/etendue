@@ -1,6 +1,7 @@
 # Rendering
 
-`etendue render`, and **Generate** in the studio's Calibrate workspace, render every capture with
+`etendue render`, and **Generate** in the studio's **Simulate** workspace (**Active 3D Scene**),
+render every capture with
 [Blender](https://www.blender.org)'s Cycles path tracer. Blender only ever renders an ideal
 pinhole camera; etendue maps that render onto the real camera model itself. Rendering needs
 Blender 5.2 ([Installation](installation.md#blender)); everything else works without it.
@@ -30,8 +31,9 @@ A camera pixel's centre is at integer coordinates: pixel `i` spans `[i − ½, i
 convention of calibration-rs and chess-corners, and the ground truth uses it too.
 
 Without a `blur` entry the rendered images have no defocus blur: the render is as sharp as an
-ideal pinhole. They have lens falloff only with a photometric sensor. The Optics and Rigs
-workspaces model blur analytically ([Defocus and the blur budget](models/blur.md)).
+ideal pinhole. They have lens falloff only with a photometric sensor. Inside the studio's
+**Library** workspace, **Head Designer** and **Rig Designer** model blur analytically
+([Defocus and the blur budget](models/blur.md)).
 
 ## Choosing the render settings
 
@@ -142,9 +144,17 @@ is set on the sharp images. A document without `blur` renders as before, byte fo
 A scene's photometry ([Surface optics](scenes.md#surface-optics)) goes into the render as follows.
 A scene without annular lights or target surfaces renders exactly as before.
 
-- **An annular light** (a light table) is a flat ring that emits only from its front, with
-  radiance `power_w / (π A)`. The camera sees it, and it shows in reflections; its back is black.
-  Ring edges are 256-segment polygons scaled so the ring's area is exact.
+- **An annular light** (a light table or calibration station) has three kinds:
+  - `flat` (default): a flat ring that emits only from its front, with radiance `power_w / (π A)`.
+    The camera sees it, and it shows in reflections; its back is black. Ring edges are
+    256-segment polygons scaled so the ring's area is exact.
+  - `direct_ring`: a narrow unbaffled LED emitter band of radial half-width `band_half_width_m`
+    at the mid-radius, used for direct-glare comparisons.
+  - `indirect_annular`: [calib-light](https://github.com/VitalyVorobyev/calib-light)'s 405 nm
+    `bowl_with_side_wall` station — a concave diffuse PTFE reflector bowl (`bowl_rise_m`,
+    `reflector_albedo`), a vertical outer side wall (`side_wall_height_m`), a matte-black inner
+    baffle collar at `inner_radius_m` (`baffle_height_m`), and 16 recessed LED sectors weighted by
+    optional `sector_weights` so neither the cameras nor a flat target see the emitters directly.
 - **A target surface** is a glossy-diffuse material: the light and dark cells reflect diffusely
   with `white_reflectance` and `black_reflectance`. A `specular` front adds a Fresnel reflection
   of that refractive index, with a roughness matching `lobe_fwhm_rad`. Under a specular interface

@@ -74,7 +74,7 @@ use compare::calibrate_replay;
 use compare::compare_replay;
 pub use document::{
     AsCaptured, Auto, CELL_VERSION, COVER_MIN_SAMPLES, CellOptics, CellRender, CellSurface,
-    CellTarget, LightTable, Noise, PhotometricCell, Placement, PlacementFrame, ReadCell,
+    CellTarget, LightTable, Noise, PhotometricCell, Placement, PlacementFrame, ReadCell, TableKind,
     cover_samples_note, read_cell,
 };
 pub use patch::{ReplayPatch, replay_patch};
@@ -178,6 +178,58 @@ fn read_run(run: &Path) -> Result<RealRun> {
         device_spec,
         config: config.config,
     })
+}
+
+/// Build a viewable 3D [`etendue_scene::SceneSpec`] and [`etendue_scene::BakedScenario`] from a kept real calibration run (`run`),
+/// using an optional `table` (defaults to an indirect annular station for multi-camera rigs).
+///
+/// # Errors
+///
+/// If the real run does not read, has no robot poses, or its target cannot be drawn.
+pub fn preview_scene(
+    run: &Path,
+    table: Option<&LightTable>,
+) -> Result<(etendue_scene::SceneSpec, etendue_scene::BakedScenario)> {
+    let real = read_run(run)?;
+    let target = replay_target(&real.spec.target)?;
+    let surface = etendue_scene::SurfaceSpec {
+        white_reflectance: 0.72,
+        black_reflectance: 0.05,
+        specular: None,
+        cover: None,
+    };
+    let eye_in_hand = matches!(
+        real.truth.handeye,
+        Some(etendue_synth::dataset::GtHandeye::EyeInHand { .. })
+    );
+    let default_table = LightTable {
+        inner_radius_m: 0.157,
+        outer_radius_m: 0.295,
+        power_w: 15.0,
+        placement: Placement::default(),
+        kind: if real.truth.cameras.len() > 1 {
+            TableKind::IndirectAnnular {
+                bowl_rise_m: if eye_in_hand { 0.048 } else { 0.075 },
+                side_wall_height_m: if eye_in_hand { 0.025 } else { 0.039 },
+                baffle_height_m: if eye_in_hand { 0.045 } else { 0.071 },
+                reflector_albedo: 0.955,
+                sector_weights: None,
+            }
+        } else {
+            TableKind::FlatAnnulus
+        },
+    };
+    let built = cell::replay_scene(
+        &real.truth.cameras,
+        real.truth.handeye.as_ref(),
+        &target,
+        &target,
+        &surface,
+        table.unwrap_or(&default_table),
+        &real.poses[0],
+    )?;
+    let baked = poses::bake(&built.scene, &real.poses)?;
+    Ok((built.scene, baked))
 }
 
 /// Replay the real run in `run` in the cell `cell_path` (module docs), rendering with `blender`.

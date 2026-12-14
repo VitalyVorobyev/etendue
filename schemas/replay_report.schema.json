@@ -1561,7 +1561,7 @@
       ]
     },
     "LightTable": {
-      "description": "An annular light table, emitting along its +Z.",
+      "description": "An annular light table or indirect calibration station, emitting along its +Z.",
       "type": "object",
       "properties": {
         "inner_radius_m": {
@@ -1569,6 +1569,10 @@
           "type": "number",
           "format": "double",
           "default": 0.125
+        },
+        "kind": {
+          "description": "Illumination geometry (`flat_annulus` by default).",
+          "$ref": "#/$defs/TableKind"
         },
         "outer_radius_m": {
           "description": "Outer radius, metres (0.350 by default).",
@@ -2756,6 +2760,94 @@
       "required": [
         "white_reflectance",
         "black_reflectance"
+      ]
+    },
+    "TableKind": {
+      "description": "Illumination geometry of a replay light table.",
+      "oneOf": [
+        {
+          "description": "Flat Lambertian annulus emitting directly along +Z.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "flat_annulus"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Narrow unbaffled LED ring at the mid-radius, for direct-glare comparisons.",
+          "type": "object",
+          "properties": {
+            "band_half_width_m": {
+              "description": "Radial half-width of the direct LED ring, metres (0.008 by default).",
+              "type": "number",
+              "format": "double",
+              "default": 0.008
+            },
+            "type": {
+              "type": "string",
+              "const": "direct_ring"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "`calib-light` indirect annular PTFE bowl + outer side wall + inner baffle + 16 LED sectors.",
+          "type": "object",
+          "properties": {
+            "baffle_height_m": {
+              "description": "Inner cylindrical matte-black baffle height at `inner_radius_m`, metres (0.071 by default).",
+              "type": "number",
+              "format": "double",
+              "default": 0.071
+            },
+            "bowl_rise_m": {
+              "description": "Concave bowl rise from `inner_radius_m` to `outer_radius_m`, metres (0.075 by default).",
+              "type": "number",
+              "format": "double",
+              "default": 0.075
+            },
+            "reflector_albedo": {
+              "description": "Diffuse PTFE reflector albedo at the operating wavelength (0.955 by default).",
+              "type": "number",
+              "format": "double",
+              "default": 0.955
+            },
+            "sector_weights": {
+              "description": "Optional per-sector relative weights (e.g. 16 sectors for 2-shot multi-shot); `None` = uniform.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "side_wall_height_m": {
+              "description": "Vertical outer side-wall height above the bowl rim, metres (0.039 by default).",
+              "type": "number",
+              "format": "double",
+              "default": 0.039
+            },
+            "type": {
+              "type": "string",
+              "const": "indirect_annular"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
       ]
     },
     "TargetGeometry": {

@@ -131,14 +131,15 @@ export async function openReal(
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Real" }).click();
+  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
   await expect(page.getByTestId("real-panel")).toBeVisible();
 }
 
 /** Show the kept real run `name`, then the Replay view (its real run named `dataset`). */
 export async function replayView(page: Page, name: string, dataset = name): Promise<void> {
   await page.getByTestId("real-kept").getByRole("button", { name }).click();
-  await page.getByRole("radio", { name: "Replay" }).click();
+  await page.getByRole("radio", { name: "Replay", exact: true }).click();
   await expect(page.getByTestId("replay-run")).toContainText(dataset);
 }
 

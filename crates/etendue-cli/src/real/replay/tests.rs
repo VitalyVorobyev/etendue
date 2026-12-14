@@ -16,7 +16,7 @@ use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::TargetSpec;
 
 use super::cell::{BASE, RIG, TABLE, TCP, replay_scene, station_se3_rig};
-use super::document::{LightTable, Noise, Placement, PlacementFrame};
+use super::document::{LightTable, Noise, Placement, PlacementFrame, TableKind};
 use super::poses::{bake, pose_at};
 use super::report::{
     Closure, CoverModel, ReplayCalibration, ResidualStats, handeye_errors, invariant_handeye,
@@ -124,6 +124,7 @@ fn closure(board: &TargetSpec, eye_in_hand: bool) {
         } else {
             Placement::default()
         },
+        kind: TableKind::default(),
     };
     let surface: SurfaceSpec = serde_json::from_value(serde_json::json!({
         "white_reflectance": 0.8, "black_reflectance": 0.04
@@ -231,6 +232,7 @@ fn auto_puts_an_eye_in_hand_rigs_table_at_its_station() {
         outer_radius_m: 0.35,
         power_w: 1.0,
         placement: Placement::default(),
+        kind: TableKind::default(),
     };
     let surface: SurfaceSpec = serde_json::from_value(serde_json::json!({
         "white_reflectance": 0.8, "black_reflectance": 0.04

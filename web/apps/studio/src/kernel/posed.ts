@@ -63,15 +63,19 @@ export function posed(
   runtime: FrameTreeRuntime,
   overrides: readonly PoseOverride[],
   bodies: Bodies = NO_BODIES,
+  extraOverrides?: () => readonly PoseOverride[],
 ): PoseSource {
-  if (overrides.length === 0) return runtime;
+  if (overrides.length === 0 && !extraOverrides) return runtime;
   return {
     pose: (name: string, k: number = runtime.current) => {
+      const extra = extraOverrides?.() ?? [];
+      const active = extra.length === 0 ? overrides : overrides.length === 0 ? extra : [...overrides, ...extra];
+      if (active.length === 0) return runtime.pose(name, k);
       // Each correction is computed from the poses the earlier ones gave.
       const at = (frame: string, upTo: number): Iso3 | undefined => {
         let p = runtime.pose(frame, k);
         for (let i = 0; i < upTo && p; i++) {
-          const o = overrides[i]!;
+          const o = active[i]!;
           if (o.moves.has(frame)) p = composeIso3(correction(o, i), p);
         }
         return p;
@@ -87,7 +91,7 @@ export function posed(
         cache.set(i, g);
         return g;
       };
-      return at(name, overrides.length);
+      return at(name, active.length);
     },
   };
 }

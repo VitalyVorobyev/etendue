@@ -43,8 +43,8 @@ export function Gizmo({
 }: {
   frame: string;
   parent: string;
-  /** The placement as currently shown. */
-  placement: Iso3Schema;
+  /** The placement as currently shown (or a thunk read at drag start). */
+  placement: Iso3Schema | (() => Iso3Schema);
   /** World poses at the playhead, an edit in progress included. */
   poses: PoseSource;
   options: GizmoOptions;
@@ -99,7 +99,8 @@ export function Gizmo({
       const p = pointer(e);
       controls.pointerHover(p);
       if (controls.axis === null || e.button !== 0) return;
-      const { poses: source, frame: f, parent: par, placement: start } = props.current;
+      const { poses: source, frame: f, parent: par, placement: rawPlacement } = props.current;
+      const start = typeof rawPlacement === "function" ? rawPlacement() : rawPlacement;
       const frame0 = source.pose(f);
       const parent0 = source.pose(par);
       if (!frame0 || !parent0) return;
@@ -182,10 +183,12 @@ export function Gizmo({
     if (!pose) return;
     s.proxy.position.set(pose.translation[0], pose.translation[1], pose.translation[2]);
     s.proxy.quaternion.set(pose.rotation[0], pose.rotation[1], pose.rotation[2], pose.rotation[3]);
-    s.controls.setMode(o.mode);
-    s.controls.setSpace(o.space);
-    s.controls.setTranslationSnap(o.snap ? SNAP_M : null);
-    s.controls.setRotationSnap(o.snap ? SNAP_RAD : null);
+    if (s.controls.mode !== o.mode) s.controls.setMode(o.mode);
+    if (s.controls.space !== o.space) s.controls.setSpace(o.space);
+    const tSnap = o.snap ? SNAP_M : null;
+    if (s.controls.translationSnap !== tSnap) s.controls.setTranslationSnap(tSnap);
+    const rSnap = o.snap ? SNAP_RAD : null;
+    if (s.controls.rotationSnap !== rSnap) s.controls.setRotationSnap(rSnap);
     const v = onScreen.current.copy(s.proxy.position).project(camera);
     const at = `${(((v.x + 1) / 2) * canvas.clientWidth).toFixed(0)},${(((1 - v.y) / 2) * canvas.clientHeight).toFixed(0)}`;
     if (s.host.dataset.gizmoAt !== at) s.host.dataset.gizmoAt = at;

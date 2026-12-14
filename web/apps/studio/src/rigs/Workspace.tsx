@@ -67,6 +67,7 @@ interface Context {
   parent: string;
   /** A rig was placed into the cell, as `id`. */
   onPlaced: (id: string) => void;
+  active?: boolean;
 }
 
 /** What the 3-D view and the figures show: shared by two panes, rarely changed. */
@@ -162,6 +163,7 @@ export function useRigsWorkspace(context: Context): RigsWorkspace {
   const view: View = { voxels, setVoxels, selected, setSelected };
   // The project's stored draft, once it is open.
   useEffect(() => rigDraft.open(project, project ? startRig(project) : null), [project]);
+  if (context.active === false) return { left: null, main: null, right: null };
   return {
     left: <RigsLeft {...context} />,
     main: <RigsMain {...context} view={view} />,

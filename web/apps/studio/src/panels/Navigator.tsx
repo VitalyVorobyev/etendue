@@ -18,15 +18,15 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import type { LibraryRobot } from "virtual:etendue-robots";
 
 import type { EntityList } from "../scene/edit";
 import type { NodeKind, SceneNode } from "../scene/model";
 import { countRender } from "../state/renders";
 
-/** What “Add” offers: an entity of a list, or a light table (an annular light at the world origin). */
-export type AddKind = EntityList | "light_table";
+/** What “Add” offers: an entity of a list, or a light station at the world origin. */
+export type AddKind = EntityList | "light_table" | "indirect_station";
 
 /** What “Add” offers, in order. */
 const ADDABLE: { kind: AddKind; label: string; icon: LucideIcon }[] = [
@@ -36,7 +36,8 @@ const ADDABLE: { kind: AddKind; label: string; icon: LucideIcon }[] = [
   { kind: "lasers", label: "Laser", icon: Zap },
   { kind: "targets", label: "Target", icon: Grid3x3 },
   { kind: "lights", label: "Light", icon: Lightbulb },
-  { kind: "light_table", label: "Light table (at the world origin)", icon: CircleDot },
+  { kind: "light_table", label: "Flat light table (at origin)", icon: CircleDot },
+  { kind: "indirect_station", label: "405 nm Indirect Annular station", icon: CircleDot },
 ];
 
 const ICONS: Record<NodeKind, LucideIcon> = {
@@ -69,7 +70,7 @@ function toTreeNode(node: SceneNode): TreeNode {
  * The scene's frame tree; selecting a node selects that thing everywhere. Above it, Add (attached
  * to the selected frame, else the world) and Remove (the selected entity with what hangs on it).
  */
-export function Navigator({
+export const Navigator = memo(function Navigator({
   tree,
   selected,
   onSelect,
@@ -168,6 +169,30 @@ export function Navigator({
           onClick={() => onRemove?.()}
         />
       </div>
+      {onAdd && (
+        <div className="flex flex-wrap gap-1 border-b border-line bg-surface-raised/30 px-2 py-1.5">
+          <Button size="sm" variant="ghost" icon={<Camera className="size-3" />} onClick={() => onAdd("cameras")}>
+            + Camera
+          </Button>
+          <Button size="sm" variant="ghost" icon={<Grid3x3 className="size-3" />} onClick={() => onAdd("targets")}>
+            + Target
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<CircleDot className="size-3" />}
+            title="Add calib-light 405 nm PTFE Indirect Annular Station at world origin"
+            onClick={() => onAdd("indirect_station")}
+          >
+            + 405nm Station
+          </Button>
+          {onBrowseRobots && (
+            <Button size="sm" variant="ghost" icon={<Bot className="size-3" />} onClick={onBrowseRobots}>
+              + Robot
+            </Button>
+          )}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-auto">
         <TreeView
           key={tree.id + expanded.length}
@@ -181,4 +206,4 @@ export function Navigator({
       </div>
     </div>
   );
-}
+});

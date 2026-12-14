@@ -78,6 +78,7 @@ interface Context {
   parent: string;
   /** A head was placed into the cell, its camera `id`. */
   onPlaced: (id: string) => void;
+  active?: boolean;
 }
 
 function OpticsLeft({ studio, project, current, parent, onPlaced }: Context) {
@@ -165,6 +166,7 @@ export function useOpticsWorkspace(context: Context): OpticsWorkspace {
   const { project } = context;
   // The project's stored draft, once it is open.
   useEffect(() => headDraft.open(project, project ? startHead(project) : null), [project]);
+  if (context.active === false) return { left: null, main: null, right: null };
   return {
     left: <OpticsLeft {...context} />,
     main: <OpticsMain {...context} />,

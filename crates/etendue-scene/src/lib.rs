@@ -398,6 +398,64 @@ impl SceneSpec {
                         );
                     }
                 }
+                LightShape::IndirectAnnular {
+                    inner_radius_m,
+                    outer_radius_m,
+                    bowl_rise_m,
+                    side_wall_height_m,
+                    baffle_height_m,
+                    reflector_albedo,
+                    ref sector_weights,
+                } => {
+                    if !(inner_radius_m.is_finite()
+                        && outer_radius_m.is_finite()
+                        && 0.0 < inner_radius_m
+                        && inner_radius_m < outer_radius_m)
+                    {
+                        issues.push(
+                            format!("{path}.shape"),
+                            format!(
+                                "needs finite radii with 0 < inner_radius_m < outer_radius_m, \
+                                 got {inner_radius_m} and {outer_radius_m}"
+                            ),
+                        );
+                    }
+                    issues.check_non_negative(&format!("{path}.shape.bowl_rise_m"), bowl_rise_m);
+                    issues.check_non_negative(
+                        &format!("{path}.shape.side_wall_height_m"),
+                        side_wall_height_m,
+                    );
+                    issues.check_non_negative(
+                        &format!("{path}.shape.baffle_height_m"),
+                        baffle_height_m,
+                    );
+                    if !(reflector_albedo.is_finite()
+                        && (0.0 < reflector_albedo && reflector_albedo <= 1.0))
+                    {
+                        issues.push(
+                            format!("{path}.shape.reflector_albedo"),
+                            format!("must be in (0, 1], got {reflector_albedo}"),
+                        );
+                    }
+                    if let Some(weights) = sector_weights {
+                        if weights.is_empty() {
+                            issues.push(
+                                format!("{path}.shape.sector_weights"),
+                                "must not be empty when set",
+                            );
+                        } else if !weights.iter().all(|w| w.is_finite() && *w >= 0.0) {
+                            issues.push(
+                                format!("{path}.shape.sector_weights"),
+                                "weights must be finite and ≥ 0",
+                            );
+                        } else if weights.iter().sum::<f64>() <= 0.0 {
+                            issues.push(
+                                format!("{path}.shape.sector_weights"),
+                                "at least one sector weight must be > 0",
+                            );
+                        }
+                    }
+                }
             }
         }
         for (i, p) in self.parts.iter().enumerate() {

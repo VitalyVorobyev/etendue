@@ -164,3 +164,12 @@ export function failureLine(failure: KernelFailure): string {
   const issue = failure.issues[0];
   return issue ? `${failure.message} (${issue.path}: ${issue.message})` : failure.message;
 }
+
+/** Wrap a pre-baked scenario (e.g. from native `real_scene_preview`) in a `Baked` handle. */
+export function bakedFromPreview(label: string, scene: Baked["loaded"]["scene"], baked: Baked["baked"]): Baked {
+  return {
+    loaded: { label, scene, scenario: null, robots: [], origin: null, scenarioOrigin: null },
+    session: new EtendueScene(scene, []),
+    baked,
+  };
+}

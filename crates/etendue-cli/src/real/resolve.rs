@@ -67,11 +67,13 @@ pub fn resolve(arg: &str, root: &Path) -> Result<DatasetSource> {
         return Ok(source(None, path.to_path_buf()));
     }
     if path.is_dir() {
-        let manifest = path.join("dataset.toml");
-        if manifest.is_file() {
-            return Ok(source(None, manifest));
+        for name in ["dataset.toml", "dataset.json"] {
+            let manifest = path.join(name);
+            if manifest.is_file() {
+                return Ok(source(None, manifest));
+            }
         }
-        bail!("{} holds no dataset.toml", path.display());
+        bail!("{} holds no dataset.toml or dataset.json", path.display());
     }
     let local = root.join(LOCAL_DATASETS);
     if let Some(manifest) = local_entry(&local, arg)? {

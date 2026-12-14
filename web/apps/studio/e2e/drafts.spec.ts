@@ -10,7 +10,8 @@ test("G23.2: Optics and Rigs drafts survive a reload", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   const head = page.getByRole("textbox", { name: "Design name" });
   await expect(head).toBeVisible();
   const projectHead = await head.inputValue();
@@ -22,7 +23,7 @@ test("G23.2: Optics and Rigs drafts survive a reload", async ({ page }) => {
   const focusEdited = await focus.inputValue();
   expect(focusEdited).not.toBe(focusBefore);
 
-  await page.getByRole("radio", { name: "Rigs" }).click();
+  await page.getByRole("radio", { name: "Rig Designer" }).click();
   const rig = page.getByRole("textbox", { name: "Rig name" });
   await expect(rig).toBeVisible();
   await rig.fill("draft rig");
@@ -30,7 +31,7 @@ test("G23.2: Optics and Rigs drafts survive a reload", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Rig name" })).toHaveValue("draft rig", { timeout: 30_000 });
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByRole("textbox", { name: "Design name" })).toHaveValue("draft head");
   await expect(page.getByTestId("focus").getByRole("spinbutton")).toHaveValue(focusEdited);
 

@@ -30,7 +30,7 @@ use etendue_synth::dataset::GtHandeye;
 use etendue_synth::twin::TwinCamera;
 use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
-use super::document::{LightTable, Placement, PlacementFrame};
+use super::document::{LightTable, Placement, PlacementFrame, TableKind};
 use super::target::ReplayTarget;
 
 /// The scene ids a replay gives its frames and entities.
@@ -173,9 +173,34 @@ pub fn replay_scene(
         parent_se3_self: light_pose,
         power_w: table.power_w,
         color: [1.0, 1.0, 1.0],
-        shape: LightShape::Annulus {
-            inner_radius_m: table.inner_radius_m,
-            outer_radius_m: table.outer_radius_m,
+        shape: match &table.kind {
+            TableKind::FlatAnnulus => LightShape::Annulus {
+                inner_radius_m: table.inner_radius_m,
+                outer_radius_m: table.outer_radius_m,
+            },
+            TableKind::DirectRing { band_half_width_m } => {
+                let r_mid = 0.5 * (table.inner_radius_m + table.outer_radius_m);
+                let hw = band_half_width_m.min(0.5 * (table.outer_radius_m - table.inner_radius_m));
+                LightShape::Annulus {
+                    inner_radius_m: (r_mid - hw).max(0.0),
+                    outer_radius_m: r_mid + hw,
+                }
+            }
+            TableKind::IndirectAnnular {
+                bowl_rise_m,
+                side_wall_height_m,
+                baffle_height_m,
+                reflector_albedo,
+                sector_weights,
+            } => LightShape::IndirectAnnular {
+                inner_radius_m: table.inner_radius_m,
+                outer_radius_m: table.outer_radius_m,
+                bowl_rise_m: *bowl_rise_m,
+                side_wall_height_m: *side_wall_height_m,
+                baffle_height_m: *baffle_height_m,
+                reflector_albedo: *reflector_albedo,
+                sector_weights: sector_weights.clone(),
+            },
         },
     });
     Ok(ReplayScene { scene, station })

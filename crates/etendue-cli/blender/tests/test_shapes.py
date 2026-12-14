@@ -64,6 +64,35 @@ class ShapesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.slab(rect, 0.0)
 
+    def test_indirect_annular_bowl_normals_and_led_area(self):
+        r_in, r_out, rise, wall, baffle = 0.157, 0.295, 0.075, 0.039, 0.071
+        (r_verts, r_faces), (b_verts, b_faces), sectors = s.indirect_annular_bowl(
+            r_in, r_out, rise, wall, baffle, n_sectors=16, segments=128
+        )
+        self.assertEqual(len(sectors), 16)
+        self.assertGreater(len(b_faces), 0)
+        # Reflector normals face inward (toward axis) and upward (bowl) or horizontal inward (side wall).
+        for f in r_faces:
+            cx = sum(r_verts[i][0] for i in f) / 4.0
+            cy = sum(r_verts[i][1] for i in f) / 4.0
+            nx, ny, nz = unit(s.normal(r_verts, f))
+            radial = cx * nx + cy * ny
+            self.assertLess(radial, 0.0)
+            self.assertGreaterEqual(nz, -1e-12)
+        # LED strip normals face outward (+R) and downward (-Z), so zero direct rays reach z > z_led.
+        total_led_area = 0.0
+        for s_verts, s_faces in sectors:
+            total_led_area += s.area(s_verts, s_faces)
+            for f in s_faces:
+                cx = sum(s_verts[i][0] for i in f) / 4.0
+                cy = sum(s_verts[i][1] for i in f) / 4.0
+                nx, ny, nz = unit(s.normal(s_verts, f))
+                self.assertGreater(cx * nx + cy * ny, 0.0)
+                self.assertLess(nz, 0.0)
+        r_led = r_in + s.INDIRECT_LED_BAND_OFFSET_M
+        want_area = 2.0 * math.pi * r_led * s.INDIRECT_LED_BAND_HEIGHT_M
+        self.assertAlmostEqual(total_led_area / want_area, 1.0, delta=1e-3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -50,8 +50,10 @@ for (const mode of ["Setup", "Motion", "Images"] as const) {
   test(`G23.1: playback in ${mode} re-renders only what shows the playhead`, async ({ page }) => {
     await page.goto("/?example=closed_loop_ur5e");
     await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("radio", { name: mode }).click();
+    await page.getByRole("radio", { name: "Scene", exact: true }).click();
     if (mode === "Setup") await page.getByRole("treeitem", { name: /cam_left/ }).click();
+    if (mode === "Motion") await page.getByRole("button", { name: "Motion" }).click();
+    if (mode === "Images") await page.getByRole("button", { name: "Camera Views" }).click();
     await page.waitForTimeout(500);
     const counts = await counted(page, () => play(page, 3000));
     record(`playback_${mode.toLowerCase()}`, counts);
@@ -67,7 +69,8 @@ for (const mode of ["Setup", "Motion", "Images"] as const) {
 test("G23.1: an Optics slider drag re-renders the Optics panes only", async ({ page }) => {
   await page.goto("/?example=rig3_laser_ur5e");
   await expect(page.getByRole("treeitem", { name: /rig_cam0/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByTestId("section-view")).toBeVisible();
   await page.waitForTimeout(500);
   const thumb = page.getByTestId("focus").getByRole("slider");

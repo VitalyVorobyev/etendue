@@ -1,7 +1,7 @@
 import type { BakedScenario, ManifestJoint } from "@etendue/wasm";
 import { LineChart, type Series } from "@vitavision/charts";
 import type { Playhead } from "@vitavision/workbench";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 
 import { useThrottledPlayhead } from "../kernel/useThrottled";
 import { countRender } from "../state/renders";
@@ -23,7 +23,7 @@ const PLURAL: Record<JointQuantity, string> = {
  * degrees, or velocities and accelerations as a percentage of each joint's limit (±100 % is the
  * limit, drawn as rules). Prismatic joints would be metres — none in the robot library.
  */
-export function JointChart({
+export const JointChart = memo(function JointChart({
   baked,
   robot,
   joints,
@@ -110,4 +110,4 @@ export function JointChart({
       )}
     />
   );
-}
+});

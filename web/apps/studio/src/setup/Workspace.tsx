@@ -22,6 +22,7 @@ import {
   addEntity,
   entityOf,
   newEntity,
+  newIndirectStation,
   newLightTable,
   removeEntity,
   removeRobot,
@@ -76,45 +77,53 @@ export function useSetupWorkspace({
   const isRobot = (id: string | null) => id !== null && (current?.loaded.scene.robots ?? []).some((r) => r.id === id);
   // What is added attaches to the selected frame (a link, an entity), else to the world.
   const parent = selected !== null && current?.baked.frames.includes(selected) ? selected : "world";
-  const add = (kind: AddKind) => {
-    if (!current) return;
-    const list: EntityList = kind === "light_table" ? "lights" : kind;
-    const entity =
-      kind === "light_table"
-        ? newLightTable(current.loaded.scene)
-        : newEntity(current.loaded.scene, kind, parent, {
-            camera: defaultOf(project, "camera"),
-            laser: defaultOf(project, "laser"),
-            target: defaultOf(project, "target"),
-          });
-    if (studio.edit(`add ${entity.id}`, (d) => ({ ...d, scene: addEntity(d.scene, list, entity) }))) {
-      onSelect(entity.id);
-    }
-  };
-  const addRobot = (lib: LibraryRobot) => {
-    if (!current) return;
-    const id = uniqueId(current.loaded.scene, lib.id);
-    void studio
-      .addRobot(lib.manifest, id, (d, robot) => ({
-        ...d,
-        scene: {
-          ...d.scene,
-          robots: [
-            ...(d.scene.robots ?? []),
-            {
-              id,
-              parent,
-              parent_se3_self: IDENTITY,
-              // Repository-relative: the loader finds it in the robot library, and Save rebases it.
-              manifest: lib.manifest,
-              // Every joint at 0, or at the nearest limit.
-              initial_q: robot.manifest.joints.map((j) => Math.min(Math.max(0, j.lower), j.upper)),
-            },
-          ],
-        },
-      }))
-      .then((ok) => ok && onSelect(id));
-  };
+  const add = useCallback(
+    (kind: AddKind) => {
+      if (!current) return;
+      const list: EntityList = kind === "light_table" || kind === "indirect_station" ? "lights" : kind;
+      const entity =
+        kind === "light_table"
+          ? newLightTable(current.loaded.scene)
+          : kind === "indirect_station"
+            ? newIndirectStation(current.loaded.scene)
+            : newEntity(current.loaded.scene, kind, parent, {
+                camera: defaultOf(project, "camera"),
+                laser: defaultOf(project, "laser"),
+                target: defaultOf(project, "target"),
+              });
+      if (studio.edit(`add ${entity.id}`, (d) => ({ ...d, scene: addEntity(d.scene, list, entity) }))) {
+        onSelect(entity.id);
+      }
+    },
+    [current, parent, project, studio, onSelect],
+  );
+  const addRobot = useCallback(
+    (lib: LibraryRobot) => {
+      if (!current) return;
+      const id = uniqueId(current.loaded.scene, lib.id);
+      void studio
+        .addRobot(lib.manifest, id, (d, robot) => ({
+          ...d,
+          scene: {
+            ...d.scene,
+            robots: [
+              ...(d.scene.robots ?? []),
+              {
+                id,
+                parent,
+                parent_se3_self: IDENTITY,
+                // Repository-relative: the loader finds it in the robot library, and Save rebases it.
+                manifest: lib.manifest,
+                // Every joint at 0, or at the nearest limit.
+                initial_q: robot.manifest.joints.map((j) => Math.min(Math.max(0, j.lower), j.upper)),
+              },
+            ],
+          },
+        }))
+        .then((ok) => ok && onSelect(id));
+    },
+    [current, parent, studio, onSelect],
+  );
   const replaceRobot = (lib: LibraryRobot) => {
     if (!current || selected === null || !isRobot(selected)) return;
     const id = selected;
@@ -137,9 +146,10 @@ export function useSetupWorkspace({
   const loadLibraryRobot = useCallback((r: LibraryRobot) => studio.loadLibraryRobot(r.manifest, r.id), [studio]);
   const removable =
     current !== null && selected !== null && (entityOf(current.loaded.scene, selected) !== null || isRobot(selected));
-  const remove = () => {
+  const remove = useCallback(() => {
     if (!current || selected === null) return;
-    const ok = isRobot(selected)
+    const robotSelected = (current.loaded.scene.robots ?? []).some((r) => r.id === selected);
+    const ok = robotSelected
       ? studio.edit(`remove ${selected}`, (d) => ({
           ...d,
           ...removeRobot(d.scene, d.scenario, selected),
@@ -147,7 +157,12 @@ export function useSetupWorkspace({
         }))
       : studio.edit(`remove ${selected}`, (d) => ({ ...d, scene: removeEntity(d.scene, selected) }));
     if (ok) onSelect(null);
-  };
+  }, [current, selected, studio, onSelect]);
+  const openRobotLibrary = useCallback(() => setRobotLibrary(true), []);
+  const startCellBuilder = useCallback(() => {
+    onSelect(null);
+    cellBuilder.start();
+  }, [onSelect, cellBuilder]);
 
   // The selection's handle: an entity on its frame, a robot on its base.
   const shownScene = editing?.doc.scene ?? current?.loaded.scene;
@@ -192,29 +207,27 @@ export function useSetupWorkspace({
       onAdd={add}
       robots={library}
       onAddRobot={addRobot}
-      onBrowseRobots={() => setRobotLibrary(true)}
+      onBrowseRobots={openRobotLibrary}
       onRemove={removable ? remove : null}
-      onNewCell={() => {
-        onSelect(null);
-        cellBuilder.start();
-      }}
+      onNewCell={startCellBuilder}
     />
   ) : null;
-  const right = !current ? null : cellBuilder.active ? (
-    cellBuilder.right
-  ) : (
-    <Inspector
-      current={current}
-      preview={editing}
-      poses={poses}
-      selected={selected}
-      failure={failure}
-      playhead={playhead}
-      live={live}
-      onEdit={studio.edit}
-      onRenamed={onSelect}
-    />
-  );
+  const right =
+    !active || !current ? null : cellBuilder.active ? (
+      cellBuilder.right
+    ) : (
+      <Inspector
+        current={current}
+        preview={editing}
+        poses={poses}
+        selected={selected}
+        failure={failure}
+        playhead={playhead}
+        live={live}
+        onEdit={studio.edit}
+        onRenamed={onSelect}
+      />
+    );
   const dialog = (
     <RobotLibrary
       open={robotLibrary}

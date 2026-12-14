@@ -506,6 +506,40 @@ export interface LightSpec {
          */
         outer_radius_m: number;
         type: "annulus";
+      }
+    | {
+        /**
+         * Inner cylindrical matte-black baffle height at `r_in`, metres (`≥ 0`).
+         */
+        baffle_height_m: number;
+        /**
+         * Concave bowl rise from `r_in` to `r_out`, metres (`≥ 0`).
+         */
+        bowl_rise_m: number;
+        /**
+         * Inner aperture radius `r_in` in metres (`> 0`).
+         */
+        inner_radius_m: number;
+        /**
+         * Outer reflector radius `r_out` in metres (`> inner_radius_m`).
+         */
+        outer_radius_m: number;
+        /**
+         * Diffuse reflectance of the bowl and side wall at the operating
+         * wavelength, in `(0, 1]` (e.g. `0.955` for PTFE Spectralon at 405 nm).
+         */
+        reflector_albedo: number;
+        /**
+         * Optional per-sector relative weights (e.g. 16 sectors for 2-shot
+         * complementary illumination). `None` distributes `power_w` uniformly
+         * across 16 sectors.
+         */
+        sector_weights?: number[] | null;
+        /**
+         * Vertical outer side-wall height above the bowl rim, metres (`≥ 0`).
+         */
+        side_wall_height_m: number;
+        type: "indirect_annular";
       };
 }
 /**

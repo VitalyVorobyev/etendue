@@ -88,7 +88,7 @@ their projections with either.
 
 | Field | Meaning |
 |---|---|
-| `table` | The light table: an annulus emitting upwards, its radii in metres and its total power in watts. `placement` is `"auto"` (under an eye-to-hand rig, as above) or `{"frame": "base" \| "rig", "pose": …}`. |
+| `table` | The light table or station: `inner_radius_m`, `outer_radius_m`, `power_w`, `placement` (`"auto"` under an eye-to-hand rig, or `{"frame": "base" \| "rig", "pose": …}`), and optional `kind` (`flat` by default, `direct_ring` with `band_half_width_m`, or `indirect_annular` from `calib-light`: concave PTFE bowl `bowl_rise_m`, outer `side_wall_height_m`, inner matte-black `baffle_height_m`, `reflector_albedo`, and 16-sector `sector_weights`). |
 | `ambient_radiance` | A uniform white surround, W/(m²·sr); 0 for the table alone. |
 | `wavelength_nm` | The light's wavelength: the sensor's quantum efficiency is taken there. |
 | `lens_transmission` | The lens's transmission, 0 to 1. |

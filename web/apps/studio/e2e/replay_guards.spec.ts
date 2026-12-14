@@ -42,7 +42,7 @@ test("a replay in flight blocks the runs on its dataset and stays with it", asyn
 
   // Another dataset shown: none of kuka_1's replay beside it, its own replays blocked meanwhile.
   await page.getByTestId("real-kept").getByRole("button", { name: "demo_cam" }).click();
-  await page.getByRole("radio", { name: "Replay" }).click();
+  await page.getByRole("radio", { name: "Replay", exact: true }).click();
   await expect(panel.getByTestId("replay-run")).toContainText("demo_cam");
   await expect(panel.getByTestId("replay-progress")).toHaveCount(0);
   await expect(panel.getByTestId("replay-blocked")).toHaveText("A replay of kuka_1 is in flight.");
@@ -52,7 +52,7 @@ test("a replay in flight blocks the runs on its dataset and stays with it", asyn
   // Back to kuka_1: its replay is still running, and ends there.
   await page.getByRole("radio", { name: "Twin" }).click();
   await page.getByTestId("real-kept").getByRole("button", { name: "kuka_1" }).click();
-  await page.getByRole("radio", { name: "Replay" }).click();
+  await page.getByRole("radio", { name: "Replay", exact: true }).click();
   await expect(panel.getByTestId("replay-progress")).toContainText("Replaying second");
   await finish(page);
   await expect(page.getByTestId("replay-report")).toBeVisible();

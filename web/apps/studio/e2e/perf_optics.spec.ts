@@ -17,7 +17,8 @@ test("G10.1: Optics redraw while a slider moves", async ({ page }) => {
   await installFrameProbe(page);
   await page.goto("/?example=rig3_laser_ur5e");
   await expect(page.getByRole("treeitem", { name: /rig_cam0/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByTestId("section-view")).toBeVisible();
   await page.waitForTimeout(500);
   const idle = await record(page, 1500);

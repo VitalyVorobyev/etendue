@@ -610,6 +610,43 @@ export interface LightTable {
    */
   inner_radius_m?: number;
   /**
+   * Illumination geometry (`flat_annulus` by default).
+   */
+  kind?:
+    | {
+        type: "flat_annulus";
+      }
+    | {
+        /**
+         * Radial half-width of the direct LED ring, metres (0.008 by default).
+         */
+        band_half_width_m?: number;
+        type: "direct_ring";
+      }
+    | {
+        /**
+         * Inner cylindrical matte-black baffle height at `inner_radius_m`, metres (0.071 by default).
+         */
+        baffle_height_m?: number;
+        /**
+         * Concave bowl rise from `inner_radius_m` to `outer_radius_m`, metres (0.075 by default).
+         */
+        bowl_rise_m?: number;
+        /**
+         * Diffuse PTFE reflector albedo at the operating wavelength (0.955 by default).
+         */
+        reflector_albedo?: number;
+        /**
+         * Optional per-sector relative weights (e.g. 16 sectors for 2-shot multi-shot); `None` = uniform.
+         */
+        sector_weights?: number[] | null;
+        /**
+         * Vertical outer side-wall height above the bowl rim, metres (0.039 by default).
+         */
+        side_wall_height_m?: number;
+        type: "indirect_annular";
+      };
+  /**
    * Outer radius, metres (0.350 by default).
    */
   outer_radius_m?: number;

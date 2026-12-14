@@ -215,7 +215,7 @@ function Right({ runner, view, replay }: { runner: RealRunner; view: RealView; r
   );
 }
 
-export function useRealWorkspace(runner: RealRunner, project: Project | null): RealWorkspace {
+export function useRealWorkspace(runner: RealRunner, project: Project | null, active = true): RealWorkspace {
   const native = isTauri();
   // The forms and the replay runner outlive the panes, so a workspace switch keeps them.
   const [form, setForm] = useState(REAL_FORM);
@@ -225,6 +225,15 @@ export function useRealWorkspace(runner: RealRunner, project: Project | null): R
   const [camera, setCamera] = useState("");
   // A browser has the replay's cell only.
   const view: RealView = native ? chosenView : "replay";
+  if (!active) {
+    return {
+      left: null,
+      main: null,
+      right: null,
+      leftLabel: view === "twin" ? "Real dataset" : "Replay cell",
+      rightLabel: view === "twin" ? "Planner" : "Replay report",
+    };
+  }
   const replay: Replay = { runner: replayRunner, form: replayForm, onForm: setReplayForm, camera, onCamera: setCamera };
   return {
     left: (

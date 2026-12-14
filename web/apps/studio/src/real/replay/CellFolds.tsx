@@ -29,13 +29,96 @@ export function TableFold({ cell, onCell, problems }: FoldProps) {
   const set = onCell ?? keep;
   const disabled = onCell === null;
   const placement = t.placement ?? "auto";
+  const kindType = t.kind?.type ?? "flat_annulus";
+  const setKindType = (type: "flat_annulus" | "direct_ring" | "indirect_annular") => {
+    if (type === "flat_annulus") {
+      const nextTable = { ...t };
+      delete nextTable.kind;
+      set({ ...cell, table: nextTable });
+    } else if (type === "direct_ring") {
+      set(setTable(cell, { kind: { type: "direct_ring", band_half_width_m: 0.008 } }));
+    } else {
+      set(
+        setTable(cell, {
+          kind: {
+            type: "indirect_annular",
+            bowl_rise_m: 0.075,
+            side_wall_height_m: 0.039,
+            baffle_height_m: 0.071,
+            reflector_albedo: 0.955,
+          },
+        }),
+      );
+    }
+  };
+  const setSectors = (weights: number[] | null) => {
+    if (t.kind?.type !== "indirect_annular") return;
+    set(setTable(cell, { kind: { ...t.kind, sector_weights: weights } }));
+  };
+  const SHOT_A = [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
+  const SHOT_B = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1];
+  const kindLabel = kindType === "indirect_annular" ? "PTFE bowl" : kindType === "direct_ring" ? "Direct ring" : "Flat";
   return (
     <Fold
       title="Light table"
-      summary={`${toMm(inner).toFixed(0)}–${mm(outer, 0)} · ${withUnit(t.power_w, 1, "W")}`}
+      summary={`${kindLabel} · ${toMm(inner).toFixed(0)}–${mm(outer, 0)} · ${withUnit(t.power_w, 1, "W")}`}
       testId="cell-table"
     >
       <Grid>
+        <Row label="station geometry">
+          <SegmentedControl
+            aria-label="Station geometry"
+            size="sm"
+            value={kindType}
+            disabled={disabled}
+            options={[
+              { value: "flat_annulus", label: "Flat" },
+              { value: "direct_ring", label: "Direct" },
+              { value: "indirect_annular", label: "Indirect" },
+            ]}
+            onValueChange={(v) => setKindType(v as "flat_annulus" | "direct_ring" | "indirect_annular")}
+          />
+        </Row>
+        {t.kind?.type === "indirect_annular" && (
+          <Row label="16-sector shot">
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setSectors(null)}
+                className={`rounded border px-2 py-0.5 text-[11px] ${
+                  !t.kind.sector_weights ? "border-signal bg-signal/15 text-fg" : "border-line text-fg-muted"
+                }`}
+              >
+                Uniform
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setSectors(SHOT_A)}
+                className={`rounded border px-2 py-0.5 text-[11px] ${
+                  t.kind.sector_weights?.[0] === 1 && t.kind.sector_weights?.[2] === 0
+                    ? "border-signal bg-signal/15 text-fg"
+                    : "border-line text-fg-muted"
+                }`}
+              >
+                Shot A
+              </button>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setSectors(SHOT_B)}
+                className={`rounded border px-2 py-0.5 text-[11px] ${
+                  t.kind.sector_weights?.[0] === 0 && t.kind.sector_weights?.[2] === 1
+                    ? "border-signal bg-signal/15 text-fg"
+                    : "border-line text-fg-muted"
+                }`}
+              >
+                Shot B
+              </button>
+            </div>
+          </Row>
+        )}
         <NumRow
           label="inner radius"
           title="The table's inner radius"

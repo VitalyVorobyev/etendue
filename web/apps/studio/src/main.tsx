@@ -7,13 +7,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { PresentView } from "./present/PresentView";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
+
+const isPresent = new URLSearchParams(window.location.search).get("present") === "1";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <TooltipProvider>
       <ErrorBoundary area="The studio" recover={{ label: "Reload", run: () => window.location.reload() }}>
-        <App />
+        {isPresent ? <PresentView /> : <App />}
       </ErrorBoundary>
     </TooltipProvider>
   </StrictMode>,

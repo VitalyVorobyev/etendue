@@ -59,7 +59,7 @@ fn one() -> f64 {
     1.0
 }
 
-/// An annular light table, emitting along its +Z.
+/// An annular light table or indirect calibration station, emitting along its +Z.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LightTable {
@@ -74,6 +74,68 @@ pub struct LightTable {
     /// Where the table is (`auto` by default).
     #[serde(default)]
     pub placement: Placement,
+    /// Illumination geometry (`flat_annulus` by default).
+    #[serde(default, skip_serializing_if = "TableKind::is_flat")]
+    pub kind: TableKind,
+}
+
+/// Illumination geometry of a replay light table.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TableKind {
+    /// Flat Lambertian annulus emitting directly along +Z.
+    #[default]
+    FlatAnnulus,
+    /// Narrow unbaffled LED ring at the mid-radius, for direct-glare comparisons.
+    DirectRing {
+        /// Radial half-width of the direct LED ring, metres (0.008 by default).
+        #[serde(default = "ring_half_width")]
+        band_half_width_m: f64,
+    },
+    /// `calib-light` indirect annular PTFE bowl + outer side wall + inner baffle + 16 LED sectors.
+    IndirectAnnular {
+        /// Concave bowl rise from `inner_radius_m` to `outer_radius_m`, metres (0.075 by default).
+        #[serde(default = "default_bowl_rise")]
+        bowl_rise_m: f64,
+        /// Vertical outer side-wall height above the bowl rim, metres (0.039 by default).
+        #[serde(default = "default_side_wall")]
+        side_wall_height_m: f64,
+        /// Inner cylindrical matte-black baffle height at `inner_radius_m`, metres (0.071 by default).
+        #[serde(default = "default_baffle")]
+        baffle_height_m: f64,
+        /// Diffuse PTFE reflector albedo at the operating wavelength (0.955 by default).
+        #[serde(default = "default_albedo")]
+        reflector_albedo: f64,
+        /// Optional per-sector relative weights (e.g. 16 sectors for 2-shot multi-shot); `None` = uniform.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sector_weights: Option<Vec<f64>>,
+    },
+}
+
+impl TableKind {
+    fn is_flat(&self) -> bool {
+        matches!(self, Self::FlatAnnulus)
+    }
+}
+
+fn ring_half_width() -> f64 {
+    0.008
+}
+
+fn default_bowl_rise() -> f64 {
+    0.075
+}
+
+fn default_side_wall() -> f64 {
+    0.039
+}
+
+fn default_baffle() -> f64 {
+    0.071
+}
+
+fn default_albedo() -> f64 {
+    0.955
 }
 
 fn inner() -> f64 {
@@ -291,6 +353,48 @@ pub fn resolve(cell: PhotometricCell, dir: &Path) -> Result<ReadCell> {
         t.power_w >= 0.0 && t.power_w.is_finite(),
         "the table's power must be ≥ 0"
     );
+    match &t.kind {
+        TableKind::FlatAnnulus => {}
+        TableKind::DirectRing { band_half_width_m } => {
+            ensure!(
+                band_half_width_m.is_finite() && *band_half_width_m > 0.0,
+                "table.kind.band_half_width_m must be > 0"
+            );
+        }
+        TableKind::IndirectAnnular {
+            bowl_rise_m,
+            side_wall_height_m,
+            baffle_height_m,
+            reflector_albedo,
+            sector_weights,
+        } => {
+            ensure!(
+                t.inner_radius_m > 0.0,
+                "indirect_annular requires inner_radius_m > 0"
+            );
+            ensure!(
+                bowl_rise_m.is_finite()
+                    && *bowl_rise_m >= 0.0
+                    && side_wall_height_m.is_finite()
+                    && *side_wall_height_m >= 0.0
+                    && baffle_height_m.is_finite()
+                    && *baffle_height_m >= 0.0,
+                "indirect_annular heights must be finite and ≥ 0"
+            );
+            ensure!(
+                reflector_albedo.is_finite() && *reflector_albedo > 0.0 && *reflector_albedo <= 1.0,
+                "indirect_annular reflector_albedo must be in (0, 1]"
+            );
+            if let Some(weights) = sector_weights {
+                ensure!(
+                    !weights.is_empty()
+                        && weights.iter().all(|w| w.is_finite() && *w >= 0.0)
+                        && weights.iter().sum::<f64>() > 0.0,
+                    "indirect_annular sector_weights must be non-empty, non-negative, with sum > 0"
+                );
+            }
+        }
+    }
     ensure!(
         cell.ambient_radiance >= 0.0 && cell.ambient_radiance.is_finite(),
         "ambient_radiance must be ≥ 0"

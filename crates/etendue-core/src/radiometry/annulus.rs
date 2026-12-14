@@ -26,6 +26,26 @@ pub fn annulus_radiance(power_w: f64, inner_m: f64, outer_m: f64) -> f64 {
     power_w / (PI * PI * (outer_m * outer_m - inner_m * inner_m))
 }
 
+/// Strip height (metres) and radial offset (metres) of the recessed LED ring inside an
+/// [`IndirectAnnular`](etendue_scene::LightShape::IndirectAnnular) reflector station.
+/// Kept in sync with `etendue_blender::shapes::indirect_annular_led_band`.
+pub const INDIRECT_LED_BAND_OFFSET_M: f64 = 0.008;
+pub const INDIRECT_LED_BAND_HEIGHT_M: f64 = 0.012;
+
+/// Total emitting area (m²) of the recessed LED band inside an indirect annular station.
+#[must_use]
+pub fn indirect_annular_led_area(inner_m: f64, outer_m: f64) -> f64 {
+    let r_led = (inner_m + INDIRECT_LED_BAND_OFFSET_M).min(0.5 * (inner_m + outer_m));
+    2.0 * PI * r_led * INDIRECT_LED_BAND_HEIGHT_M
+}
+
+/// Mean Lambertian radiance (W/(m²·sr)) of the recessed LED band inside an indirect annular
+/// station emitting total radiant power `power_w`.
+#[must_use]
+pub fn indirect_annular_radiance(power_w: f64, inner_m: f64, outer_m: f64) -> f64 {
+    power_w / (PI * indirect_annular_led_area(inner_m, outer_m))
+}
+
 /// The irradiance (W/m²) a Lambertian disc of `radius_m` and `radiance` puts on a surface element
 /// parallel to it at `height_m` above its plane and `offset_m` from its axis (module docs). `0`
 /// at `height_m ≤ 0`: in the disc's plane the element sees it edge on, and behind it the disc,

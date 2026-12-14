@@ -16,6 +16,8 @@ def light(entry):
     shape = entry["shape"]
     if shape["type"] == "annulus":
         return annulus(entry), convert.mesh_emitter_matrix
+    if shape["type"] == "indirect_annular":
+        return indirect_annular(entry), convert.mesh_emitter_matrix
     kinds = {"point": "POINT", "spot": "SPOT", "area": "AREA"}
     if shape["type"] not in kinds:
         raise ValueError(f"light {entry['id']!r}: a {shape['type']!r} light is not rendered")
@@ -73,6 +75,102 @@ def annulus(entry):
     obj = bpy.data.objects.new(entry["id"], mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+def indirect_annular(entry):
+    """Indirect annular calibration station (``LightShape::IndirectAnnular``): PTFE reflector bowl
+    plus outer side wall, matte-black inner baffle, and N recessed LED emitter sectors aimed
+    outward/downward onto the PTFE bowl. Parented to an empty root posed at the light frame."""
+    shape = entry["shape"]
+    weights = shape.get("sector_weights")
+    n_sectors = len(weights) if weights else 16
+    if not weights:
+        weights = [1.0] * n_sectors
+    weight_sum = sum(float(w) for w in weights)
+    if weight_sum <= 0.0:
+        raise ValueError(f"light {entry['id']!r}: sector_weights sum must be > 0")
+
+    refl, baffle, sectors = shapes.indirect_annular_bowl(
+        float(shape["inner_radius_m"]),
+        float(shape["outer_radius_m"]),
+        float(shape["bowl_rise_m"]),
+        float(shape["side_wall_height_m"]),
+        float(shape["baffle_height_m"]),
+        n_sectors=n_sectors,
+    )
+
+    root = bpy.data.objects.new(entry["id"], None)
+    bpy.context.scene.collection.objects.link(root)
+
+    # 1. Diffuse PTFE bowl + side wall
+    refl_mesh = bpy.data.meshes.new(entry["id"] + "/reflector")
+    refl_mesh.from_pydata(refl[0], [], refl[1])
+    refl_mesh.update()
+    refl_mat = bpy.data.materials.new(entry["id"] + "/ptfe")
+    refl_mat.use_nodes = True
+    r_nodes = refl_mat.node_tree.nodes
+    r_nodes.clear()
+    r_diff = r_nodes.new("ShaderNodeBsdfDiffuse")
+    albedo = float(shape["reflector_albedo"])
+    r_diff.inputs["Color"].default_value = (albedo, albedo, albedo, 1.0)
+    r_diff.inputs["Roughness"].default_value = 0.0
+    r_out = r_nodes.new("ShaderNodeOutputMaterial")
+    refl_mat.node_tree.links.new(r_diff.outputs[0], r_out.inputs["Surface"])
+    refl_mesh.materials.append(refl_mat)
+    refl_obj = bpy.data.objects.new(entry["id"] + "/reflector", refl_mesh)
+    refl_obj.parent = root
+    bpy.context.scene.collection.objects.link(refl_obj)
+
+    # 2. Matte-black inner baffle
+    if baffle[1]:
+        baf_mesh = bpy.data.meshes.new(entry["id"] + "/baffle")
+        baf_mesh.from_pydata(baffle[0], [], baffle[1])
+        baf_mesh.update()
+        baf_mat = bpy.data.materials.new(entry["id"] + "/baffle")
+        baf_mat.use_nodes = True
+        b_nodes = baf_mat.node_tree.nodes
+        b_nodes.clear()
+        b_diff = b_nodes.new("ShaderNodeBsdfDiffuse")
+        b_diff.inputs["Color"].default_value = (0.02, 0.02, 0.02, 1.0)
+        b_diff.inputs["Roughness"].default_value = 0.0
+        b_out = b_nodes.new("ShaderNodeOutputMaterial")
+        baf_mat.node_tree.links.new(b_diff.outputs[0], b_out.inputs["Surface"])
+        baf_mesh.materials.append(baf_mat)
+        baf_obj = bpy.data.objects.new(entry["id"] + "/baffle", baf_mesh)
+        baf_obj.parent = root
+        bpy.context.scene.collection.objects.link(baf_obj)
+
+    # 3. Recessed LED emitter sectors (front-emitting only)
+    base_radiance = float(entry["radiance"])
+    for idx, (s_verts, s_faces) in enumerate(sectors):
+        scale = float(weights[idx]) * n_sectors / weight_sum
+        s_mesh = bpy.data.meshes.new(f"{entry['id']}/led_{idx}")
+        s_mesh.from_pydata(s_verts, [], s_faces)
+        s_mesh.update()
+        s_mat = bpy.data.materials.new(f"{entry['id']}/led_{idx}")
+        s_mat.use_nodes = True
+        nodes = s_mat.node_tree.nodes
+        nodes.clear()
+        links = s_mat.node_tree.links
+        geo = nodes.new("ShaderNodeNewGeometry")
+        front = nodes.new("ShaderNodeEmission")
+        front.inputs["Color"].default_value = (*map(float, entry["color"]), 1.0)
+        front.inputs["Strength"].default_value = base_radiance * scale
+        back = nodes.new("ShaderNodeBsdfDiffuse")
+        back.inputs["Color"].default_value = (0.02, 0.02, 0.02, 1.0)
+        mix = nodes.new("ShaderNodeMixShader")
+        links.new(geo.outputs["Backfacing"], mix.inputs["Fac"])
+        links.new(front.outputs[0], mix.inputs[1])
+        links.new(back.outputs[0], mix.inputs[2])
+        out = nodes.new("ShaderNodeOutputMaterial")
+        links.new(mix.outputs[0], out.inputs["Surface"])
+        s_mat.cycles.emission_sampling = "FRONT" if scale > 0.0 else "NONE"
+        s_mesh.materials.append(s_mat)
+        s_obj = bpy.data.objects.new(f"{entry['id']}/led_{idx}", s_mesh)
+        s_obj.parent = root
+        bpy.context.scene.collection.objects.link(s_obj)
+
+    return root
 
 
 def sphere(entry):

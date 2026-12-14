@@ -77,3 +77,114 @@ def normal(verts, face):
 def area(verts, faces):
     """Total area of planar faces."""
     return sum(0.5 * math.sqrt(sum(c * c for c in normal(verts, f))) for f in faces)
+
+
+INDIRECT_LED_BAND_OFFSET_M = 0.008
+INDIRECT_LED_BAND_HEIGHT_M = 0.012
+
+
+def indirect_annular_bowl(
+    inner,
+    outer,
+    rise,
+    wall,
+    baffle,
+    n_sectors=16,
+    segments=128,
+    bowl_rings=8,
+):
+    """Geometry of an indirect annular illumination station (``LightShape::IndirectAnnular``):
+
+    1. ``reflector``: concave PTFE parabolic bowl from ``inner`` (``z = 0``) to ``outer``
+       (``z = rise``), plus an optional vertical outer side wall up to ``z = rise + wall``,
+       wound counter-clockwise facing inward/upward toward the target volume.
+    2. ``baffle``: cylindrical matte-black inner baffle collar at ``inner`` from ``z = 0`` to
+       ``z = baffle`` (with a narrow top flange), blocking direct sightlines to the cameras.
+    3. ``sectors``: ``n_sectors`` recessed LED emitter strips behind the baffle collar, facing
+       radially outward and downward (``+R, -Z``) onto the PTFE bowl so zero direct LED rays
+       reach either the cameras or the target. Total LED emitting area matches
+       ``etendue_core::radiometry::annulus::indirect_annular_led_area``.
+    """
+    if not (0.0 < inner < outer):
+        raise ValueError(f"indirect_annular needs 0 < inner < outer, got {inner}, {outer}")
+    if rise < 0.0 or wall < 0.0 or baffle < 0.0:
+        raise ValueError("indirect_annular heights must be >= 0")
+    if n_sectors < 1:
+        raise ValueError("n_sectors must be >= 1")
+
+    segs_per_sector = max(1, (segments + n_sectors - 1) // n_sectors)
+    n = n_sectors * segs_per_sector
+
+    # 1. PTFE bowl + side wall profile (r, z) in increasing order from inner rim up the side wall.
+    profile = []
+    for k in range(bowl_rings + 1):
+        u = k / bowl_rings
+        r = inner + (outer - inner) * u
+        z = rise * (u * u)
+        profile.append((r, z))
+    if wall > 0.0:
+        profile.append((outer, rise + wall))
+
+    refl_verts = []
+    for r, z in profile:
+        for i in range(n):
+            a = 2.0 * math.pi * i / n
+            refl_verts.append((r * math.cos(a), r * math.sin(a), z))
+    refl_faces = []
+    for ring in range(len(profile) - 1):
+        b0 = ring * n
+        b1 = (ring + 1) * n
+        for i in range(n):
+            ni = (i + 1) % n
+            refl_faces.append([b0 + i, b1 + i, b1 + ni, b0 + ni])
+
+    # 2. Inner matte-black baffle cylinder + narrow outward shadow lip.
+    baffle_verts = []
+    baffle_faces = []
+    if baffle > 0.0:
+        lip_r = min(inner + 0.018, 0.5 * (inner + outer))
+        b_profile = [(inner, 0.0), (inner, baffle), (lip_r, baffle)]
+        for r, z in b_profile:
+            for i in range(n):
+                a = 2.0 * math.pi * i / n
+                baffle_verts.append((r * math.cos(a), r * math.sin(a), z))
+        for ring in range(len(b_profile) - 1):
+            b0 = ring * n
+            b1 = (ring + 1) * n
+            for i in range(n):
+                ni = (i + 1) % n
+                baffle_faces.append([b0 + i, b0 + ni, b1 + ni, b1 + i])
+
+    # 3. Recessed LED emitter ring angled outward and downward (+R, -Z) at 45 deg:
+    # outer-upper edge (r_mid + dr, z_center + dz) -> inner-lower edge (r_mid - dr, z_center - dz),
+    # wound (u0, l0, l1, u1) so the front normal points (+R, -Z) onto the PTFE bowl.
+    r_mid = min(inner + INDIRECT_LED_BAND_OFFSET_M, 0.5 * (inner + outer))
+    slant = INDIRECT_LED_BAND_HEIGHT_M
+    half_proj = slant / math.sqrt(2.0) * 0.5
+    # Ensure both edges stay inside [inner + 0.002, outer - 0.002] and z > 0.001.
+    dr = min(half_proj, max(0.001, (r_mid - inner) * 0.6))
+    dz = math.sqrt(max(0.0, slant * slant - (2.0 * dr) ** 2)) * 0.5
+    z_center = max(dz + 0.002, min(max(baffle * 0.55, dz + 0.004), 0.030))
+    r_up, z_up = r_mid + dr, z_center + dz
+    r_lo, z_lo = r_mid - dr, z_center - dz
+    # Area-compensate cylinder chord vs circle so total LED area equals 2*pi*r_mid*slant.
+    chord_scale = (2.0 * math.pi / n) / (2.0 * math.sin(math.pi / n))
+    sectors = []
+    for sec in range(n_sectors):
+        s_verts = []
+        s_faces = []
+        i0 = sec * segs_per_sector
+        for j in range(segs_per_sector + 1):
+            a = 2.0 * math.pi * (i0 + j) / n
+            ca, sa = math.cos(a), math.sin(a)
+            s_verts.append((r_up * chord_scale * ca, r_up * chord_scale * sa, z_up))
+            s_verts.append((r_lo * chord_scale * ca, r_lo * chord_scale * sa, z_lo))
+        for j in range(segs_per_sector):
+            u0 = 2 * j
+            l0 = 2 * j + 1
+            u1 = 2 * (j + 1)
+            l1 = 2 * (j + 1) + 1
+            s_faces.append([u0, l0, l1, u1])
+        sectors.append((s_verts, s_faces))
+
+    return (refl_verts, refl_faces), (baffle_verts, baffle_faces), sectors

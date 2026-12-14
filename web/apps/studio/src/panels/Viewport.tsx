@@ -14,22 +14,28 @@ import {
 } from "@vitavision/three-react";
 import { SegmentedControl, ToggleChip } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
 
 import type { LoadedRobot } from "../io/load";
 import type { Baked } from "../kernel/etendue";
 import { cachedMeshLoader } from "../kernel/meshCache";
 import { type Bodies, type PoseOverride, type PoseSource, showOverrides } from "../kernel/posed";
+import type { JogStore } from "../motion/Workspace";
 import { AnnulusGizmo } from "../scene/AnnulusGizmo";
-import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
+import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
+import { IlluminationStation } from "../scene/IlluminationStation";
+import { CameraHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
+import { STUDIO_CANVAS_PROPS, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
 import { countRender } from "../state/renders";
 
 /** Per kernel session: each camera's border rays and the model they were computed for. */
 const rayCache = new WeakMap<EtendueScene, Map<string, { key: string; rays: Float64Array }>>();
+
+export type ViewportStyle = "studio" | "schematic";
 
 /**
  * Border rays of every camera, from the kernel's back-projection (distortion included). A
@@ -54,8 +60,18 @@ function useBorderRays(session: EtendueScene, cameras: readonly CameraSpec[]): M
   }, [session, cameras]);
 }
 
-function RobotVisual({ robot, tcp }: { robot: LoadedRobot; tcp: string }) {
-  const axes = useMemo(() => [tcp], [tcp]);
+const RobotVisual = memo(function RobotVisual({
+  robot,
+  tcp,
+  studioStyle,
+  castShadow,
+}: {
+  robot: LoadedRobot;
+  tcp: string;
+  studioStyle: boolean;
+  castShadow: boolean;
+}) {
+  const axes = useMemo(() => (studioStyle ? [] : [tcp]), [studioStyle, tcp]);
   return (
     <Robot
       id={robot.id}
@@ -63,18 +79,36 @@ function RobotVisual({ robot, tcp }: { robot: LoadedRobot; tcp: string }) {
       resolve={robot.meshUrl}
       loader={cachedMeshLoader}
       axes={axes}
+      materials={studioStyle ? "source" : "theme"}
+      castShadow={castShadow}
+      receiveShadow={false}
     />
   );
-}
+});
 
-/** Draw `overrides` (an edit in progress) over the frame tree's baked poses. */
-function PoseOverrides({ overrides, bodies }: { overrides: readonly PoseOverride[]; bodies: Bodies }) {
+/** Draw `overrides` (an edit in progress) and live `jogStore` poses over the baked poses. */
+function PoseOverrides({
+  overrides,
+  jogStore,
+  bodies,
+}: {
+  overrides: readonly PoseOverride[];
+  jogStore?: JogStore | undefined;
+  bodies: Bodies;
+}) {
   const runtime = useFrameTree();
   useEffect(() => {
-    showOverrides(runtime, overrides, bodies);
-    // Sensor images draw on their own schedule: wake them.
-    invalidateScene(runtime);
-  }, [runtime, overrides, bodies]);
+    const apply = () => {
+      const jogOv = jogStore?.get()?.overrides;
+      const combined =
+        jogOv && jogOv.length > 0 ? (overrides.length === 0 ? jogOv : [...overrides, ...jogOv]) : overrides;
+      showOverrides(runtime, combined, bodies);
+      // Sensor images draw on their own schedule: wake them.
+      invalidateScene(runtime);
+    };
+    apply();
+    return jogStore ? jogStore.subscribe(apply) : undefined;
+  }, [runtime, overrides, jogStore, bodies]);
   return null;
 }
 
@@ -84,8 +118,8 @@ export interface GizmoTarget {
   frame: string;
   /** The parent frame of the placement it edits. */
   parent: string;
-  /** The placement as shown. */
-  placement: Iso3Schema;
+  /** The placement as shown (or thunk read on drag start). */
+  placement: Iso3Schema | (() => Iso3Schema);
   onPreview: (placement: Iso3Schema) => void;
   onCommit: () => void;
   onCancel: () => void;
@@ -143,7 +177,113 @@ const NONE: readonly PoseOverride[] = [];
 const NO_BODIES: Bodies = new Map();
 const NO_CAMERAS: readonly CameraSpec[] = [];
 
-/** The 3D scene: robots, rigs, cameras, lasers, lights, targets, posed at the playhead. */
+/** The 3D scene: textured industrial workcell, robots, rigs, cameras, lasers, lights, targets. */
+const SceneEntities = memo(function SceneEntities({
+  current,
+  rays,
+  selected,
+  onSelect,
+  studioStyle,
+  showFrustums,
+  showFrames,
+  candidates,
+  estimate,
+}: {
+  current: Baked;
+  rays: Map<string, Float64Array>;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  studioStyle: boolean;
+  showFrustums: boolean;
+  showFrames: boolean;
+  candidates: readonly Candidate[] | null | undefined;
+  estimate: EstimateDrawing | null | undefined;
+}) {
+  const { loaded, session, baked } = current;
+  const { scene } = loaded;
+  const selectedFrame = selected !== null && baked.frames.includes(selected) ? selected : null;
+  return (
+    <>
+      {loaded.robots.map((r) => (
+        <RobotVisual
+          key={r.id}
+          robot={r}
+          tcp={r.manifest.tcp_link}
+          studioStyle={studioStyle}
+          castShadow={studioStyle}
+        />
+      ))}
+      {(showFrames || !studioStyle) &&
+        [...(scene.frames ?? []), ...(scene.rigs ?? []), ...(scene.parts ?? [])].map((f) => (
+          <AtFrame key={f.id} name={f.id}>
+            <FrameAxes size={0.04} />
+          </AtFrame>
+        ))}
+      {studioStyle &&
+        (scene.rigs ?? []).map((rig) => (
+          <AtFrame key={`plate-${rig.id}`} name={rig.id}>
+            <RigMountPlate rig={rig} cameras={scene.cameras ?? NO_CAMERAS} />
+          </AtFrame>
+        ))}
+      {(scene.cameras ?? []).map((c) => (
+        <AtFrame key={c.id} name={c.id}>
+          {studioStyle && <CameraHousing camera={c} active={selected === c.id} onSelect={() => onSelect(c.id)} />}
+          {(showFrustums || selected === c.id || !studioStyle) && (
+            <CameraFrustum
+              borderRays={rays.get(c.id)!}
+              depth={0.12}
+              active={selected === c.id}
+              onSelect={() => onSelect(c.id)}
+            />
+          )}
+        </AtFrame>
+      ))}
+      {(scene.lasers ?? []).map((l) => (
+        <AtFrame key={l.id} name={l.id}>
+          <LaserFan
+            halfAngle={l.fan_half_angle}
+            length={l.fan_length}
+            active={selected === l.id}
+            onSelect={() => onSelect(l.id)}
+          />
+        </AtFrame>
+      ))}
+      {(scene.lights ?? []).map((l) => (
+        <AtFrame key={l.id} name={l.id}>
+          {studioStyle && (l.shape.type === "annulus" || l.shape.type === "indirect_annular") ? (
+            <IlluminationStation light={l} active={selected === l.id} onSelect={() => onSelect(l.id)} />
+          ) : l.shape.type === "annulus" || l.shape.type === "indirect_annular" ? (
+            <AnnulusGizmo
+              inner={l.shape.inner_radius_m}
+              outer={l.shape.outer_radius_m}
+              onSelect={() => onSelect(l.id)}
+            />
+          ) : (
+            <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
+          )}
+        </AtFrame>
+      ))}
+      {(scene.targets ?? []).map((t) => (
+        <AtFrame key={t.id} name={t.id}>
+          <TargetSurface session={session} target={t} onSelect={() => onSelect(t.id)} />
+          {selected === t.id && <FrameAxes size={0.06} />}
+        </AtFrame>
+      ))}
+      {candidates && candidates.length > 0 && (
+        <AtFrame name="world">
+          <CandidateGlyphs candidates={candidates} />
+        </AtFrame>
+      )}
+      {estimate && <Estimates drawing={estimate} rays={rays} />}
+      {selectedFrame && (
+        <AtFrame name={selectedFrame}>
+          <FrameAxes size={0.1} />
+        </AtFrame>
+      )}
+    </>
+  );
+});
+
 export function Viewport({
   current,
   playhead,
@@ -152,118 +292,103 @@ export function Viewport({
   onRuntime,
   candidates,
   overrides = NONE,
+  jogStore,
   bodies = NO_BODIES,
   poses = null,
   gizmo = null,
   paths,
   estimate = null,
+  bare = false,
+  target,
+  children,
 }: {
   current: Baked;
   playhead: Playhead;
   selected: string | null;
   onSelect: (id: string | null) => void;
   onRuntime: (runtime: FrameTreeRuntime) => void;
-  /** Generated candidate poses to show, if any. */
   candidates?: readonly Candidate[] | null | undefined;
-  /** Moves of an edit in progress, drawn over the bake. */
   overrides?: readonly PoseOverride[] | undefined;
-  /** Cameras with optics: their bodies in their (baked) projection frames. */
+  jogStore?: JogStore | undefined;
   bodies?: Bodies | undefined;
-  /** World poses of bodies, the edit in progress included (for the gizmo). */
   poses?: PoseSource | null | undefined;
-  /** The selection's handle, when it can be moved. */
   gizmo?: GizmoTarget | null | undefined;
-  /** Robot TCP paths to draw (the Motion workspace), coloured by the report's steps; a click seeks. */
   paths?:
     | { data: TcpPathData[]; report: MotionReport | null; current: number; onSeek: (k: number) => void }
     | undefined;
-  /** A calibration's estimate to draw beside the truth (the Calibrate workspace). */
   estimate?: EstimateDrawing | null | undefined;
+  /** Hide viewport chrome (gizmo bar and view style HUD) for presentation/video capture. */
+  bare?: boolean | undefined;
+  /** Optional orbit controls target forwarded to `SceneCanvas`. */
+  target?: readonly [number, number, number] | undefined;
+  children?: ReactNode;
 }) {
   countRender("Viewport");
   const [options, setOptions] = useState<GizmoOptions>({ mode: "translate", space: "local", snap: false });
+  const [viewStyle, setViewStyle] = useState<ViewportStyle>("studio");
+  const [showFrustums, setShowFrustums] = useState(true);
+  const [showFrames, setShowFrames] = useState(false);
+
   const { loaded, session, baked } = current;
   const { scene } = loaded;
   const rays = useBorderRays(session, scene.cameras ?? NO_CAMERAS);
-  const selectedFrame = selected !== null && baked.frames.includes(selected) ? selected : null;
+  const studioStyle = bare || viewStyle === "studio";
+  const canvasProps = studioStyle ? STUDIO_CANVAS_PROPS : {};
 
   return (
     <div className="relative h-full w-full">
-      {gizmo && poses && <GizmoBar options={options} onChange={setOptions} />}
+      {!bare && gizmo && poses && <GizmoBar options={options} onChange={setOptions} />}
+      {!bare && (
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-panel border border-line bg-surface/90 p-1 shadow-sm">
+          <SegmentedControl
+            aria-label="Viewport style"
+            value={viewStyle}
+            options={[
+              { value: "studio", label: "Studio" },
+              { value: "schematic", label: "Schematic" },
+            ]}
+            onValueChange={(v) => (v === "studio" || v === "schematic") && setViewStyle(v)}
+          />
+          <ToggleChip checked={showFrustums} onCheckedChange={setShowFrustums} title="Show camera optical frustums">
+            Frustums
+          </ToggleChip>
+          <ToggleChip
+            checked={showFrames}
+            onCheckedChange={setShowFrames}
+            title="Show coordinate axes on frames and parts"
+          >
+            Axes
+          </ToggleChip>
+        </div>
+      )}
       <SceneCanvas
         className="h-full w-full"
         onPointerMissed={() => onSelect(null)}
         label="Scene viewport"
-        // A tab stop: arrows orbit, +/− zoom, 0 resets (book: The studio).
         keyboard
+        {...(target ? { target } : {})}
+        {...canvasProps}
       >
+        {studioStyle && <WorkcellEnvironment scene={scene} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
-          <PoseOverrides overrides={overrides} bodies={bodies} />
-          {loaded.robots.map((r) => (
-            <RobotVisual key={r.id} robot={r} tcp={r.manifest.tcp_link} />
-          ))}
-          {[...(scene.frames ?? []), ...(scene.rigs ?? []), ...(scene.parts ?? [])].map((f) => (
-            <AtFrame key={f.id} name={f.id}>
-              <FrameAxes size={0.04} />
-            </AtFrame>
-          ))}
-          {(scene.cameras ?? []).map((c) => (
-            <AtFrame key={c.id} name={c.id}>
-              <CameraFrustum
-                borderRays={rays.get(c.id)!}
-                depth={0.12}
-                active={selected === c.id}
-                onSelect={() => onSelect(c.id)}
-              />
-            </AtFrame>
-          ))}
-          {(scene.lasers ?? []).map((l) => (
-            <AtFrame key={l.id} name={l.id}>
-              <LaserFan
-                halfAngle={l.fan_half_angle}
-                length={l.fan_length}
-                active={selected === l.id}
-                onSelect={() => onSelect(l.id)}
-              />
-            </AtFrame>
-          ))}
-          {(scene.lights ?? []).map((l) => (
-            <AtFrame key={l.id} name={l.id}>
-              {l.shape.type === "annulus" ? (
-                <AnnulusGizmo
-                  inner={l.shape.inner_radius_m}
-                  outer={l.shape.outer_radius_m}
-                  onSelect={() => onSelect(l.id)}
-                />
-              ) : (
-                <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
-              )}
-            </AtFrame>
-          ))}
-          {(scene.targets ?? []).map((t) => (
-            <AtFrame key={t.id} name={t.id}>
-              <TargetSurface session={session} target={t} onSelect={() => onSelect(t.id)} />
-              {selected === t.id && <FrameAxes size={0.06} />}
-            </AtFrame>
-          ))}
-          {candidates && candidates.length > 0 && (
-            <AtFrame name="world">
-              <CandidateGlyphs candidates={candidates} />
-            </AtFrame>
-          )}
-          {estimate && <Estimates drawing={estimate} rays={rays} />}
-          {selectedFrame && (
-            <AtFrame name={selectedFrame}>
-              <FrameAxes size={0.1} />
-            </AtFrame>
-          )}
+          <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />
+          <SceneEntities
+            current={current}
+            rays={rays}
+            selected={selected}
+            onSelect={onSelect}
+            studioStyle={studioStyle}
+            showFrustums={showFrustums}
+            showFrames={showFrames}
+            candidates={candidates}
+            estimate={estimate}
+          />
         </FrameTree>
         {paths?.data.map((p, i) => (
-          // A path per robot, in scene order.
           // eslint-disable-next-line react/no-array-index-key
           <TcpPath key={i} data={p} report={paths.report} current={paths.current} onSeek={paths.onSeek} />
         ))}
-        {gizmo && poses && (
+        {!bare && gizmo && poses && (
           <Gizmo
             frame={gizmo.frame}
             parent={gizmo.parent}
@@ -275,6 +400,7 @@ export function Viewport({
             onCancel={gizmo.onCancel}
           />
         )}
+        {children}
       </SceneCanvas>
     </div>
   );

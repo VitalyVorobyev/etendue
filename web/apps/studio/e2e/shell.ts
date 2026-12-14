@@ -276,6 +276,8 @@ export async function installShell(page: Page): Promise<void> {
                 problems: [],
               }
             );
+          case "imported_items":
+            return [];
           case "plugin:event|listen":
             (w.__listeners as Record<string, number>)[args.event as string] = args.handler as number;
             return args.handler;

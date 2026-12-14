@@ -372,6 +372,41 @@ pub(crate) fn real_kept_split_half(
     }))
 }
 
+/// Viewable 3D scene and baked scenario for a kept real calibration run or replay folder.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct RealScenePreview {
+    pub(crate) label: String,
+    pub(crate) scene: serde_json::Value,
+    pub(crate) baked: serde_json::Value,
+}
+
+#[tauri::command]
+pub(crate) fn real_scene_preview(
+    run_or_replay: PathBuf,
+    access: State<'_, Access>,
+) -> Result<RealScenePreview, String> {
+    let dir = access.readable(&run_or_replay)?;
+    let scene_file = dir.join("scene.json");
+    let baked_file = dir.join("baked.json");
+    let label = dir
+        .file_name()
+        .map_or_else(|| "real".into(), |n| n.to_string_lossy().into_owned());
+    if scene_file.is_file() && baked_file.is_file() {
+        let scene: serde_json::Value =
+            etendue_cli::read_json(&scene_file, "scene").map_err(|e| format!("{e:#}"))?;
+        let baked: serde_json::Value =
+            etendue_cli::read_json(&baked_file, "baked").map_err(|e| format!("{e:#}"))?;
+        return Ok(RealScenePreview { label, scene, baked });
+    }
+    let (scene, baked) =
+        etendue_cli::real::preview_scene(&dir, None).map_err(|e| format!("{e:#}"))?;
+    Ok(RealScenePreview {
+        label,
+        scene: serde_json::to_value(scene).map_err(|e| e.to_string())?,
+        baked: serde_json::to_value(baked).map_err(|e| e.to_string())?,
+    })
+}
+
 #[cfg(test)]
 #[path = "real_tests.rs"]
 mod tests;

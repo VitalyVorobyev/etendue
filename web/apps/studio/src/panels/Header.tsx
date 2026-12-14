@@ -32,17 +32,12 @@ import { pickJsonFiles } from "../kernel/native";
 import { countRender } from "../state/renders";
 
 /** The studio's workspaces. Each keeps the 3D view or the camera images as its main surface. */
-export type Mode = "library" | "optics" | "rigs" | "setup" | "motion" | "images" | "dataset" | "real";
+export type Mode = "library" | "scene" | "simulate";
 
 export const MODES: { value: Mode; label: string }[] = [
   { value: "library", label: "Library" },
-  { value: "optics", label: "Optics" },
-  { value: "rigs", label: "Rigs" },
-  { value: "setup", label: "Setup" },
-  { value: "motion", label: "Motion" },
-  { value: "images", label: "Images" },
-  { value: "dataset", label: "Calibrate" },
-  { value: "real", label: "Real" },
+  { value: "scene", label: "Scene" },
+  { value: "simulate", label: "Simulate" },
 ];
 
 /** One entry of the File ▸ Export section. */
@@ -81,6 +76,7 @@ export function Header({
   onSaveAsCell,
   onFiles,
   onPaths,
+  onImport,
   onPoses,
   onSave,
   exports,
@@ -120,6 +116,8 @@ export function Header({
   onSaveAsCell: (() => void) | null;
   onFiles: (files: File[]) => void;
   onPaths: (paths: string[]) => void;
+  /** Import a calibration dataset, calibration-rs export/project, or scene into the desktop app. */
+  onImport?: (() => void) | null;
   /** Import tool poses; `null` while nothing is loaded. */
   onPoses: ((path: string) => void) | null;
   /** Save (`as`: ask where); `null` while nothing is loaded. */
@@ -218,12 +216,19 @@ export function Header({
             </>
           )}
           {native ? (
-            <MenuItem
-              icon={<FolderOpen className="size-4" />}
-              onSelect={() => void pickJsonFiles("Open a scene (and its scenario)", true).then(onPaths)}
-            >
-              Open scene…
-            </MenuItem>
+            <>
+              {onImport && (
+                <MenuItem icon={<FileInput className="size-4" />} onSelect={onImport}>
+                  Import Dataset / Scene…
+                </MenuItem>
+              )}
+              <MenuItem
+                icon={<FolderOpen className="size-4" />}
+                onSelect={() => void pickJsonFiles("Open a scene (and its scenario)", true).then(onPaths)}
+              >
+                Open scene…
+              </MenuItem>
+            </>
           ) : (
             <MenuItem icon={<FolderOpen className="size-4" />} onSelect={() => input.current?.click()}>
               Open files…

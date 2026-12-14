@@ -19,7 +19,7 @@ test("P12: frame times while jogging a joint", async ({ page }) => {
   await page.goto("/?example=rig3_laser_ur5e");
   await expect(page.getByRole("treeitem", { name: /rig_cam0/ })).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500); // meshes
-  await page.getByRole("radio", { name: "Motion" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   await page.getByRole("radio", { name: "Jog" }).click();
   await expect(page.getByTestId("jog-panel")).toBeVisible();
 

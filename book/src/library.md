@@ -26,9 +26,9 @@ is read-only: open or create a project of your own to save into.
 
 In the studio, **File › Open project…** opens a project, and **File › New project…** makes one
 in an empty folder, with a copy of the examples' library and defaults. **Save as a cell of
-_project_…** adds the open scene as a new cell. The Optics and Rigs workspaces read their parts
-from the library, and their **Save to library** writes `library/heads/<id>.json` and
-`library/rigs/<id>.json`. See [The studio](studio.md).
+_project_…** adds the open scene as a new cell. Inside **Library**, the **Head Designer** and
+**Rig Designer** tabs read their parts from the library, and their **Save to library** writes
+`library/heads/<id>.json` and `library/rigs/<id>.json`. See [The studio](studio.md).
 
 ## `etendue-project.json`
 
@@ -59,8 +59,8 @@ Paths are relative to the project folder and use `/`. The schema is
 ## Datasets and runs
 
 In a project the studio can write to:
-- **Generate** in the Calibrate workspace writes the open cell's dataset to `datasets/<cell>/`
-  by default;
+- **Generate** in the **Simulate** workspace (**Active 3D Scene**) writes the open cell's dataset
+  to `datasets/<cell>/` by default;
 - every calibration is kept in `runs/<name>/`, named after the dataset, the time and the
   observations (for example `closed_loop_ur5e-20261019-181522-noise-s1x8`).
 
@@ -175,19 +175,24 @@ etendue library list --project my_project --bank ~/Documents/etendue/bank --buil
 
 ## In the studio
 
-The **Library** workspace lists every item the open project sees: its own, your bank's and the
-built-ins, grouped by kind. Filter it by text (name, id, vendor, part number), by kind and by
+The **Library** workspace (`Components` tab) lists every item the open project sees: its own, your
+bank's and the built-ins, grouped by kind (alongside the **Head Designer**, **Rig Designer**, and
+**Stations & Robots** tabs). Filter it by text (name, id, vendor, part number), by kind and by
 layer. Each row names its layer; a row that hides the same item in a lower layer says so, and the
 hidden one is dimmed. A project copy whose source in the bank or the built-ins has changed since
 it was copied is marked **stale**.
 
-Choose an item to see and edit it:
+Choose an item to see and edit it visually:
 - **Name, description and source** (vendor, part number, datasheet, notes), for every kind.
-- **Sensors, lenses, lasers and mounts** have a form in a datasheet's units (µm, mm, degrees).
-- **Targets, cameras, heads and rigs** are edited as JSON, checked as you type; the item saves
-  once it checks.
+- **Sensors, lenses, lasers and mounts** have forms in a datasheet's units (µm, mm, degrees).
+- **Targets** have a live scaled 2-D visual preview and form controls for pattern geometry and
+  surface optics; **Cameras**, **Heads**, and **Rigs** offer interactive parameter cards plus direct
+  **Edit in Head Designer** / **Edit in Rig Designer** shortcuts (with raw JSON still accessible in
+  an advanced fold when needed).
 - **Procedures** have the procedure editor ([The studio](studio.md#calibrate-and-compare)): their
   stages, each with its workflow, fixed parameters, seeds, options and solver.
+- **Add to scene** inserts compatible components, heads, targets, or rigs directly into the active
+  cell in the **Scene** workspace.
 - **Built-in items are read-only.** Duplicate one into your bank or the project to change it.
 
 The actions:

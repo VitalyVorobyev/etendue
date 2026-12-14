@@ -25,6 +25,7 @@
 
 mod access;
 mod docs;
+mod imports;
 mod pipeline;
 mod real;
 mod replay;
@@ -549,6 +550,10 @@ pub fn run() {
                 let _ = std::fs::create_dir_all(&root.datasets);
                 access.allow_write(app.handle(), &root.datasets);
             }
+            {
+                let access = app.state::<Access>();
+                imports::init_access(app.handle(), &access);
+            }
             app.manage(root);
             Ok(())
         })
@@ -572,6 +577,10 @@ pub fn run() {
             cancel_run,
             export_motion,
             check_project,
+            imports::imported_items,
+            imports::import_path,
+            imports::remove_imported,
+            imports::pick_any_import,
             real::real_datasets,
             real::pick_real,
             real::real_calibrate,
@@ -579,6 +588,7 @@ pub fn run() {
             real::real_split_half,
             real::real_kept,
             real::real_kept_split_half,
+            real::real_scene_preview,
             replay::real_replay,
             replay::real_replay_images,
         ])

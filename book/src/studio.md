@@ -7,16 +7,21 @@ generates and calibrates datasets.
 To install it, see [Installation](installation.md#the-desktop-app). A build from source also runs
 in a browser, with [some limits](#in-a-browser).
 
-![The studio with the hand-eye calibration example (closed_loop_ur5e) at a capture](images/studio.png)
+![The studio in the Scene workspace with the hand-eye calibration example (closed_loop_ur5e) at a capture](images/workcell-hero.webp)
 
 ## The window
 
 - **The header** shows the open cell (a ● after its name marks unsaved changes), the
-  **workspace** switch, **Undo** and **Redo** (⌘Z and ⇧⌘Z; Ctrl+Z and Ctrl+⇧Z on Windows and
-  Linux), the **File** menu and the light/dark theme.
-- **The workspaces** are Library, Optics, Rigs, Setup, Motion, Images and Calibrate, and in the
-  desktop app [Real](#real). Each has its own panels around a main view. Library is described in
-  [Projects and the library](library.md#in-the-studio).
+  **workspace** switch (**Library**, **Scene**, **Simulate**), **Undo** and **Redo** (⌘Z and ⇧⌘Z;
+  Ctrl+Z and Ctrl+⇧Z on Windows and Linux), the **File** menu and the light/dark theme.
+- **The three workspaces**:
+  - **Library** organises the reusable components (**Components**), the optical triangulation
+    **Head Designer**, the volumetric **Rig Designer**, and **Stations & Robots** presets. See
+    [Projects and the library](library.md#in-the-studio).
+  - **Scene** holds the textured 3-D workcell, dynamic state controls separated from collapsed
+    **Hardware specs**, and bottom docks for **Camera Views** and **Motion**.
+  - **Simulate** unifies **Active 3D Scene** generation/calibration with **Real Dataset & Replay**
+    (desktop dataset/export/scene import and live 3-D rig preview).
 - **The playback bar** along the bottom plays, pauses, scrubs and loops the scenario at a chosen
   speed. Captures are marked on the timeline.
 
@@ -40,6 +45,7 @@ Everything that opens, saves or exports is in the **File** menu.
 | **New project…** | Make a project in an empty folder, with a copy of the examples' library and its defaults, and no cells yet. |
 | **Reopen _name_** | (Browser) Open the project of an earlier session again, once the browser allows it. |
 | **Open scene…** | Pick a scene file, and optionally its scenario in the same dialog. Robots are found by the scene's paths, else in the app's robot library. |
+| **Import…** | (Desktop app) Register a private `dataset.toml`, `calibration.json` export, or `scene.json` persistently in the **Simulate** importer drawer. |
 | **Open files…** | (Browser) Choose a scene, an optional scenario and the robot files it needs. Dropping files on the window does the same. |
 | **Import tool poses…** | Replace the scenario with a stop-and-shoot one built from a file of tool poses, as [`etendue scenario from-poses`](cli.md#scenario-from-poses) does. |
 | **Save**, **Save as…** | Write the scene, and its scenario as `scenario.json` next to it. Robot paths are rewritten relative to where it is saved. A built-in example is never overwritten: saving it asks where. In a browser, **Download scene** downloads both files. |
@@ -51,13 +57,22 @@ Everything that opens, saves or exports is in the **File** menu.
 
 A scene that does not validate leaves the previous one open and lists its problems.
 
-## Optics
+## Library, Head Designer & Rig Designer
 
-Design a laser-triangulation head — a camera and a line laser fixed to its body — against the
-window it must measure in. The workspace works on the project's library, not on the open cell.
-The head you are designing is kept per project: it survives switching workspaces and reloading
-the studio. A head the kernel refuses says why, with **Start again from the project's head**.
-The physics is in [Triangulation heads](models/heads.md), and the
+Inside **Library**, four tabs keep hardware design modular before anything is placed in a cell:
+- **Components**: browse built-ins, your shared bank, and the open project (`Sensors`, `Lenses`,
+  `Lasers`, `Targets`, `Cameras`, `Heads`, `Rigs`, `Mounts`, `Procedures`) with visual previews and
+  form editors, and place compatible items directly with **Add to scene**.
+- **Stations & Robots**: compare illumination stations (including `calib-light` 405 nm
+  `indirect_annular` bowl geometry and sector presets) and imported robot kinematics/meshes.
+
+### Head Designer
+
+In **Library ▸ Head Designer**, design a laser-triangulation head — a camera and a line laser fixed
+to its body — against the window it must measure in. The designer works on the project's library,
+not on the open cell, and persists across workspace switches. A head the kernel refuses says why,
+with **Start again from the project's head**. The physics is in
+[Triangulation heads](models/heads.md), and the
 [head design tutorial](tutorials/head_design.md) walks through it.
 
 **Design** (left):
@@ -107,12 +122,12 @@ radiometry (its dimmest and brightest points, the share that saturates, and the 
 the target SNR needs and that saturate), the Scheimpflug setting, and the camera's derived optics: `fx` and how it changes with focus, magnification,
 working f-number, Airy disc and pupils.
 
-## Rigs
+### Rig Designer
 
-Repeat one unit — a camera from the library, or a head with its laser — as a stereo pair or a
-ring, and see what the rig covers. Like Optics, the workspace works on the library, and the rig
-you are designing is kept per project across workspaces and reloads. The model is
-in [Working volume and rig coverage](models/coverage.md), and the
+In **Library ▸ Rig Designer**, repeat one unit — a camera from the library, or a head with its
+laser — as a stereo pair or a ring, and see what the rig covers. Like **Head Designer**, it works on
+the library and saves across workspace switches. The model is in
+[Working volume and rig coverage](models/coverage.md), and the
 [rig tutorial](tutorials/rig_layout.md) walks through it.
 
 **Design** (left):
@@ -137,45 +152,44 @@ them, a chart shows the volume seen by two cameras, and the volume measured, aga
 **Figures** (right): the baseline or neighbour distance, the tilt, the angle between the axes,
 where they meet, and the volumes.
 
-## Setup
+## Scene
 
-The cell itself.
+The cell itself, rendered on a textured 3-D lab worktable with PBR robot meshes.
 
-**Scene** (left): the frame tree — the world, robots and their links, rigs, cameras, lasers,
-lights, targets and parts.
+**Scene tree** (left): the frame hierarchy — the world, robots and their links, rigs, cameras,
+lasers, lights, targets and parts.
 - **+** adds a frame, rig, camera, laser, target or light, attached to the selected item, or a
-  robot from the library. New cameras, lasers and targets are made from the project's
-  [defaults](library.md#etendue-projectjson). **Light table** adds an annular light (radii 125
-  and 350 mm, 50 W) at the world origin, emitting up.
+  robot from the library (`IndirectAnnular` station presets, flat light tables, and robots).
 - **+ › Robot library…** compares the robots the studio carries: their axes, joint ranges and
-  speeds, and how far each one's tool reaches. From there you add a robot, or replace the
-  selected one in place (refused if the program no longer fits its joints).
+  speeds, and how far each one's tool reaches. From there you add a robot, or replace the selected
+  one in place (refused if the program no longer fits its joints).
 - The bin removes the selected item and everything attached to it.
 
-**Viewport** (centre): the cell in 3-D, with camera frusta, laser fans, lights and targets. Drag
-to orbit; with the viewport focused, the arrow keys orbit (Shift for larger steps), `+` and `−`
-zoom and `0` resets the view. Click an item to select it.
+**Viewport** (centre): the cell in 3-D, with textured robot links, lab table, camera frusta, laser
+fans, lights and targets. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
+larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. Two bottom
+dock buttons (**Camera Views** and **Motion**) expand live multi-camera feeds or robot trajectory
+tools without leaving **Scene**.
 
-**Inspector** (right): the selected item's id, parent frame and pose (translation in mm,
-roll/pitch/yaw in degrees), and its parameters: a camera's image size, intrinsics and distortion;
-a laser's fan, reach, wavelength, waist and focus; a target's kind and layout, and its
-[surface optics](scenes.md#surface-optics) (reflectances, a specular front, a cover); a light's
-power and colour, and an annular light's radii; a robot's start pose. Everything is editable.
-
-**Lay out cameras.** Select a rig and press **Lay out cameras** in its **Layout** section to
-make it a mono, stereo or ring sensor: its cameras and lasers are replaced by the layout's. From
-then on, the layout's fields — number of cameras, radius, working distance, tilt (or converge),
-phase, image x direction, the camera model, and **One laser per camera** — lay the rig out again
-on every change. The fields are those of a [rig layout](scenes.md#rig-layouts).
+**Inspector** (right): structured to keep runtime settings distinct from component hardware:
+- **Dynamic state** (expanded): attachment pose (`Placement` translation in mm, roll/pitch/yaw in
+  degrees), robot initial/live joints, target cover state (`As printed` / `Clear cover` /
+  `Anti-glare`), and `indirect_annular` illumination shot/sector state (`Uniform` / `Shot A` /
+  `Shot B` / custom sectors).
+- **Hardware specs** (collapsed by default): camera image size/intrinsics/distortion/optics, laser
+  wavelength/fan/waist, target print layout and surface reflectance, and annular geometry
+  (`bowl_rise_m`, `side_wall_height_m`, `baffle_height_m`).
+- **Lay out cameras**: select a rig and enable **Layout** to parametrise mono, stereo, or ring rigs
+  (count, radius, working distance, tilt, phase, image orientation, and **One laser per camera**).
 
 ### Cell builder
 
-**New cell…** (above the frame tree) builds a cell from [library](library.md) items, step by
-step, in place of the open one. The steps replace the frame tree and the Inspector; the 3-D view
+**New cell…** (above the scene tree) builds a cell from [library](library.md) items, step by step,
+in place of the open one. The steps replace the scene tree and the Inspector; the 3-D view
 shows the cell as it is built. Each step marks what it still needs.
 
 1. **Optics**: a camera or a head (a camera with its line laser) from the library. **Design
-   optics…** opens the Optics workspace, where a new design is saved to the library. With a rig
+   optics…** opens **Library ▸ Head Designer**, where a new design saves to the library. With a rig
    design and no optics chosen, the design's own cameras are used.
 2. **Rig**: **One camera** (the optics, on a rig frame), or a **Rig design** from the library,
    whose layout places the optics at each of its positions. Each position's camera can be renamed
@@ -207,9 +221,9 @@ was open. The result is an ordinary `scene.json` (and `scenario.json`): save it 
 cell** (into an open project) or **Save**. The bank and built-in items the cell used are copied
 into the open project's library when it can be written.
 
-## Motion
+### Motion dock
 
-The robot program. The panel on the right switches between **Program**, **Jog** and
+Open **Motion** from the bottom bar of **Scene** to switch between **Program**, **Jog** and
 **Generate poses**.
 
 ### Program
@@ -287,23 +301,26 @@ move the playhead there.
 **Acceleration** over the scenario; the last two are in percent of each joint's limit, with the
 limits drawn at ±100 %.
 
-## Images
+### Camera Views dock
 
-What every camera sees at the playhead, side by side, with the targets projected through each
-camera's full model. A corner the robot's own arm hides from a camera is drawn as a dot in the
-defect colour instead of a cross ([self-occlusion](models/closed_loop.md#self-occlusion)); the
-studio loads each robot link's mesh for this, and without the built meshes nothing is hidden.
-The observation preview and **Suggest poses** leave hidden corners out, as the command line does.
-The expand button on a camera shows it alone. After a dataset has been
-generated, a camera can show the rendered **dataset image** at a capture instead of the live
-view. The 3-D view stays in a corner; hide it to see the whole grid.
+Open **Camera Views** from the bottom bar of **Scene** to inspect what every camera sees at the
+playhead, side by side, with the targets projected through each camera's full model. A corner the
+robot's own arm hides from a camera is drawn as a dot in the defect colour instead of a cross
+([self-occlusion](models/closed_loop.md#self-occlusion)); the studio loads each robot link's mesh for
+this, and without the built meshes nothing is hidden. The observation preview and **Suggest poses**
+leave hidden corners out, as the command line does. The expand button on a camera shows it alone.
+After a dataset has been generated in **Simulate**, a camera can show the rendered **dataset
+image** at a capture instead of the live view.
 
-## Calibrate
+## Simulate
 
-Generate a dataset of the open cell, calibrate it, and compare the result with the truth. This
-needs the desktop app; in a browser the workspace [previews the observations](#in-a-browser).
+**Simulate** combines **Active 3D Scene** (synthetic dataset rendering and closed-loop calibration)
+and **Real Dataset & Replay** (real/private datasets, exports, and photometric cell replays).
 
 ### Generate a dataset
+
+Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell
+(desktop app; in a browser the workspace [previews the observations](#in-a-browser)):
 
 | Setting | Meaning |
 |---|---|
@@ -325,8 +342,8 @@ pixels. A new run starts from an empty dataset. The files are described in
 
 ### Calibrate and compare
 
-Once a dataset exists, **Calibrate** calibrates it natively, as
-[`etendue calibrate`](cli.md#calibrate) does, and compares every result with the ground truth.
+Under **Active 3D Scene**, step **2. Detect & Calibrate** calibrates the dataset natively, as
+[`etendue calibrate`](cli.md#calibrate) does, and compares every result with the truth.
 [Calibration](calibration.md) explains the problems, the noise and the report in full.
 
 - **Observations**: **Exact** (the ground truth's pixels), **With noise** (pixel σ, outliers and
@@ -399,16 +416,21 @@ capture, the shown run's residuals (see **Per view** above) or, with **Observati
 calibration with the form's settings observes: a dot for each observed point (an outlier larger,
 in red) and a cross for the truth, so a cross without a dot was dropped.
 
-## Real
+### Real Dataset & Replay
 
-A real calibration against its **twin**: the same cell, robot poses and seen points, simulated
-(see [`etendue real twin`](cli.md#real-twin)). Where the two differ, the models do not describe
-the cell. This needs the desktop app, and no open cell.
+Switch the source toggle in **Simulate** to **Real Dataset & Replay** to inspect a real calibration
+against its **twin** or preview a photometric replay (see [`etendue real twin`](cli.md#real-twin)
+and [Replaying a real calibration](replay.md)).
 
-**The dataset** is a calibration-rs dataset (its `dataset.toml`: images, robot poses, the
-target). Choose it by its id in `local/datasets.toml` beside the app's data (calibration-rs's
-public `kuka_1` and `DS8` once fetched, see [`real calibrate`](cli.md#real-calibrate)), or pick
-its folder with **Folder…**. Then:
+**Importing private datasets, exports, and scenes.** In the desktop app, click **Import…** (or
+**Import Dataset / Scene…**, also under **File › Import…**) to register:
+- a calibration-rs `dataset.toml` (images, robot poses, target),
+- a calibration-rs `calibration.json` export (`vcal run` output), or
+- a standalone `scene.json` (plus optional `scenario.json`).
+
+Imported entries persist across launches in the app drawer, alongside datasets listed in
+`local/datasets.toml` (`kuka_1`, `DS8`) or picked via **Folder…**. Toggle **Preview 3D Rig** to
+inspect the reconstructed rig, target, station geometry, and motion poses in the 3-D viewport. Then:
 - **Calibrate**: etendue calibrates it with calibration-rs's dataset runner, as
   `etendue real calibrate` does; or
 - **calibration-rs export**: **Choose export…** picks calibration-rs's export of a calibration of
@@ -446,13 +468,13 @@ candidate poses, which a dataset does not have.
 ## In a browser
 
 A build from source runs in a browser ([Installation](installation.md#in-a-browser)). There:
-- the Optics, Rigs, Setup, Motion and Images workspaces work as in the app;
+- **Library** (`Components`, `Head Designer`, `Rig Designer`, `Stations & Robots`) and **Scene**
+  (**Camera Views** and **Motion** docks) work as in the app;
 - files are opened with **Open files…** or by dropping them, and saved with **Download scene**;
 - projects open in browsers that can open folders (Chrome, Edge);
-- the Calibrate workspace previews the observations: choose **Exact** or **With noise**, set the
-  noise, and step through the captures. It totals the captures, views, points, outliers and
+- **Simulate ▸ Active 3D Scene** previews the observations: choose **Exact** or **With noise**, set
+  the noise, and step through the captures. It totals the captures, views, points, outliers and
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
-- **Check _project_…** and **Motion to a folder** are the desktop app's; the per-file exports
-  of the File menu work in a browser too;
-- the Real workspace is the desktop app's alone.
+- **Check _project_…**, **Motion to a folder**, and **Real Dataset & Replay** (persistent dataset
+  import and twinning) are the desktop app's; per-file exports in the File menu work in a browser.

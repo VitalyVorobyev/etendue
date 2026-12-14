@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etendue_core::radiometry::annulus::annulus_radiance;
+use etendue_core::radiometry::annulus::{annulus_radiance, indirect_annular_radiance};
 use etendue_scene::{BakedScenario, LightShape, SceneSpec};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
@@ -252,6 +252,15 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
                     inner_radius_m,
                     outer_radius_m,
                 } => Some(annulus_radiance(l.power_w, inner_radius_m, outer_radius_m)),
+                LightShape::IndirectAnnular {
+                    inner_radius_m,
+                    outer_radius_m,
+                    ..
+                } => Some(indirect_annular_radiance(
+                    l.power_w,
+                    inner_radius_m,
+                    outer_radius_m,
+                )),
                 _ => None,
             },
         })

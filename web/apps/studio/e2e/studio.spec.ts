@@ -40,8 +40,8 @@ test("a camera's world pose matches the CLI bake at a capture", async ({ page })
   await expect(world).toContainText(`t = ${baked.samples[k]!.t.toFixed(2)} s`);
   for (const v of [x, y, z]) await expect(world).toContainText(v!);
 
-  // The Images workspace shows what every camera sees.
-  await page.getByRole("radio", { name: "Images" }).click();
+  // The Camera Views dock shows what every camera sees.
+  await page.getByRole("button", { name: "Camera Views" }).click();
   // The board is in view at every capture of this scenario.
   await expect(page.getByTestId("camera-view-cam_left")).toHaveAttribute("data-visible", "1");
   // …and rendered through the camera's remap LUT, at the camera's resolution.
@@ -158,13 +158,14 @@ test("an edit rebakes in place and undoes", async ({ page }) => {
   const position = page.getByText(/^\d+\/\d+$/);
   const before = await position.textContent();
   await page.getByRole("treeitem", { name: /cam_left/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   const width = page.getByRole("spinbutton", { name: "width" });
   await width.fill("640");
   await width.press("Enter");
   await expect(page.getByTestId("dirty")).toBeVisible();
   // The playhead stays where it was: an edit is not a new document.
   await expect(position).toHaveText(before!);
-  await page.getByRole("radio", { name: "Images" }).click();
+  await page.getByRole("button", { name: "Camera Views" }).click();
   await expect(page.getByRole("img", { name: "cam_left rendered image" })).toHaveAttribute("width", "640");
 
   await page.getByRole("button", { name: "Undo edit cam_left" }).click();
@@ -175,6 +176,7 @@ test("an edit rebakes in place and undoes", async ({ page }) => {
 
 async function editWidth(page: Page) {
   await page.getByRole("treeitem", { name: /cam_left/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   const width = page.getByRole("spinbutton", { name: "width" });
   await width.fill("640");
   await width.press("Enter");
@@ -186,10 +188,11 @@ test("unsaved changes stay until discarded, and undo acts only where the cell sh
   await editWidth(page);
 
   // Out of the cell's sight, Undo is absent and its shortcut does nothing.
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
-  await page.getByRole("radio", { name: "Setup" }).click();
+  await page.getByRole("radio", { name: "Scene", exact: true }).click();
   await expect(page.getByTestId("dirty")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo edit cam_left" })).toBeEnabled();
 
@@ -253,9 +256,9 @@ test("the scene downloads in a browser", async ({ page }) => {
   await expect.poll(() => downloads).toEqual(["scene.json", "scenario.json"]);
 });
 
-test("the Motion workspace lists the program and seeks to captures", async ({ page }) => {
+test("the Motion dock lists the program and seeks to captures", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Motion" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   const steps = page.getByTestId("step-list");
   await expect(steps.getByRole("listitem")).toHaveCount(20);
   const baked = JSON.parse(readFileSync(BAKED, "utf8")) as Baked;
@@ -332,6 +335,7 @@ test("the robot library compares robots, adds one and replaces it", async ({ pag
 test("the rig builder lays out a six-camera ring with a laser per camera", async ({ page }) => {
   await loaded(page);
   await page.getByRole("treeitem", { name: /^rig/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   await page.getByRole("button", { name: "Lay out cameras" }).click();
   // The rig's two cameras become a layout of two.
   await expect(page.getByRole("treeitem", { name: /rig_cam1/ })).toBeVisible();
@@ -340,7 +344,7 @@ test("the rig builder lays out a six-camera ring with a laser per camera", async
   await expect(page.getByRole("treeitem", { name: /rig_cam5/ })).toBeVisible();
   await page.getByRole("switch", { name: /One laser per camera/ }).click();
   await expect(page.getByRole("treeitem", { name: /rig_laser5/ })).toBeVisible();
-  await page.getByRole("radio", { name: "Images" }).click();
+  await page.getByRole("button", { name: "Camera Views" }).click();
   await expect(page.getByTestId("camera-grid").getByRole("region")).toHaveCount(6);
   // Each change is its own undo step.
   await page.getByRole("button", { name: "Undo set rig lasers" }).click();
@@ -352,6 +356,7 @@ test("the rig builder lays out a six-camera ring with a laser per camera", async
 test("a target becomes a PuzzlePole, drawn and seen as a cylinder", async ({ page }) => {
   await loaded(page);
   await page.getByRole("treeitem", { name: /^board/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   await page.getByRole("combobox", { name: "Target kind" }).click();
   await page.getByRole("option", { name: "PuzzleBoard" }).click();
   await expect(page.getByRole("spinbutton", { name: "origin row" })).toBeVisible();
@@ -371,6 +376,7 @@ test("a target becomes a PuzzlePole, drawn and seen as a cylinder", async ({ pag
 test("a target gets surface optics and a cover, and a light table joins the scene", async ({ page }) => {
   await loaded(page);
   await page.getByRole("treeitem", { name: /^board/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   await page.getByRole("switch", { name: /Surface optics/ }).click();
   await expect(page.getByRole("spinbutton", { name: /White reflectance/ })).toBeVisible();
   await page.getByRole("switch", { name: /Cover/ }).click();
@@ -382,8 +388,9 @@ test("a target gets surface optics and a cover, and a light table joins the scen
   await expect(page.getByRole("spinbutton", { name: /Anti-glare lobe/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add to the scene" }).click();
-  await page.getByRole("menuitem", { name: /Light table/ }).click();
+  await page.getByRole("menuitem", { name: /Flat light table/ }).click();
   await expect(page.getByRole("treeitem", { name: /^light_table/ })).toBeVisible();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
   const inspector = page.getByTestId("inspector");
   await expect(inspector).toContainText("annulus 125–350 mm");
   await expect(page.getByRole("slider", { name: "outer" })).toBeVisible();
@@ -392,7 +399,7 @@ test("a target gets surface optics and a cover, and a light table joins the scen
 test("the sphere generator previews candidates and applies the kept ones", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Motion" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   await page.getByRole("radio", { name: "Generate poses" }).click();
   const summary = page.getByTestId("generator-summary");
   await expect(summary).toContainText("48 candidates");
@@ -416,7 +423,7 @@ test("the sphere generator previews candidates and applies the kept ones", async
 test("Suggest poses picks a budget by the predicted system σ, below the grid's", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Motion" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   await page.getByRole("radio", { name: "Generate poses" }).click();
   const suggest = page.getByTestId("suggest-poses");
   await expect(suggest.getByRole("figure")).toBeVisible();
@@ -431,11 +438,11 @@ test("Suggest poses picks a budget by the predicted system σ, below the grid's"
   await expect(page.getByRole("button", { name: "Undo generate poses" })).toBeEnabled();
 });
 
-test("the Images workspace marks the corners the arm hides (P22a)", async ({ page }) => {
+test("the Camera Views dock marks the corners the arm hides (P22a)", async ({ page }) => {
   // The robot meshes are git-ignored (tools/robot-assets/build.py); CI does not build them.
   test.skip(!existsSync(`${ROOT}/assets/robots/ur5e/meshes/wrist_3_link.glb`), "robot meshes not built");
   await loaded(page);
-  await page.getByRole("radio", { name: "Images" }).click();
+  await page.getByRole("button", { name: "Camera Views" }).click();
   const view = page.getByTestId("camera-view-cam_left");
   // cap_001: the whole board in view; cap_004: the arm hides most of it (`etendue gt`: 40 of 43).
   await page
@@ -453,16 +460,17 @@ test("the Images workspace marks the corners the arm hides (P22a)", async ({ pag
 test("each camera of a laser ring shows its own laser's stripe", async ({ page }) => {
   await page.goto("/?example=rig3_laser_ur5e");
   await expect(page.getByRole("treeitem", { name: /rig_cam0/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Images" }).click();
+  await page.getByRole("button", { name: "Camera Views" }).click();
   for (const camera of ["rig_cam0", "rig_cam1", "rig_cam2"]) {
     // One stripe: its own laser's, not the other two.
     await expect(page.getByTestId(`camera-view-${camera}`)).toHaveAttribute("data-stripes", "1");
   }
 });
 
-test("the Optics workspace designs a laser head: Scheimpflug, handles, optimiser", async ({ page }) => {
+test("the Head Designer inside Library designs a laser head: Scheimpflug, handles, optimiser", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Optics" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Head Designer" }).click();
   const section = page.getByTestId("section-view");
   await expect(section).toBeVisible();
   const figures = page.getByTestId("optics-readouts");
@@ -532,16 +540,19 @@ test("the Optics workspace designs a laser head: Scheimpflug, handles, optimiser
 
   // Placed in the cell: a physical camera with the laser on its body, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
-  await expect(page.getByRole("radio", { name: "Setup" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Scene", exact: true })).toBeChecked();
   await expect(page.getByRole("treeitem", { name: /head_cam/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /head_laser/ })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Id" })).toHaveValue("head_cam");
   await expect(page.getByRole("button", { name: "Undo place Laser head" })).toBeEnabled();
 });
 
-test("the Rigs workspace lays out a stereo pair and a ring of heads, and places them", async ({ page }) => {
+test("the Rig Designer inside Library lays out a stereo pair and a ring of heads, and places them", async ({
+  page,
+}) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Rigs" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page.getByRole("radio", { name: "Rig Designer" }).click();
   await expect(page.getByTestId("rig-view")).toBeVisible();
   const figures = page.getByTestId("rig-readouts");
   await expect(figures).toContainText("2 cameras");
@@ -573,15 +584,15 @@ test("the Rigs workspace lays out a stereo pair and a ring of heads, and places 
 
   // Placed in the cell: a rig frame with its expanded cameras and lasers, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
-  await expect(page.getByRole("radio", { name: "Setup" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Scene", exact: true })).toBeChecked();
   await expect(page.getByRole("treeitem", { name: /stereo_pair_cam2/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /stereo_pair_laser2/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo place Stereo pair" })).toBeEnabled();
 });
 
-test("the Motion workspace jogs a robot and teaches its pose", async ({ page }) => {
+test("the Motion dock jogs a robot and teaches its pose", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Motion" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   const steps = page.getByTestId("step-list").locator(":scope > li");
   const before = await steps.count();
   await page.getByRole("radio", { name: "Jog" }).click();
@@ -626,7 +637,7 @@ test("the Motion workspace jogs a robot and teaches its pose", async ({ page }) 
 
 test("the Library workspace in a browser: built-ins read-only, a bank to choose, filters", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Library" }).click();
+  await page.getByRole("radio", { name: "Library", exact: true }).click();
   await expect(page.getByTestId("library-layers")).toContainText("Choose a bank folder first");
   const list = page.getByTestId("library-list");
   await expect(list.locator('[data-layer="project"]')).toHaveCount(0);
@@ -642,7 +653,8 @@ test("the Library workspace in a browser: built-ins read-only, a bank to choose,
   await list.getByTestId("library-row").click();
   const detail = page.getByTestId("library-detail");
   await expect(detail.getByText("Built-in items are read-only")).toBeVisible();
-  await expect(detail.getByRole("textbox", { name: "JSON" })).toHaveValue(/"square_size_m": 0.025/);
   await expect(detail.getByRole("button", { name: "Use in project" })).toBeDisabled();
   await expect(detail.getByRole("button", { name: "Duplicate…" })).toBeDisabled();
+  await detail.getByText("Raw JSON").click();
+  await expect(detail.getByRole("textbox", { name: "JSON" })).toHaveValue(/"square_size_m": 0.025/);
 });

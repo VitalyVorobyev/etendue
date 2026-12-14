@@ -7,7 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
+
+- **Textured 3-D workcell & PBR robot meshes**: `etendue studio` renders a textured lab bench and
+  surface materials (`materials="source"` PBR URDF/OBJ materials) alongside animated robot paths
+  and memoized viewport updates.
+- **405 nm `indirect_annular` station & multi-sector replay** (`calib-light` parity): `LightKind`
+  adds `indirect_annular` (`bowl_with_side_wall`: concave PTFE reflector bowl, vertical outer
+  side wall, inner matte-black baffle collar, and 16-sector `sector_weights` for 2-shot
+  complementary dark-field illumination) plus `direct_ring` in both scene geometry and
+  photometric cell schemas.
+- **Redesigned 3-workspace Studio UI (`Library`, `Scene`, `Simulate`)**:
+  - **Library** organises `Components`, `Head Designer`, `Rig Designer`, and `Stations & Robots`,
+    replacing raw JSON blobs with visual target/optics/head/rig editors and **Add to scene**.
+  - **Scene** separates live dynamic controls (poses, joints, target cover state, station sector
+    shots) from collapsed **Hardware specs**, with bottom **Camera Views** and **Motion** docks.
+  - **Simulate** unifies **Active 3D Scene** generation/calibration with **Real Dataset & Replay**,
+    including persistent desktop **Import…** (`dataset.toml`, `calibration.json`, `scene.json`)
+    and **Preview 3D Rig**.
 
 - **`etendue real blur`** (P25b): a real camera's blur, fitted from its calibration run. From the
   blur calibration-rs's detectors measured at every feature (`PointBlur`) and the calibration's
