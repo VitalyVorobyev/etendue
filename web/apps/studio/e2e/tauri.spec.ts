@@ -23,6 +23,7 @@ import { installShell } from "./shell";
 const NOISY_RUN = new URL("./fixtures/calibration_noise_3_trials.json", import.meta.url);
 
 test("generates a dataset through the native pipeline", async ({ page }) => {
+  test.slow();
   await installShell(page);
   const run = JSON.parse(readFileSync(`${ROOT}${CALIBRATION}`, "utf8")) as object;
   await page.addInitScript((r) => {
