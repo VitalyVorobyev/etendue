@@ -208,6 +208,14 @@ the crate's.
 - **A new crate in the feature matrix and the layering rules** (CLAUDE.md, `check-layering`, CI).
 - **Image blur is not here.** Applying a per-pixel PSF to images (P25b) is rendering, and belongs
   to `etendue-synth`; the crate gives its kernel's moments.
+- **One stated exception: `etendue real blur`'s free plane** (`etendue-cli`
+  `real/blur/plane.rs`, P25b). To test a lens model's plane of best focus, the blur fit also fits a
+  plane free of any lens: `σ² = σ₀² + 1/12 + (κ g |1/z − 1/z_plane|)²`, five parameters, `z_plane`
+  where the ray meets the plane. It is a measurement model, not the lens's: it has no pupil, no
+  focal length and no tilt, and is meant to disagree with this crate's footprint where the lens
+  model is wrong. Putting it here would add a public law that no lens obeys exactly to a crate
+  whose API is kept small for consumers outside etendue; it stays with the one command that fits
+  it, which uses this crate for every lens quantity it reports.
 
 ## Alternatives considered
 

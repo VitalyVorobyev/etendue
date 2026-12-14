@@ -1,0 +1,580 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BlurReport",
+  "description": "A run's blur.",
+  "type": "object",
+  "properties": {
+    "blur_shifts": {
+      "description": "Whether the calibration's blur shifts are applied where detections meet projections.",
+      "type": "boolean",
+      "default": false
+    },
+    "cameras": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CameraBlurFit"
+      }
+    },
+    "corrections": {
+      "description": "The calibration's robot-pose corrections, if it refined the poses.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Corrections"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cover": {
+      "description": "The cover the calibration states and the board is seen through (thickness m, refractive\nindex), if any.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "format": "double"
+      },
+      "maxItems": 2,
+      "minItems": 2
+    },
+    "dataset": {
+      "description": "The dataset's id, else its manifest's file name.",
+      "type": "string"
+    },
+    "f_number": {
+      "description": "The f-number the defocus is computed at: the ratio is fitted against it.",
+      "type": "number",
+      "format": "double"
+    },
+    "geometry": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GeometryCheck"
+      }
+    },
+    "loss_px": {
+      "description": "The soft-L1 scale of the fit (px).",
+      "type": "number",
+      "format": "double"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "pixel_pitch_m": {
+      "type": "number",
+      "format": "double"
+    },
+    "render_ratio": {
+      "description": "The ratio the replay's own detector is taken to have on the replay's discs: the written\ncell renders each camera at the f-number that, under this ratio, gives the fitted\n`k · aperture`.",
+      "type": "number",
+      "format": "double"
+    },
+    "undetermined": {
+      "description": "The cameras without a fit (too few features, or no optics that fit them), which the\nwritten cell leaves at its defaults.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UndeterminedCamera"
+      }
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "views": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "wavelength_nm": {
+      "type": "number",
+      "format": "double"
+    },
+    "without_blur": {
+      "description": "Features detected without a blur (not fitted).",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "version",
+    "dataset",
+    "views",
+    "f_number",
+    "pixel_pitch_m",
+    "wavelength_nm",
+    "loss_px",
+    "render_ratio",
+    "without_blur",
+    "geometry",
+    "cameras",
+    "notes"
+  ],
+  "$defs": {
+    "CameraBlurFit": {
+      "description": "One camera's fit.",
+      "type": "object",
+      "properties": {
+        "airy_sigma_px": {
+          "description": "Diffraction's σ (px) at the f-number.",
+          "type": "number",
+          "format": "double"
+        },
+        "bands": {
+          "description": "The residuals and the band-alone ratio over the fit's σ.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SigmaBand"
+          }
+        },
+        "calibrated_tilt": {
+          "description": "The fit at the calibrated tilt (the azimuth not fitted): its RMS (px) and explained\nvariance.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "camera": {
+          "type": "string"
+        },
+        "converged": {
+          "description": "Whether every search of the fit met its tolerance (else it stopped at its iteration cap,\nand the values are where it stopped).",
+          "type": "boolean",
+          "default": true
+        },
+        "correlation": {
+          "description": "The correlation matrix of the parameters (`m_p`, focus, ratio, floor, and the azimuth if\nfitted), from the Gauss–Newton covariance.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        },
+        "defocus_identified": {
+          "description": "Whether the run identifies the defocus: the fit explains at least\n30 % of the variance and determines its parameters\n(`m_p`, focus and ratio each with a standard error under half its value, the floor under\nhalf a pixel). If not, the camera is in focus over the run, and the cell gives it the floor\nalone.",
+          "type": "boolean"
+        },
+        "detector_ratio": {
+          "description": "The detector's σ per model σ on the defocus term, at [`BlurReport::f_number`].",
+          "$ref": "#/$defs/Estimate"
+        },
+        "explained": {
+          "type": "number",
+          "format": "double"
+        },
+        "features": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "floor_only": {
+          "description": "The model without defocus (a floor alone): its floor, RMS and variance explained.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "floor_sigma_px": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "focus_m": {
+          "description": "The focus distance from the image-plane datum (m).",
+          "$ref": "#/$defs/Estimate"
+        },
+        "focus_plane": {
+          "description": "The fitted lens's plane of best focus.",
+          "$ref": "#/$defs/FocusPlaneFit"
+        },
+        "free_plane": {
+          "description": "The plane the measurements put, free of the lens model.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FreePlane"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "halves": {
+          "description": "The fit of the even views and of the odd ones (`m_p`, focus m, ratio, floor px, azimuth °,\n0 when not fitted), each started from the full fit.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 5,
+            "minItems": 5
+          }
+        },
+        "plane_angle_deg": {
+          "description": "The angle between the two (degrees).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pupil_magnification": {
+          "$ref": "#/$defs/Estimate"
+        },
+        "render": {
+          "description": "What the written cell renders: the f-number, the floor σ (px) that keeps the Gaussian part,\nand the ratio.",
+          "$ref": "#/$defs/RenderBlur"
+        },
+        "rms_px": {
+          "description": "RMS and robust σ (1.4826 MAD) of `σ_model − σ_measured` (px), and the variance explained.",
+          "type": "number",
+          "format": "double"
+        },
+        "robust_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "sigma_px": {
+          "description": "The measured σ (px): 5th percentile, median, 95th percentile.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "tilt_azimuth_deg": {
+          "description": "The azimuth the physical tilt is turned by beyond the calibrated tilt's (degrees), if\nfitted.\n\nWith the calibrated projection held, the pupil magnification and this azimuth are\neffective parameters of the plane of best focus, not the lens's: the projection does not\nsee them, only the blur does. The ratio and the f-number are exactly degenerate (only\ntheir product enters), and the ratio trades against the pupil magnification.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Estimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "camera",
+        "features",
+        "sigma_px",
+        "pupil_magnification",
+        "focus_m",
+        "detector_ratio",
+        "floor_sigma_px",
+        "airy_sigma_px",
+        "rms_px",
+        "robust_px",
+        "explained",
+        "floor_only",
+        "calibrated_tilt",
+        "bands",
+        "halves",
+        "focus_plane",
+        "defocus_identified",
+        "render"
+      ]
+    },
+    "Corrections": {
+      "description": "The robot-pose corrections of a run.",
+      "type": "object",
+      "properties": {
+        "export_mismatch": {
+          "description": "The largest difference between the corrected chain's view poses and the ones the export\nstates (rotation in degrees, translation in mm), where it states them.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "rotation_deg": {
+          "description": "Median and largest rotation (degrees).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "translation_mm": {
+          "description": "Median and largest translation (mm).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "views": {
+          "description": "Views corrected.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "views",
+        "rotation_deg",
+        "translation_mm"
+      ]
+    },
+    "Estimate": {
+      "description": "A value and its standard errors.",
+      "type": "object",
+      "properties": {
+        "cluster_sigma": {
+          "description": "Its view-clustered standard error, a jackknife over the views (module docs), if computed.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "sigma": {
+          "description": "Its Gauss–Newton standard error on the inliers, `s² (JᵀJ)⁻¹`, if the fit determines it: the\nfeatures taken as independent, no correction for the robust loss (module docs). A lower\nbound.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "value": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "FocusPlaneFit": {
+      "description": "A lens's plane of best focus in the camera's projection frame.",
+      "type": "object",
+      "properties": {
+        "axis_distance_m": {
+          "description": "Where it crosses the optical axis, from the entrance pupil (m).",
+          "type": "number",
+          "format": "double"
+        },
+        "normal": {
+          "description": "Its unit normal, toward +z.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "tilt_deg": {
+          "description": "The normal's angle to the optical axis (degrees).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "normal",
+        "axis_distance_m",
+        "tilt_deg"
+      ]
+    },
+    "FreePlane": {
+      "description": "A fitted plane of best focus.",
+      "type": "object",
+      "properties": {
+        "axis_distance_m": {
+          "description": "Where it crosses the optical axis, from the entrance pupil (m).",
+          "type": "number",
+          "format": "double"
+        },
+        "explained": {
+          "type": "number",
+          "format": "double"
+        },
+        "floor_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "kappa_px_m": {
+          "description": "`κ` (px · m) and the floor `σ₀` (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "normal": {
+          "description": "Its unit normal in the camera's projection frame, toward +z.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rms_px": {
+          "description": "RMS of `σ_model − σ_measured` (px) and the variance explained.",
+          "type": "number",
+          "format": "double"
+        },
+        "tilt_deg": {
+          "description": "Its tilt from the image plane: the normal's angle to the optical axis (degrees).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "normal",
+        "axis_distance_m",
+        "tilt_deg",
+        "kappa_px_m",
+        "floor_px",
+        "rms_px",
+        "explained"
+      ]
+    },
+    "GeometryCheck": {
+      "description": "How well the calibration's view poses put the board on the detections, per camera: the median\ndistance (px) from a detection to its point's projection, through the calibration's corrected\nrobot poses and through the recorded ones.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "detections": {
+          "description": "Detections compared.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "median_px_corrected": {
+          "description": "Median |detected − projected| (px), the views posed as the calibration corrected them.",
+          "type": "number",
+          "format": "double"
+        },
+        "median_px_recorded": {
+          "description": "The same with the recorded robot poses.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "camera",
+        "detections",
+        "median_px_corrected",
+        "median_px_recorded"
+      ]
+    },
+    "RenderBlur": {
+      "description": "One camera's blur in the written cell.",
+      "type": "object",
+      "properties": {
+        "detector_ratio": {
+          "type": "number",
+          "format": "double"
+        },
+        "f_number": {
+          "type": "number",
+          "format": "double"
+        },
+        "floor_sigma_px": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "f_number",
+        "floor_sigma_px",
+        "detector_ratio"
+      ]
+    },
+    "SigmaBand": {
+      "description": "One band of the fit's σ.",
+      "type": "object",
+      "properties": {
+        "features": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "local_ratio": {
+          "description": "The ratio that fits this band alone, the rest of the fit held.",
+          "type": "number",
+          "format": "double"
+        },
+        "mean_residual_px": {
+          "description": "Mean and RMS of `σ_model − σ_measured` (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "rms_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "sigma_px": {
+          "description": "The band of the fit's σ (px), `[low, high)`.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "required": [
+        "sigma_px",
+        "features",
+        "mean_residual_px",
+        "rms_px",
+        "local_ratio"
+      ]
+    },
+    "UndeterminedCamera": {
+      "description": "A camera the fit cannot determine.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "features": {
+          "description": "Its features with a blur.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "camera",
+        "features",
+        "reason"
+      ]
+    }
+  }
+}

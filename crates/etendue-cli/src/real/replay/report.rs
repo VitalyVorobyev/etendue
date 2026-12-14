@@ -60,6 +60,20 @@ pub enum CoverModel {
     Estimate,
 }
 
+/// The robot poses a replay poses its views by (`--robot-poses`).
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RobotPoses {
+    /// The poses the robot recorded (the dataset's).
+    #[default]
+    Recorded,
+    /// The poses as the real calibration corrected them (calibration-rs refines each view's
+    /// robot pose): the poses its hand-eye and target pose were found with.
+    Corrected,
+}
+
 /// `replay_report.json`.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -73,6 +87,9 @@ pub struct ReplayReport {
     pub workflow: Workflow,
     /// The views the real calibration took, each replayed.
     pub views: usize,
+    /// The robot poses the views are posed by.
+    #[serde(default)]
+    pub robot_poses: RobotPoses,
     /// The cell as given.
     pub cell: PhotometricCell,
     /// The cover the replay's calibration modelled.
@@ -93,6 +110,11 @@ pub struct ReplayReport {
     pub calibration_error: Option<String>,
     /// The real run's own residuals.
     pub real: ResidualStats,
+    /// The replay's blur and detections against the real run's (gate G25.5), when the real run
+    /// measured its blur: read against the replay's truth, whether or not its calibration
+    /// succeeded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blur: Option<crate::real::BlurComparison>,
     /// Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closure: Option<Closure>,

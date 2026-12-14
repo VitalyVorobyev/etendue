@@ -15,9 +15,9 @@ use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
 use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::TargetSpec;
 
-use super::cell::{BASE, TCP, replay_scene};
+use super::cell::{BASE, RIG, TABLE, TCP, replay_scene, station_se3_rig};
 use super::document::{LightTable, Noise, Placement, PlacementFrame};
-use super::poses::bake;
+use super::poses::{bake, pose_at};
 use super::report::{
     Closure, CoverModel, ReplayCalibration, ResidualStats, handeye_errors, invariant_handeye,
 };
@@ -212,6 +212,51 @@ fn the_ground_truth_is_the_calibrations_projection_for_every_kind() {
     ] {
         closure(&board, false);
         closure(&board, true);
+    }
+}
+
+#[test]
+fn auto_puts_an_eye_in_hand_rigs_table_at_its_station() {
+    let cams = cameras();
+    let target = replay_target(&TargetSpec::chessboard(6, 9, 0.01)).unwrap();
+    let poses = robot_poses();
+    let handeye = GtHandeye::EyeInHand {
+        robot: "real".into(),
+        tcp_link: TCP.into(),
+        gripper_se3_rig: pose(0.05, 0.02, -0.3, [0.01, 0.02, 0.15]),
+        base_se3_target: pose(0.0, 0.0, 0.0, [0.6, -0.1, 0.0]),
+    };
+    let table = LightTable {
+        inner_radius_m: 0.125,
+        outer_radius_m: 0.35,
+        power_w: 1.0,
+        placement: Placement::default(),
+    };
+    let surface: SurfaceSpec = serde_json::from_value(serde_json::json!({
+        "white_reflectance": 0.8, "black_reflectance": 0.04
+    }))
+    .unwrap();
+    let built = replay_scene(
+        &cams,
+        Some(&handeye),
+        &target,
+        &target,
+        &surface,
+        &table,
+        &poses[0],
+    )
+    .unwrap();
+    assert!(built.station);
+    let light = &built.scene.lights[0];
+    assert_eq!(light.parent, etendue_scene::FrameRef::from(RIG));
+    assert_eq!(light.parent_se3_self, station_se3_rig(&cams).inverse());
+    // The world is the base: the station rides on the rig, the table stays under the cameras.
+    let baked = bake(&built.scene, &poses).unwrap();
+    for k in 0..poses.len() {
+        let table = pose_at(&baked, TABLE, k).unwrap();
+        let rig = pose_at(&baked, RIG, k).unwrap();
+        let station = rig * station_se3_rig(&cams).inverse();
+        assert!((table.to_homogeneous() - station.to_homogeneous()).norm() < 1e-12);
     }
 }
 

@@ -455,8 +455,47 @@ workspaces (etendue, calib-light, calibration-rs, vision-guidance):
   tables for the boards within 0.6 % RMS up to 5°, not wired in;
   [record](../measurements/g25_2_blur_operator.md)). **G25.4 pass** (Cycles' depth of field, σ
   within 0.58 %, a systematic excess; [record](../measurements/g25_4_cycles_dof.md)); **G25.6
-  pass** (|c| ≤ 0.014; [record](../measurements/g25_6_blur_shift.md)). PR 2 (`etendue real blur`, G25.5, eye-in-hand
-  `placement: auto`) waits for review.
+  pass** (|c| ≤ 0.014; [record](../measurements/g25_6_blur_shift.md)). PR 2 (`p25b/real-blur`, in review): `etendue real blur`
+  fits each camera's pupil magnification, focus, tilt azimuth, one detector ratio and the floor from
+  a real run's measured blur. `real replay --robot-poses corrected` uses the calibration's corrected
+  robot poses (the 14 px twin offset). `placement: auto` now places an eye-in-hand rig's table at
+  its station. The G25.5 comparison reads a replay against its truth.
+  **G25.5 fails** on the six-camera rig ([record](../measurements/g25_5_real_blur.md)):
+  - plain dataset, four replay arms (first render; no specular; the calibration's cover; recorded
+    poses): every arm fails. Median σ fails on 1–2 cameras (−7 to −12 %), counts on 4–6 cameras
+    (to −91 %), maps on all (per view least 0, pooled 0.25–0.88); per-feature 0.10–0.20 px at the
+    corrected poses passes at 0.2 px and fails at 0.15 px on 3–4 cameras (0.10–0.28 px at the
+    recorded poses). The detector anchors no grid in 58–65 of 114 blurred replay images (18 real);
+    the cover arm loses the most.
+  - coded dataset: σ median −2.1 to +3.7 %, counts −1 to −5 % pass; per-feature 0.21–0.27 px and
+    maps (per view 0.52–0.86, pooled 0.83–0.85) fail.
+  - focus plane: with the azimuth free, agreement by construction (not tested); at the calibrated
+    tilt the lens model's plane is 2.8–13.3° from the free plane on every camera: fails.
+  - in-focus rigs: the three-camera rig's median σ +5.1 to +6.2 % fails on all three cameras, and
+    its map correlation (pooled 0.82–0.91) on 2 of 3; `kuka_1` passes.
+
+  The detector ratio differs between the two patterns: under shared optics the coded k is higher
+  by +0.027 to +0.133 per camera (1.9–5.8 view-clustered standard errors). At equal σ cameras 1–3
+  need the same k on both, cameras 4 and 5 do not.
+  - **Open items from P25b PR 2:**
+    - The plain board's lost views (cameras 0, 1, 4, 5): not specular light, not the cover, not
+      the origin dots' contrast. Where only the replay loses a view its dots appear 13–16 % wider
+      than the real ones, and at equal dot contrast or width the real images still anchor far more
+      often. The sharp replay loses the same 8 views on cameras 1 and 4 with every ring rejected.
+      Not settled; nothing filed upstream until it is.
+    - The real images are lit by a light tied to each camera (3.3–4.1× brighter toward the bottom
+      of every image); the cell's annulus lights them evenly. Not modelled.
+    - One k per camera does not hold across patterns on cameras 4 and 5. Above 4 px the model
+      under-predicts the real σ by 0.13–0.30 px, against 0.04–0.09 px for the detector on the
+      model's images. The tilt azimuth turn of 3–14° is not explained.
+    - The replay's detector ratio on its renders differs from the assumed one (plain 1.106–1.122
+      against 1.138, coded 1.211–1.221 against 1.147); the fitted floor holds the detector's own
+      minimum, which the replay adds again.
+    - A covered blurred replay takes its blur depth from the cover's top face, 1 mm nearer than the
+      image the lens sees.
+    - calibration-rs should export the corrected robot poses (its export states the per-view
+      deltas only) or its `se3_exp`: etendue applies the deltas with a mirror of the crate-private
+      function (`real/twin/robot.rs`).
   - **Open items from P25b PR 1:**
     - G25.2's detector criteria restated by the owner (2026-12-13, after the measurements; the
       gate table above, the original text in the record) and re-measured on calibration-rs 1.2.0:
@@ -493,9 +532,9 @@ record).**
 | G25.2 | Production blur vs pupil-sampling reference on a ring grid | image difference 0.5 % of contrast (the whole frame, at 4×), unchanged; per case, over the features stable on the reference (neither unstable nor marginal): (a) the centre differences' common shift (the translation of an affine fit) ≤ 0.005 px, (b) their residual RMS after the fit ≤ 0.01 px, (c) identical detection sets, (d) detector σ within 5 % (median); a case with nothing stable to judge is reported, not counted; *first restated* (b) ≤ 1.5 × the detector's noise floor, (d) 2 %; *originally* centres 0.005 px per feature, same detection set, σ 2 % | PASS as restated (2026-12-13, calibration-rs 1.2.0, re-judged from the kept run): all 68 judged cases at 4× (worst residual 0.0067 px, worst median σ 3.64 %); 4 coded cases not judged (no stable feature). First restatement: FAIL, 22 of 72. As originally stated: FAIL, 28 of 72 |
 | G25.3 | Detector constant per target kind | ±0.02 | FAIL and open: no constant detector ratio exists; the ratio is fitted per camera from a real run (P25b PR 2) and judged by G25.5 |
 | G25.4 | Untilted Cycles depth of field vs production σ | 3 % | pass |
-| G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px | — |
-| G25.5 | Real focus plane | 2° from the blur-fitted plane | — |
-| G25.5 | Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 | — |
+| G25.5 | Real σ field | per-camera median ±5 %; per-feature RMS 0.15–0.2 px | FAIL (2026-12-13): six-camera plain median −1.0 to −4.7 % on 5 cameras, −11.8 % on one; coded per-feature 0.208–0.271 px; three-camera rig medians +5.1 to +6.2 %. Per-feature plain 0.106–0.189 px: passes read as ≤ 0.2 px, fails 0.15 px on 4 of 6. Every plain replay arm (no specular, cover, recorded poses) fails too |
+| G25.5 | Real focus plane | 2° from the blur-fitted plane | Not tested with the azimuth free (agreement by construction); FAIL at the calibrated tilt (2.8–13.3° on every camera of both datasets); the replay's free plane 0.0–0.1° from the real one |
+| G25.5 | Real detection | per-camera count ±10 %; per-view map correlation ≥ 0.9 | FAIL: six-camera plain counts −2.7 to −90 % (views lost), map r per view least 0, pooled 0.26–0.88; coded counts −1.0 to −4.9 % (pass), map r per view 0.52–0.86, pooled 0.83–0.85; three-camera rig pooled 0.82–0.91. Every plain replay arm fails; 58–65 of 114 blurred plain images anchor no grid (18 real) |
 | G25.6 | Ideal-optics blur shift c | ≤ 0.02 | pass |
 
 **Open, not gated.** The origin of the measured blur shift c (20–60× the ideal-optics value, of

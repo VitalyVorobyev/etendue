@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue real blur`** (P25b): a real camera's blur, fitted from its calibration run. From the
+  blur calibration-rs's detectors measured at every feature (`PointBlur`) and the calibration's
+  geometry, per camera: the pupil magnification and focus distance (the plane of best focus), the
+  azimuth of the physical sensor tilt about the axis, the detector ratio at the stated f-number
+  (only ratio · aperture is identifiable) and the floor; a deterministic Nelder–Mead on a soft-L1
+  loss. The board is seen through the cover the calibration states and with its blur shifts.
+  `blur_report.json` gives each fit with Gauss–Newton and view-clustered (jackknife) standard
+  errors, the parameters' correlation matrix and whether every search converged, residuals over
+  bands of σ (one ratio per camera, or not), even and odd views, a floor-only fit, the plane of
+  best focus the blur puts free of any lens model, and how far detections lie from their
+  projections with the recorded and the corrected robot poses; a camera it cannot fit is listed
+  as undetermined; `cell.json` is the cell with that blur, and with the calibration's cover when
+  the cell has none. A camera in focus over the run gets its floor alone. With
+  `--replay <replay>` a replay of the run is compared with it (gate G25.5), the replay read against
+  its own truth whether or not its calibration succeeded: σ per camera and per matched feature,
+  detections per camera, the detection maps' correlation per view (least, median) and pooled, the
+  free planes, the ratios, the residuals and noise laws (`blur_comparison.json`; a replay's report
+  carries the same as `blur` when the real run measured its blur). A replay cell's per-camera blur
+  takes `tilt_azimuth_deg`.
+- **A replay cell's `blur.margin_px`** (32 by default), and a blur that could reach past the margin
+  is refused before the render rather than after it: the targets exactly, everything behind them
+  at infinity.
+- **`etendue real replay` warns** when the real calibration models a cover and the cell draws none,
+  and its cover-samples note counts a blurred cell's supersampled pixels (`samples · supersample²`
+  per output pixel).
+- **`etendue real replay --robot-poses corrected`**: the views posed by the robot poses as the real
+  calibration corrected them (calibration-rs refines each view's pose), which its hand-eye and
+  target pose were found with; the replay's dataset gets those poses. The report says which
+  (`robot_poses`, recorded by default).
+
 - **Defocus and diffraction blur in synthetic images** (P25b). A photometric document's `blur`
   (per camera: a floor σ, a margin, and optionally optics other than the camera's own, of its
   pixel pitch) blurs that camera's images in linear radiance, after the remap and before the
@@ -177,6 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `ringgrid` and `chess-corners` are pinned to calibration-rs's versions: one calib-targets and
     one projective-grid in both locks, which `cargo xtask check-layering` now enforces, with the
     calib-targets release `features.json` records.
+- A replay cell's `placement: auto` now places the light table at an eye-in-hand rig's station,
+  fixed to the rig (it was refused); the report's station geometry is in the table's frame.
 
 - **Breaking (`etendue-core`, P25a):** the optics moved to `etendue-optics`, which
   `etendue_core::optics` re-exports.

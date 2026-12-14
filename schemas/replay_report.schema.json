@@ -4,6 +4,17 @@
   "description": "`replay_report.json`.",
   "type": "object",
   "properties": {
+    "blur": {
+      "description": "The replay's blur and detections against the real run's (gate G25.5), when the real run\nmeasured its blur: read against the replay's truth, whether or not its calibration\nsucceeded.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BlurComparison"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "calibration": {
       "description": "The replay's calibration against its truth; `None` when it failed.",
       "anyOf": [
@@ -85,6 +96,11 @@
       "description": "The real calibration's workflow, and the replay's (a laser workflow is replayed by its\ntarget images: rig hand-eye).",
       "$ref": "#/$defs/Workflow"
     },
+    "robot_poses": {
+      "description": "The robot poses the views are posed by.",
+      "$ref": "#/$defs/RobotPoses",
+      "default": "recorded"
+    },
     "station": {
       "description": "The station's geometry (`placement: auto`).",
       "anyOf": [
@@ -140,6 +156,34 @@
         "auto"
       ]
     },
+    "BlurComparison": {
+      "description": "A replay's blur against the real run's.",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraComparison"
+          }
+        },
+        "f_number": {
+          "description": "The f-number both runs' ratios are fitted at (the cell's).",
+          "type": "number",
+          "format": "double"
+        },
+        "views_matched": {
+          "description": "Replay views matched to a real view by their robot pose.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "f_number",
+        "views_matched",
+        "cameras"
+      ]
+    },
     "CameraBlurOverride": {
       "description": "One camera's blur values over the cell's.",
       "type": "object",
@@ -186,9 +230,191 @@
             "null"
           ],
           "format": "double"
+        },
+        "tilt_azimuth_deg": {
+          "description": "How far the physical sensor tilt is turned about the optical axis from where the\ncalibrated tilt puts it, degrees ([`turn`]): the plane of best focus turned with it, the\nprojection unchanged. `etendue real blur` fits it; a camera's own only.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false
+    },
+    "CameraComparison": {
+      "description": "One camera's comparison: each pair is `[real, replay]`.",
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "detected": {
+          "description": "Features detected.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "detected_change": {
+          "description": "The replay's count over the real one's, minus one.",
+          "type": "number",
+          "format": "double"
+        },
+        "detector_ratio": {
+          "description": "The detector ratio each run's fit needs at [`BlurComparison::f_number`] (`None` where the\nrun does not determine the camera's defocus).",
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "free_plane_angle_deg": {
+          "description": "The angle between the planes of best focus each run's blur puts free of a lens model\n(`None` unless both runs determine the camera's defocus).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "map_correlation": {
+          "description": "The correlation of the detection maps (a board point detected or not), pooled over the\nviews: every point the real calibration projects inside the image.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "map_correlation_per_view": {
+          "description": "The detection maps' correlation per view, its least and its median over the views that\nhave one: a view where one run detects nothing and the other something counts as 0 (a\nview lost), one where either map is otherwise constant (all or nothing in both, or every\npoint in one) has none.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "map_views": {
+          "description": "The views [`CameraComparison::map_correlation_per_view`] is taken over.",
+          "type": "integer",
+          "format": "uint",
+          "default": 0,
+          "minimum": 0
+        },
+        "matched": {
+          "description": "Features found with a blur in both, matched by view and board point.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "matched_mean_px": {
+          "type": "number",
+          "format": "double"
+        },
+        "matched_rms_px": {
+          "description": "Over the matched features: the RMS and the mean of replay σ − real σ (px).",
+          "type": "number",
+          "format": "double"
+        },
+        "noise_law": {
+          "description": "The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those\nresiduals: a straight line through binned variances. `a` is its intercept, not a variance,\nand is negative where the variance grows faster than linearly in σ² (as a replay's\ndetection error against its truth does: flat at small σ, steeper above).",
+          "type": "array",
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "replay_render_ratio": {
+          "description": "The ratio the replay's detector has on its renders: its fitted ratio times its rendering\nf-number over the cell's.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "residual_rms_px": {
+          "description": "The RMS residual of each (px): the real calibration's reprojection residual, the replay's\ndetection error against its truth.",
+          "type": "array",
+          "default": [
+            null,
+            null
+          ],
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "sigma_median_change": {
+          "description": "The replay's median over the real one's, minus one.",
+          "type": "number",
+          "format": "double"
+        },
+        "sigma_median_px": {
+          "description": "The median measured σ (px).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "view_count_correlation": {
+          "description": "The correlation of the two runs' detection counts across the views (one count per view\nand run), not of their maps.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "views_lost": {
+          "description": "Real views with detections where the replay has none.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "camera",
+        "sigma_median_px",
+        "sigma_median_change",
+        "matched",
+        "matched_rms_px",
+        "matched_mean_px",
+        "detected",
+        "detected_change",
+        "views_lost",
+        "detector_ratio",
+        "noise_law"
+      ]
     },
     "CameraErrors": {
       "description": "One camera's errors (estimate − truth).",
@@ -321,6 +547,13 @@
               "type": "null"
             }
           ]
+        },
+        "margin_px": {
+          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px\n([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 32,
+          "minimum": 0
         },
         "pupil_magnification": {
           "description": "The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).",
@@ -1518,7 +1751,7 @@
       "description": "Where the light table is.",
       "anyOf": [
         {
-          "description": "`\"auto\"`: in the station frame of an eye-to-hand rig, the rig looking up through the\ntable's hole: the cameras' entrance-pupil centroid at the origin, their mean optical axis\nalong +Z, the table in `z = 0` emitting along +Z.",
+          "description": "`\"auto\"`: at the rig's station, the rig looking up through the table's hole: the cameras'\nentrance-pupil centroid at the table's centre, their mean optical axis along its normal.\nUnder an eye-to-hand rig the station is the world; an eye-in-hand rig carries the table\nthere.",
           "$ref": "#/$defs/Auto"
         },
         {
@@ -2186,6 +2419,21 @@
           "description": "A rectangular lattice of `rows × long_row_cols` markers, `pitch_m`\napart along both axes.",
           "type": "string",
           "const": "rect"
+        }
+      ]
+    },
+    "RobotPoses": {
+      "description": "The robot poses a replay poses its views by (`--robot-poses`).",
+      "oneOf": [
+        {
+          "description": "The poses the robot recorded (the dataset's).",
+          "type": "string",
+          "const": "recorded"
+        },
+        {
+          "description": "The poses as the real calibration corrected them (calibration-rs refines each view's\nrobot pose): the poses its hand-eye and target pose were found with.",
+          "type": "string",
+          "const": "corrected"
         }
       ]
     },

@@ -4,10 +4,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::Subcommand;
-use etendue_cli::calibrate::{self, Report, RunOptions};
+use etendue_cli::calibrate::{self, RunOptions};
 use etendue_cli::progress::Control;
 use etendue_cli::real;
 use etendue_synth::observe::ObservationNoise;
+
+mod print;
+
+use print::{print, print_blur, print_blur_comparison, print_replay, print_split_half, print_twin};
 
 /// `etendue real …`.
 #[derive(Subcommand)]
@@ -93,6 +97,40 @@ pub enum RealCommand {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Fit a real run's blur (P25b): from the blur its detector measured at every feature (a ring
+    /// grid always measures it, a chessboard with the manifest's `detector.measure_blur`) and its
+    /// calibration, each camera's pupil magnification and focus (its plane of best focus), its
+    /// detector ratio at the cell's f-number and its blur floor. Writes `blur_report.json` (the
+    /// fit, its residuals over σ, its uncertainty) and `cell.json`: the cell with that blur, which
+    /// `real replay` renders.
+    Blur {
+        /// The real run's folder (`real calibrate`'s, with its `.detections`; the dataset's images
+        /// must still be where it found them).
+        run: PathBuf,
+        /// The photometric cell whose optics the fit uses (pixel pitch, f-number, wavelength).
+        #[arg(long)]
+        cell: PathBuf,
+        /// The output folder: `blur_report.json` and `cell.json`.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// The lens's f-number, if not the cell's `optics.f_number`: the detector ratio is fitted
+        /// against it.
+        #[arg(long)]
+        f_number: Option<f64>,
+        /// The replay's own detector ratio on its discs (by default the board's, gate G25.3): the
+        /// cell renders at the f-number that gives the fitted blur under it.
+        #[arg(long)]
+        render_ratio: Option<f64>,
+        /// Keep the physical tilt where the calibrated tilt puts it (by default its azimuth about
+        /// the axis is fitted too, which turns the plane of best focus).
+        #[arg(long)]
+        fixed_tilt: bool,
+        /// A replay of the run (`real replay`'s output folder): also compare its blur and
+        /// detections, read against its truth, with the run's (gate G25.5) and write
+        /// `blur_comparison.json`. Its calibration need not have succeeded.
+        #[arg(long)]
+        replay: Option<PathBuf>,
+    },
     /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
     /// target pose, robot poses) with a light table, a target surface and a sensor
     /// (`cell.json`), render it photometrically at every recorded pose, write the images as a
@@ -119,6 +157,10 @@ pub enum RealCommand {
         /// cell) or `estimate` its thickness, or `none` (default without one).
         #[arg(long, value_enum)]
         cover_model: Option<real::CoverModel>,
+        /// The robot poses the views are posed by: as `recorded`, or as the real calibration
+        /// `corrected` them (the poses its hand-eye was found with).
+        #[arg(long, value_enum, default_value_t = real::RobotPoses::Recorded)]
+        robot_poses: real::RobotPoses,
         /// Blender executable (default: $ETENDUE_BLENDER, then the platform default).
         #[arg(long)]
         blender: Option<PathBuf>,
@@ -200,6 +242,42 @@ pub fn run(command: RealCommand) -> Result<()> {
             println!("report → {}", output.display());
             Ok(())
         }
+        RealCommand::Blur {
+            run,
+            cell,
+            output,
+            f_number,
+            render_ratio,
+            fixed_tilt,
+            replay,
+        } => {
+            let options = real::BlurOptions {
+                f_number,
+                render_ratio,
+                fixed_tilt,
+                ..real::BlurOptions::default()
+            };
+            let cell_path = cell;
+            let (report, cell) = real::blur(&run, &cell_path, &options)?;
+            print_blur(&report);
+            std::fs::create_dir_all(&output)?;
+            let write = |name: &str, text: String| -> Result<()> {
+                std::fs::write(output.join(name), text + "\n")?;
+                Ok(())
+            };
+            write(real::BLUR_REPORT, serde_json::to_string_pretty(&report)?)?;
+            write("cell.json", serde_json::to_string_pretty(&cell)?)?;
+            if let Some(replay) = replay {
+                let comparison = real::compare_replay(&run, &replay, &options)?;
+                print_blur_comparison(&comparison);
+                write(
+                    "blur_comparison.json",
+                    serde_json::to_string_pretty(&comparison)?,
+                )?;
+            }
+            println!("blur → {}", output.display());
+            Ok(())
+        }
         RealCommand::Replay {
             run,
             cell,
@@ -207,6 +285,7 @@ pub fn run(command: RealCommand) -> Result<()> {
             samples,
             cpu,
             cover_model,
+            robot_poses,
             blender,
             allow_blender_version,
         } => {
@@ -216,6 +295,7 @@ pub fn run(command: RealCommand) -> Result<()> {
                 samples,
                 cpu,
                 cover_model,
+                robot_poses,
             };
             let report = real::replay(&run, &cell, &options, &blender, &crate::console())?;
             print_replay(&report);
@@ -225,142 +305,6 @@ pub fn run(command: RealCommand) -> Result<()> {
                 None => Ok(()),
             }
         }
-    }
-}
-
-fn print_replay(r: &real::ReplayReport) {
-    println!(
-        "{}: {} views replayed as {} (real: {}), cover model {:?}",
-        r.dataset, r.views, r.workflow, r.real_workflow, r.cover.model
-    );
-    for c in &r.cameras {
-        println!(
-            "  {:<8} exposure {:.3e} s, white {:.1} black {:.1} DN (Michelson {:.3}), \
-             {}/{} features, detection RMS {}",
-            c.camera,
-            c.exposure.exposure_s,
-            c.white_dn,
-            c.black_dn,
-            c.michelson,
-            c.features_detected,
-            c.features_expected,
-            c.detection_rms_px
-                .map_or("—".to_owned(), |x| format!("{x:.4} px"))
-        );
-    }
-    for line in r.first_pass.iter().flat_map(real::FirstPassSummary::lines) {
-        println!("{line}");
-    }
-    match (&r.calibration, &r.calibration_error) {
-        (Some(cal), _) => {
-            println!(
-                "replay reprojection RMS {:.4} px (real {:.4} px); hand-eye {:.4}° {:.4} mm",
-                cal.residuals.rms_px, r.real.rms_px, cal.handeye[0], cal.handeye[1]
-            );
-            if let Some([e, t]) = cal.cover_thickness_m {
-                println!("cover thickness {:.4} mm (cell {:.4} mm)", e * 1e3, t * 1e3);
-            }
-        }
-        (None, error) => println!(
-            "the replay's calibration failed: {}",
-            error.as_deref().unwrap_or("unknown")
-        ),
-    }
-    if let Some(s) = &r.station {
-        let [lo, mid, hi] = s.target_height_m;
-        println!(
-            "station: target {:.3} / {:.3} / {:.3} m above the table, {} view(s) through it, \
-             cameras look through the hole: {}",
-            lo, mid, hi, s.views_through_table, s.looks_through_hole
-        );
-    }
-    if let Some(c) = &r.closure {
-        let handeye = match (
-            c.handeye_invariant_mm,
-            c.handeye_invariant_deg,
-            &c.reference_camera,
-        ) {
-            (Some(m), Some(d), Some(r)) => format!(
-                "{m:.4} mm, {d:.5}° without {r}'s principal-point turn (as calibrated {:.4} mm, \
-                 {:.5}°)",
-                c.handeye_mm, c.handeye_deg
-            ),
-            _ => format!("{:.4} mm, {:.5}°", c.handeye_mm, c.handeye_deg),
-        };
-        println!(
-            "G24.4 closure: RMS {:.4} px, hand-eye {handeye}: {}",
-            c.reprojection_rms_px,
-            if c.pass { "PASS" } else { "FAIL" }
-        );
-    }
-    for n in &r.notes {
-        println!("note: {n}");
-    }
-}
-
-fn print_split_half(dataset: &str, s: &real::SplitHalf) {
-    println!(
-        "{dataset}: {} views, {}; planner noise {:.4} px{}, view scatter {:.2}",
-        s.views,
-        s.procedure,
-        s.model.pixel_sigma_px,
-        s.model.robot.map_or(String::new(), |r| format!(
-            ", robot {:.3e} rad, {:.3e} m",
-            r.rot_sigma_rad, r.trans_sigma_m
-        )),
-        s.model.view_scatter
-    );
-    for r in &s.splits {
-        println!(
-            "  split {:<12} {:>3} + {:<3} views: halves differ by {:.4} mm, predicted {:.4} mm ({:.2})",
-            r.split,
-            r.views[0],
-            r.views[1],
-            r.measured_mm,
-            r.predicted_mm,
-            r.measured_mm / r.predicted_mm
-        );
-    }
-    for f in &s.failed {
-        println!("  split left out: {f}");
-    }
-    let opt = |x: Option<f64>| x.map_or("—".to_owned(), |x| format!("{x:.4}"));
-    println!(
-        "system σ: planner {:.4} mm (exact robot poses {:.4}), real {} mm, split-half {:.4} mm",
-        s.planner_mm,
-        s.planner_exact_robot_mm,
-        opt(s.real_mm),
-        s.split_half_mm
-    );
-    if let (Some(w), Some(m)) = (s.white_model, s.planner_white_mm) {
-        println!(
-            "  white views and the run's robot error{} (P20c's model): {m:.4} mm",
-            w.robot.map_or(String::new(), |r| format!(
-                " ({:.3e} rad, {:.3e} m)",
-                r.rot_sigma_rad, r.trans_sigma_m
-            ))
-        );
-    }
-    println!(
-        "P1: planner / split-half = {:.3} (within {:.0} %): {}",
-        s.ratio(),
-        real::P1 * 100.0,
-        if s.pass() { "PASS" } else { "FAIL" }
-    );
-    println!(
-        "parameters (RMS over each group): σ planner, real, split-half; real / planner, split-half / planner"
-    );
-    for g in s.groups() {
-        println!(
-            "  {:<28} {:>3} {:>10} {:>10} {:>10}   {:>5}  {:.2}",
-            g.group,
-            g.unit,
-            opt(g.planner),
-            opt(g.real),
-            opt(g.split_half),
-            g.real_ratio.map_or("—".to_owned(), |x| format!("{x:.2}")),
-            g.split_ratio
-        );
     }
 }
 
@@ -447,116 +391,4 @@ fn twin(run: &Path, trials: u32, seed: u64, exact: bool, output: &Path) -> Resul
     }
     println!("report → {}", output.join(real::TWIN_REPORT).display());
     Ok(())
-}
-
-/// The twin's size and the noise its observations get.
-fn print_twin(run: &Path, twin: &real::Twin, noise: &ObservationNoise) {
-    let views = || twin.gt.captures.iter().flat_map(|c| &c.views);
-    let stripe: usize = views()
-        .flat_map(|v| &v.laser_points)
-        .map(|s| s.points.len())
-        .sum();
-    println!(
-        "twin of {} ({}): {} views, {} points{}; noise σ {:.4} px{}, robot {:.3e} rad, {:.3e} m",
-        run.display(),
-        twin.source.name(),
-        twin.gt.captures.len(),
-        views().map(|v| v.points.len()).sum::<usize>(),
-        if stripe > 0 {
-            format!(", {stripe} laser pixels")
-        } else {
-            String::new()
-        },
-        noise.pixel_sigma_px,
-        if stripe > 0 {
-            format!(", laser {:.4} px", noise.laser_sigma_px)
-        } else {
-            String::new()
-        },
-        noise.robot_rot_sigma_rad,
-        noise.robot_trans_sigma_m,
-    );
-}
-
-/// A JSON enum's name (`warn`, `view_outliers`).
-fn name(v: &impl serde::Serialize) -> String {
-    serde_json::to_value(v)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-fn print(report: &Report) {
-    let Some(summary) = &report.real else {
-        return;
-    };
-    println!(
-        "{} ({}): {} of {} views used",
-        report.workflow, summary.topology, summary.usable_views, summary.total_views
-    );
-    for r in &summary.rejected {
-        println!("  left out {} {}: {}", r.camera, r.image, r.reason);
-    }
-    for line in summary
-        .first_pass
-        .iter()
-        .flat_map(real::FirstPassSummary::lines)
-    {
-        println!("{line}");
-    }
-    let sigma = |i: usize, label: &str| {
-        let u = report.uncertainty.as_ref()?;
-        let at = |l: &str| u.labels.iter().position(|x| x == l);
-        let k = at(&format!("cam{i}.{label}")).or_else(|| at(label))?;
-        u.sigma.get(k).copied()
-    };
-    for (i, cam) in report.estimate.cameras.iter().enumerate() {
-        println!("camera {}:", cam.id);
-        for (label, value) in ["fx", "fy", "cx", "cy"].iter().zip(cam.intrinsics) {
-            match sigma(i, label) {
-                Some(s) => println!("  {label} = {value:.3} ± {s:.3} px"),
-                None => println!("  {label} = {value:.3} px"),
-            }
-        }
-    }
-    let r = &report.residuals;
-    println!(
-        "reprojection: mean {:.4} px, rms per axis {:.4} px, max {:.4} px over {} points",
-        r.mean_px, r.rms_axis_px, r.max_px, r.count
-    );
-    if let Some(noise) = report.uncertainty.as_ref().and_then(|u| u.noise_px) {
-        println!("  noise σ the residuals imply: {noise:.4} px");
-    }
-    let mut worst: Vec<_> = summary.views.iter().collect();
-    worst.sort_by(|a, b| b.mean_px.total_cmp(&a.mean_px));
-    for v in worst.iter().take(3) {
-        println!(
-            "  view {} {}: mean {:.4} px, max {:.4} px",
-            v.view, v.camera, v.mean_px, v.max_px
-        );
-    }
-    for l in &summary.lasers {
-        println!(
-            "laser {}: {} views, {} stripe pixels, rms {:.3} px from the line ({:.1} µm from the \
-             plane), max {:.2} px",
-            l.camera,
-            l.views,
-            l.pixels,
-            l.rms_px,
-            l.rms_m * 1e6,
-            l.max_px
-        );
-    }
-    if let Some(q) = &report.quality {
-        println!("verdict: {}", name(&q.verdict));
-        for c in q.checks.iter().filter(|c| name(&c.status) != "pass") {
-            let camera = c.camera.map_or(String::new(), |i| format!(" camera {i}"));
-            println!(
-                "  {} {}{camera}: {}",
-                name(&c.status),
-                name(&c.kind),
-                c.message
-            );
-        }
-    }
 }

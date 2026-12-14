@@ -12,7 +12,7 @@ use nalgebra::{Isometry3, Point3};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::cell::{TARGET, TCP};
+use super::cell::{TABLE, TARGET, TCP};
 
 /// The capture id of view `k`.
 #[must_use]
@@ -139,8 +139,9 @@ pub struct StationCamera {
     pub radius_m: f64,
 }
 
-/// The station geometry of `baked` (a `placement: auto` replay): the target with extent
-/// `extent_m` (`[x, y]`, centred), the cameras, the table's inner radius.
+/// The station geometry of `baked` (a `placement: auto` replay), in the table's frame at each
+/// view: the target with extent `extent_m` (`[x, y]`, centred), the cameras, the table's inner
+/// radius.
 ///
 /// # Errors
 ///
@@ -155,7 +156,7 @@ pub fn station_geometry(
     let corners = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]];
     let (mut heights, mut lowest, mut through, mut tilt) = (Vec::new(), f64::INFINITY, 0, 0.0f64);
     for k in 0..baked.samples.len() {
-        let target = pose_at(baked, TARGET, k)?;
+        let target = pose_at(baked, TABLE, k)?.inverse() * pose_at(baked, TARGET, k)?;
         heights.push(target.translation.vector.z);
         let low = corners
             .iter()
@@ -170,7 +171,7 @@ pub fn station_geometry(
     let cams = cameras
         .iter()
         .map(|c| {
-            let p = pose_at(baked, c, 0)?;
+            let p = pose_at(baked, TABLE, 0)?.inverse() * pose_at(baked, c, 0)?;
             let axis = p.rotation * nalgebra::Vector3::z();
             Ok(StationCamera {
                 camera: c.clone(),

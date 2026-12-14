@@ -23,6 +23,7 @@
 
 mod check;
 mod export;
+pub(crate) mod robot;
 mod views;
 
 pub use check::DistortionAwareViews;

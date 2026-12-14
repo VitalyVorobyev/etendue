@@ -79,6 +79,12 @@ export type Workflow =
  */
 export interface ReplayReport {
   /**
+   * The replay's blur and detections against the real run's (gate G25.5), when the real run
+   * measured its blur: read against the replay's truth, whether or not its calibration
+   * succeeded.
+   */
+  blur?: BlurComparison | null;
+  /**
    * The replay's calibration against its truth; `None` when it failed.
    */
   calibration?: ReplayCalibration | null;
@@ -128,6 +134,10 @@ export interface ReplayReport {
     | "rig_extrinsics"
     | "rig_laserline_device";
   /**
+   * The robot poses the views are posed by.
+   */
+  robot_poses?: "recorded" | "corrected";
+  /**
    * The station's geometry (`placement: auto`).
    */
   station?: StationGeometry | null;
@@ -137,6 +147,121 @@ export interface ReplayReport {
    */
   views: number;
   workflow: Workflow;
+}
+/**
+ * A replay's blur against the real run's.
+ */
+export interface BlurComparison {
+  cameras: CameraComparison[];
+  /**
+   * The f-number both runs' ratios are fitted at (the cell's).
+   */
+  f_number: number;
+  /**
+   * Replay views matched to a real view by their robot pose.
+   */
+  views_matched: number;
+}
+/**
+ * One camera's comparison: each pair is `[real, replay]`.
+ */
+export interface CameraComparison {
+  camera: string;
+  /**
+   * Features detected.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  detected: [number, number];
+  /**
+   * The replay's count over the real one's, minus one.
+   */
+  detected_change: number;
+  /**
+   * The detector ratio each run's fit needs at [`BlurComparison::f_number`] (`None` where the
+   * run does not determine the camera's defocus).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  detector_ratio: [number | null, number | null];
+  /**
+   * The angle between the planes of best focus each run's blur puts free of a lens model
+   * (`None` unless both runs determine the camera's defocus).
+   */
+  free_plane_angle_deg?: number | null;
+  /**
+   * The correlation of the detection maps (a board point detected or not), pooled over the
+   * views: every point the real calibration projects inside the image.
+   */
+  map_correlation?: number | null;
+  /**
+   * The detection maps' correlation per view, its least and its median over the views that
+   * have one: a view where one run detects nothing and the other something counts as 0 (a
+   * view lost), one where either map is otherwise constant (all or nothing in both, or every
+   * point in one) has none.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  map_correlation_per_view?: [number, number] | null;
+  /**
+   * The views [`CameraComparison::map_correlation_per_view`] is taken over.
+   */
+  map_views?: number;
+  /**
+   * Features found with a blur in both, matched by view and board point.
+   */
+  matched: number;
+  matched_mean_px: number;
+  /**
+   * Over the matched features: the RMS and the mean of replay σ − real σ (px).
+   */
+  matched_rms_px: number;
+  /**
+   * The noise law of each, `var = a + b·σ²` per image axis (`[a px², b]`), from those
+   * residuals: a straight line through binned variances. `a` is its intercept, not a variance,
+   * and is negative where the variance grows faster than linearly in σ² (as a replay's
+   * detection error against its truth does: flat at small σ, steeper above).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  noise_law: [[number, number] | null, [number, number] | null];
+  /**
+   * The ratio the replay's detector has on its renders: its fitted ratio times its rendering
+   * f-number over the cell's.
+   */
+  replay_render_ratio?: number | null;
+  /**
+   * The RMS residual of each (px): the real calibration's reprojection residual, the replay's
+   * detection error against its truth.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  residual_rms_px?: [number | null, number | null];
+  /**
+   * The replay's median over the real one's, minus one.
+   */
+  sigma_median_change: number;
+  /**
+   * The median measured σ (px).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  sigma_median_px: [number, number];
+  /**
+   * The correlation of the two runs' detection counts across the views (one count per view
+   * and run), not of their maps.
+   */
+  view_count_correlation?: number | null;
+  /**
+   * Real views with detections where the replay has none.
+   */
+  views_lost: number;
 }
 /**
  * The replay's calibration against its truth.
@@ -765,6 +890,11 @@ export interface CellBlur {
    */
   focus?: CellFocus | null;
   /**
+   * How far beyond the frame the render reaches for the light the blur brings into it, px
+   * ([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.
+   */
+  margin_px?: number;
+  /**
    * The lens's pupil magnification `m_p`, exit over entrance pupil (1 by default).
    */
   pupil_magnification?: number;
@@ -798,6 +928,12 @@ export interface CameraBlurOverride {
    * The lens's pupil magnification.
    */
   pupil_magnification?: number | null;
+  /**
+   * How far the physical sensor tilt is turned about the optical axis from where the
+   * calibrated tilt puts it, degrees ([`turn`]): the plane of best focus turned with it, the
+   * projection unchanged. `etendue real blur` fits it; a camera's own only.
+   */
+  tilt_azimuth_deg?: number | null;
 }
 /**
  * A focus setting: the distance to the in-focus point on the axis, from a reference.

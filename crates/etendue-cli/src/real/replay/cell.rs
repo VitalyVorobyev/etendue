@@ -12,12 +12,14 @@
 //! - the target on `base` (eye-in-hand) or `tcp` (eye-to-hand), at the calibrated target pose
 //!   times calibration-rs's target frame in etendue's ([`super::target`]), with the cell's surface
 //!   (and cover, on the side facing the cameras);
-//! - the light table: in the station frame (`placement: auto`, eye-to-hand only) or at a pose in
-//!   `base` or `rig`.
+//! - the light table: at the rig's station (`placement: auto`) or at a pose in `base` or `rig`.
 //!
-//! The world is the station frame with `auto`: the cameras' entrance-pupil centroid at the
-//! origin, their mean optical axis along +Z (the rotation that takes it there is the shortest),
-//! the table in `z = 0` emitting along +Z. With a fixed placement the world is the robot's base.
+//! The station frame ([`station_se3_rig`]): the cameras' entrance-pupil centroid at the origin,
+//! their mean optical axis along +Z (the rotation that takes it there is the shortest); with
+//! `auto` the table lies in its `z = 0` emitting along +Z. An eye-to-hand rig's station is the
+//! world (the rig looks up through the table's hole at the target the robot holds); an eye-in-hand
+//! rig carries its station, so the table is fixed to the rig there and the world is the robot's
+//! base, as it is with a fixed placement.
 
 use anyhow::{Result, bail};
 use etendue_scene::{
@@ -42,7 +44,7 @@ pub const TABLE: &str = "table";
 #[derive(Clone, Debug)]
 pub struct ReplayScene {
     pub scene: SceneSpec,
-    /// The station frame is the world (`placement: auto`).
+    /// The table is at the rig's station (`placement: auto`).
     pub station: bool,
 }
 
@@ -52,8 +54,8 @@ pub struct ReplayScene {
 ///
 /// # Errors
 ///
-/// No hand-eye (a laser stage on a frozen rig calibration), a camera id the replay uses for
-/// itself, or `auto` placement for an eye-in-hand rig.
+/// No hand-eye (a laser stage on a frozen rig calibration), or a camera id the replay uses for
+/// itself.
 pub fn replay_scene(
     cameras: &[TwinCamera],
     handeye: Option<&GtHandeye>,
@@ -104,13 +106,13 @@ pub fn replay_scene(
         ),
     };
     let (world_se3_base, light_parent, light_pose, station) = match &table.placement {
+        Placement::Auto(_) if eye_in_hand => (
+            Isometry3::identity(),
+            FrameRef::from(RIG),
+            station_se3_rig(cameras).inverse(),
+            true,
+        ),
         Placement::Auto(_) => {
-            if eye_in_hand {
-                bail!(
-                    "`placement: auto` puts the light table under an eye-to-hand rig; for an \
-                     eye-in-hand rig give the table's pose in `base` or `rig`"
-                );
-            }
             let station_se3_rig = station_se3_rig(cameras);
             (
                 station_se3_rig * parent_se3_rig.inverse(),

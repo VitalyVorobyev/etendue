@@ -12,7 +12,9 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use vision_calibration_core::{CameraParams, LaserPlane, NoiseLevel, ResidualKind, Uncertainty};
 use vision_calibration_dataset::ProblemKind;
-use vision_calibration_pipeline::common::{ExportDiagnostics, HandeyeSolution, RobotPoseSigma};
+use vision_calibration_pipeline::common::{
+    ExportDiagnostics, HandeyeSolution, RobotPoseSigma, RobotRefinement,
+};
 use vision_calibration_pipeline::rig_handeye::RigHandeyeExport;
 use vision_calibration_pipeline::rig_handeye_laserline::RigHandeyeLaserlineExport;
 use vision_calibration_pipeline::rig_laserline_device::RigLaserlineDeviceExport;
@@ -33,6 +35,10 @@ pub(crate) struct Calibrated {
     pub(crate) uncertainty: Uncertainty,
     /// The robot's pose error the calibration weighed its pose corrections with.
     pub(crate) robot: Option<RobotPoseSigma>,
+    /// calibration-rs's per-view robot-pose corrections `[rx, ry, rz, tx, ty, tz]` (empty when it
+    /// refined none): the view's corrected pose is `base_se3_gripper · exp(δ)`
+    /// ([`super::robot::corrected`]).
+    pub(crate) robot_deltas: Vec<[f64; 6]>,
     /// Its residuals (the laser pixels' line distances among them).
     pub(crate) diagnostics: ExportDiagnostics,
 }
@@ -91,6 +97,7 @@ pub(crate) fn calibrated(
                 handeye: Some(handeye),
                 rig_se3_target: Vec::new(),
                 uncertainty: e.uncertainty,
+                robot_deltas: deltas(e.robot_refinement.as_ref()),
                 robot: e.robot_refinement.map(|r| r.sigma),
                 diagnostics: e.diagnostics,
             }
@@ -102,6 +109,7 @@ pub(crate) fn calibrated(
                 handeye: Some(rig_handeye(e.handeye)),
                 rig_se3_target: Vec::new(),
                 uncertainty: e.uncertainty,
+                robot_deltas: deltas(e.robot_refinement.as_ref()),
                 robot: e.robot_refinement.map(|r| r.sigma),
                 diagnostics: e.diagnostics,
             }
@@ -113,6 +121,7 @@ pub(crate) fn calibrated(
                 handeye: Some(rig_handeye(e.handeye)),
                 rig_se3_target: Vec::new(),
                 uncertainty: e.uncertainty,
+                robot_deltas: deltas(e.robot_refinement.as_ref()),
                 robot: e.robot_refinement.map(|r| r.sigma),
                 diagnostics: e.diagnostics,
             }
@@ -125,6 +134,7 @@ pub(crate) fn calibrated(
                 rig_se3_target: e.rig_se3_target,
                 uncertainty: e.uncertainty,
                 robot: None,
+                robot_deltas: Vec::new(),
                 diagnostics: e.diagnostics,
             }
         }
@@ -134,6 +144,10 @@ pub(crate) fn calibrated(
              rig_laserline_device)"
         ),
     })
+}
+
+fn deltas(r: Option<&RobotRefinement>) -> Vec<[f64; 6]> {
+    r.map_or_else(Vec::new, |r| r.deltas.clone())
 }
 
 /// The noise the twin's observations get: calibration-rs's reprojection σ (for a laser stage on

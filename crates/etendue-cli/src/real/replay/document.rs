@@ -88,9 +88,10 @@ fn outer() -> f64 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Placement {
-    /// `"auto"`: in the station frame of an eye-to-hand rig, the rig looking up through the
-    /// table's hole: the cameras' entrance-pupil centroid at the origin, their mean optical axis
-    /// along +Z, the table in `z = 0` emitting along +Z.
+    /// `"auto"`: at the rig's station, the rig looking up through the table's hole: the cameras'
+    /// entrance-pupil centroid at the table's centre, their mean optical axis along its normal.
+    /// Under an eye-to-hand rig the station is the world; an eye-in-hand rig carries the table
+    /// there.
     Auto(Auto),
     /// A pose in the robot's base frame or the rig's.
     Fixed {
@@ -215,16 +216,19 @@ fn bits() -> u32 {
 pub const COVER_MIN_SAMPLES: u32 = 1024;
 
 /// The note a replay's report carries when a cell with a cover renders with fewer than
-/// [`COVER_MIN_SAMPLES`] samples per pixel; `None` otherwise.
+/// [`COVER_MIN_SAMPLES`] samples per output pixel; `None` otherwise. A blurred cell renders at
+/// `supersample` times the resolution and averages `supersample²` render pixels into each output
+/// pixel (independent estimates, so their noise falls by `supersample`): it renders
+/// `samples · supersample²` per output pixel.
 #[must_use]
-pub fn cover_samples_note(covered: bool, samples: u32) -> Option<String> {
-    (covered && samples < COVER_MIN_SAMPLES).then(|| {
+pub fn cover_samples_note(covered: bool, samples: u32, supersample: u32) -> Option<String> {
+    let per_pixel = samples.saturating_mul(supersample.max(1).pow(2));
+    (covered && per_pixel < COVER_MIN_SAMPLES).then(|| {
         format!(
-            "the cell has a cover and renders with {samples} samples per pixel: under a cover the \
-             render's noise is several times a sensor's below {COVER_MIN_SAMPLES} (about 10 % per \
-             pixel at 256), so its contrast, detection rate and detection error are the \
-             render's, not the cell's; replay with `--samples {COVER_MIN_SAMPLES}` or more for \
-             those"
+            "the cell has a cover and renders with {per_pixel} samples per output pixel: under a \
+             cover the render's noise is several times a sensor's below {COVER_MIN_SAMPLES} \
+             (about 10 % per pixel at 256), so its contrast, detection rate and detection error \
+             are the render's, not the cell's; replay with more `--samples` for those"
         )
     })
 }
@@ -407,12 +411,14 @@ mod tests {
     #[test]
     fn a_covered_cell_below_the_cover_samples_is_noted() {
         assert!(
-            cover_samples_note(true, 256)
+            cover_samples_note(true, 256, 1)
                 .unwrap()
-                .contains("--samples 1024")
+                .contains("256 samples per output pixel")
         );
-        assert!(cover_samples_note(true, COVER_MIN_SAMPLES).is_none());
-        assert!(cover_samples_note(false, 256).is_none());
+        assert!(cover_samples_note(true, COVER_MIN_SAMPLES, 1).is_none());
+        assert!(cover_samples_note(false, 256, 1).is_none());
+        // A blurred render at supersample 2 averages 4 render pixels per output pixel.
+        assert!(cover_samples_note(true, 256, 2).is_none());
     }
 
     #[test]

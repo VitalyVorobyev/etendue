@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use etendue_cli::progress::{Control, Progress};
-use etendue_cli::real::{self, CoverModel, ReplayImage, ReplayOptions, ReplayReport};
+use etendue_cli::real::{self, CoverModel, ReplayImage, ReplayOptions, ReplayReport, RobotPoses};
 use etendue_cli::render::Blender;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -139,6 +139,7 @@ pub(crate) fn replay_options(request: &ReplayRequest, out: PathBuf) -> ReplayOpt
         samples: None,
         cpu: request.cpu,
         cover_model: request.cover_model,
+        robot_poses: RobotPoses::default(),
     }
 }
 
