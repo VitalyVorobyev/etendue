@@ -43,6 +43,7 @@ import { DatasetRunner } from "./state/datasetRun";
 import { useUnsavedGuard } from "./state/guard";
 import { useEditShortcuts } from "./state/shortcuts";
 import { Studio, initialExample, useStudio } from "./state/studio";
+import { type LibraryTab, type SceneDock, parseInitialState, rememberLibraryTab, rememberMode } from "./state/uiPrefs";
 import { countRender } from "./state/renders";
 import { KernelError } from "./panels/KernelError";
 
@@ -52,59 +53,10 @@ interface Scoped<T> {
   value: T;
 }
 
-const MODE_KEY = "etendue-studio:mode";
-const LIBRARY_TAB_KEY = "etendue-studio:library-tab";
 const NO_OVERRIDES: readonly PoseOverride[] = [];
 const NO_CELLS: readonly Cell[] = [];
 
-type LibraryTab = "components" | "head" | "rig" | "stations";
-type SceneDock = "none" | "images" | "motion";
-
 const MODES: Mode[] = ["library", "scene", "simulate"];
-
-function storedLibraryTab(): LibraryTab {
-  try {
-    const t = localStorage.getItem(LIBRARY_TAB_KEY);
-    if (t === "components" || t === "head" || t === "rig" || t === "stations") return t;
-  } catch {
-    // Storage may be unavailable.
-  }
-  return "components";
-}
-
-function parseInitialState(): {
-  mode: Mode;
-  libraryTab: LibraryTab;
-  sceneDock: SceneDock;
-  simSource: SimulateSource;
-} {
-  let raw: string | null = null;
-  try {
-    raw = new URLSearchParams(window.location.search).get("mode") ?? localStorage.getItem(MODE_KEY);
-  } catch {
-    raw = null;
-  }
-  switch (raw) {
-    case "optics":
-      return { mode: "library", libraryTab: "head", sceneDock: "none", simSource: "synthetic" };
-    case "rigs":
-      return { mode: "library", libraryTab: "rig", sceneDock: "none", simSource: "synthetic" };
-    case "library":
-      return { mode: "library", libraryTab: storedLibraryTab(), sceneDock: "none", simSource: "synthetic" };
-    case "motion":
-      return { mode: "scene", libraryTab: "components", sceneDock: "motion", simSource: "synthetic" };
-    case "images":
-      return { mode: "scene", libraryTab: "components", sceneDock: "images", simSource: "synthetic" };
-    case "dataset":
-      return { mode: "simulate", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
-    case "real":
-      return { mode: "simulate", libraryTab: "components", sceneDock: "none", simSource: "real" };
-    case "simulate":
-      return { mode: "simulate", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
-    default:
-      return { mode: "scene", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
-  }
-}
 
 /** The workspaces where Undo, Redo and Save act on the open cell. */
 const SCENE_MODES: readonly Mode[] = ["scene", "simulate"];
@@ -138,11 +90,7 @@ export function App() {
   const [libraryTab, setLibraryTabState] = useState<LibraryTab>(initialUi.libraryTab);
   const setLibraryTab = (t: LibraryTab) => {
     setLibraryTabState(t);
-    try {
-      localStorage.setItem(LIBRARY_TAB_KEY, t);
-    } catch {
-      // Storage may be unavailable.
-    }
+    rememberLibraryTab(t);
   };
   const [sceneDock, setSceneDock] = useState<SceneDock>(initialUi.sceneDock);
   const [simSource, setSimSource] = useState<SimulateSource>(initialUi.simSource);
@@ -160,11 +108,7 @@ export function App() {
 
   const setMode = (m: Mode) => {
     setModeState(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-      // Remembering the workspace is a convenience.
-    }
+    rememberMode(m);
   };
   // The cell builder (Scene): while it is open its steps replace the Navigator and the Inspector.
   const cellBuilder = useCellBuilder(studio, studioState, library, () => {
@@ -320,6 +264,37 @@ export function App() {
       projectDir !== null ? () => void runProjectCheck(projectDir.replace(/\/+$/, "")).then(setProjectCheck) : null,
     [projectDir],
   );
+  const handleHeaderImport = native
+    ? () => {
+        void pickAnyImport("Import calibration dataset, export, or scene", false).then((picked) => {
+          if (!picked) return;
+          setImportRefreshKey((n) => n + 1);
+          if (picked.kind === "scene") {
+            studio.openPaths([picked.path]);
+            setMode("scene");
+          } else {
+            simulate.importItem(picked);
+            setMode("simulate");
+          }
+        });
+      }
+    : undefined;
+
+  const setupActions = useMemo(
+    () => ({
+      onOpenCameras: () => setSceneDock("images"),
+      onOpenMotion: () => setSceneDock("motion"),
+      onRunSimulation: () => setMode("simulate"),
+      onOpenLibrary: () => {
+        setLibraryTab("components");
+        setMode("library");
+      },
+      onImport: handleHeaderImport,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigation helpers wrap stable setters
+    [native],
+  );
+
   // The Scene workspace (frame tree, Inspector, gizmo).
   const setup = useSetupWorkspace({
     active: mode === "scene" && sceneDock !== "motion",
@@ -333,6 +308,7 @@ export function App() {
     cellBuilder,
     poses: mode === "scene" && sceneDock !== "motion" ? bodyPose : null,
     playhead,
+    actions: setupActions,
   });
   const gizmo = mode === "scene" ? (motion.gizmo ?? setup.gizmo) : null;
 
@@ -363,8 +339,7 @@ export function App() {
       {mode === "simulate" && simulate.toolbar}
       {mode === "simulate" ? (
         simulate.source === "synthetic" ? (
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] grid-rows-[minmax(0,3fr)_minmax(0,2fr)]">
-            {simulate.right}
+          <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,3fr)_minmax(0,2fr)]">
             <div
               className="relative min-h-0 min-w-0"
               data-testid="viewport"
@@ -383,9 +358,15 @@ export function App() {
           <div className="min-h-0 flex-1">{simulate.main}</div>
         )
       ) : (
-        <>
+        <div
+          className={
+            isImagesDock && insetOpen
+              ? "grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+              : "relative flex min-h-0 flex-1 flex-col"
+          }
+        >
           {isImagesDock && (
-            <div className="min-h-0 flex-1">
+            <div className="min-h-0 min-w-0 flex-1">
               <CameraGrid
                 session={current.session}
                 runtime={runtime}
@@ -404,7 +385,7 @@ export function App() {
             className={
               isImagesDock
                 ? insetOpen
-                  ? "absolute right-3 bottom-3 z-10 h-52 w-72 overflow-hidden rounded-md border border-line-strong bg-canvas shadow-lg"
+                  ? "relative min-h-0 min-w-0 border-l border-line"
                   : "hidden"
                 : "relative min-h-0 flex-1"
             }
@@ -412,11 +393,11 @@ export function App() {
           >
             {viewport}
             {loading && <div className="absolute top-2 left-2 text-xs text-fg-muted">Loading…</div>}
-            {isImagesDock && (
+            {isImagesDock && insetOpen && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="absolute top-1 right-1"
+                className="absolute top-2 left-2 z-10 bg-surface/85"
                 icon={<Minimize2 className="size-3.5" />}
                 aria-label="Hide the 3D view"
                 onClick={() => setInsetOpen(false)}
@@ -434,7 +415,7 @@ export function App() {
             </Button>
           )}
           {isMotionDock && motion.chart}
-        </>
+        </div>
       )}
     </div>
   ) : mode === "simulate" && simulate.source === "real" ? (
@@ -610,21 +591,6 @@ export function App() {
           ? simulate.right
           : null;
 
-  const handleHeaderImport = native
-    ? () =>
-        void pickAnyImport("Import calibration dataset, export, or scene", false).then((picked) => {
-          if (!picked) return;
-          setImportRefreshKey((n) => n + 1);
-          if (picked.kind === "scene") {
-            studio.openPaths([picked.path]);
-            setMode("scene");
-          } else {
-            simulate.importItem(picked);
-            setMode("simulate");
-          }
-        })
-    : null;
-
   // A pane that fails to render shows why, and starts again in another workspace or document.
   const guarded = (pane: ReactNode) => (
     <ErrorBoundary area="This pane" resetKey={`${mode}/${libraryTab}/${sceneDock}/${simSource}/${opened}`}>
@@ -657,7 +623,7 @@ export function App() {
         onSaveAsCell={current && project?.write ? () => setCellDialog(true) : null}
         onFiles={studio.openFiles}
         onPaths={studio.openPaths}
-        onImport={handleHeaderImport}
+        onImport={handleHeaderImport ?? null}
         onPoses={current ? importPoses : null}
         onSave={current ? (as) => void studio.save(as) : null}
         exports={exports}
@@ -691,13 +657,16 @@ export function App() {
         storageKey="etendue-studio"
         header={header}
         left={guarded(left)}
+        leftSize={mode === "simulate" ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
         leftLabel={
           mode === "library"
             ? libraryTab === "components"
               ? "Library items"
               : "Design"
             : mode === "simulate"
-              ? "Datasets"
+              ? simulate.source === "synthetic"
+                ? "Simulate"
+                : "Datasets"
               : "Scene frames"
         }
         main={guarded(main)}

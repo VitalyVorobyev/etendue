@@ -1,4 +1,4 @@
-import type { CameraSpec, RigSpec } from "@etendue/wasm";
+import type { CameraSpec, LaserSpec, RigSpec } from "@etendue/wasm";
 import { GIZMO_LAYER, setLayer } from "@vitavision/three";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -60,25 +60,94 @@ export function CameraHousing({
 }
 
 /**
- * Machined aluminum ring / spider plate connecting cameras attached directly to a `rig` frame.
+ * Machined laser line projector diode module placed at the laser's optical origin
+ * (OpenCV-style +Z emission direction, housing behind `z = 0`).
+ */
+export function LaserHousing({
+  laser,
+  active,
+  onSelect,
+}: {
+  laser: LaserSpec;
+  active: boolean;
+  onSelect?: (() => void) | undefined;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const beamColor = laser.wavelength_nm < 480 ? 0x8b5cf6 : laser.wavelength_nm < 580 ? 0x22c55e : 0xef4444;
+
+  useEffect(() => {
+    if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
+  }, [active]);
+
+  const picking = onSelect
+    ? {
+        onClick: (e: { stopPropagation: () => void }) => {
+          e.stopPropagation();
+          onSelect();
+        },
+      }
+    : {};
+
+  return (
+    <group ref={groupRef} {...picking}>
+      {/* Anodized laser diode barrel behind the aperture */}
+      <mesh position={[0, 0, -0.017]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.0075, 0.0075, 0.028, 18]} />
+        <meshStandardMaterial color={active ? 0x3b4252 : 0x1f2328} metalness={0.62} roughness={0.36} />
+      </mesh>
+      {/* Brass / gold focus collimator collar */}
+      <mesh position={[0, 0, -0.002]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.0082, 0.0082, 0.005, 18]} />
+        <meshStandardMaterial color={active ? 0xf59e0b : 0xd97706} metalness={0.55} roughness={0.32} />
+      </mesh>
+      {/* Glowing emitter aperture */}
+      <mesh position={[0, 0, 0.0008]}>
+        <circleGeometry args={[0.0045, 16]} />
+        <meshStandardMaterial color={beamColor} emissive={beamColor} emissiveIntensity={1.6} />
+      </mesh>
+    </group>
+  );
+}
+
+const NO_LASERS: readonly LaserSpec[] = [];
+
+/**
+ * Machined aluminum ring / spider plate connecting cameras and lasers attached directly to a `rig` frame.
  * Rendered in the `rig` frame.
  */
-export function RigMountPlate({ rig, cameras }: { rig: RigSpec; cameras: readonly CameraSpec[] }) {
+export function RigMountPlate({
+  rig,
+  cameras,
+  lasers = NO_LASERS,
+}: {
+  rig: RigSpec;
+  cameras: readonly CameraSpec[];
+  lasers?: readonly LaserSpec[];
+}) {
   const groupRef = useRef<THREE.Group>(null);
   const children = useMemo(() => cameras.filter((c) => c.parent === rig.id), [cameras, rig.id]);
+  const laserChildren = useMemo(() => lasers.filter((l) => l.parent === rig.id), [lasers, rig.id]);
 
   const ringStats = useMemo(() => {
     if (children.length < 2) return null;
-    const pts = children.map((c) => new THREE.Vector3(...c.parent_se3_self.translation));
-    const meanZ = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-    const radii = pts.map((p) => Math.hypot(p.x, p.y));
+    const camPts = children.map((c) => new THREE.Vector3(...c.parent_se3_self.translation));
+    const laserPts = laserChildren.map((l) => new THREE.Vector3(...l.parent_se3_self.translation));
+    const meanZ = camPts.reduce((s, p) => s + p.z, 0) / camPts.length;
+    const radii = camPts.map((p) => Math.hypot(p.x, p.y));
     const maxR = Math.max(...radii);
     if (maxR < 0.015) return null;
     const innerR = Math.max(0.012, maxR - 0.028);
     const outerR = maxR + 0.016;
-    return { pts, z: meanZ - 0.022, innerR, outerR };
-  }, [children]);
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const plateGeom = new THREE.ExtrudeGeometry(shape, { depth: 0.007, bevelEnabled: false, curveSegments: 32 });
+    return { camPts, laserPts, z: meanZ - 0.025, plateGeom };
+  }, [children, laserChildren]);
 
+  useEffect(() => () => ringStats?.plateGeom.dispose(), [ringStats]);
   useEffect(() => {
     if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
   }, [ringStats]);
@@ -86,20 +155,31 @@ export function RigMountPlate({ rig, cameras }: { rig: RigSpec; cameras: readonl
   if (!ringStats) return null;
   return (
     <group ref={groupRef}>
-      {/* Central anodized mounting ring */}
-      <mesh position={[0, 0, ringStats.z]}>
-        <ringGeometry args={[ringStats.innerR, ringStats.outerR, 48]} />
-        <meshStandardMaterial color={0x94a3b8} metalness={0.72} roughness={0.32} side={THREE.DoubleSide} />
+      {/* Solid 7 mm machined brushed-aluminum mounting ring */}
+      <mesh position={[0, 0, ringStats.z - 0.0035]} geometry={ringStats.plateGeom} castShadow receiveShadow>
+        <meshStandardMaterial color={0x94a3b8} metalness={0.72} roughness={0.32} />
       </mesh>
-      {/* Spokes from ring to each camera mount */}
-      {ringStats.pts.map((p, i) => {
+      {/* Radial spokes to camera mounts */}
+      {ringStats.camPts.map((p, i) => {
         const r = Math.hypot(p.x, p.y);
         if (r < 1e-4) return null;
         const angle = Math.atan2(p.y, p.x);
         return (
           <mesh key={children[i]!.id} position={[p.x * 0.5, p.y * 0.5, ringStats.z]} rotation={[0, 0, angle]}>
-            <boxGeometry args={[r, 0.012, 0.008]} />
+            <boxGeometry args={[r, 0.012, 0.007]} />
             <meshStandardMaterial color={0x64748b} metalness={0.7} roughness={0.35} />
+          </mesh>
+        );
+      })}
+      {/* Radial struts to rig-mounted laser diodes */}
+      {ringStats.laserPts.map((p, i) => {
+        const r = Math.hypot(p.x, p.y);
+        if (r < 1e-4) return null;
+        const angle = Math.atan2(p.y, p.x);
+        return (
+          <mesh key={laserChildren[i]!.id} position={[p.x * 0.5, p.y * 0.5, ringStats.z]} rotation={[0, 0, angle]}>
+            <boxGeometry args={[r, 0.007, 0.005]} />
+            <meshStandardMaterial color={0x475569} metalness={0.68} roughness={0.38} />
           </mesh>
         );
       })}

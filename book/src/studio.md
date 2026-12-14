@@ -13,15 +13,18 @@ in a browser, with [some limits](#in-a-browser).
 
 - **The header** shows the open cell (a ● after its name marks unsaved changes), the
   **workspace** switch (**Library**, **Scene**, **Simulate**), **Undo** and **Redo** (⌘Z and ⇧⌘Z;
-  Ctrl+Z and Ctrl+⇧Z on Windows and Linux), the **File** menu and the light/dark theme.
+  Ctrl+Z and Ctrl+⇧Z on Windows and Linux), a quick desktop **Import…** button beside the **File**
+  menu, and the light/dark theme.
 - **The three workspaces**:
   - **Library** organises the reusable components (**Components**), the optical triangulation
     **Head Designer**, the volumetric **Rig Designer**, and **Stations & Robots** presets. See
     [Projects and the library](library.md#in-the-studio).
-  - **Scene** holds the textured 3-D workcell, dynamic state controls separated from collapsed
-    **Hardware specs**, and bottom docks for **Camera Views** and **Motion**.
-  - **Simulate** unifies **Active 3D Scene** generation/calibration with **Real Dataset & Replay**
-    (desktop dataset/export/scene import and live 3-D rig preview).
+  - **Scene** holds the textured 3-D workcell (with soft PCF shadows, overhead soft-box lighting,
+    machined hardware housings, and emissive 405 nm stations), dynamic state controls separated from
+    collapsed **Hardware specs**, and bottom docks for **Camera Views** and **Motion**.
+  - **Simulate** puts a 2-step **Simulation Workflow** deck on the left above **3-D Viewport /
+    Observations** on the right, unifying **Active 3D Scene** generation/calibration with **Real
+    Dataset & Replay** (desktop dataset/export/scene import and live 3-D rig preview).
 - **The playback bar** along the bottom plays, pauses, scrubs and loops the scenario at a chosen
   speed. Captures are marked on the timeline.
 
@@ -75,7 +78,10 @@ with **Start again from the project's head**. The physics is in
 [Triangulation heads](models/heads.md), and the
 [head design tutorial](tutorials/head_design.md) walks through it.
 
-**Design** (left):
+**Design** (left): **Parts** and **Camera** stay open by default for fast iteration, while secondary
+parameter groups (**Lens**, **Laser**, **Exposure**, **Window**, **Optimise**, and lens search)
+collapse cleanly with live one-line summaries; **Save to library** and **Place in cell** stay pinned
+in a sticky bottom action bar:
 - **Parts**: a sensor, a lens and a laser from the library, or a saved head.
 - **Camera**: f-number, focus distance and sensor tilt.
 - **Laser**: its baseline off the camera axis, its height, the point on the axis it aims at, and
@@ -130,7 +136,8 @@ the library and saves across workspace switches. The model is in
 [Working volume and rig coverage](models/coverage.md), and the
 [rig tutorial](tutorials/rig_layout.md) walks through it.
 
-**Design** (left):
+**Design** (left) — **Unit** and **Arrangement** stay open while **Coverage** collapses by default
+with its box summary:
 - the unit;
 - **Stereo** (baseline, working distance, converging or parallel) or **Ring** (k cameras,
   radius ρ, tilt φ or converging at the working distance, phase, image orientation);
@@ -154,12 +161,15 @@ where they meet, and the volumes.
 
 ## Scene
 
-The cell itself, rendered on a textured 3-D lab worktable with PBR robot meshes.
+The cell itself, rendered on a textured 3-D lab worktable with PBR robot meshes, soft PCF
+shadows, an overhead soft-box `RectAreaLight` rig, solid extruded aluminum rig mounting plates,
+machined target backing + optical cover-glass slabs, brass-collared laser diode emitters, and
+emissive 16-sector 405 nm PTFE stations.
 
 **Scene tree** (left): the frame hierarchy — the world, robots and their links, rigs, cameras,
 lasers, lights, targets and parts.
-- **+** adds a frame, rig, camera, laser, target or light, attached to the selected item, or a
-  robot from the library (`IndirectAnnular` station presets, flat light tables, and robots).
+- **+** opens a single compact add menu (frame, rig, camera, laser, light, target, or
+  `IndirectAnnular` station preset, plus robots from the library).
 - **+ › Robot library…** compares the robots the studio carries: their axes, joint ranges and
   speeds, and how far each one's tool reaches. From there you add a robot, or replace the selected
   one in place (refused if the program no longer fits its joints).
@@ -168,15 +178,18 @@ lasers, lights, targets and parts.
 **Viewport** (centre): the cell in 3-D, with textured robot links, lab table, camera frusta, laser
 fans, lights and targets. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
 larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. Two bottom
-dock buttons (**Camera Views** and **Motion**) expand live multi-camera feeds or robot trajectory
-tools without leaving **Scene**.
+dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
+beside the 3-D view or robot trajectory tools without leaving **Scene**.
 
-**Inspector** (right): structured to keep runtime settings distinct from component hardware:
-- **Dynamic state** (expanded): attachment pose (`Placement` translation in mm, roll/pitch/yaw in
-  degrees), robot initial/live joints, target cover state (`As printed` / `Clear cover` /
-  `Anti-glare`), and `indirect_annular` illumination shot/sector state (`Uniform` / `Shot A` /
-  `Shot B` / custom sectors).
-- **Hardware specs** (collapsed by default): camera image size/intrinsics/distortion/optics, laser
+**Inspector** (right): with **world** selected (scene overview), quick workflow buttons launch **Run
+Simulation & Calibration →**, **Inspect live sensors**, **Plan & jog trajectory**, or **Import
+dataset…**. Selecting any entity keeps dynamic runtime settings at the top, strictly separated from
+hardware definitions:
+- **Dynamic state** (expanded): interactive 16-sector SVG LED ring and **Uniform / Shot A / Shot
+  B** illumination switcher (**Illumination station**), target cover state (`As printed` /
+  `Clear cover` / `Anti-glare`), robot initial/live joints, and attachment `Placement` (mm and °).
+- **World** and **Hardware specs** (collapsed by default with live summaries and an **Open
+  component library…** link): camera image size/intrinsics/distortion/optics, laser
   wavelength/fan/waist, target print layout and surface reflectance, and annular geometry
   (`bowl_rise_m`, `side_wall_height_m`, `baffle_height_m`).
 - **Lay out cameras**: select a rig and enable **Layout** to parametrise mono, stereo, or ring rigs
@@ -303,8 +316,9 @@ limits drawn at ±100 %.
 
 ### Camera Views dock
 
-Open **Camera Views** from the bottom bar of **Scene** to inspect what every camera sees at the
-playhead, side by side, with the targets projected through each camera's full model. A corner the
+Open **Camera Views** from the bottom bar of **Scene** to split the canvas into a non-overlapping
+side-by-side **Camera Views / 3-D Viewport** layout showing what every camera sees at the playhead
+with the targets projected through each camera's full model. A corner the robot's own arm hides from
 robot's own arm hides from a camera is drawn as a dot in the defect colour instead of a cross
 ([self-occlusion](models/closed_loop.md#self-occlusion)); the studio loads each robot link's mesh for
 this, and without the built meshes nothing is hidden. The observation preview and **Suggest poses**
@@ -314,8 +328,10 @@ image** at a capture instead of the live view.
 
 ## Simulate
 
-**Simulate** combines **Active 3D Scene** (synthetic dataset rendering and closed-loop calibration)
-and **Real Dataset & Replay** (real/private datasets, exports, and photometric cell replays).
+**Simulate** places a structured **Simulation Workflow** deck in the left pane alongside the vertical
+**3-D Viewport / Observations** stack, combining **Active 3D Scene** (synthetic dataset rendering
+and closed-loop calibration) and **Real Dataset & Replay** (real/private datasets, exports, and
+photometric cell replays).
 
 ### Generate a dataset
 

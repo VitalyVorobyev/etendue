@@ -140,14 +140,14 @@ export function useCalibrateWorkspace({
   if (!current) return { panel: null, observations: null, estimate: null };
   const lasers = (scene?.lasers ?? []).length > 0;
   const panel = (
-    <div className="row-span-2 min-h-0 overflow-auto border-r border-line p-4">
+    <div className="h-full min-h-0 space-y-4 overflow-auto p-3">
       {isTauri() ? (
         <DatasetPanel current={current} dataset={dataset} runner={runner} projectFolder={projectDatasets} />
       ) : (
         <ObservationPreview form={form} onForm={setForm} lasers={lasers} observations={observations} />
       )}
       {dataset && (
-        <section className="mt-6 border-t border-line pt-4" aria-label="Calibrate">
+        <section className="mt-4 border-t border-line pt-4" aria-label="Calibrate">
           <h2 className="mb-3 text-sm font-medium">Calibrate and compare</h2>
           <CalibratePanel
             dataset={dataset}

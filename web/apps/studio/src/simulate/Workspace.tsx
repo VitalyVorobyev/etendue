@@ -158,10 +158,16 @@ export function useSimulateWorkspace({
 
       {source === "synthetic" ? (
         <div className="flex items-center gap-2 text-fg-muted">
-          <Badge tone={hasSyntheticDataset ? "normal" : "neutral"}>1. Generate &amp; Render</Badge>
-          <span>→</span>
-          <Badge tone={hasSyntheticDataset ? "neutral" : "neutral"}>2. Detect &amp; Calibrate</Badge>
-          {hasSyntheticDataset && <CheckCircle2 className="size-3.5 text-signal" />}
+          {hasSyntheticDataset ? (
+            <Badge tone="normal">
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="size-3.5 text-signal" />
+                Dataset ready
+              </span>
+            </Badge>
+          ) : (
+            <span>Simulate active workcell · generate datasets &amp; run solver on the left</span>
+          )}
         </div>
       ) : (
         <div className="flex items-center gap-2 text-fg-muted">
@@ -222,9 +228,9 @@ export function useSimulateWorkspace({
 
   return {
     toolbar,
-    left: source === "real" ? realLeft : null,
+    left: source === "real" ? realLeft : calibrate.panel,
     main: source === "synthetic" ? calibrate.observations : real.main,
-    right: source === "synthetic" ? calibrate.panel : real.right,
+    right: source === "synthetic" ? null : real.right,
     estimate: source === "synthetic" ? calibrate.estimate : null,
     realPreview: source === "real" ? activeRealPreview : null,
     showViewport,

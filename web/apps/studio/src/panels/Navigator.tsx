@@ -169,30 +169,6 @@ export const Navigator = memo(function Navigator({
           onClick={() => onRemove?.()}
         />
       </div>
-      {onAdd && (
-        <div className="flex flex-wrap gap-1 border-b border-line bg-surface-raised/30 px-2 py-1.5">
-          <Button size="sm" variant="ghost" icon={<Camera className="size-3" />} onClick={() => onAdd("cameras")}>
-            + Camera
-          </Button>
-          <Button size="sm" variant="ghost" icon={<Grid3x3 className="size-3" />} onClick={() => onAdd("targets")}>
-            + Target
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<CircleDot className="size-3" />}
-            title="Add calib-light 405 nm PTFE Indirect Annular Station at world origin"
-            onClick={() => onAdd("indirect_station")}
-          >
-            + 405nm Station
-          </Button>
-          {onBrowseRobots && (
-            <Button size="sm" variant="ghost" icon={<Bot className="size-3" />} onClick={onBrowseRobots}>
-              + Robot
-            </Button>
-          )}
-        </div>
-      )}
       <div className="min-h-0 flex-1 overflow-auto">
         <TreeView
           key={tree.id + expanded.length}

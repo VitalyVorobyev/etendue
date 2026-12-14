@@ -26,7 +26,7 @@ import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { IlluminationStation } from "../scene/IlluminationStation";
-import { CameraHousing, RigMountPlate } from "../scene/RigHardware";
+import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
 import { STUDIO_CANVAS_PROPS, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
@@ -222,7 +222,7 @@ const SceneEntities = memo(function SceneEntities({
       {studioStyle &&
         (scene.rigs ?? []).map((rig) => (
           <AtFrame key={`plate-${rig.id}`} name={rig.id}>
-            <RigMountPlate rig={rig} cameras={scene.cameras ?? NO_CAMERAS} />
+            <RigMountPlate rig={rig} cameras={scene.cameras ?? NO_CAMERAS} lasers={scene.lasers ?? []} />
           </AtFrame>
         ))}
       {(scene.cameras ?? []).map((c) => (
@@ -240,6 +240,7 @@ const SceneEntities = memo(function SceneEntities({
       ))}
       {(scene.lasers ?? []).map((l) => (
         <AtFrame key={l.id} name={l.id}>
+          {studioStyle && <LaserHousing laser={l} active={selected === l.id} onSelect={() => onSelect(l.id)} />}
           <LaserFan
             halfAngle={l.fan_half_angle}
             length={l.fan_length}
@@ -265,7 +266,7 @@ const SceneEntities = memo(function SceneEntities({
       ))}
       {(scene.targets ?? []).map((t) => (
         <AtFrame key={t.id} name={t.id}>
-          <TargetSurface session={session} target={t} onSelect={() => onSelect(t.id)} />
+          <TargetSurface session={session} target={t} studioStyle={studioStyle} onSelect={() => onSelect(t.id)} />
           {selected === t.id && <FrameAxes size={0.06} />}
         </AtFrame>
       ))}

@@ -1,14 +1,23 @@
 import { GIZMO_LAYER, setLayer } from "@vitavision/three";
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import type { SceneSpec } from "@etendue/wasm";
+
+let rectAreaReady = false;
+function ensureRectAreaLight(): void {
+  if (!rectAreaReady) {
+    RectAreaLightUniformsLib.init();
+    rectAreaReady = true;
+  }
+}
 
 /** Props passed to `SceneCanvas` in Studio lit mode, matching `vision-guidance`'s `CELL_CANVAS_PROPS`. */
 export const STUDIO_CANVAS_PROPS = {
   lighting: "none",
-  shadows: true,
+  shadows: "soft",
   environment: "room",
-  environmentIntensity: 0.16,
+  environmentIntensity: 0.14,
   background: "rgb(125, 130, 135)",
   toneMapping: "neutral",
   exposure: 1.0,
@@ -101,6 +110,13 @@ function useBreadboardTexture(): THREE.Texture | null {
   return texture;
 }
 
+interface StationMount {
+  x: number;
+  y: number;
+  z: number;
+  outerRadius: number;
+}
+
 interface CellLayout {
   centerX: number;
   centerY: number;
@@ -111,6 +127,7 @@ interface CellLayout {
   lightZ: number;
   hasRobot: boolean;
   robotBases: [number, number, number][];
+  stationMounts: StationMount[];
 }
 
 function inferCellLayout(scene: SceneSpec): CellLayout {
@@ -118,7 +135,7 @@ function inferCellLayout(scene: SceneSpec): CellLayout {
   const hasRobot = robots.length > 0;
   const robotBases: [number, number, number][] = robots.map((r) => [...r.parent_se3_self.translation]);
 
-  // Frame the workcell nicely around the robot + targets + lights.
+  // Frame the workcell nicely around the robot + cameras/rigs + targets + lights.
   let minX = 0;
   let maxX = 0;
   let minY = 0;
@@ -134,23 +151,37 @@ function inferCellLayout(scene: SceneSpec): CellLayout {
     maxZ = Math.max(maxZ, t[2]);
   };
   for (const r of robots) include(r.parent_se3_self.translation);
+  for (const r of scene.rigs ?? []) {
+    if (r.parent === "world" || r.parent === "base") include(r.parent_se3_self.translation);
+  }
+  for (const c of scene.cameras ?? []) {
+    if (c.parent === "world" || c.parent === "base") include(c.parent_se3_self.translation);
+  }
   for (const t of scene.targets ?? []) {
     if (t.parent === "world" || t.parent === "base") include(t.parent_se3_self.translation);
   }
+  const stationMounts: StationMount[] = [];
   for (const l of scene.lights ?? []) {
-    if (l.parent === "world" || l.parent === "base") include(l.parent_se3_self.translation);
+    if (l.parent === "world" || l.parent === "base") {
+      include(l.parent_se3_self.translation);
+      if (l.shape.type === "indirect_annular" || l.shape.type === "annulus") {
+        const [x, y, z] = l.parent_se3_self.translation;
+        stationMounts.push({ x, y, z, outerRadius: l.shape.outer_radius_m });
+      }
+    }
   }
 
-  const centerX = hasRobot ? Math.max(0.25, 0.5 * (minX + maxX)) : 0.5 * (minX + maxX);
+  const centerX = hasRobot ? Math.max(0.2, 0.5 * (minX + maxX)) : 0.5 * (minX + maxX);
   const centerY = 0.5 * (minY + maxY);
   const sizeX = hasRobot ? Math.max(1.5, maxX - minX + 0.9) : Math.max(1.2, maxX - minX + 0.8);
   const sizeY = hasRobot ? Math.max(1.1, maxY - minY + 0.8) : Math.max(1.0, maxY - minY + 0.8);
-  // Keep the optical table safely below world-mounted cameras/lights/targets.
-  const tableTopZ = hasRobot ? Math.min(-0.003, minZ - 0.004) : Math.min(-0.14, minZ - 0.14);
+  // Keep the optical table cleanly below world-mounted robots and station flanges.
+  const minRobotZ = robotBases.length > 0 ? Math.min(...robotBases.map((b) => b[2])) : 0;
+  const tableTopZ = hasRobot ? Math.min(-0.008, minZ - 0.008, minRobotZ - 0.008) : Math.min(-0.14, minZ - 0.14);
   const floorZ = tableTopZ - 0.72;
   const lightZ = Math.max(1.65, maxZ + 1.15);
 
-  return { centerX, centerY, sizeX, sizeY, tableTopZ, floorZ, lightZ, hasRobot, robotBases };
+  return { centerX, centerY, sizeX, sizeY, tableTopZ, floorZ, lightZ, hasRobot, robotBases, stationMounts };
 }
 
 /**
@@ -165,19 +196,23 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
   const groupRef = useRef<THREE.Group>(null);
 
   const spot = useMemo(() => {
-    const s = new THREE.SpotLight(0xfff6ea, 2.8, 0, 0.72, 1.0, 2);
+    const s = new THREE.SpotLight(0xfff6ea, 2.6, 0, 0.68, 1.0, 2);
     s.position.set(layout.centerX, layout.centerY, layout.lightZ);
     s.target.position.set(layout.centerX, layout.centerY, layout.tableTopZ);
     s.castShadow = true;
-    s.shadow.mapSize.set(512, 512);
+    s.shadow.mapSize.set(2048, 2048);
     s.shadow.camera.near = 0.3;
     s.shadow.camera.far = 4.0;
-    s.shadow.radius = 3;
-    s.shadow.blurSamples = 4;
+    s.shadow.radius = 5;
+    s.shadow.blurSamples = 12;
     s.shadow.bias = -0.0004;
     return s;
   }, [layout]);
   useEffect(() => () => spot.dispose(), [spot]);
+
+  useEffect(() => {
+    ensureRectAreaLight();
+  }, []);
 
   // Put static lab props (floor/table/ceiling) on GIZMO_LAYER so CameraView's SensorImage renders
   // only the true optical scene without bench occlusion.
@@ -191,21 +226,19 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
   const profileColor = 0xb8bcc1;
   const panelW = 1.0;
   const panelH = 0.7;
+  const ceilingZ = 0.6;
 
   return (
     <>
       <fog attach="fog" args={[0x7d8287, 5.0, 12.5]} />
       {/* Studio lights stay on default layer 0 so PBR robot & rig materials are properly lit. */}
-      <pointLight
-        position={[layout.centerX, layout.centerY, layout.lightZ - 0.05]}
-        intensity={1.8}
-        color={0xfff6ea}
-        distance={6}
-        decay={2}
+      <rectAreaLight
+        position={[layout.centerX, layout.centerY, layout.lightZ - 0.004]}
+        args={[0xfff6ea, 2.0, panelW, panelH]}
       />
       <primitive object={spot} />
       <primitive object={spot.target} />
-      <hemisphereLight args={[0xe8edf2, 0x5a5d60, 0.55]} />
+      <hemisphereLight args={[0xe8edf2, 0x5a5d60, 0.42]} />
       <directionalLight position={[-1.4, 1.6, 2.2]} intensity={0.45} color={0xdbeafe} />
 
       <group ref={groupRef}>
@@ -215,21 +248,33 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
           <meshStandardMaterial color={0xffffff} map={concrete} roughness={0.92} />
         </mesh>
 
-        {/* Overhead studio soft-box housing */}
+        {/* Overhead studio soft-box housing + ceiling cables */}
         <group position={[layout.centerX, layout.centerY, layout.lightZ]}>
           <mesh position={[0, 0, 0.002]}>
             <planeGeometry args={[panelW, panelH]} />
             <meshStandardMaterial
               color={0xffffff}
               emissive={0xfff6ea}
-              emissiveIntensity={1.6}
+              emissiveIntensity={2.0}
               side={THREE.DoubleSide}
             />
           </mesh>
           <mesh position={[0, 0, 0.028]}>
-            <boxGeometry args={[panelW + 0.04, panelH + 0.04, 0.045]} />
+            <boxGeometry args={[panelW + 0.04, panelH + 0.04, 0.048]} />
             <meshStandardMaterial color={0xc9ccd0} metalness={0.6} roughness={0.4} />
           </mesh>
+          {[-1, 1].flatMap((sx) =>
+            [-1, 1].map((sy) => (
+              <mesh
+                key={`cable-${sx}-${sy}`}
+                position={[(sx * panelW) / 2.4, (sy * panelH) / 2.4, ceilingZ / 2]}
+                rotation={[Math.PI / 2, 0, 0]}
+              >
+                <cylinderGeometry args={[0.0018, 0.0018, ceilingZ, 6]} />
+                <meshStandardMaterial color={0x2b2f33} metalness={0.8} roughness={0.4} />
+              </mesh>
+            )),
+          )}
         </group>
 
         {/* Optical breadboard table */}
@@ -295,6 +340,26 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
                 <meshStandardMaterial color={0x5f656b} metalness={0.65} roughness={0.35} />
               </mesh>
             </group>
+          );
+        })}
+
+        {/* Riser plinths grounding world-mounted illumination stations onto the optical breadboard */}
+        {layout.stationMounts.map((m) => {
+          const flangeBottomZ = m.z - 0.008;
+          const riserH = flangeBottomZ - layout.tableTopZ;
+          if (riserH <= 0.003) return null;
+          const r = m.outerRadius + 0.016;
+          return (
+            <mesh
+              key={`station-riser-${m.x}-${m.y}-${m.z}`}
+              position={[m.x, m.y, layout.tableTopZ + riserH / 2]}
+              rotation={[Math.PI / 2, 0, 0]}
+              castShadow
+              receiveShadow
+            >
+              <cylinderGeometry args={[r, r + 0.008, riserH, 48]} />
+              <meshStandardMaterial color={0x3a3f45} metalness={0.55} roughness={0.45} />
+            </mesh>
           );
         })}
       </group>

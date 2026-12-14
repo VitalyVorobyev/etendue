@@ -1,6 +1,7 @@
 import type { CameraSpec, Iso3Schema, LaserSpec, SceneSpec } from "@etendue/wasm";
-import { Badge, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
+import { Badge, Button, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
+import { Activity, Camera, FileInput, Library, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { Baked, KernelFailure } from "../kernel/etendue";
@@ -20,6 +21,7 @@ import {
 } from "./controls/SliderRow";
 import { LightDetails } from "./LightDetails";
 import { RigBuilder } from "./RigBuilder";
+import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
 import { SurfaceEditor } from "./SurfaceEditor";
 import { TargetEditor } from "./TargetEditor";
 import { countRender } from "../state/renders";
@@ -365,6 +367,11 @@ export function Inspector({
   live,
   onEdit,
   onRenamed,
+  onOpenCameras,
+  onOpenMotion,
+  onRunSimulation,
+  onOpenLibrary,
+  onImport,
 }: {
   current: Baked;
   /** The edit in progress: the inspector shows its document. */
@@ -380,6 +387,11 @@ export function Inspector({
   onEdit: OnEdit | null;
   /** The selection was renamed. */
   onRenamed: (id: string) => void;
+  onOpenCameras?: (() => void) | undefined;
+  onOpenMotion?: (() => void) | undefined;
+  onRunSimulation?: (() => void) | undefined;
+  onOpenLibrary?: (() => void) | undefined;
+  onImport?: (() => void) | undefined;
 }) {
   countRender("Inspector");
   const k = useThrottledPlayhead(playhead, 100);
@@ -531,42 +543,41 @@ export function Inspector({
       );
     } else if (light) {
       const shape = light.shape;
-      if (shape.type === "indirect_annular" && onEdit) {
+      if (shape.type === "indirect_annular") {
         const w = shape.sector_weights;
-        const shot = !w ? "uniform" : w[0] === 1 && w[2] === 0 ? "shot_a" : "shot_b";
-        const SHOT_A = [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
-        const SHOT_B = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1];
+        const shot = !w
+          ? "Uniform 360°"
+          : JSON.stringify(w) === JSON.stringify(SHOT_A)
+            ? "Shot A"
+            : JSON.stringify(w) === JSON.stringify(SHOT_B)
+              ? "Shot B"
+              : `${w.filter((v) => v > 0).length}/16 active`;
         dynamicExtras = (
           <Fold
-            title="Illumination shot"
-            summary={shot === "uniform" ? "Uniform 360°" : shot === "shot_a" ? "Shot A" : "Shot B"}
+            title="Illumination station"
+            summary={`${shot} · ${withUnit(light.power_w, 0, "W")}`}
             testId="station-shot-state"
           >
-            <Rows>
-              <RowLabel>16-sector</RowLabel>
-              <SegmentedControl
-                aria-label="Illumination sector pattern"
-                size="sm"
-                value={shot}
-                options={[
-                  { value: "uniform", label: "Uniform" },
-                  { value: "shot_a", label: "Shot A" },
-                  { value: "shot_b", label: "Shot B" },
-                ]}
-                onValueChange={(nextShot) =>
-                  onEdit(`set ${selected} sector pattern`, (d) => ({
-                    ...d,
-                    scene: updateEntity(d.scene, selected, (e) => {
-                      if (!("shape" in e) || e.shape.type !== "indirect_annular") return e;
-                      const nextShape = { ...e.shape };
-                      if (nextShot === "uniform") delete nextShape.sector_weights;
-                      else nextShape.sector_weights = nextShot === "shot_a" ? SHOT_A : SHOT_B;
-                      return { ...e, shape: nextShape };
-                    }),
-                  }))
-                }
-              />
-            </Rows>
+            <SectorRingControl
+              weights={w ?? undefined}
+              powerW={light.power_w}
+              powerLive={field<number>((power_w) => ({ ...light, power_w }))}
+              onWeightsChange={
+                onEdit
+                  ? (weights) =>
+                      onEdit(`set ${selected} sector pattern`, (d) => ({
+                        ...d,
+                        scene: updateEntity(d.scene, selected, (e) => {
+                          if (!("shape" in e) || e.shape.type !== "indirect_annular") return e;
+                          const nextShape = { ...e.shape };
+                          if (!weights) delete nextShape.sector_weights;
+                          else nextShape.sector_weights = weights;
+                          return { ...e, shape: nextShape };
+                        }),
+                      }))
+                  : null
+              }
+            />
           </Fold>
         );
       }
@@ -584,22 +595,18 @@ export function Inspector({
     }
   }
 
-  const details: ReactNode = (
-    <>
-      {dynamicExtras}
-      {hardwareBody && (
-        <Fold
-          key={selected}
-          title="Hardware specs"
-          summary={hardwareSummary}
-          defaultOpen={false}
-          testId="hardware-specs"
-        >
-          {hardwareBody}
-        </Fold>
+  const hardwareSpecsFold = hardwareBody ? (
+    <Fold key={selected} title="Hardware specs" summary={hardwareSummary} defaultOpen={false} testId="hardware-specs">
+      {hardwareBody}
+      {onOpenLibrary && (
+        <div className="pt-1">
+          <Button size="sm" variant="ghost" icon={<Library className="size-3.5" />} onClick={onOpenLibrary}>
+            Open component library…
+          </Button>
+        </div>
       )}
-    </>
-  );
+    </Fold>
+  ) : null;
 
   return (
     <div className="pb-3" data-testid="inspector">
@@ -609,8 +616,8 @@ export function Inspector({
         </div>
       )}
       {selected === null ? (
-        <div className="space-y-2 p-3">
-          <h2 className="text-sm font-medium">Scene</h2>
+        <div className="space-y-3 p-3">
+          <h2 className="text-sm font-medium">Scene overview</h2>
           <ReadoutStrip
             items={[
               { label: "robots", value: scene.robots?.length ?? 0 },
@@ -622,15 +629,44 @@ export function Inspector({
             items={[
               { label: "lasers", value: scene.lasers?.length ?? 0 },
               { label: "lights", value: scene.lights?.length ?? 0 },
-            ]}
-          />
-          <ReadoutStrip
-            items={[
-              { label: "duration", value: `${seconds((baked.samples.length - 1) * baked.dt, 2)}` },
               { label: "captures", value: baked.samples.filter((s) => s.capture).length },
             ]}
           />
-          <p className="text-xs text-fg-muted">Select a frame in the tree or the viewport.</p>
+          <ReadoutStrip
+            items={[{ label: "duration", value: `${seconds((baked.samples.length - 1) * baked.dt, 2)}` }]}
+          />
+          {(onRunSimulation || onOpenCameras || onOpenMotion || onImport) && (
+            <div className="space-y-1.5 border-t border-line pt-3">
+              <div className="text-xs font-medium text-fg-muted">Workflow</div>
+              <div className="flex flex-col gap-1.5">
+                {onRunSimulation && (
+                  <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRunSimulation}>
+                    Run Simulation &amp; Calibration →
+                  </Button>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {onOpenCameras && (
+                    <Button size="sm" variant="ghost" icon={<Camera className="size-3.5" />} onClick={onOpenCameras}>
+                      Inspect live sensors
+                    </Button>
+                  )}
+                  {onOpenMotion && (
+                    <Button size="sm" variant="ghost" icon={<Activity className="size-3.5" />} onClick={onOpenMotion}>
+                      Plan &amp; jog trajectory
+                    </Button>
+                  )}
+                  {onImport && (
+                    <Button size="sm" variant="ghost" icon={<FileInput className="size-3.5" />} onClick={onImport}>
+                      Import dataset…
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-fg-muted">
+            Select a component in the tree or 3D viewport to edit its dynamic scene state and placement.
+          </p>
         </div>
       ) : (
         <>
@@ -638,6 +674,7 @@ export function Inspector({
             <IdField id={selected} onRename={rename} />
             <Badge>{kindOf(scene, selected)}</Badge>
           </div>
+          {dynamicExtras}
           {placed && (
             <Fold title="Placement" summary={`in ${placed.parent}`} testId="placement">
               <Rows>
@@ -693,7 +730,7 @@ export function Inspector({
               </p>
             </Fold>
           )}
-          {details}
+          {hardwareSpecsFold}
         </>
       )}
     </div>

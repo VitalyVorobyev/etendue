@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Soft-shadow PBR workcell lighting & optical hardware geometry (`vision-guidance` parity)**:
+  - Soft PCF shadows (`2048×2048`), overhead suspended soft-box `RectAreaLight` luminaire, tuned
+    procedural HDR environment, and steel riser plinths grounding world-mounted stations.
+  - Per-sector 16-wedge emissive 405 nm `IlluminationStation` PTFE bowl with translucent bounce
+    halo, brushed-aluminum outer chassis, chamfered top bezel, mounting flange bolts, and matte
+    inner glare baffle collar.
+  - Machined target backing housing, bevel trim, rear wrist boss, and physical refractive cover
+    glass (`MeshPhysicalMaterial`) on **Scene** targets (`studioStyle`), plus machined laser diode
+    emitter barrels with brass collimator collars and extruded aluminum `RigMountPlate` rings.
+- **Interactive 16-sector LED ring & desktop quick-import in `etendue studio`**:
+  - `SectorRingControl` interactive SVG 16-sector LED controller with `Uniform / Shot A / Shot B`
+    presets and power slider in **Scene › Inspector**.
+  - Desktop quick **Import…** button in the header alongside **File**.
+
+### Changed
+
+- **Etendue Studio UI decluttering & workflow layout**:
+  - **Scene › Inspector** puts dynamic runtime state (**Illumination station**, **Target cover
+    state**, robot pose/joints, `Placement`) first, adds clear scene-overview workflow CTAs, and
+    collapses **World** and **Hardware specs** (with a direct link to **Library**) by default.
+  - **Scene › Camera Views** now renders in a non-overlapping side-by-side split beside the 3-D
+    viewport instead of an overlapping picture-in-picture inset.
+  - **Simulate** moves the 2-step **Simulation Workflow** deck cleanly into the left panel above
+    **3-D Viewport / Observations** (with clear browser observation preview & totals).
+  - **Head Designer**, **Stripe**, and **Rig Designer** collapse secondary configuration folds with
+    live summaries and pin **Save** / **Place in cell** in a sticky bottom bar; **Navigator**
+    removes the redundant secondary add toolbar.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

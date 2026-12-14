@@ -227,7 +227,11 @@ export function RigForm({
           }
         />
       </Fold>
-      <Fold title="Coverage" summary={`${mm(2 * p.box.half_m, 0)} box · ≤ ${p.max_blur_px} px · ${p.resolution}³`}>
+      <Fold
+        title="Coverage"
+        summary={`${mm(2 * p.box.half_m, 0)} box · ≤ ${p.max_blur_px} px · ${p.resolution}³`}
+        defaultOpen={false}
+      >
         <Rows>
           <SliderRow
             label="width"

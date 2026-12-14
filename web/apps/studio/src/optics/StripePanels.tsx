@@ -31,10 +31,12 @@ export function ExposureFold({
   params: p,
   onChange,
   analysis,
+  defaultOpen = true,
 }: {
   params: HeadParams;
   onChange: (p: HeadParams) => void;
   analysis: HeadAnalysis | string;
+  defaultOpen?: boolean;
 }) {
   const summary = typeof analysis === "string" || typeof analysis.stripe === "string" ? null : analysis.stripe.summary;
   const t = summary?.exposure_for_target_s ?? null;
@@ -43,6 +45,7 @@ export function ExposureFold({
     <Fold
       title="Exposure"
       summary={`${us(p.exposure_s)} · ${p.laser.power_mw === null ? "power unknown" : `${p.laser.power_mw} mW`} · SNR ≥ ${p.target_snr}`}
+      defaultOpen={defaultOpen}
     >
       <Rows>
         <SliderRow

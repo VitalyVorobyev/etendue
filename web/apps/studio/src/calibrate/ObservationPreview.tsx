@@ -1,11 +1,11 @@
 /**
- * The Calibrate workspace in a browser: what a calibration of the open scene would observe,
- * exactly or with noise, without the desktop app's dataset generation and calibration. The
- * observations are the kernel's, the same as a desktop run of that seed calibrates from.
+ * The Simulate workflow panel in browser mode: live analytical observations of the active
+ * workcell (exact or with sensor noise, outliers and dropout), with per-camera coverage stats
+ * and a clear note on desktop Blender Cycles rendering + solver calibration.
  */
 
 import type { Observations } from "@etendue/wasm";
-import { Callout } from "@vitavision/ui";
+import { ReadoutStrip } from "@vitavision/ui";
 
 import { type CalibrateForm, NoiseFields, SourceControl } from "../panels/CalibratePanel";
 
@@ -39,11 +39,13 @@ export function ObservationPreview({
 }) {
   const t = observations ? totals(observations) : null;
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-testid="observation-preview">
-      <Callout tone="info" title="Calibration runs in the desktop app">
-        Generating a dataset and calibrating it need the desktop app. Here you can see what a calibration of this scene
-        observes, exactly or with noise, at each capture.
-      </Callout>
+    <div className="flex min-w-0 flex-col gap-4" data-testid="observation-preview">
+      <div className="space-y-1">
+        <div className="text-xs font-semibold uppercase tracking-wide text-signal">1. Observations</div>
+        <p className="text-xs text-fg-muted">
+          Inspect what each camera observes across the trajectory (exact truth or with sensor noise &amp; outliers).
+        </p>
+      </div>
       <SourceControl
         value={form.source === "detected" ? "exact" : form.source}
         onChange={(source) => onForm({ ...form, source })}
@@ -58,12 +60,30 @@ export function ObservationPreview({
         />
       )}
       {t && (
-        <p className="font-mono text-xs text-fg-muted" data-testid="observation-totals">
-          {t.captures} captures · {t.views} views · {t.points} points
-          {t.outliers > 0 ? ` (${t.outliers} outliers)` : ""}
-          {t.stripe > 0 ? ` · ${t.stripe} stripe pixels` : ""}
-        </p>
+        <div className="space-y-2">
+          <ReadoutStrip
+            items={[
+              { label: "captures", value: t.captures },
+              { label: "views", value: t.views },
+              { label: "points", value: t.points },
+            ]}
+          />
+          <p className="font-mono text-xs text-fg-muted" data-testid="observation-totals">
+            {t.captures} captures · {t.views} views · {t.points} points
+            {t.outliers > 0 ? ` (${t.outliers} outliers)` : ""}
+            {t.stripe > 0 ? ` · ${t.stripe} stripe pixels` : ""}
+          </p>
+        </div>
       )}
+      <div className="space-y-1 border-t border-line pt-3">
+        <div className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+          2. Photometric Render &amp; Solve
+        </div>
+        <p className="text-xs text-fg-muted">
+          Blender Cycles photometric rendering, optical target detection, and full calibration-rs solver runs execute
+          natively in the desktop app.
+        </p>
+      </div>
     </div>
   );
 }

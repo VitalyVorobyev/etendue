@@ -12,6 +12,7 @@ async function optics(page: Page) {
   await page.getByRole("radio", { name: "Library", exact: true }).click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByTestId("section-view")).toBeVisible();
+  await page.locator("summary", { hasText: /^Exposure/ }).click();
 }
 
 /** A number field of the form: typed in and kept. */

@@ -4,14 +4,15 @@
  * playhead, set captions, or load custom preview scenes cleanly.
  */
 
-import type { BakedScenario, SceneSpec } from "@etendue/wasm";
+import type { BakedScenario, ScenarioSpec, SceneSpec } from "@etendue/wasm";
 import { useThree } from "@react-three/fiber";
 import type { FrameTreeRuntime } from "@vitavision/three";
 import { createPlayhead } from "@vitavision/workbench";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
+import library from "virtual:etendue-robots";
 
-import { type Baked, bakedFromPreview } from "../kernel/etendue";
+import { type Baked, bakeScene, bakedFromPreview } from "../kernel/etendue";
 import { bodyPoses, posed } from "../kernel/posed";
 import { Viewport } from "../panels/Viewport";
 import { Studio, initialExample, useStudio } from "../state/studio";
@@ -34,6 +35,8 @@ export interface PresentController {
   setOrbit: (opts: Partial<PresentOrbitSpec>) => void;
   setCaption: (caption: PresentCaption | null) => void;
   loadPreview: (label: string, scene: SceneSpec, baked: BakedScenario) => void;
+  loadWorkcell: (label: string, scene: SceneSpec, scenario: ScenarioSpec | null) => Promise<void>;
+  setLightPattern: (lightId: string, sectorWeights: number[] | null) => void;
   sampleCount: () => number;
 }
 
@@ -116,6 +119,40 @@ export function PresentView() {
         playhead.setTimeline(next.baked.samples.length, next.baked.dt);
         playhead.set(0);
         setCustomPreview(next);
+      },
+      loadWorkcell: async (label, scene, scenario) => {
+        const sceneRobots = scene.robots ?? [];
+        const robots = await Promise.all(
+          sceneRobots.map((r) => {
+            const match =
+              library.find((item) => item.manifest === r.manifest || item.id === r.id) ??
+              library.find((item) => r.manifest.includes(item.id));
+            return studio.loadLibraryRobot(match?.manifest ?? r.manifest, r.id);
+          }),
+        );
+        const next = await bakeScene({ label, scene, scenario, robots, origin: null, scenarioOrigin: null });
+        customRef.current?.session.free();
+        customRef.current = next;
+        playhead.setTimeline(next.baked.samples.length, next.baked.dt);
+        playhead.set(0);
+        setCustomPreview(next);
+      },
+      setLightPattern: (lightId, sectorWeights) => {
+        setCustomPreview((prev) => {
+          const base = prev ?? studio.get().current;
+          if (!base) return prev;
+          const lights = (base.loaded.scene.lights ?? []).map((l) => {
+            if (l.id !== lightId || l.shape.type !== "indirect_annular") return l;
+            const nextShape = { ...l.shape };
+            if (sectorWeights === null) delete nextShape.sector_weights;
+            else nextShape.sector_weights = sectorWeights;
+            return { ...l, shape: nextShape };
+          });
+          return {
+            ...base,
+            loaded: { ...base.loaded, scene: { ...base.loaded.scene, lights } },
+          };
+        });
       },
       sampleCount: () => (customRef.current ?? studio.get().current)?.baked.samples.length ?? 0,
     };

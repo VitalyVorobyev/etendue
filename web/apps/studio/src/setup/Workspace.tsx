@@ -53,6 +53,7 @@ export function useSetupWorkspace({
   cellBuilder,
   poses,
   playhead,
+  actions,
 }: {
   /** Whether the workspace shows. */
   active: boolean;
@@ -69,6 +70,13 @@ export function useSetupWorkspace({
   /** The bodies' world poses (what the Inspector shows and the handle moves). */
   poses: PoseSource | null;
   playhead: Playhead;
+  actions?: {
+    onOpenCameras?: (() => void) | undefined;
+    onOpenMotion?: (() => void) | undefined;
+    onRunSimulation?: (() => void) | undefined;
+    onOpenLibrary?: (() => void) | undefined;
+    onImport?: (() => void) | undefined;
+  };
 }): SetupWorkspace {
   const [robotLibrary, setRobotLibrary] = useState(false);
   const tree = useMemo(() => (current ? sceneTree(current.loaded.scene, current.baked) : null), [current]);
@@ -226,6 +234,11 @@ export function useSetupWorkspace({
         live={live}
         onEdit={studio.edit}
         onRenamed={onSelect}
+        onOpenCameras={actions?.onOpenCameras}
+        onOpenMotion={actions?.onOpenMotion}
+        onRunSimulation={actions?.onRunSimulation}
+        onOpenLibrary={actions?.onOpenLibrary}
+        onImport={actions?.onImport}
       />
     );
   const dialog = (

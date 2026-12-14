@@ -496,6 +496,7 @@ test("the Head Designer inside Library designs a laser head: Scheimpflug, handle
   await expect(page.getByRole("img", { name: "Stripe over the window" })).toBeVisible();
   // The StingRay is focusable, so it is focused at the aim point; focused at the laser itself, its
   // thinnest stripe is many times wider (the widest is the camera's own blur, at the window's ends).
+  await page.locator("summary", { hasText: /^Laser/ }).click();
   await expect(page.getByTestId("laser-waist")).toBeVisible();
   const thinnest = async () =>
     Number(/stripe width\s*([\d.]+) – [\d.]+ px/.exec((await figures.textContent()) ?? "")?.[1] ?? NaN);
@@ -524,6 +525,7 @@ test("the Head Designer inside Library designs a laser head: Scheimpflug, handle
   await expect(figures).not.toContainText("laser plane in focus");
 
   // With the sensor kept square, the optimiser trades defocus against diffraction.
+  await page.locator("summary", { hasText: /^Optimise/ }).click();
   await page.getByText("Tilt the sensor").click();
   await page.getByRole("button", { name: "Optimise" }).click();
   const optimum = page.getByTestId("optimum");

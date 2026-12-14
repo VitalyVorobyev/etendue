@@ -159,6 +159,17 @@ export function Header({
         aria-label="Workspace"
       />
       <div className="flex flex-1 items-center justify-end gap-1">
+        {native && onImport && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<FileInput className="size-3.5" />}
+            onClick={onImport}
+            title="Import calibration dataset, calibration-rs export, or scene"
+          >
+            Import…
+          </Button>
+        )}
         {undo !== null && (
           <>
             <Button

@@ -28,9 +28,12 @@ calibration came to the truth.
   bank, and the active project — with visual editors, the **Head Designer** (Scheimpflug,
   optimiser, lens search), and the **Rig Designer** (stereo/ring volumetric coverage).
 - **Scene & Motion**: assemble a textured 3-D workcell around a Universal Robots UR5e, ABB IRB 1200
-  or igus ReBeL; inspect dynamic scene controls separately from collapsed **Hardware specs**; program
-  jerk-limited point-to-point and linear moves, jog in joints/Cartesian, preview **Camera Views**,
-  or generate and rank calibration viewpoints on spheres around the target.
+  or igus ReBeL with soft-shadow overhead soft-box lighting, machined rig mounts/housings, and
+  per-sector 405 nm PTFE illumination bowls; inspect dynamic scene controls (interactive 16-sector
+  LED ring, cover-glass state, poses) separately from collapsed **Hardware specs**; program
+  jerk-limited point-to-point and linear moves, jog in joints/Cartesian, preview non-overlapping
+  side-by-side **Camera Views**, or generate and rank calibration viewpoints on spheres around the
+  target.
 - **Ground truth & Synthetic images**: every camera's true model and pose, the hand-eye transform,
   and the pixel of every target corner and laser-stripe point in every view as
   [calibration-rs](https://github.com/VitalyVorobyev/calibration-rs) datasets. Blender renders
@@ -67,17 +70,19 @@ has the details and how to build from source.
 
 1. Open **etendue studio**. The first time it opens the built-in examples; pick another cell from
    the **File** menu, open your own project with **File › Open project…**, or import a scene or
-   dataset with **Import…** (**File › Import…**).
+   dataset with **Import…** (**File › Import…**, also pinned directly next to **File** in the desktop app).
 2. **Library** manages your project, bank, and built-in items across four tabs: **Components**
-   (visual editors for optics, targets, mounts, and procedures), **Head Designer**, **Rig
-   Designer**, and **Stations & Robots** — add any component or rig directly into the active cell.
+   (visual editors for optics, targets, mounts, and procedures with collapsible secondary folds and
+   a sticky action bar), **Head Designer**, **Rig Designer**, and **Stations & Robots** — add any
+   component or rig directly into the active cell.
 3. **Scene** shows the textured 3-D workcell. Edit dynamic controls (joint angles, capture poses,
-   target cover state, and station illumination shots) separately from collapsed **Hardware specs**,
-   or open the bottom **Camera Views** and **Motion** docks (`Jog`, `Generate poses`, `Suggest
-   poses`).
-4. **Simulate** unifies synthetic dataset generation & calibration (**Active 3D Scene**) with
-   **Real Dataset & Replay** (importing real datasets, `calibration.json` exports, or replays with
-   live 3-D rig preview).
+   target cover state, and the interactive 16-sector 405 nm illumination LED ring) separately from
+   collapsed **Hardware specs**, or open the bottom **Camera Views** (side-by-side live sensor
+   split) and **Motion** docks (`Program`, `Jog`, `Generate poses`).
+4. **Simulate** places the 2-step **Simulation Workflow** in the left dock beside a vertical
+   **3-D Viewport / Observations** stack, unifying synthetic dataset generation & calibration
+   (**Active 3D Scene**) with **Real Dataset & Replay** (importing real datasets,
+   `calibration.json` exports, or replays with live 3-D rig preview).
 
 ## Quick start: the command line
 

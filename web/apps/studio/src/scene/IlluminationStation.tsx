@@ -6,9 +6,18 @@ import * as THREE from "three";
 
 const SEGMENTS = 72;
 const N_SECTORS = 16;
+const BOLT_ANGLES = Array.from({ length: 8 }, (_, i) => (2 * Math.PI * i) / 8);
 
-function buildLatheProfile(inner: number, outer: number, rise: number, wall: number): THREE.BufferGeometry {
+function buildLatheSector(
+  inner: number,
+  outer: number,
+  rise: number,
+  wall: number,
+  a0: number,
+  a1: number,
+): THREE.BufferGeometry {
   const rings = 10;
+  const arcSteps = 5;
   const pts: [number, number][] = [];
   for (let k = 0; k <= rings; k++) {
     const u = k / rings;
@@ -18,18 +27,18 @@ function buildLatheProfile(inner: number, outer: number, rise: number, wall: num
 
   const positions: number[] = [];
   const indices: number[] = [];
+  const cols = arcSteps + 1;
   for (const [r, z] of pts) {
-    for (let i = 0; i < SEGMENTS; i++) {
-      const a = (2 * Math.PI * i) / SEGMENTS;
+    for (let i = 0; i <= arcSteps; i++) {
+      const a = a0 + ((a1 - a0) * i) / arcSteps;
       positions.push(r * Math.cos(a), r * Math.sin(a), z);
     }
   }
   for (let row = 0; row < pts.length - 1; row++) {
-    const b0 = row * SEGMENTS;
-    const b1 = (row + 1) * SEGMENTS;
-    for (let i = 0; i < SEGMENTS; i++) {
-      const ni = (i + 1) % SEGMENTS;
-      indices.push(b0 + i, b1 + i, b1 + ni, b0 + i, b1 + ni, b0 + ni);
+    const b0 = row * cols;
+    const b1 = (row + 1) * cols;
+    for (let i = 0; i < arcSteps; i++) {
+      indices.push(b0 + i, b1 + i, b1 + i + 1, b0 + i, b1 + i + 1, b0 + i + 1);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -88,25 +97,53 @@ function IndirectAnnularMesh({
     sector_weights: rawWeights,
   } = shape;
 
-  const bowlGeom = useMemo(() => buildLatheProfile(rIn, rOut, rise, wall), [rIn, rOut, rise, wall]);
-  useEffect(() => () => bowlGeom.dispose(), [bowlGeom]);
-
   const weights = useMemo(() => {
     const list = rawWeights && rawWeights.length > 0 ? rawWeights : Array.from({ length: N_SECTORS }, () => 1);
     const max = Math.max(...list, 1e-6);
     return list.map((w) => w / max);
   }, [rawWeights]);
 
+  const sectorCount = weights.length;
+  const bowlGeoms = useMemo(
+    () =>
+      Array.from({ length: sectorCount }, (_, i) =>
+        buildLatheSector(rIn, rOut, rise, wall, (2 * Math.PI * i) / sectorCount, (2 * Math.PI * (i + 1)) / sectorCount),
+      ),
+    [rIn, rOut, rise, wall, sectorCount],
+  );
+  useEffect(() => () => bowlGeoms.forEach((g) => g.dispose()), [bowlGeoms]);
+
   const sectorGeoms = useMemo(() => {
     const rLedIn = Math.min(rIn + 0.006, 0.5 * (rIn + rOut));
-    const rLedOut = Math.min(rIn + 0.022, 0.5 * (rIn + rOut));
+    const rLedOut = Math.min(rIn + 0.024, 0.5 * (rIn + rOut));
     const zLed = Math.max(0.012, Math.min(baffle * 0.45, 0.026));
-    const n = weights.length;
-    return weights.map((_, i) =>
-      buildSectorArcGeometry(rLedIn, rLedOut, zLed, (2 * Math.PI * i) / n, (2 * Math.PI * (i + 1)) / n),
+    return Array.from({ length: sectorCount }, (_, i) =>
+      buildSectorArcGeometry(
+        rLedIn,
+        rLedOut,
+        zLed,
+        (2 * Math.PI * (i + 0.04)) / sectorCount,
+        (2 * Math.PI * (i + 0.96)) / sectorCount,
+      ),
     );
-  }, [rIn, rOut, baffle, weights]);
+  }, [rIn, rOut, baffle, sectorCount]);
   useEffect(() => () => sectorGeoms.forEach((g) => g.dispose()), [sectorGeoms]);
+
+  const haloGeoms = useMemo(() => {
+    const rHIn = Math.min(rIn + 0.014, 0.42 * rIn + 0.58 * rOut);
+    const rHOut = Math.max(rOut - 0.01, 0.25 * rIn + 0.75 * rOut);
+    const zHalo = rise + wall * 0.65;
+    return Array.from({ length: sectorCount }, (_, i) =>
+      buildSectorArcGeometry(
+        rHIn,
+        rHOut,
+        zHalo,
+        (2 * Math.PI * (i + 0.04)) / sectorCount,
+        (2 * Math.PI * (i + 0.96)) / sectorCount,
+      ),
+    );
+  }, [rIn, rOut, rise, wall, sectorCount]);
+  useEffect(() => () => haloGeoms.forEach((g) => g.dispose()), [haloGeoms]);
 
   useEffect(() => {
     if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
@@ -122,38 +159,83 @@ function IndirectAnnularMesh({
     : {};
 
   const lit = powerW > 0;
-  const tone = Math.round(215 + 40 * albedo);
+  const tone = Math.round(220 + 35 * albedo);
   const ptfeColor = `rgb(${tone}, ${tone}, ${Math.min(255, tone + 6)})`;
+  const housingH = Math.max(0.02, rise + wall);
+  const outerShellR = rOut + 0.01;
+  const flangeR = rOut + 0.024;
+  const boltRingR = rOut + 0.016;
 
   return (
     <group ref={groupRef} {...picking}>
-      {/* Matte PTFE diffuse reflector bowl + outer side wall */}
-      <mesh geometry={bowlGeom} castShadow receiveShadow>
+      {/* Per-sector concave PTFE reflector bowl: active sectors glow violet-indigo in Shot A/B */}
+      {bowlGeoms.map((g, i) => {
+        const w = weights[i] ?? 0;
+        const on = lit && w > 0;
+        return (
+          <mesh key={g.uuid} geometry={g} castShadow receiveShadow>
+            <meshStandardMaterial
+              color={on ? 0xf5f3ff : ptfeColor}
+              roughness={0.84}
+              metalness={0.02}
+              emissive={on ? 0x7c3aed : lit ? 0x2e2352 : 0x000000}
+              emissiveIntensity={on ? 0.14 + 0.65 * w : lit ? 0.03 : 0}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        );
+      })}
+      {/* Machined brushed-aluminum outer cylindrical chassis */}
+      <mesh position={[0, 0, housingH / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[outerShellR, outerShellR, housingH, SEGMENTS, 1, true]} />
         <meshStandardMaterial
-          color={ptfeColor}
-          roughness={0.86}
-          metalness={0.02}
-          emissive={lit ? 0x6d28d9 : 0x000000}
-          emissiveIntensity={lit ? 0.16 : 0}
+          color={active ? 0x94a3b8 : 0x7c8594}
+          metalness={0.72}
+          roughness={0.34}
           side={THREE.DoubleSide}
         />
       </mesh>
-      {/* Outer anodized housing cylinder */}
-      <mesh position={[0, 0, (rise + wall) / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[rOut + 0.008, rOut + 0.008, Math.max(0.02, rise + wall), SEGMENTS, 1, true]} />
+      {/* Top chamfered brushed-aluminum bezel rim */}
+      <mesh position={[0, 0, housingH]}>
+        <ringGeometry args={[rOut - 0.001, outerShellR + 0.003, SEGMENTS]} />
         <meshStandardMaterial
-          color={active ? 0x475569 : 0x26292e}
-          metalness={0.6}
-          roughness={0.42}
+          color={active ? 0xe2e8f0 : 0xb8c0cc}
+          metalness={0.78}
+          roughness={0.26}
           side={THREE.DoubleSide}
         />
       </mesh>
-      {/* Inner matte-black baffle collar */}
-      {baffle > 0 && (
-        <mesh position={[0, 0, baffle / 2]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[rIn, rIn, baffle, SEGMENTS, 1, true]} />
-          <meshStandardMaterial color={0x111317} roughness={0.95} metalness={0.05} side={THREE.DoubleSide} />
+      {/* Bottom table-mounting flange collar + 8 hex socket screws */}
+      <mesh position={[0, 0, -0.004]} receiveShadow>
+        <ringGeometry args={[Math.max(0.01, rIn * 0.9), flangeR, SEGMENTS]} />
+        <meshStandardMaterial color={0x475569} metalness={0.65} roughness={0.38} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0, -0.004]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[flangeR, flangeR, 0.008, SEGMENTS, 1, true]} />
+        <meshStandardMaterial color={0x475569} metalness={0.65} roughness={0.38} side={THREE.DoubleSide} />
+      </mesh>
+      {BOLT_ANGLES.map((a) => (
+        <mesh
+          key={`bolt-${a}`}
+          position={[boltRingR * Math.cos(a), boltRingR * Math.sin(a), 0.0015]}
+          rotation={[Math.PI / 2, 0, 0]}
+        >
+          <cylinderGeometry args={[0.0045, 0.0045, 0.004, 6]} />
+          <meshStandardMaterial color={0xcbd5e1} metalness={0.82} roughness={0.28} />
         </mesh>
+      ))}
+      {/* Inner matte optical-black glare-baffle collar */}
+      {baffle > 0 && (
+        <>
+          <mesh position={[0, 0, baffle / 2]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[rIn, rIn, baffle, SEGMENTS, 1, true]} />
+            <meshStandardMaterial color={0x111317} roughness={0.96} metalness={0.04} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh position={[0, 0, baffle]}>
+            <ringGeometry args={[rIn - 0.004, rIn + 0.002, SEGMENTS]} />
+            <meshStandardMaterial color={0x0b0d10} roughness={0.96} metalness={0.05} side={THREE.DoubleSide} />
+          </mesh>
+        </>
       )}
       {/* 16-sector 405 nm recessed LED segments */}
       {sectorGeoms.map((g, i) => {
@@ -162,14 +244,31 @@ function IndirectAnnularMesh({
         return (
           <mesh key={g.uuid} geometry={g}>
             <meshStandardMaterial
-              color={on ? 0xc4b5fd : 0x1e1b2e}
+              color={on ? 0xddd6fe : 0x1e1b2e}
               emissive={on ? 0x8b5cf6 : 0x000000}
-              emissiveIntensity={on ? 1.8 * w : 0}
+              emissiveIntensity={on ? 2.4 * w : 0}
               side={THREE.DoubleSide}
             />
           </mesh>
         );
       })}
+      {/* Soft 405 nm bounce-light halo over active sectors */}
+      {lit &&
+        haloGeoms.map((g, i) => {
+          const w = weights[i] ?? 0;
+          if (w <= 0) return null;
+          return (
+            <mesh key={`halo-${g.uuid}`} geometry={g}>
+              <meshBasicMaterial
+                color={0xa78bfa}
+                transparent
+                opacity={0.14 * w}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          );
+        })}
     </group>
   );
 }
@@ -215,13 +314,13 @@ function FlatAnnulusStationMesh({
           side={THREE.DoubleSide}
         />
       </mesh>
-      {/* Anodized bezel ring */}
+      {/* Brushed-aluminum bezel ring */}
       <mesh position={[0, 0, -0.008]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[outer + 0.008, outer + 0.008, 0.016, SEGMENTS, 1, true]} />
+        <cylinderGeometry args={[outer + 0.009, outer + 0.009, 0.016, SEGMENTS, 1, true]} />
         <meshStandardMaterial
-          color={active ? 0x475569 : 0x26292e}
-          metalness={0.65}
-          roughness={0.38}
+          color={active ? 0x94a3b8 : 0x7c8594}
+          metalness={0.72}
+          roughness={0.34}
           side={THREE.DoubleSide}
         />
       </mesh>

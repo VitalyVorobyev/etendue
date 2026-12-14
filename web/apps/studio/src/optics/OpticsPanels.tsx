@@ -241,6 +241,7 @@ export function OpticsForm({
         summary={`${mm(p.baseline_m, 0)} off axis · aimed at ${mm(p.aim_m, 0)}${
           p.laser.beam_waist_m !== null ? ` · focused at ${mm(p.laser.waist_distance_m, 0)}` : ""
         }`}
+        defaultOpen={false}
       >
         <Rows>
           <SliderRow
@@ -303,8 +304,12 @@ export function OpticsForm({
           </div>
         )}
       </Fold>
-      <ExposureFold params={p} onChange={onChange} analysis={analysis} />
-      <Fold title="Window" summary={`${(p.depth_m * 1000).toFixed(0)} × ${mm(p.width_m, 0)} · ≤ ${p.max_blur_px} px`}>
+      <ExposureFold params={p} onChange={onChange} analysis={analysis} defaultOpen={false} />
+      <Fold
+        title="Window"
+        summary={`${(p.depth_m * 1000).toFixed(0)} × ${mm(p.width_m, 0)} · ≤ ${p.max_blur_px} px`}
+        defaultOpen={false}
+      >
         <Rows>
           <SliderRow
             label="depth"
@@ -340,6 +345,7 @@ export function OpticsForm({
       <Fold
         title="Optimise"
         summary={result ? `${px(result.worst_blur_px, 2)} worst` : "smallest worst blur over the window"}
+        defaultOpen={false}
       >
         <Switch
           checked={tiltFree}
@@ -393,7 +399,7 @@ export function OpticsForm({
         {error && <KernelError title="The optimiser failed" failure={error} />}
         <LensSearch params={p} project={project} tiltFree={tiltFree} onApply={onChange} />
       </Fold>
-      <Fold title="Library" summary={project?.manifest.name ?? ""}>
+      <Fold title="Library" summary={project?.manifest.name ?? ""} defaultOpen={false}>
         <Rows>
           <RowLabel>id</RowLabel>
           <Input
@@ -403,22 +409,22 @@ export function OpticsForm({
             onChange={(e) => onChange({ ...p, id: e.target.value.replace(/[^a-z0-9_-]/g, "_").toLowerCase() })}
           />
         </Rows>
-        <div className="flex flex-wrap gap-1.5">
-          <SaveButton onSave={onSave && (() => onSave(p))} disabled={typeof analysis === "string" || p.id === ""} />
-          {onPlace && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<PackagePlus className="size-3.5" />}
-              disabled={typeof analysis === "string"}
-              onClick={() => onPlace(p)}
-              title="Add this head's camera and laser to the open cell"
-            >
-              Place in cell
-            </Button>
-          )}
-        </div>
       </Fold>
+      <div className="flex flex-wrap gap-1.5 border-t border-line px-3 pt-2">
+        <SaveButton onSave={onSave && (() => onSave(p))} disabled={typeof analysis === "string" || p.id === ""} />
+        {onPlace && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<PackagePlus className="size-3.5" />}
+            disabled={typeof analysis === "string"}
+            onClick={() => onPlace(p)}
+            title="Add this head's camera and laser to the open cell"
+          >
+            Place in cell
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
