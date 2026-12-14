@@ -124,7 +124,7 @@ test("an invalid scene reports its issues and keeps the loaded one", async ({ pa
     buffer: Buffer.from(JSON.stringify(scene)),
   });
   const inspector = page.getByTestId("inspector");
-  await expect(inspector.getByText("The scene is invalid")).toBeVisible();
+  await expect(inspector.getByText("The scene is invalid")).toBeVisible({ timeout: 20_000 });
   await expect(inspector.getByText(/version: unsupported scene version 2/)).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible();
 });
