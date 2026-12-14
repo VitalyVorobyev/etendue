@@ -29,7 +29,7 @@ import { IlluminationStation } from "../scene/IlluminationStation";
 import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
-import { STUDIO_CANVAS_PROPS, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
+import { studioCanvasProps, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
 import { countRender } from "../state/renders";
 
 /** Per kernel session: each camera's border rays and the model they were computed for. */
@@ -334,7 +334,7 @@ export function Viewport({
   const { scene } = loaded;
   const rays = useBorderRays(session, scene.cameras ?? NO_CAMERAS);
   const studioStyle = bare || viewStyle === "studio";
-  const canvasProps = studioStyle ? STUDIO_CANVAS_PROPS : {};
+  const canvasProps = useMemo(() => (studioStyle ? studioCanvasProps() : {}), [studioStyle]);
 
   return (
     <div className="relative h-full w-full">

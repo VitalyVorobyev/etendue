@@ -12,6 +12,28 @@ function ensureRectAreaLight(): void {
   }
 }
 
+let cachedSoftwareWebGL: boolean | null = null;
+/** Detect CPU software WebGL (e.g. SwiftShader on CI) so expensive VSM/RectAreaLight passes can fall back. */
+function isSoftwareWebGL(): boolean {
+  if (cachedSoftwareWebGL !== null) return cachedSoftwareWebGL;
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    if (!gl) {
+      cachedSoftwareWebGL = false;
+      return false;
+    }
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    cachedSoftwareWebGL = /swiftshader|llvmpipe|softpipe|software/i.test(renderer);
+  } catch {
+    cachedSoftwareWebGL = false;
+  }
+  return cachedSoftwareWebGL;
+}
+
 /** Props passed to `SceneCanvas` in Studio lit mode, matching `vision-guidance`'s `CELL_CANVAS_PROPS`. */
 export const STUDIO_CANVAS_PROPS = {
   lighting: "none",
@@ -23,6 +45,11 @@ export const STUDIO_CANVAS_PROPS = {
   exposure: 1.0,
   grid: 0,
 } as const;
+
+/** Hardware GPUs use soft VSM shadows; software WebGL (SwiftShader) falls back to `PCFShadowMap`. */
+export function studioCanvasProps() {
+  return isSoftwareWebGL() ? { ...STUDIO_CANVAS_PROPS, shadows: true } : STUDIO_CANVAS_PROPS;
+}
 
 /** Seeded concrete-like noise for the lab floor. */
 function useConcreteTexture(): THREE.Texture | null {
@@ -194,25 +221,26 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
   const breadboard = useBreadboardTexture();
   const layout = useMemo(() => inferCellLayout(scene), [scene]);
   const groupRef = useRef<THREE.Group>(null);
+  const soft = !isSoftwareWebGL();
 
   const spot = useMemo(() => {
     const s = new THREE.SpotLight(0xfff6ea, 2.6, 0, 0.68, 1.0, 2);
     s.position.set(layout.centerX, layout.centerY, layout.lightZ);
     s.target.position.set(layout.centerX, layout.centerY, layout.tableTopZ);
     s.castShadow = true;
-    s.shadow.mapSize.set(2048, 2048);
+    s.shadow.mapSize.set(soft ? 1024 : 512, soft ? 1024 : 512);
     s.shadow.camera.near = 0.3;
     s.shadow.camera.far = 4.0;
-    s.shadow.radius = 5;
-    s.shadow.blurSamples = 12;
+    s.shadow.radius = soft ? 5 : 3;
+    s.shadow.blurSamples = soft ? 10 : 4;
     s.shadow.bias = -0.0004;
     return s;
-  }, [layout]);
+  }, [layout, soft]);
   useEffect(() => () => spot.dispose(), [spot]);
 
   useEffect(() => {
-    ensureRectAreaLight();
-  }, []);
+    if (soft) ensureRectAreaLight();
+  }, [soft]);
 
   // Put static lab props (floor/table/ceiling) on GIZMO_LAYER so CameraView's SensorImage renders
   // only the true optical scene without bench occlusion.
@@ -232,10 +260,20 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
     <>
       <fog attach="fog" args={[0x7d8287, 5.0, 12.5]} />
       {/* Studio lights stay on default layer 0 so PBR robot & rig materials are properly lit. */}
-      <rectAreaLight
-        position={[layout.centerX, layout.centerY, layout.lightZ - 0.004]}
-        args={[0xfff6ea, 2.0, panelW, panelH]}
-      />
+      {soft ? (
+        <rectAreaLight
+          position={[layout.centerX, layout.centerY, layout.lightZ - 0.004]}
+          args={[0xfff6ea, 2.0, panelW, panelH]}
+        />
+      ) : (
+        <pointLight
+          position={[layout.centerX, layout.centerY, layout.lightZ - 0.05]}
+          intensity={1.8}
+          color={0xfff6ea}
+          distance={6}
+          decay={2}
+        />
+      )}
       <primitive object={spot} />
       <primitive object={spot.target} />
       <hemisphereLight args={[0xe8edf2, 0x5a5d60, 0.42]} />
