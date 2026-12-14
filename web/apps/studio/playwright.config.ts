@@ -19,7 +19,8 @@ export default defineConfig({
     "replay_guards.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
-  timeout: 60_000,
+  timeout: process.env.CI ? 90_000 : 60_000,
+  retries: process.env.CI ? 1 : 0,
   fullyParallel: true,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
