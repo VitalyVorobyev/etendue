@@ -642,6 +642,13 @@ export interface CameraTemplate {
  */
 export interface LaserLayout {
   /**
+   * Radial offset of each laser's trace from the rig axis at `working_distance_m`, metres
+   * (unused with `camera_se3_laser`). When absent, defaults to `radius_m` for rings of 3 or
+   * more cameras (forming a regular polygon around the working point instead of all planes
+   * intersecting in the middle) and `0` otherwise; pass `Some(0.0)` to aim through the axis.
+   */
+  aim_radius_m?: number | null;
+  /**
    * Azimuth of laser `i` relative to camera `i`, radians (unused with `camera_se3_laser`).
    */
   azimuth_rad?: number;

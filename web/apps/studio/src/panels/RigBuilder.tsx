@@ -16,7 +16,7 @@ const PRESETS = [
 ];
 
 const DEFAULT_LASERS: LaserLayout = {
-  radius_m: 0.02,
+  radius_m: 0.025,
   azimuth_rad: 0,
   fan_half_angle: (20 * Math.PI) / 180,
   fan_length: 1,
@@ -245,7 +245,7 @@ export function RigBuilder({ scene, rig, onEdit }: { scene: SceneSpec; rig: stri
           checked={lasers !== null}
           onCheckedChange={(on) => set({ lasers: on ? DEFAULT_LASERS : null })}
           label="One laser per camera"
-          description="Each laser aims at the working point, its line across its camera's image."
+          description="On 3+ cameras, traces form a polygon around the working point (trace radius 0 converges)."
         />
         {lasers && (
           <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
@@ -256,6 +256,14 @@ export function RigBuilder({ scene, rig, onEdit }: { scene: SceneSpec; rig: stri
               unit="mm"
               min={0}
               onChange={(radius_m) => setLasers({ radius_m })}
+            />
+            <Num
+              label="trace radius"
+              value={lasers.aim_radius_m ?? (layout.count >= 3 ? (lasers.radius_m ?? 0) : 0)}
+              scale={1000}
+              unit="mm"
+              min={0}
+              onChange={(aim_radius_m) => setLasers({ aim_radius_m })}
             />
             <Num
               label="azimuth"

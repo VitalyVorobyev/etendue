@@ -684,6 +684,14 @@
       "description": "One line laser per camera.",
       "type": "object",
       "properties": {
+        "aim_radius_m": {
+          "description": "Radial offset of each laser's trace from the rig axis at `working_distance_m`, metres\n(unused with `camera_se3_laser`). When absent, defaults to `radius_m` for rings of 3 or\nmore cameras (forming a regular polygon around the working point instead of all planes\nintersecting in the middle) and `0` otherwise; pass `Some(0.0)` to aim through the axis.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "azimuth_rad": {
           "description": "Azimuth of laser `i` relative to camera `i`, radians (unused with `camera_se3_laser`).",
           "type": "number",

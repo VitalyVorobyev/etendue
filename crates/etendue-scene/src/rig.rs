@@ -16,12 +16,16 @@
 //! `(0, 0, working_distance)`. The image +X is the tangential direction
 //! (`image_x = tangential`) or the outward radial one (`radial`).
 //!
-//! Laser `i` sits at azimuth `φᵢ + azimuth` and `radius` from the axis, aims
-//! its central ray (+Z) at the working point, and spreads its fan (the local
-//! `x = 0` plane) along camera `i`'s tangential direction: on a target at
-//! the working distance its line runs along the camera's image +X (with
-//! `image_x = tangential`), and the triangulation angle is the angle between
-//! the camera's axis and the fan.
+//! Laser `i` sits at azimuth `φᵢ + azimuth` and `radius` from the axis. With
+//! `aim_radius_m` (defaulting to the laser's `radius` when `count >= 3`, and
+//! `0` otherwise) its central ray (+Z) aims at `(cos φᵢ · aim_radius, sin φᵢ ·
+//! aim_radius, working_distance)` and its fan (the local `x = 0` plane) spreads
+//! along camera `i`'s tangential direction: on a target at the working
+//! distance its trace is the tangent line `x cos φᵢ + y sin φᵢ = aim_radius`
+//! (forming a regular triangle or hexagon around the central point instead of
+//! all planes intersecting in the middle), running along the camera's image +X
+//! (with `image_x = tangential`), and the triangulation angle is the angle
+//! between the camera's axis and the fan.
 
 use nalgebra::{Isometry3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 use serde::{Deserialize, Serialize};
@@ -103,6 +107,12 @@ pub struct LaserLayout {
     /// Azimuth of laser `i` relative to camera `i`, radians (unused with `camera_se3_laser`).
     #[serde(default)]
     pub azimuth_rad: f64,
+    /// Radial offset of each laser's trace from the rig axis at `working_distance_m`, metres
+    /// (unused with `camera_se3_laser`). When absent, defaults to `radius_m` for rings of 3 or
+    /// more cameras (forming a regular polygon around the working point instead of all planes
+    /// intersecting in the middle) and `0` otherwise; pass `Some(0.0)` to aim through the axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim_radius_m: Option<f64>,
     /// Each laser fixed to its camera's body at this pose, as a head carries it; otherwise it
     /// stands on the ring, aimed at the working point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +201,14 @@ impl RigLayout {
             if !l.azimuth_rad.is_finite() {
                 issues.push(format!("{path}.lasers.azimuth_rad"), "must be finite");
             }
+            if let Some(aim_radius_m) = l.aim_radius_m
+                && !(aim_radius_m.is_finite() && aim_radius_m >= 0.0)
+            {
+                issues.push(
+                    format!("{path}.lasers.aim_radius_m"),
+                    "must be finite and ≥ 0",
+                );
+            }
         }
     }
 
@@ -200,7 +218,6 @@ impl RigLayout {
     pub fn expand(&self, rig: &str) -> (Vec<CameraSpec>, Vec<LaserSpec>) {
         let n = self.count.max(1);
         let tilt = self.tilt();
-        let target = Point3::new(0.0, 0.0, self.working_distance_m);
         let mut cameras = Vec::with_capacity(n as usize);
         let mut lasers = Vec::new();
         for i in 0..n {
@@ -257,7 +274,15 @@ impl RigLayout {
             } else if let Some(l) = &self.lasers {
                 let psi = phi + l.azimuth_rad;
                 let at = Vector3::new(psi.cos(), psi.sin(), 0.0) * l.radius_m;
-                let ray = (target.coords - at).normalize();
+                let aim_radius = l
+                    .aim_radius_m
+                    .unwrap_or(if n >= 3 { l.radius_m } else { 0.0 });
+                let aim = Point3::new(
+                    radial.x * aim_radius,
+                    radial.y * aim_radius,
+                    self.working_distance_m,
+                );
+                let ray = (aim.coords - at).normalize();
                 // The fan spreads along the camera's tangential direction.
                 let along = (tangential - ray * ray.dot(&tangential)).normalize();
                 lasers.push(LaserSpec {
@@ -339,15 +364,17 @@ mod tests {
     }
 
     #[test]
-    fn lasers_aim_at_the_working_point_across_their_camera() {
-        let (cameras, lasers) = layout(3, true).expand("head");
+    fn lasers_aim_at_polygon_or_working_point_across_their_camera() {
+        let mut l = layout(3, true);
+        l.lasers.as_mut().unwrap().aim_radius_m = Some(0.0);
+        let (cameras, lasers) = l.expand("head");
         assert_eq!(lasers.len(), 3);
-        for (c, l) in cameras.iter().zip(&lasers) {
-            assert_eq!(l.camera.as_deref(), Some(c.id.as_str()));
-            let target = l.parent_se3_self.inverse() * Point3::new(0.0, 0.0, 0.4);
+        for (c, laser) in cameras.iter().zip(&lasers) {
+            assert_eq!(laser.camera.as_deref(), Some(c.id.as_str()));
+            let target = laser.parent_se3_self.inverse() * Point3::new(0.0, 0.0, 0.4);
             assert!(target.x.abs() < 1e-12 && target.y.abs() < 1e-12 && target.z > 0.0);
             // The fan (local x = 0) contains the camera's image +X direction.
-            let normal = l.parent_se3_self.rotation * Vector3::x();
+            let normal = laser.parent_se3_self.rotation * Vector3::x();
             let image_x = c.parent_se3_self.rotation * Vector3::x();
             assert!(
                 normal.dot(&image_x).abs() < 1e-12,
@@ -356,17 +383,53 @@ mod tests {
             );
             // The camera is off the laser plane: it can triangulate.
             let camera_from_plane = normal.dot(
-                &(c.parent_se3_self.translation.vector - l.parent_se3_self.translation.vector),
+                &(c.parent_se3_self.translation.vector - laser.parent_se3_self.translation.vector),
             );
             assert!(camera_from_plane.abs() > 0.01);
         }
     }
 
     #[test]
+    fn ring6_lasers_form_hexagon_around_working_point() {
+        for (aim_radius_opt, expected_radius) in [(None, 0.03), (Some(0.015), 0.015)] {
+            let mut l = layout(6, true);
+            l.lasers.as_mut().unwrap().aim_radius_m = aim_radius_opt;
+            let (cameras, lasers) = l.expand("hex");
+            assert_eq!(lasers.len(), 6);
+            for (i, (c, laser)) in cameras.iter().zip(&lasers).enumerate() {
+                let phi = std::f64::consts::TAU * f64::from(i as u32) / 6.0;
+                let n = laser.parent_se3_self.rotation * Vector3::x();
+                let at = laser.parent_se3_self.translation.vector;
+                // Distance from (0, 0, working_distance_m) to the trace in z = working_distance_m.
+                let rhs = n.dot(&at) - n.z * l.working_distance_m;
+                let dist_in_wd_plane = rhs.abs() / n.x.hypot(n.y);
+                assert!(
+                    (dist_in_wd_plane - expected_radius).abs() < 1e-12,
+                    "laser {i} trace offset {dist_in_wd_plane} vs {expected_radius}"
+                );
+                // The plane is tangent to the hexagon circle at (expected_radius cos φ, expected_radius sin φ, wd).
+                let tangent_pt = Point3::new(
+                    phi.cos() * expected_radius,
+                    phi.sin() * expected_radius,
+                    l.working_distance_m,
+                );
+                let signed = n.dot(&(tangent_pt.coords - at));
+                assert!(signed.abs() < 1e-12, "tangent point off plane: {signed}");
+                // Stripe stays along camera image +X and preserves triangulation baseline.
+                let image_x = c.parent_se3_self.rotation * Vector3::x();
+                assert!(n.dot(&image_x).abs() < 1e-12);
+                let baseline = n.dot(&(c.parent_se3_self.translation.vector - at));
+                assert!(baseline.abs() > 0.01, "baseline too small: {baseline}");
+            }
+        }
+    }
+
+    #[test]
     fn invalid_layouts_are_reported() {
-        let mut l = layout(3, false);
+        let mut l = layout(3, true);
         l.radius_m = 0.0;
         l.tilt_rad = Some(2.0);
+        l.lasers.as_mut().unwrap().aim_radius_m = Some(-0.01);
         let mut issues = Issues::default();
         l.check(&mut issues, "rigs[0].layout");
         let paths: Vec<String> = issues
@@ -378,7 +441,11 @@ mod tests {
             .collect();
         assert_eq!(
             paths,
-            ["rigs[0].layout.radius_m", "rigs[0].layout.tilt_rad"]
+            [
+                "rigs[0].layout.radius_m",
+                "rigs[0].layout.tilt_rad",
+                "rigs[0].layout.lasers.aim_radius_m"
+            ]
         );
     }
 }

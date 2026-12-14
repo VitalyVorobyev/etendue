@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Simulate** unifies **Active 3D Scene** generation/calibration with **Real Dataset & Replay**,
     including persistent desktop **Import…** (`dataset.toml`, `calibration.json`, `scene.json`)
     and **Preview 3D Rig**.
+- **Hexagonal / polygonal ring-laser layout & `ring6_laser` preset**: `LaserLayout` adds
+  `aim_radius_m` (defaulting to `radius_m` for rings of 3+ cameras so laser planes form a regular
+  polygon around the working point rather than all intersecting in the middle; configurable as
+  **trace radius** in the rig layout panel), with a built-in `ring6_laser` library preset and an
+  updated `rig3_laser_ur5e` triangle trace.
 
 - **`etendue real blur`** (P25b): a real camera's blur, fitted from its calibration run. From the
   blur calibration-rs's detectors measured at every feature (`PointBlur`) and the calibration's
