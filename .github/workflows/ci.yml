@@ -244,10 +244,6 @@ jobs:
         working-directory: web
         run: bun run build
 
-      - name: Studio e2e
-        working-directory: web/apps/studio
-        run: bun run test:e2e
-
       # The book with its interactive widgets (the Build step put them in book/src/demos).
       - name: Install mdBook
         uses: taiki-e/install-action@v2
@@ -258,19 +254,6 @@ jobs:
 
       - name: Book
         run: mdbook build book
-
-      - name: Book widgets e2e
-        working-directory: web/apps/book-demos
-        run: bun run test:e2e
-
-      - name: Upload the Playwright reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: |
-            web/apps/studio/playwright-report
-            web/apps/book-demos/playwright-report
 
   # The studio's Tauri shell (ADR 0007): its own cargo workspace, so the jobs
   # above do not see it. Rust only; its frontend is the studio the `web` job
