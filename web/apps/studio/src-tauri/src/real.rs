@@ -396,7 +396,11 @@ pub(crate) fn real_scene_preview(
             etendue_cli::read_json(&scene_file, "scene").map_err(|e| format!("{e:#}"))?;
         let baked: serde_json::Value =
             etendue_cli::read_json(&baked_file, "baked").map_err(|e| format!("{e:#}"))?;
-        return Ok(RealScenePreview { label, scene, baked });
+        return Ok(RealScenePreview {
+            label,
+            scene,
+            baked,
+        });
     }
     let (scene, baked) =
         etendue_cli::real::preview_scene(&dir, None).map_err(|e| format!("{e:#}"))?;

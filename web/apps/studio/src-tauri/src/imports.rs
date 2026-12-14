@@ -183,7 +183,8 @@ fn classify(raw: &Path) -> Result<ImportedItem, String> {
         });
     }
     if file_name.ends_with(".json") {
-        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let doc: serde_json::Value =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         if doc.get("topology").is_some() && doc.get("cameras").is_some() {
