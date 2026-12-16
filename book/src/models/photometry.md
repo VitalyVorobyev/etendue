@@ -165,6 +165,21 @@ radius shrinks the bright annulus to $r_\text{out}/2$; a target larger than that
 again beyond it. An anti-glare finish of lobe width $\alpha$ blurs the image's edges by about
 $\alpha\,d_E d_Q/(d_E + d_Q)$, $\alpha h/2$ for a level target.
 
+**Soft edges.** A table that ends at an edge shows that edge in the cover, a step of brightness
+across the print. An annulus with an `edge_taper` has none: over a width $w$ from each edge its
+radiance rises from zero as a raised cosine, $L\,(1 - \cos(\pi d/w))/2$ at the distance $d$ from
+the edge. Its `power_w` is still everything it emits, so its radiance is that of a uniform ring of
+the area
+
+$$
+A_\text{eff} = \pi\,(r_\text{out}^2 - r_\text{in}^2)
+  - \pi\,w_\text{in}\,(r_\text{in} + k\,w_\text{in})
+  - \pi\,w_\text{out}\,(r_\text{out} - k\,w_\text{out}), \qquad k = \tfrac12 - \tfrac{2}{\pi^2},
+$$
+
+and its irradiance on a parallel surface is the uniform disc's, averaged over each ramp. The
+mirror image keeps the geometry above; its borders become ramps of the same relative width.
+
 The cover study in the repository's measurement records (`g24_5_cover_study.md`) measures what
 this does to detection and calibration over the recommended table.
 

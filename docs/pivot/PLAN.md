@@ -584,11 +584,14 @@ degradation tolerated near its border, not formal coverage.
   the principal point and in the image; the six lines a regular hexagon (sides within 1 %) centred
   on the axis. CI runs it. A real rig's component is measured the same way locally: its stripe
   angle is gated at 1°, its polygon is reported (it is as built).
-- Steps 2 to 4 state theirs when they start.
+- **G27.2** (step 3; [record](../measurements/g27_2_soft_table.md)): the recommended table has
+  soft edges, so `LightShape::Annulus` takes an optional `edge_taper` (raised-cosine ramps at
+  both edges, calib-light's profile; absent, a uniform ring). Its rendered irradiance against
+  the analytic integral (`radiometry::annulus_taper`), G24.1's set-up and 2 %: **pass**, worst
+  0.047 %.
+- Steps 2 to 4 state their other gates when they start.
 
 **Open.**
-- The recommended table has soft edges (a radial profile). A scene light is one `LightShape`;
-  a hard-edged annulus stands in. Proposed, not added: a radial profile on `LightShape::Annulus`.
 - A rig as built is placed by the CLI and scripts; the studio's cell builder still expands a
   library rig's layout only (step 4).
 - With stated optics a calibrated camera's two focal lengths become their geometric mean: a

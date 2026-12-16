@@ -34,8 +34,8 @@ use core::f64::consts::PI;
 
 use super::annulus::disc_irradiance;
 
-/// `1/2 − 2/π²`: a raised-cosine ramp's first moment about its dark end, in units of `w²`, is
-/// half of `1/2 + 2/π²`; this is what its missing half takes from the ring's area (module docs).
+/// `1/2 − 2/π²`: what a ramp of width `w` takes from the ring's area is `π w (r_edge ± w k)`
+/// with this `k`, `+` at the inner edge and `−` at the outer one (module docs).
 const RAMP_MOMENT: f64 = 0.5 - 2.0 / (PI * PI);
 
 /// Panels of the ramp quadrature: the disc's irradiance varies over a ramp on the scale of the
