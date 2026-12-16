@@ -4,9 +4,10 @@ import { type Playhead, usePlayhead } from "@vitavision/workbench";
 import { Hexagon as HexagonIcon, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { rigAssembly } from "../kernel/etendue";
 import type { PoseSource } from "../kernel/posed";
 import { clipToSquare } from "../scene/laserGeometry";
-import { mm, percent } from "../units";
+import { deg, mm, percent } from "../units";
 import { wavelengthColor } from "../scene/wavelength";
 import { hexagonAt } from "./hexagon";
 
@@ -19,10 +20,11 @@ function rgb([r, g, b]: [number, number, number]): string {
 
 /**
  * A top-down inset of the laser hexagon at the playhead (`hexagon.ts`): each laser plane's line
- * on the target's plane, faint, seen along the rig's axis (the cross); the polygon they close
- * around the axis, each side labelled by its camera; its inscribed radius and how much the
- * sides' distances from the axis differ — nothing for a symmetric ring. When the lines close no
- * polygon around the axis, the inset says so instead.
+ * on the plane across the rig's axis at the target's height, faint, seen along the axis (the
+ * cross); the polygon they close around the axis, each side labelled by its camera; and the
+ * kernel's numbers there (`etendue-core::assembly`, as G27.1 measures them): the inradius, the
+ * sides' spread `(longest − shortest) / mean`, and the polygon centre's offset from the axis.
+ * When the lines close no polygon around the axis, the inset says so instead.
  */
 export function LaserHexagon({
   scene,
@@ -46,7 +48,7 @@ export function LaserHexagon({
         return null;
       }
     };
-    return hexagonAt(scene, (id) => poses.pose(id, k), extent);
+    return hexagonAt(scene, (id) => poses.pose(id, k), extent, rigAssembly);
   }, [scene, session, poses, k]);
   if (!hex) return null;
   if (!open) {
@@ -62,10 +64,10 @@ export function LaserHexagon({
       </Button>
     );
   }
-  const { metrics, polygon } = hex;
+  const { numbers, polygon } = hex;
   const reach = polygon.ok
     ? Math.max(...polygon.vertices.map(([x, y]) => Math.hypot(x, y)))
-    : Math.max(...metrics.distances);
+    : Math.max(...hex.lines.map((l) => Math.abs(l.line.point[0] * l.line.dir[1] - l.line.point[1] * l.line.dir[0])));
   const half = Math.max(0.005, 1.45 * reach);
   // Rig xy to the inset: x right, y up.
   const sx = (x: number) => ((x / half + 1) * SIZE) / 2;
@@ -77,12 +79,15 @@ export function LaserHexagon({
       data-testid="laser-hexagon"
       data-lines={hex.lines.length}
       data-closed={polygon.ok}
-      data-spread={metrics.spread.toFixed(4)}
+      data-spread={numbers ? numbers.side_spread.toFixed(4) : ""}
     >
       <figcaption className="flex items-center gap-1 pb-1">
         <span className="font-medium">Laser hexagon</span>
-        <span className="text-fg-muted">
-          on {hex.target}, along {hex.rig}'s axis
+        <span
+          className="text-fg-muted"
+          title="Every laser plane together: the geometric design. The lasers fire one at a time."
+        >
+          design view · at z {mm(hex.height_m, 0)}
         </span>
         <Button
           variant="ghost"
@@ -93,9 +98,14 @@ export function LaserHexagon({
           onClick={() => setOpen(false)}
         />
       </figcaption>
-      <svg width={SIZE} height={SIZE} role="img" aria-label="Laser lines on the target, seen along the rig axis">
+      <svg
+        width={SIZE}
+        height={SIZE}
+        role="img"
+        aria-label={`Laser lines across ${hex.rig}'s axis at ${hex.target}'s height, seen along the axis`}
+      >
         <rect x={0} y={0} width={SIZE} height={SIZE} className="fill-surface" />
-        {/* Each laser plane's whole line on the target plane, faint. */}
+        {/* Each laser plane's whole line on the plane, faint. */}
         {hex.lines.map((l) => {
           const seg = clipToSquare(l.line, half);
           return (
@@ -151,8 +161,17 @@ export function LaserHexagon({
         </g>
       </svg>
       {polygon.ok ? (
-        <div className="pt-1 font-mono text-fg-muted" data-testid="laser-hexagon-metrics">
-          inner r {mm(polygon.inner)} · side spread {percent(metrics.spread, 1)}
+        <div className="max-w-[168px] pt-1 font-mono text-fg-muted" data-testid="laser-hexagon-metrics">
+          {numbers ? (
+            <>
+              <div>inradius {mm(numbers.inradius_m)}</div>
+              <div>side spread {percent(numbers.side_spread, 1)}</div>
+              <div>centre off {mm(numbers.centre_offset_m)}</div>
+              {numbers.worst_angle_rad !== null && <div>stripe tilt ≤ {deg(numbers.worst_angle_rad)}</div>}
+            </>
+          ) : (
+            "the kernel did not measure this rig"
+          )}
         </div>
       ) : (
         <div className="max-w-[168px] pt-1 text-warn" data-testid="laser-hexagon-open">

@@ -19,6 +19,7 @@ import { meterWhite } from "../lighting/exposure";
 import { ExposureControl, LightingModeControl } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
 import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill } from "../lighting/PhysicalLights";
+import { useWallHover } from "../simulate/wallHover";
 import { type LightingMode, exposureOf, lighting, stationScale, useLighting } from "../lighting/store";
 import { laserPixelAngle, meterStripe } from "../lighting/stripeMeter";
 import { previews } from "../preview/sharedPreviews";
@@ -293,6 +294,8 @@ const SceneEntities = memo(function SceneEntities({
   const software = useMemo(() => isSoftwareWebGL(), []);
   const lightingState = useLighting();
   const dim = physical ? stationScale(lightingState) : 1;
+  // The camera under the pointer on the wall: its laser's fan is emphasised.
+  const wallCamera = useWallHover();
   return (
     <>
       {loaded.robots.map((r) => (
@@ -338,7 +341,7 @@ const SceneEntities = memo(function SceneEntities({
             tableZ={table}
             stripe={laserFrame}
             pixelAngle={laserPixelAngle(scene, l)}
-            active={selected === l.id}
+            active={selected === l.id || (l.camera != null && l.camera === wallCamera)}
             onSelect={() => onSelect(l.id)}
           />
         </AtFrame>

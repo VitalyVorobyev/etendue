@@ -5,6 +5,7 @@ import { useFrameTree } from "@vitavision/three-react";
 import { useCallback, useEffect, useMemo } from "react";
 import { Color } from "three";
 
+import { lighting } from "../lighting/store";
 import { onBeforeDraw } from "../preview/beforeDraw";
 import { DEFAULT_LASER_POWER_W, frameOf } from "./laserGeometry";
 import { LaserSheetObject } from "./laserSheetObject";
@@ -24,7 +25,9 @@ export interface SheetTarget {
  * at the radiance its power spread over the line gives a white surface (`ρ·P / (π·l·w)`), so
  * it is as bright against the station's light as the laser makes it. The sheet itself is a
  * gizmo, for the 3-D view only. It follows the poses in the 3-D view (`useFrame`) and in every
- * camera preview (`onBeforeDraw`).
+ * camera preview (`onBeforeDraw`). The lasers fire one at a time, each with its camera: a
+ * camera's preview shows only its own laser's stripe (a laser with no camera shows in none),
+ * unless the diagnostic `others` is on; the 3-D view shows every stripe (the design view).
  */
 export function LaserSheet({
   laser,
@@ -50,27 +53,31 @@ export function LaserSheet({
   useEffect(() => () => sheet.dispose(), [sheet]);
   useEffect(() => sheet.setStyle(color, active, stripe), [sheet, color, active, stripe]);
 
-  const update = useCallback(() => {
-    const object = runtime.frame(laser.id);
-    if (!object) return;
-    sheet.update({
-      laser: object.matrixWorld.elements,
-      halfAngle: laser.fan_half_angle,
-      length: laser.fan_length,
-      targets: targets.map((t) => {
-        const o = runtime.frame(t.id);
-        return o ? { frame: frameOf(o.matrixWorld.elements), halfWidth: t.half[0], halfHeight: t.half[1] } : null;
-      }),
-      whites: targets.map((t) => t.white),
-      tableZ,
-      stripe,
-      power: laser.power_w ?? DEFAULT_LASER_POWER_W,
-      width: 2 * laser.beam_waist_m,
-      pixelAngle,
-    });
-  }, [runtime, sheet, laser, targets, tableZ, stripe, pixelAngle]);
+  const update = useCallback(
+    (view: string | null) => {
+      sheet.setCaptured(view === null || view === laser.camera || lighting.get().others);
+      const object = runtime.frame(laser.id);
+      if (!object) return;
+      sheet.update({
+        laser: object.matrixWorld.elements,
+        halfAngle: laser.fan_half_angle,
+        length: laser.fan_length,
+        targets: targets.map((t) => {
+          const o = runtime.frame(t.id);
+          return o ? { frame: frameOf(o.matrixWorld.elements), halfWidth: t.half[0], halfHeight: t.half[1] } : null;
+        }),
+        whites: targets.map((t) => t.white),
+        tableZ,
+        stripe,
+        power: laser.power_w ?? DEFAULT_LASER_POWER_W,
+        width: 2 * laser.beam_waist_m,
+        pixelAngle,
+      });
+    },
+    [runtime, sheet, laser, targets, tableZ, stripe, pixelAngle],
+  );
 
-  useFrame(update);
+  useFrame(() => update(null));
   useEffect(() => onBeforeDraw(runtime, update), [runtime, update]);
 
   return (

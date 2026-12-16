@@ -28,7 +28,7 @@ import type { LibraryRobot } from "virtual:etendue-robots";
 
 import { type LoadedRobot, libraryPath } from "../io/load";
 import { type LibraryKind, type Project, itemsOf } from "../io/project";
-import { expandRig } from "../kernel/etendue";
+import { expandRigDesign } from "../kernel/etendue";
 import { layerTag } from "../panels/controls/Library";
 import type { Studio, StudioState } from "../state/studio";
 import {
@@ -276,7 +276,7 @@ export function useCellBuilder(
   const assembled = useMemo(
     () =>
       draft && library
-        ? assembleCell(draft, { library, tcpLink: robot?.manifest.tcp_link ?? null, expand: expandRig })
+        ? assembleCell(draft, { library, tcpLink: robot?.manifest.tcp_link ?? null, expand: expandRigDesign })
         : null,
     [draft, library, robot],
   );

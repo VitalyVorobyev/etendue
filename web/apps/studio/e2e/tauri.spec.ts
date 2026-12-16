@@ -471,7 +471,7 @@ test("the Library workspace: a bank lens used in a project, edited, its copy upd
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Saved Bench lens")).toBeVisible();
   expect(await file("/bank/library/lenses/bench_lens.json")).toMatchObject({
-    version: 2,
+    version: 3,
     id: "bench_lens",
     name: "Bench lens",
     lens: { focal_length_m: 0.025 },

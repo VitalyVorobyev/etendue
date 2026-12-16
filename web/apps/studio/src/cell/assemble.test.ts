@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { CameraSpec, LaserSpec, LibraryItem, RigLayout } from "@etendue/wasm";
+import type { CameraSpec, LaserSpec, LibraryItem, RigDesign } from "@etendue/wasm";
 import { describe, expect, it, vi } from "vitest";
 
 import { differences } from "../../e2e/close";
@@ -27,7 +27,7 @@ const library = new Map<string, LibraryItem>(
 );
 
 /** The kernel's expansion for parallel rigs (tilt 0) with `image_x: common`: cameras on a circle, unrotated. */
-function expand(layout: RigLayout, rig: string): { cameras: CameraSpec[]; lasers: LaserSpec[] } {
+function expand({ layout }: RigDesign, rig: string): { cameras: CameraSpec[]; lasers: LaserSpec[] } {
   const cameras = Array.from({ length: layout.count }, (_, i): CameraSpec => {
     const phi = (layout.phase_rad ?? 0) + (2 * Math.PI * i) / layout.count;
     return {
@@ -145,6 +145,31 @@ describe("assembleCell", () => {
     // Renamed, the rig is a plain rig.
     const renamed = assembleCell(draft({ rig: stereo }), ctx).cell?.scene;
     expect(renamed?.rigs?.[0]?.layout).toBeUndefined();
+  });
+
+  it("expands a rig as built (library version 3) to its own units, keeping no layout", () => {
+    const nominal = library.get("rigs/stereo_80mm_parallel")!;
+    const seen: RigDesign[] = [];
+    const built = {
+      ...nominal,
+      version: 3,
+      rig: { ...nominal.rig!, as_built: { cameras: [] } },
+    } as LibraryItem;
+    const withBuilt = new Map(library).set("rigs/built", built);
+    const spy = (d: RigDesign, rig: string) => {
+      seen.push(d);
+      return expand(d, rig);
+    };
+    const plain = { ...stereo, design: "rigs/built", positions: defaultPositions("rig", 2) };
+    const scene = assembleCell(draft({ rig: plain, optics: "cameras/imx174_lm25hc" }), {
+      ...ctx,
+      library: withBuilt,
+      expand: spy,
+    }).cell?.scene;
+    // The whole design goes to the kernel, its layout not replaced by the chosen optics.
+    expect(seen[0]?.as_built).toEqual({ cameras: [] });
+    expect(seen[0]?.layout).toEqual(nominal.rig!.layout);
+    expect(scene?.rigs?.[0]?.layout).toBeUndefined();
   });
 
   it("follows the rig's id in the positions that keep the layout's names", () => {

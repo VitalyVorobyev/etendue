@@ -20,11 +20,21 @@ import {
 /** The linear level (before tone mapping) a metered stripe is drawn at: near the top. */
 export const STRIPE_KEY = 1.0;
 
+/** A laser snap's exposure, s: a real station's laser images integrate about 90 µs. */
+export const LASER_EXPOSURE_S = 90e-6;
+
 /**
- * How bright the station shows in a laser frame, relative to the target frame. Assumed: the
- * scene sets no laser-frame exposure or station level, so the studio uses this fixed factor.
+ * The target frame's exposure, s. The studio loads no photometric document with a scene (the
+ * CLI's render takes one), so this is the default a station's target frame is taken at.
  */
-export const LASER_FRAME_STATION = 1 / 16;
+export const TARGET_EXPOSURE_S = 0.02;
+
+/**
+ * How bright the station shows in a laser frame, relative to the target frame: the ratio of the
+ * two exposures (90 µs / 20 ms ≈ 1/220), so a camera's laser image is its stripe on black, as a
+ * real laser snap is.
+ */
+export const LASER_FRAME_STATION = LASER_EXPOSURE_S / TARGET_EXPOSURE_S;
 
 function pixelAngleOf(camera: CameraSpec): number | null {
   const fx = camera.params.intrinsics.fx;

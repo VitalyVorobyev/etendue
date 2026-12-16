@@ -65,6 +65,10 @@ export class LaserSheetObject extends Group {
   readonly #v = new Vector3();
   #color: Color | null = null;
   #last = "";
+  /** Which stripes are laid (they meet their target in a laser frame). */
+  #laid: boolean[];
+  /** Whether the stripes are lit in the image being drawn (`setCaptured`). */
+  #captured = true;
 
   constructor(targets: number) {
     super();
@@ -81,6 +85,7 @@ export class LaserSheetObject extends Group {
     this.#edge.layers.set(GIZMO_LAYER);
     this.#edge.raycast = NO_RAYCAST;
     this.add(this.#fan, this.#edge);
+    this.#laid = Array.from({ length: targets }, () => false);
     this.#stripes = Array.from({ length: targets }, () => {
       const g = new BufferGeometry();
       g.setAttribute("position", new BufferAttribute(new Float32Array(12), 3));
@@ -106,6 +111,18 @@ export class LaserSheetObject extends Group {
     this.#edge.material.color.copy(color);
     this.#edge.material.opacity = on ? (active ? 0.9 : 0.45) : active ? 0.4 : 0.12;
     this.#last = "";
+  }
+
+  /**
+   * Whether the laser is on in the image about to be drawn: a camera records only its own
+   * laser's stripe (the lasers fire one at a time); the 3-D view shows them all.
+   */
+  setCaptured(on: boolean): void {
+    if (on === this.#captured) return;
+    this.#captured = on;
+    this.#stripes.forEach((mesh, j) => {
+      mesh.visible = on && this.#laid[j]!;
+    });
   }
 
   /** Cut the fan and lay the stripes for `p`; nothing to do when nothing moved. */
@@ -154,7 +171,8 @@ export class LaserSheetObject extends Group {
     this.#stripes.forEach((mesh, j) => {
       const target = p.targets[j] ?? null;
       const seg = p.stripe && target ? stripeOnTarget(sheet, target) : null;
-      mesh.visible = seg !== null;
+      this.#laid[j] = seg !== null;
+      mesh.visible = this.#captured && seg !== null;
       if (!seg || !target) return;
       const along = sub(seg[1], seg[0]);
       const length = Math.hypot(...along);

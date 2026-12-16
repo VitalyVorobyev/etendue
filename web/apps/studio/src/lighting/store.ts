@@ -7,7 +7,9 @@
  * - `schematic`: flat theme colours, no workcell.
  *
  * And which frame the cameras show when the cell has lasers: a target frame (no stripes) or a
- * laser frame (each laser's stripe drawn where it meets the target).
+ * laser frame. The lasers fire one at a time, each with its camera: in a laser frame a camera's
+ * image holds only its own laser's stripe, unless `others` asks to see the rest (a diagnostic:
+ * no camera records them).
  */
 
 import { useSyncExternalStore } from "react";
@@ -29,6 +31,8 @@ export interface LightingState {
   /** The metered stripe radiance of its lasers (`stripeMeter.ts`), or `null` when no stripe lands. */
   stripe: number | null;
   frame: FrameKind;
+  /** Draw the other lasers' stripes in each camera's laser frame too (not captured; off by default). */
+  others: boolean;
 }
 
 const KEY = "etendue-studio:lighting";
@@ -41,6 +45,7 @@ const DEFAULTS: LightingState = {
   metered: null,
   stripe: null,
   frame: "laser",
+  others: false,
 };
 
 function load(): LightingState {
@@ -130,7 +135,8 @@ export class LightingStore {
       next.ev === this.#state.ev &&
       next.metered === this.#state.metered &&
       next.stripe === this.#state.stripe &&
-      next.frame === this.#state.frame
+      next.frame === this.#state.frame &&
+      next.others === this.#state.others
     ) {
       return;
     }

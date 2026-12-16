@@ -1,7 +1,7 @@
 import { InfoHint, SegmentedControl, Slider, ToggleChip } from "@vitavision/ui";
 
 import { EV_RANGE, type LightingMode, exposureOf, laserExposed, lighting, useLighting } from "./store";
-import { LASER_FRAME_STATION } from "./stripeMeter";
+import { LASER_EXPOSURE_S, LASER_FRAME_STATION, TARGET_EXPOSURE_S } from "./stripeMeter";
 
 const MODES: { value: LightingMode; label: string }[] = [
   { value: "physical", label: "Physical" },
@@ -75,14 +75,17 @@ export function ExposureControl({ hasLights }: { hasLights: boolean }) {
       {hasLights && state.metered === null && <span className="text-[11px] text-warn">No light reaches a target</span>}
       {laserExposed(state) && (
         <InfoHint label="About the laser frame">
-          {`Laser frame: exposed for the stripes (the brightest at a fixed level over the captures), and the ` +
-            `station light shown at 1/${Math.round(1 / LASER_FRAME_STATION)} of its target-frame level. Assumed: the ` +
-            `scene sets no laser-frame exposure or station level.`}
+          {`Laser frame: a ${Math.round(LASER_EXPOSURE_S * 1e6)} µs snap, exposed for the stripes (the brightest ` +
+            `at a fixed level over the captures). The station light is scaled by the exposures' ratio ` +
+            `(${Math.round(LASER_EXPOSURE_S * 1e6)} µs against the target frame's ${Math.round(TARGET_EXPOSURE_S * 1e3)} ms, ` +
+            `1/${Math.round(1 / LASER_FRAME_STATION)}), so each camera records its stripe on black. The lasers fire ` +
+            `one at a time: a camera's image holds only its own laser's stripe. The 3-D view keeps a faint fill ` +
+            `for orientation and shows every laser plane together (the design view).`}
         </InfoHint>
       )}
       {laserExposed(state) && (
         <span className="text-[11px] text-fg-muted" data-testid="laser-frame-exposure">
-          laser frame · station ×1/{Math.round(1 / LASER_FRAME_STATION)} (assumed)
+          laser frame · {Math.round(LASER_EXPOSURE_S * 1e6)} µs · 3-D view lit for orientation
         </span>
       )}
     </div>

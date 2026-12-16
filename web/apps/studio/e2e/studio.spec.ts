@@ -491,7 +491,11 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   const hexagon = page.getByTestId("laser-hexagon");
   await expect(hexagon).toHaveAttribute("data-lines", "3");
   await expect(hexagon).toHaveAttribute("data-closed", "true");
-  await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("inner r");
+  // The kernel's numbers (etendue-core::assembly, as G27.1 measures them).
+  await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("inradius");
+  await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("side spread 0.0 %");
+  // The lasers fire one at a time: the others' stripes are only a diagnostic, off.
+  await expect(wall.getByText("Other lasers (not captured)")).toBeVisible();
   // A click on a camera's name shows it alone, another shows them all.
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(1);

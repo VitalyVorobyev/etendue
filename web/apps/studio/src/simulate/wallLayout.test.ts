@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_LAYOUT, defaultLayout, fitGrid, parseLayout, tileImage, toggleFocus } from "./wallLayout";
+import {
+  DEFAULT_LAYOUT,
+  TILE_CHROME,
+  WALL_GAP,
+  chromeOf,
+  defaultLayout,
+  fitGrid,
+  parseLayout,
+  tileImage,
+  toggleFocus,
+} from "./wallLayout";
 
 describe("simulate layout", () => {
   it("reads what was stored, the default for anything else", () => {
@@ -27,6 +37,16 @@ describe("simulate layout", () => {
     expect(img.height).toBeLessThanOrEqual(500 - 16 - 35);
     expect(Math.abs(img.width / img.height - 4 / 3)).toBeLessThan(0.01);
     expect(tileImage(null, 2, 1, 4 / 3)).toBeNull();
+  });
+
+  it("a wall's tiles carry their names over the images, so the images take the pane", () => {
+    // Six 4:3 cameras in an 800 px square: two columns of three, each image 345 px wide (not 285 with headers).
+    const box = { width: 800, height: 800 };
+    const chrome = chromeOf(6);
+    const { cols, rows } = fitGrid(6, box, 4 / 3, chrome.height);
+    expect([cols, rows]).toEqual([2, 3]);
+    expect(tileImage(box, cols, rows, 4 / 3, WALL_GAP, chrome)!.width).toBe(345);
+    expect(chromeOf(2)).toBe(TILE_CHROME);
   });
 
   it("a click on a tile shows it alone, another shows them all", () => {

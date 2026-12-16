@@ -180,6 +180,7 @@ describe("lighting store", () => {
       metered: 0.35,
       stripe: null,
       frame: "laser",
+      others: false,
     });
     expect(exposureOf(store.get())).toBeCloseTo(2, 12);
     store.set({ auto: false });
@@ -202,9 +203,10 @@ describe("lighting store", () => {
       metered: 0.35,
       stripe: 10,
       frame: "laser",
+      others: false,
     });
     expect(exposureOf(store.get())).toBeCloseTo(STRIPE_KEY / 10, 12);
-    // The white drawn at 1/16 of its target-frame level: scale × laser exposure = 1/16 × target exposure.
+    // The white drawn at 90 µs / 20 ms of its target-frame level: scale × laser exposure = that × target exposure.
     expect(stationScale(store.get()) * exposureOf(store.get())).toBeCloseTo(LASER_FRAME_STATION * 2, 12);
     store.set({ frame: "target" });
     expect(exposureOf(store.get())).toBeCloseTo(2, 12);
@@ -227,6 +229,7 @@ describe("lighting store", () => {
       metered: null,
       stripe: null,
       frame: "laser",
+      others: false,
     });
     let calls = 0;
     const stop = store.subscribe(() => calls++);

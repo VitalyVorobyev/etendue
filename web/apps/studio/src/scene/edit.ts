@@ -332,21 +332,22 @@ export function removeRobot(
 }
 
 /**
- * Lay out rig `rigId`: its cameras and lasers become `expanded` (from `expandRig`), and the rig
- * keeps `layout`. The cameras and lasers attached to the rig before are removed, with whatever
+ * Lay out rig `rigId`: its cameras and lasers become `expanded` (from `expandRig` or
+ * `expandRigDesign`), and the rig keeps `layout` (none for a rig as built). The cameras and lasers attached to the rig before are removed, with whatever
  * hangs on them.
  */
 export function applyLayout(
   scene: SceneSpec,
   rigId: string,
-  layout: RigLayout,
+  layout: RigLayout | null,
   expanded: { cameras: CameraSpec[]; lasers: LaserSpec[] },
 ): SceneSpec {
   let next = scene;
   for (const e of [...(scene.cameras ?? []), ...(scene.lasers ?? [])]) {
     if (e.parent === rigId) next = removeEntity(next, e.id);
   }
-  next = updateEntity<RigSpec>(next, rigId, (r) => ({ ...r, layout }));
+  // A rig as built keeps no layout: its units are not the layout's.
+  next = updateEntity<RigSpec>(next, rigId, ({ layout: _old, ...r }) => (layout ? { ...r, layout } : r));
   return {
     ...next,
     cameras: [...(next.cameras ?? []), ...expanded.cameras],

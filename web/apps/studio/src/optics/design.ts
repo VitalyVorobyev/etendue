@@ -16,7 +16,7 @@ import {
 } from "@etendue/wasm";
 import { Matrix4, Quaternion, Vector3 } from "three";
 
-import { type Project, itemsOf } from "../io/project";
+import { LIBRARY_VERSION, type Project, itemsOf } from "../io/project";
 import { STRIPE_DEFAULTS, type SensorNoise, noiseFor, noiseOf } from "./stripe";
 
 export interface HeadParams {
@@ -276,7 +276,7 @@ const EMPTY: Project = {
 
 /** The library item for `p`, to save. */
 export function toItem(p: HeadParams): LibraryItem {
-  return { version: 1, id: p.id, name: p.name, head: toDesign(p) };
+  return { version: LIBRARY_VERSION, id: p.id, name: p.name, head: toDesign(p) };
 }
 
 /**

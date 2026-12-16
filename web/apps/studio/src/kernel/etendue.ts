@@ -12,8 +12,12 @@ import init, {
   isEtendueError,
 } from "@etendue/wasm";
 
-/** A rig layout's cameras and lasers (the kernel's `RigLayout::expand`). Needs `initKernel()`. */
-export { expandRig } from "@etendue/wasm";
+/**
+ * A rig layout's cameras and lasers (the kernel's `RigLayout::expand`); a library rig design's,
+ * its units as built when it has them (`RigDesign::expand`); how a rig's lasers are assembled
+ * with its cameras (`assembly::check_units`). Need `initKernel()`.
+ */
+export { expandRig, expandRigDesign, rigAssembly } from "@etendue/wasm";
 
 import type { LoadedScene } from "../io/load";
 import { attachOccluders } from "./occluders";

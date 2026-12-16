@@ -5,7 +5,8 @@
  * eye-to-hand (the rig on a fixed stand, the target on the flange). The result is an ordinary
  * scene document and an empty scenario: nothing in them refers back to the builder.
  *
- * Pure: the rig layout's expansion (the kernel's `RigLayout::expand`) is passed in.
+ * Pure: a rig design's expansion (the kernel's `RigDesign::expand`: its units as built when it
+ * has them, else its layout's) is passed in.
  */
 
 import type {
@@ -14,6 +15,7 @@ import type {
   Iso3Schema,
   LaserSpec,
   LibraryItem,
+  RigDesign,
   RigLayout,
   ScenarioSpec,
   SceneSpec,
@@ -70,8 +72,8 @@ export interface AssemblyContext {
   library: ReadonlyMap<string, LibraryItem>;
   /** The robot's tool flange link (`tcp_link` of its manifest), once the robot has loaded. */
   tcpLink: string | null;
-  /** The kernel's expansion of a rig layout. */
-  expand: (layout: RigLayout, rigId: string) => { cameras: CameraSpec[]; lasers: LaserSpec[] };
+  /** The kernel's expansion of a rig design: its units as built when it has them, else its layout's. */
+  expand: (design: RigDesign, rigId: string) => { cameras: CameraSpec[]; lasers: LaserSpec[] };
 }
 
 /** Why the draft does not make a cell yet, by step. */
@@ -156,9 +158,11 @@ export function assembleCell(draft: CellDraft, ctx: AssemblyContext): { cell: Ce
   let cameras: CameraSpec[] = [];
   let lasers: LaserSpec[] = [];
   let layout: RigLayout | null = null;
+  const built = designItem?.rig?.as_built ? designItem.rig : null;
   if (design) {
-    const laidOut = designLayout(design, unit);
-    const expanded = ctx.expand(laidOut, rigId);
+    // A rig as built expands to its own units (their cameras as calibrated, not the optics chosen).
+    const laidOut = built ? design : designLayout(design, unit);
+    const expanded = ctx.expand(built ?? { layout: laidOut }, rigId);
     const positions = expanded.cameras.map(
       (_, i) => draft.rig.positions[i] ?? { id: layoutCameraId(rigId, i), camera: null },
     );
@@ -178,9 +182,9 @@ export function assembleCell(draft: CellDraft, ctx: AssemblyContext): { cell: Ce
       ...(l.camera != null ? { camera: follow(l.camera) } : {}),
     }));
     // The rig keeps its layout only while its cameras are the layout's own: renamed or
-    // individually chosen cameras would be lost when the layout is edited again.
+    // individually chosen cameras, or units as built, would be lost when the layout is edited again.
     const own = positions.every((p, i) => p.id === layoutCameraId(rigId, i) && p.camera === null);
-    layout = own ? laidOut : null;
+    layout = own && !built ? laidOut : null;
   } else if (unit) {
     const id = draft.rig.cameraId;
     cameras = [

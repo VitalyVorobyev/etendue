@@ -330,7 +330,8 @@ export function HeadLibraryPreview({
 /** Visual 3D preview of a saved `RigItem` inside Library, with shortcut to Rig Designer. */
 export function RigLibraryPreview({ item, onOpenDesigner }: { item: LibraryItem; onOpenDesigner: () => void }) {
   const params = useMemo(() => (item.rig ? rigFromItem(item) : null), [item]);
-  const analysis = useMemo(() => (params ? analyseRig(params) : null), [params]);
+  // A rig as built (library version 3) is drawn with its own units.
+  const analysis = useMemo(() => (params ? analyseRig(params, item.rig) : null), [params, item.rig]);
   if (!params || !analysis) return null;
   if (typeof analysis === "string") {
     return <p className="text-xs text-fg-muted">{analysis}</p>;
@@ -341,6 +342,7 @@ export function RigLibraryPreview({ item, onOpenDesigner }: { item: LibraryItem;
         <ReadoutStrip
           items={[
             { label: "cameras", value: analysis.cameras.length },
+            ...(item.rig?.as_built ? [{ label: "units", value: "as built" }] : []),
             { label: "working distance", value: mm(params.working_distance_m, 0) },
             { label: "seen by 2+", value: `${(analysis.volumes.seen[1] * 1e6).toFixed(1)} cm³` },
           ]}

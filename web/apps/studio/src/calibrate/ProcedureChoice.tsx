@@ -9,7 +9,7 @@ import { Badge, Button, Field, Input, Select } from "@vitavision/ui";
 import { Pencil, Save } from "lucide-react";
 import { useState } from "react";
 
-import { idProblem } from "../io/project";
+import { LIBRARY_VERSION, idProblem } from "../io/project";
 import { ProcedureEditor } from "./ProcedureEditor";
 import { addStage, problemForDataset, procedureIssues } from "./procedure";
 
@@ -144,7 +144,7 @@ export function ProcedureChoice({
                   const draft = state.draft;
                   if (!draft) return;
                   const saved: LibraryItem = {
-                    version: 2,
+                    version: LIBRARY_VERSION,
                     id: saveId,
                     name: saveName.trim() || saveId,
                     ...(item ? { description: `Edited from ${item.name}.` } : {}),

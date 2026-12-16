@@ -6,7 +6,7 @@ import type { FileSource } from "./source";
 vi.mock("@etendue/wasm", () => ({
   validateLibraryItem: (text: string) => {
     const item = JSON.parse(text) as { version: number };
-    if (item.version !== 1 && item.version !== 2) throw new Error(`library item version ${item.version}`);
+    if (![1, 2, 3].includes(item.version)) throw new Error(`library item version ${item.version}`);
     return item;
   },
   // A stand-in hash: the item's JSON without origin and version (the kernel's is SHA-256).
@@ -51,7 +51,7 @@ describe("projects", () => {
       "p/library/cameras/cam1.json": item("cam1", "Zeta", "camera"),
       "p/library/cameras/cam2.json": item("cam2", "Alpha", "camera"),
       "p/library/cameras/misnamed.json": item("other", "X", "camera"),
-      "p/library/lenses/new.json": item("new", "Future", "lens", 3),
+      "p/library/lenses/new.json": item("new", "Future", "lens", 4),
     });
     const project = await loadProject(source, "p");
     expect(project.cells).toEqual([
@@ -97,7 +97,7 @@ describe("writing projects", () => {
     // The project copies what its defaults name, with the copy's origin.
     expect(JSON.parse(written.get("library/cameras/c.json")!)).toMatchObject({
       id: "c",
-      version: 2,
+      version: 3,
       camera: {},
       origin: { layer: "builtin", reference: "cameras/c" },
     });
@@ -180,7 +180,7 @@ describe("layers (ADR 0010)", () => {
     // Editing the bank's item makes the project's copy stale; the copy itself is unchanged.
     bank = await saveToBank(bank, { ...bank.library.get("lenses/l25")!, name: "My 25, measured" });
     expect(JSON.parse(bankWrites.get("library/lenses/l25.json")!)).toMatchObject({
-      version: 2,
+      version: 3,
       name: "My 25, measured",
     });
     expect(isStale(project, bank.library, "lenses/l25")).toBe(true);

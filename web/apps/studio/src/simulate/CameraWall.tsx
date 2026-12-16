@@ -54,7 +54,7 @@ export function CameraWall({
   const scene = current.loaded.scene;
   const cameras = scene.cameras ?? [];
   const hasLasers = (scene.lasers ?? []).length > 0;
-  const { frame } = useLighting();
+  const { frame, others } = useLighting();
   const laserFrame = hasLasers && frame === "laser";
   const [focus, setFocus] = useState<string | null>(null);
   // The image first: what the cameras see; the truth over it on demand.
@@ -112,6 +112,15 @@ export function CameraWall({
             ]}
             onValueChange={(v) => (v === "target" || v === "laser") && lighting.set({ frame: v })}
           />
+        )}
+        {laserFrame && (
+          <ToggleChip
+            checked={others}
+            onCheckedChange={(v) => lighting.set({ others: v })}
+            title="The lasers fire one at a time: each camera records only its own laser's stripe. This draws the others' too, which no camera captures."
+          >
+            Other lasers (not captured)
+          </ToggleChip>
         )}
         <ToggleChip
           checked={truth}

@@ -74,7 +74,7 @@ export function fitGrid(
   box: { width: number; height: number } | null,
   aspect = 4 / 3,
   header: number = TILE_CHROME.height,
-  gap = 8,
+  gap = WALL_GAP,
 ): { cols: number; rows: number } {
   if (n <= 0) return { cols: 1, rows: 1 };
   if (!box || box.width <= 0 || box.height <= 0) {
@@ -99,6 +99,20 @@ export function fitGrid(
 export const TILE_CHROME = { width: 2, height: 35 } as const;
 
 /**
+ * A wall tile's chrome (more than two cameras): the borders only, its name drawn over the image,
+ * so the images take the pane.
+ */
+export const WALL_CHROME = { width: 2, height: 2 } as const;
+
+/** The gap around and between a wall's tiles, px. */
+export const WALL_GAP = 4;
+
+/** The chrome of a tile among `n`: a wall's (names over the images) past two. */
+export function chromeOf(n: number): { width: number; height: number } {
+  return n > 2 ? WALL_CHROME : TILE_CHROME;
+}
+
+/**
  * The image size, px, of a tile in a `cols` × `rows` grid filling `box` (`gap` px around and
  * between tiles), at the image's aspect `aspect`: as large as the cell allows, so the image fills
  * its tile with no bars. `null` before the box is measured.
@@ -108,11 +122,12 @@ export function tileImage(
   cols: number,
   rows: number,
   aspect: number,
-  gap = 8,
+  gap = WALL_GAP,
+  chrome: { width: number; height: number } = TILE_CHROME,
 ): { width: number; height: number } | null {
   if (!box || box.width <= 0 || box.height <= 0) return null;
-  const cellW = (box.width - gap * (cols + 1)) / cols - TILE_CHROME.width;
-  const cellH = (box.height - gap * (rows + 1)) / rows - TILE_CHROME.height;
+  const cellW = (box.width - gap * (cols + 1)) / cols - chrome.width;
+  const cellH = (box.height - gap * (rows + 1)) / rows - chrome.height;
   if (cellW <= 0 || cellH <= 0) return null;
   const width = Math.floor(Math.min(cellW, cellH * aspect));
   return { width, height: Math.floor(width / aspect) };

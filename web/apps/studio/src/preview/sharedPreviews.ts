@@ -279,7 +279,7 @@ class SharedPreviews {
     runtime.apply(k);
     const scene = runtime.root.parent ?? runtime.root;
     scene.updateMatrixWorld();
-    runBeforeDraw(runtime);
+    runBeforeDraw(runtime, frame);
     const camera = runtime.frame(frame);
     if (!camera) return;
     const state = lighting.get();

@@ -6,6 +6,8 @@ import init, {
   EtendueScene as RawScene,
   deriveOptics as rawDeriveOptics,
   expandRig as rawExpandRig,
+  expandRigDesign as rawExpandRigDesign,
+  rigAssembly as rawRigAssembly,
   headApply as rawHeadApply,
   headMap as rawHeadMap,
   headOptimise as rawHeadOptimise,
@@ -278,6 +280,14 @@ export function headApply(design, setting) {
 
 export function expandRig(layout, rigId) {
   return JSON.parse(rawExpandRig(text(layout), rigId));
+}
+
+export function expandRigDesign(design, rigId) {
+  return JSON.parse(rawExpandRigDesign(text(design), rigId));
+}
+
+export function rigAssembly(cameras, lasers, heights) {
+  return JSON.parse(rawRigAssembly(JSON.stringify(cameras), JSON.stringify(lasers), JSON.stringify(heights)));
 }
 
 export function isEtendueError(error) {

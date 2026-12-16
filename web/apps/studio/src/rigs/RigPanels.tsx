@@ -207,9 +207,12 @@ export function RigForm({
                 value={p.image_x}
                 options={[
                   { value: "tangential", label: "Along the ring" },
+                  { value: "tangential_cw", label: "Along the ring, clockwise" },
                   { value: "radial", label: "Away from the axis" },
                 ]}
-                onValueChange={(v) => (v === "tangential" || v === "radial") && onChange({ ...p, image_x: v })}
+                onValueChange={(v) =>
+                  (v === "tangential" || v === "tangential_cw" || v === "radial") && onChange({ ...p, image_x: v })
+                }
               />
             </>
           )}

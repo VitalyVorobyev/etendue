@@ -7,7 +7,7 @@
 
 import { type CameraTemplate, type LaserLayout, type LibraryItem, type RigLayout, deriveOptics } from "@etendue/wasm";
 
-import { type Project, defaultOf, itemsOf } from "../io/project";
+import { LIBRARY_VERSION, type Project, defaultOf, itemsOf } from "../io/project";
 import { type HeadParams, toDesign } from "../optics/design";
 
 export type Arrangement = "stereo" | "ring";
@@ -42,8 +42,11 @@ export interface RigParams {
    * optics; a head keeps the focus its laser plane was designed for).
    */
   refocus: boolean;
-  /** A ring camera's image +X: along the ring, or away from the axis. */
-  image_x: "tangential" | "radial";
+  /**
+   * A ring camera's image +X: along the ring (counter-clockwise, or clockwise: images read from
+   * outside the ring, library version 3), or away from the axis.
+   */
+  image_x: "tangential" | "tangential_cw" | "radial";
   /** The box coverage is judged over: ± `half_m` across, `near_m` to `far_m` along the rig axis. */
   box: { half_m: number; near_m: number; far_m: number };
   max_blur_px: number;
@@ -86,7 +89,7 @@ export function toLayout(p: RigParams): RigLayout {
 
 /** The library item for `p`. */
 export function toItem(p: RigParams): LibraryItem {
-  return { version: 1, id: p.id, name: p.name, rig: { layout: toLayout(p) } };
+  return { version: LIBRARY_VERSION, id: p.id, name: p.name, rig: { layout: toLayout(p) } };
 }
 
 /** A head designed in the Optics workspace, as a unit. */
@@ -157,7 +160,7 @@ export function fromItem(item: LibraryItem): RigParams | null {
     phase_rad: layout.phase_rad ?? 0,
     // A saved rig's cameras are as saved.
     refocus: false,
-    image_x: layout.image_x === "radial" ? "radial" : "tangential",
+    image_x: layout.image_x === "radial" || layout.image_x === "tangential_cw" ? layout.image_x : "tangential",
     box: boxAround(layout.working_distance_m),
     max_blur_px: 2,
     resolution: 48,

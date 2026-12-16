@@ -251,6 +251,54 @@ export interface EtendueError extends Error {
  */
 export function expandRig(layout: RigLayout | string, rigId: string): { cameras: CameraSpec[]; lasers: LaserSpec[] };
 
+/**
+ * The cameras and lasers of a library rig design, attached to rig `rigId`: its units as built
+ * (library version 3, `as_built`) when it has them, else its layout's (etendue-scene
+ * `RigDesign::expand`).
+ *
+ * @throws {@link EtendueError} `kind: "invalid"` for a layout that does not validate.
+ */
+export function expandRigDesign(
+  design: import("./types/library.js").RigDesign | string,
+  rigId: string,
+): { cameras: CameraSpec[]; lasers: LaserSpec[] };
+
+/** One camera's view of its laser's line on the plane `z = height_m` (etendue-core `assembly::StripeAt`). */
+export interface StripeAt {
+  height_m: number;
+  pixel: [number, number];
+  /** The line's tangent from the image +X, rad, in (−π/2, π/2]. */
+  angle_rad: number;
+  visible: boolean;
+  triangulation_rad: number;
+  lit_columns: [number, number] | null;
+}
+
+/** The polygon the laser lines draw on the plane `z = height_m` (etendue-core `assembly::PolygonAt`). */
+export interface PolygonAt {
+  height_m: number;
+  /** Mean distance of the lines from the axis, m, negative once the planes have crossed it. */
+  inradius_m: number;
+  /** The sides' spread, `(longest − shortest) / mean`. */
+  side_spread: number;
+  centre_offset_m: number;
+}
+
+/** How a rig's lasers are assembled with its cameras (etendue-core `assembly::Assembly`). */
+export interface Assembly {
+  pairs: { camera: string; laser: string; stripes: StripeAt[] }[];
+  polygons: PolygonAt[];
+}
+
+/**
+ * How a rig's lasers are assembled with its cameras (etendue-core `assembly::check_units`): the
+ * units in a rig frame named `rig` (a laser's parent is `rig` or one of the cameras), measured on
+ * the planes `z = h` of `heights` (metres, along the rig's +Z).
+ *
+ * @throws {@link EtendueError} `kind: "input"` for units that do not pair or build.
+ */
+export function rigAssembly(cameras: CameraSpec[], lasers: LaserSpec[], heights: number[]): Assembly;
+
 /** The lens's points on a camera body's axis: metres from the image-plane datum (the sensor pivot, `z = 0`), `+z` toward the object. */
 export interface CardinalPoints {
   /** H′. */

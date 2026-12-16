@@ -7,7 +7,8 @@ import { LayoutGrid, Maximize2 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import type { PoseSource } from "../kernel/posed";
-import { TILE_CHROME, fitGrid, tileImage, toggleFocus } from "../simulate/wallLayout";
+import { setWallHover } from "../simulate/wallHover";
+import { WALL_GAP, chromeOf, fitGrid, tileImage, toggleFocus } from "../simulate/wallLayout";
 import { CameraView } from "./CameraView";
 import { countRender } from "../state/renders";
 
@@ -76,19 +77,22 @@ export function CameraGrid({
   const shown = focus !== null && cameras.some((c) => c.id === focus) ? cameras.filter((c) => c.id === focus) : cameras;
   const first = shown[0];
   const aspect = first ? first.resolution[0] / first.resolution[1] : 4 / 3;
-  const { cols, rows } = fitGrid(shown.length, box, aspect);
+  // Past two cameras (a wall) each name is drawn over its image, so the images take the pane.
+  const wall = shown.length > 2;
+  const chrome = chromeOf(shown.length);
+  const { cols, rows } = fitGrid(shown.length, box, aspect, chrome.height);
   // Each image as large as its cell allows at its aspect: the tile fits the image, no bars.
-  const image = tileImage(box, cols, rows, aspect);
+  const image = tileImage(box, cols, rows, aspect, WALL_GAP, chrome);
   if (cameras.length === 0) return <Empty>The scene has no cameras.</Empty>;
   return (
     <div
       ref={ref}
-      className="grid h-full min-h-0 content-center justify-center gap-2 p-2"
+      className="grid h-full min-h-0 content-center justify-center gap-1 p-1"
       style={
         image
           ? {
-              gridTemplateColumns: `repeat(${cols}, ${image.width + TILE_CHROME.width}px)`,
-              gridTemplateRows: `repeat(${rows}, ${image.height + TILE_CHROME.height}px)`,
+              gridTemplateColumns: `repeat(${cols}, ${image.width + chrome.width}px)`,
+              gridTemplateRows: `repeat(${rows}, ${image.height + chrome.height}px)`,
             }
           : {
               gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
@@ -104,11 +108,23 @@ export function CameraGrid({
           <section
             key={camera.id}
             aria-label={camera.id}
-            className="flex min-h-0 min-w-0 flex-col rounded-md border border-line bg-surface"
-            onPointerEnter={() => setHover(camera.id)}
-            onPointerLeave={() => setHover(null)}
+            className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border border-line bg-surface"
+            onPointerEnter={() => {
+              setHover(camera.id);
+              setWallHover(camera.id);
+            }}
+            onPointerLeave={() => {
+              setHover(null);
+              setWallHover(null);
+            }}
           >
-            <header className="flex h-[33px] shrink-0 items-center gap-2 border-b border-line px-2">
+            <header
+              className={
+                wall
+                  ? "absolute inset-x-0 top-0 z-10 flex h-7 items-center gap-2 bg-surface/75 px-2"
+                  : "flex h-[33px] shrink-0 items-center gap-2 border-b border-line px-2"
+              }
+            >
               {cameras.length > 1 ? (
                 <button
                   type="button"
