@@ -33,6 +33,7 @@ use serde_json::Value;
 use super::document::{Noise, PhotometricCell};
 use super::poses::StationGeometry;
 use super::principal_point;
+pub use crate::calibrate::CoverModel;
 use crate::calibrate::{Residuals, Workflow, difference};
 use crate::real::twin::Calibrated;
 
@@ -45,20 +46,6 @@ pub const REPLAY_REPORT_VERSION: u32 = 1;
 pub const CLOSURE_REPROJECTION_RMS_PX: f64 = 0.1;
 pub const CLOSURE_HANDEYE_MM: f64 = 0.1;
 pub const CLOSURE_HANDEYE_DEG: f64 = 0.01;
-
-/// How the replay models a cover over the target (`--cover-model`).
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum CoverModel {
-    /// No cover in the calibration.
-    None,
-    /// The cell's cover, its thickness given.
-    Stated,
-    /// The cell's cover, its thickness estimated (from the cell's as the start).
-    Estimate,
-}
 
 /// The robot poses a replay poses its views by (`--robot-poses`).
 #[derive(

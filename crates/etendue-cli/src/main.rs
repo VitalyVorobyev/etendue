@@ -170,6 +170,11 @@ enum Command {
         /// next to --features).
         #[arg(long)]
         laser_features: Option<PathBuf>,
+        /// The cover the calibration models over the target: `auto` (the dataset's cover,
+        /// `stated`, in every workflow that has one), `stated`, `estimate` its thickness (the
+        /// laserline device holds the stated one), or `none`.
+        #[arg(long, value_enum, default_value_t = CoverModelArg::Auto)]
+        cover_model: CoverModelArg,
         /// Write the report (JSON) here.
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -269,6 +274,27 @@ enum Command {
         #[arg(long, default_value = "examples/eye_in_hand_ur5e/scenario.json")]
         scenario: PathBuf,
     },
+}
+
+/// `etendue calibrate --cover-model`.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum CoverModelArg {
+    Auto,
+    Stated,
+    Estimate,
+    None,
+}
+
+impl From<CoverModelArg> for Option<etendue_cli::calibrate::CoverModel> {
+    fn from(v: CoverModelArg) -> Self {
+        use etendue_cli::calibrate::CoverModel;
+        match v {
+            CoverModelArg::Auto => None,
+            CoverModelArg::Stated => Some(CoverModel::Stated),
+            CoverModelArg::Estimate => Some(CoverModel::Estimate),
+            CoverModelArg::None => Some(CoverModel::None),
+        }
+    }
 }
 
 /// `etendue detect --ringgrid-centers`.
@@ -495,6 +521,7 @@ fn run(cli: Cli) -> Result<()> {
             procedure,
             features,
             laser_features,
+            cover_model,
             output,
             run,
         } => calibrate_cmd::run_calibrate(
@@ -503,6 +530,7 @@ fn run(cli: Cli) -> Result<()> {
             trials,
             (camera, procedure),
             (features.as_deref(), laser_features.as_deref()),
+            cover_model.into(),
             (output.as_deref(), run.as_deref()),
         ),
         Command::Real { command } => real_cmd::run(command),

@@ -13,6 +13,7 @@ pub fn run_calibrate(
     trials: u32,
     (camera, procedure): (Option<String>, Option<String>),
     (features, laser_features): (Option<&Path>, Option<&Path>),
+    cover_model: Option<calibrate::CoverModel>,
     (output, run): (Option<&Path>, Option<&Path>),
 ) -> Result<()> {
     use etendue_synth::dataset::GroundTruth;
@@ -47,6 +48,7 @@ pub fn run_calibrate(
         camera,
         detected: features.is_some(),
         procedure: procedure.map(|(id, procedure)| calibrate::RunProcedure { id, procedure }),
+        cover_model,
     };
     let doc = calibrate::run_trials(
         &gt,

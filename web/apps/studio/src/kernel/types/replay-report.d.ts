@@ -8,7 +8,10 @@
  */
 export type Clamp = "min" | "max";
 /**
- * How the replay models a cover over the target (`--cover-model`).
+ * How a calibration models a cover over the target (`--cover-model`).
+ *
+ * Where it is optional, `None` is the automatic choice: [`CoverModel::Stated`] when the dataset
+ * (or a replay's cell) has a cover, [`CoverModel::None`] when it has none.
  */
 export type CoverModel = "none" | "stated" | "estimate";
 /**

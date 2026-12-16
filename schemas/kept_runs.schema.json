@@ -143,6 +143,26 @@
         }
       ]
     },
+    "CoverModel": {
+      "description": "How a calibration models a cover over the target (`--cover-model`).\n\nWhere it is optional, `None` is the automatic choice: [`CoverModel::Stated`] when the dataset\n(or a replay's cell) has a cover, [`CoverModel::None`] when it has none.",
+      "oneOf": [
+        {
+          "description": "No cover in the calibration.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "The cover, its thickness given.",
+          "type": "string",
+          "const": "stated"
+        },
+        {
+          "description": "The cover, its thickness estimated (from the given one as the start).",
+          "type": "string",
+          "const": "estimate"
+        }
+      ]
+    },
     "DatasetSource": {
       "description": "A real dataset: its manifest (calibration-rs's `dataset.toml`), and the id that named it.",
       "type": "object",
@@ -1893,6 +1913,18 @@
           "type": [
             "string",
             "null"
+          ],
+          "default": null
+        },
+        "coverModel": {
+          "description": "The cover the calibration models over the target; `None` for the automatic choice (the\ndataset's cover, stated, where its workflow has one).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoverModel"
+            },
+            {
+              "type": "null"
+            }
           ],
           "default": null
         },

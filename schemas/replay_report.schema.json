@@ -850,7 +850,7 @@
       ]
     },
     "CoverModel": {
-      "description": "How the replay models a cover over the target (`--cover-model`).",
+      "description": "How a calibration models a cover over the target (`--cover-model`).\n\nWhere it is optional, `None` is the automatic choice: [`CoverModel::Stated`] when the dataset\n(or a replay's cell) has a cover, [`CoverModel::None`] when it has none.",
       "oneOf": [
         {
           "description": "No cover in the calibration.",
@@ -858,12 +858,12 @@
           "const": "none"
         },
         {
-          "description": "The cell's cover, its thickness given.",
+          "description": "The cover, its thickness given.",
           "type": "string",
           "const": "stated"
         },
         {
-          "description": "The cell's cover, its thickness estimated (from the cell's as the start).",
+          "description": "The cover, its thickness estimated (from the given one as the start).",
           "type": "string",
           "const": "estimate"
         }

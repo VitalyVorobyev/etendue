@@ -4,6 +4,13 @@
  */
 
 /**
+ * How a calibration models a cover over the target (`--cover-model`).
+ *
+ * Where it is optional, `None` is the automatic choice: [`CoverModel::Stated`] when the dataset
+ * (or a replay's cell) has a cover, [`CoverModel::None`] when it has none.
+ */
+export type CoverModel = "none" | "stated" | "estimate";
+/**
  * Where a stage's starting value of an estimate comes from.
  */
 export type Seed =
@@ -173,6 +180,11 @@ export interface RunOptions {
    * Calibrate this camera of a rig alone.
    */
   camera?: string | null;
+  /**
+   * The cover the calibration models over the target; `None` for the automatic choice (the
+   * dataset's cover, stated, where its workflow has one).
+   */
+  coverModel?: CoverModel | null;
   /**
    * Calibrate `etendue detect`'s observations (`features.json`, `laser_features.json`)
    * instead of the ground truth's.
