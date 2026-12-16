@@ -55,6 +55,17 @@ export interface DatasetRequest {
   allowBlenderVersion: boolean;
   /** Estimate a ring grid's centres with calibration-rs's photometric fit, not from the ellipses. */
   ringgridPhotometric?: boolean;
+  /** Render photometrically with this document and these overrides (no `sensor` then). */
+  photometric?: PhotometricRequest;
+}
+
+/** A photometric render (`src-tauri/src/photometric.rs`): the document, and what overrides it. */
+export interface PhotometricRequest {
+  document: string;
+  exposureS?: number;
+  gainDnPerElectron?: number;
+  laserExposureS?: number;
+  laserGain?: number;
 }
 
 /** Detect again in a rendered dataset (`DetectRequest`). */

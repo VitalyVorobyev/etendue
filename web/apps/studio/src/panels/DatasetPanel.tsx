@@ -31,7 +31,7 @@ import {
 import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import { px } from "../units";
 
-const STAGES: Record<Stage, string> = {
+export const STAGES: Record<Stage, string> = {
   ground_truth: "Ground truth",
   render: "Rendering",
   resample: "Resampling",

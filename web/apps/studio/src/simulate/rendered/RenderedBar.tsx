@@ -41,15 +41,27 @@ export function datasetName(output: string): string {
   );
 }
 
+/** The scene lights and the samples a render was made with. */
+function lightsText(index: DatasetIndex): string {
+  const lights = index.render?.lights ?? [];
+  const text =
+    lights.length === 0 ? "no scene light" : lights.map((l) => `${l.id} ${l.power_w.toPrecision(3)} W`).join(", ");
+  return index.render ? `${text} · ${index.render.samples} spp` : text;
+}
+
 export function RenderedBar({
   index,
+  pose,
   captures,
   playhead,
   laser,
   scale,
   onScale,
 }: {
-  index: DatasetIndex;
+  /** The cell's dataset, if it has one. */
+  index: DatasetIndex | null;
+  /** A render of one pose, and whether sample `k` is at it. */
+  pose: { index: DatasetIndex; at: (k: number) => boolean } | null;
   captures: readonly BakedCapture[];
   playhead: Playhead;
   laser: boolean;
@@ -57,53 +69,61 @@ export function RenderedBar({
   onScale: (scale: number) => void;
 }) {
   const k = usePlayhead(playhead);
-  const near = nearestCapture(captures, k);
+  const atPose = pose !== null && pose.at(k);
+  const shown = atPose ? pose.index : index;
+  const near = index ? nearestCapture(captures, k) : null;
   const dt = near ? (k - near.k) * playhead.dt : 0;
   const prev = stepCapture(captures, k, -1);
   const next = stepCapture(captures, k, 1);
-  const lights = index.render?.lights ?? [];
   return (
     <div
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-2 py-1 text-[11px] text-fg-muted"
       data-testid="rendered-bar"
     >
       <Badge tone="warning">synthetic render</Badge>
-      <span className="font-mono text-fg" title={index.output} data-testid="rendered-dataset">
-        {datasetName(index.output)}
-      </span>
-      <span className="flex items-center gap-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<ChevronLeft className="size-3.5" />}
-          aria-label="Previous capture"
-          disabled={prev === null}
-          onClick={() => prev && playhead.set(prev.k)}
-        />
-        <span className="font-mono text-fg" data-testid="rendered-capture">
-          {near?.id ?? "no capture"}
+      {atPose ? (
+        <span className="font-mono text-fg" title={pose.index.output} data-testid="rendered-dataset">
+          this pose ({datasetName(pose.index.output)}, a render of the playhead)
         </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<ChevronRight className="size-3.5" />}
-          aria-label="Next capture"
-          disabled={next === null}
-          onClick={() => next && playhead.set(next.k)}
-        />
-        {near && dt !== 0 && (
-          <span data-testid="rendered-offset">
-            nearest capture, the playhead {dt > 0 ? "+" : "−"}
-            {seconds(Math.abs(dt))} from it
+      ) : index ? (
+        <span className="font-mono text-fg" title={index.output} data-testid="rendered-dataset">
+          {datasetName(index.output)}
+        </span>
+      ) : (
+        <span data-testid="rendered-dataset">no dataset; the playhead is not at the rendered pose</span>
+      )}
+      {index && (
+        <span className="flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<ChevronLeft className="size-3.5" />}
+            aria-label="Previous capture"
+            disabled={prev === null}
+            onClick={() => prev && playhead.set(prev.k)}
+          />
+          <span className="font-mono text-fg" data-testid="rendered-capture">
+            {atPose ? "—" : (near?.id ?? "no capture")}
           </span>
-        )}
-      </span>
-      <span data-testid="rendered-exposure">{exposureText(index.photometric, laser)}</span>
-      <span data-testid="rendered-lights">
-        {lights.length === 0 ? "no scene light" : lights.map((l) => `${l.id} ${l.power_w.toPrecision(3)} W`).join(", ")}
-        {index.render && ` · ${index.render.samples} spp`}
-      </span>
-      {!laser && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<ChevronRight className="size-3.5" />}
+            aria-label="Next capture"
+            disabled={next === null}
+            onClick={() => next && playhead.set(next.k)}
+          />
+          {!atPose && near && dt !== 0 && (
+            <span data-testid="rendered-offset">
+              nearest capture, the playhead {dt > 0 ? "+" : "−"}
+              {seconds(Math.abs(dt))} from it
+            </span>
+          )}
+        </span>
+      )}
+      {shown && <span data-testid="rendered-exposure">{exposureText(shown.photometric, laser)}</span>}
+      {shown && <span data-testid="rendered-lights">{lightsText(shown)}</span>}
+      {!laser && shown && (
         <span className="flex items-center gap-1">
           residual
           <Select
@@ -115,9 +135,9 @@ export function RenderedBar({
           />
         </span>
       )}
-      {index.problems.length > 0 && (
-        <span className="text-warn" title={index.problems.join("\n")}>
-          {index.problems.length} file(s) did not read
+      {shown && shown.problems.length > 0 && (
+        <span className="text-warn" title={shown.problems.join("\n")}>
+          {shown.problems.length} file(s) did not read
         </span>
       )}
     </div>

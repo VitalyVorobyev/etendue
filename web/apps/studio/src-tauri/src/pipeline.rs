@@ -16,6 +16,7 @@ use etendue_synth::sensor::SensorModel;
 use serde::{Deserialize, Serialize};
 
 use crate::docs;
+use crate::photometric::PhotometricRequest;
 
 /// What to generate.
 #[derive(Clone, Debug, Deserialize)]
@@ -52,6 +53,11 @@ pub struct DatasetRequest {
     /// ([`detect::RingCentres::Photometric`]) and not from the fitted ellipses, its default.
     #[serde(default)]
     pub ringgrid_photometric: bool,
+    /// Render photometrically (the camera equation, `photometric_report.json`):
+    /// the cell's photometric document, with the studio's exposure and gain.
+    /// It replaces `sensor`.
+    #[serde(default)]
+    pub photometric: Option<PhotometricRequest>,
     /// The data root (set by the shell, not the webview): where else to look
     /// for the Blender pin, after the scene's folder, and the robot library.
     #[serde(skip)]
@@ -155,6 +161,16 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         Some(p) => Some(read_json(p, "sensor model")?),
         None => None,
     };
+    let photometric = match &request.photometric {
+        Some(p) if request.sensor.is_some() => {
+            return Err(anyhow!(
+                "a photometric render ({}) has no sensor model besides",
+                p.document().display()
+            ));
+        }
+        Some(p) => Some(p.resolve()?),
+        None => None,
+    };
     let out = &request.output;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let mut scene = request.scene.clone();
@@ -239,7 +255,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             ambient: render::DEFAULT_AMBIENT,
             cameras: request.cameras.clone(),
             sensor,
-            photometric: None,
+            photometric,
             laser_ambient: render::DEFAULT_LASER_AMBIENT,
         },
         ctl,
@@ -361,6 +377,7 @@ mod tests {
             supersample: 4.0,
             sensor: None,
             ringgrid_photometric: false,
+            photometric: None,
             cameras: vec![],
             cpu: false,
             blender: None,

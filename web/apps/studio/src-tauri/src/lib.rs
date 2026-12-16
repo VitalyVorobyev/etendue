@@ -31,6 +31,7 @@ mod access;
 mod datasets;
 mod docs;
 mod imports;
+mod photometric;
 mod pipeline;
 mod prints;
 mod real;
@@ -419,6 +420,9 @@ async fn generate_dataset(
     request.output = access.writable(&request.output)?;
     if let Some(sensor) = &request.sensor {
         request.sensor = Some(access.readable(sensor)?);
+    }
+    if let Some(photometric) = &mut request.photometric {
+        photometric.document = access.readable(&photometric.document)?;
     }
     std::fs::create_dir_all(&request.output)
         .map_err(|e| format!("{}: {e}", request.output.display()))?;

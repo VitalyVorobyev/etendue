@@ -41,13 +41,28 @@ export interface Detections {
 
 const NO_DETECTIONS: Detections = { ellipse: null, photometric: null };
 
+/** A render of one pose ("Render this pose"): a scratch dataset of one capture, and the pose. */
+export interface Preview {
+  dataset: Dataset;
+  /** The joint positions it was rendered at, per robot in the bake's order. */
+  joints: number[][];
+  /** The studio's generation it was rendered of: an edit or another scene makes it stale. */
+  generation: number;
+}
+
 /** A snapshot of the runner. Replaced, never mutated. */
 export interface RunnerState {
   run: Run | null;
+  /** What the run in flight is. */
+  purpose: "dataset" | "preview" | null;
   /** Why the last run failed. */
   failure: string | null;
   /** The detections of the dataset generated last. */
   detections: Detections;
+  /** The last render of one pose, for the scene open now. */
+  preview: Preview | null;
+  /** Why the last render of one pose failed. */
+  previewFailure: string | null;
 }
 
 /** Log lines kept per run. */
@@ -57,7 +72,14 @@ const PUBLISH_MS = 100;
 
 export class DatasetRunner {
   readonly #studio: Studio;
-  #state: RunnerState = { run: null, failure: null, detections: NO_DETECTIONS };
+  #state: RunnerState = {
+    run: null,
+    purpose: null,
+    failure: null,
+    detections: NO_DETECTIONS,
+    preview: null,
+    previewFailure: null,
+  };
   readonly #listeners = new Set<() => void>();
   /** The run as last reported, ahead of what is published. */
   #latest: Run | null = null;
@@ -97,7 +119,7 @@ export class DatasetRunner {
     const generation = this.#studio.generation();
     const id = `run-${Date.now()}`;
     this.#latest = { id, step: null, log: [] };
-    this.#publish({ run: this.#latest, failure: null, detections: NO_DETECTIONS });
+    this.#publish({ run: this.#latest, purpose: "dataset", failure: null, detections: NO_DETECTIONS });
     this.#studio.setDataset(null);
     let failure: string | null = null;
     let detections = NO_DETECTIONS;
@@ -136,8 +158,58 @@ export class DatasetRunner {
       })
       .finally(() => {
         this.#latest = null;
-        this.#publish({ run: null, failure, detections });
+        this.#publish({ run: null, purpose: null, failure, detections });
       });
+  };
+
+  /**
+   * Render one pose (`request` of one capture at `joints`, its output a scratch folder) and
+   * detect in it; ignored while a run is going. The result is the preview, not the dataset.
+   */
+  readonly renderPose = (request: DatasetRequest, joints: number[][]): void => {
+    if (this.#latest !== null) return;
+    const generation = this.#studio.generation();
+    const id = `pose-${Date.now()}`;
+    this.#latest = { id, step: null, log: [] };
+    this.#publish({ run: this.#latest, purpose: "preview", previewFailure: null });
+    let failure: string | null = null;
+    let preview = this.#state.preview;
+    void generateDataset(id, request, (p) => this.#progress(p))
+      .then((outcome) => {
+        if (outcome.kind === "ok") {
+          // A scene opened or edited since is not the one it rendered.
+          if (this.#studio.generation() === generation) {
+            preview = {
+              dataset: {
+                output: outcome.output,
+                gt: outcome.gt,
+                render: outcome.render,
+                detector: outcome.detector ?? null,
+                detection: outcome.detection,
+                run: id,
+              },
+              joints,
+              generation,
+            };
+          }
+        } else if (outcome.kind === "cancelled") {
+          toast({ title: "Render cancelled", tone: "info", duration: 2500 });
+        } else {
+          failure = outcome.message;
+        }
+      })
+      .catch((e: unknown) => {
+        failure = e instanceof Error ? e.message : String(e);
+      })
+      .finally(() => {
+        this.#latest = null;
+        this.#publish({ run: null, purpose: null, previewFailure: failure, preview });
+      });
+  };
+
+  /** Drop the preview (the scene it was rendered of is gone). */
+  readonly clearPreview = (): void => {
+    if (this.#state.preview !== null) this.#publish({ preview: null });
   };
 
   /** Detect again in the rendered `dataset`, without rendering; ignored while a run is going. */
@@ -146,7 +218,7 @@ export class DatasetRunner {
     const generation = this.#studio.generation();
     const id = `detect-${Date.now()}`;
     this.#latest = { id, step: null, log: [] };
-    this.#publish({ run: this.#latest, failure: null });
+    this.#publish({ run: this.#latest, purpose: "dataset", failure: null });
     let failure: string | null = null;
     let { detections } = this.#state;
     void detectDataset(id, { output: dataset.output, ringgridPhotometric }, (p) => this.#progress(p))
@@ -169,7 +241,7 @@ export class DatasetRunner {
       })
       .finally(() => {
         this.#latest = null;
-        this.#publish({ run: null, failure, detections });
+        this.#publish({ run: null, purpose: null, failure, detections });
       });
   };
 

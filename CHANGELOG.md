@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Render this pose, in the studio.** From the Simulate camera wall: the playhead's pose
+  rendered with Blender for every camera (the target frame, and each camera's laser frame with its
+  own laser only) with the project's photometric document, then detected, into
+  `datasets/_preview/<cell>`; the wall shows it, with its detections, while the playhead is at
+  that pose. Exposure and gain of both frames and each light's power and on/off start at the
+  document's and the scene's values and are marked as overrides when changed; the live preview's
+  exposure follows the target frame's. A quick (32 spp) or final (256 spp) quality, progress,
+  cancel, and the pipeline's error when Blender is missing or of another version. The shell's
+  `generate_dataset` takes an optional `photometric` request (the document and the overrides).
 - **The studio's camera wall shows the Blender renders and their detections.** A **Live preview |
   Rendered** switch on the Simulate wall: the cell's dataset (the one just generated, or the one
   already in the project's `datasets/<cell>`) at the capture nearest the playhead, target or laser

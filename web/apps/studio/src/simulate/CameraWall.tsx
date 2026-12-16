@@ -21,10 +21,12 @@ import type { Dataset } from "../kernel/native";
 import type { PoseSource } from "../kernel/posed";
 import { lighting, useLighting } from "../lighting/store";
 import { CameraGrid } from "../panels/CameraGrid";
+import type { Preview } from "../state/datasetRun";
 import { GlareStrip } from "./glare/GlareStrip";
 import { glareStore, useGlareState } from "./glare/store";
 import { useGlare } from "./glare/useGlare";
-import { type Frame, bakedCaptures, frameAt as frameOf } from "./rendered/frames";
+import { type Frame, bakedCaptures, frameAt as frameOf, poseFrameAt } from "./rendered/frames";
+import { PREVIEW_CAPTURE, sameJoints } from "./rendered/preview";
 import { RenderedBar } from "./rendered/RenderedBar";
 import { RenderedBadge, RenderedLayer } from "./rendered/RenderedTiles";
 import { useRenderedIndex, useRenderedSource } from "./rendered/source";
@@ -41,6 +43,8 @@ export function CameraWall({
   hint,
   onOpenDataset = null,
   datasetFailure = null,
+  preview = null,
+  renderPose = null,
 }: {
   current: Baked;
   runtime: FrameTreeRuntime | null;
@@ -57,6 +61,10 @@ export function CameraWall({
   onOpenDataset?: (() => void) | null;
   /** Why the cell's dataset on disk did not open. */
   datasetFailure?: string | null;
+  /** The last render of one pose, shown while the playhead is at its pose. */
+  preview?: Preview | null;
+  /** The "Render this pose" controls, under the bar when asked for; null without them. */
+  renderPose?: ReactNode;
 }) {
   const scene = current.loaded.scene;
   const cameras = useMemo(() => scene.cameras ?? [], [scene]);
@@ -70,41 +78,61 @@ export function CameraWall({
   const [detected, setDetected] = useState(true);
   const [preferRendered, setPreferRendered] = useState(true);
   const [scale, setScale] = useState(50);
+  const [posing, setPosing] = useState(false);
   const overlays = useMemo(() => ({ truth, stripe }), [truth, stripe]);
 
   const source = useRenderedSource(dataset);
   const { index, error } = useRenderedIndex(source);
+  const poseSource = useRenderedSource(preview?.dataset ?? null);
+  const poseIndex = useRenderedIndex(poseSource).index;
+  const sources = useMemo(() => ({ dataset: source, preview: poseSource }), [source, poseSource]);
   const samples = current.baked.samples;
   const captures = useMemo(() => bakedCaptures(samples), [samples]);
-  const rendering = preferRendered && source !== null && index !== null;
+  const poseJoints = preview?.joints ?? null;
+  const atPose = useCallback(
+    (k: number) =>
+      poseIndex !== null && poseJoints !== null && sameJoints(samples[k]?.joint_positions ?? [], poseJoints),
+    [poseIndex, poseJoints, samples],
+  );
+  const readable = (source !== null && index !== null) || poseIndex !== null;
+  const rendering = preferRendered && readable;
   const frameAt = useCallback(
     (camera: string, k: number): Frame =>
-      index === null || source === null
-        ? { kind: "none", reason: "The dataset is being read", k: null }
-        : frameOf(
-            index,
-            captures,
-            samples,
+      poseIndex !== null && poseSource !== null && atPose(k)
+        ? poseFrameAt(
+            poseIndex,
+            PREVIEW_CAPTURE,
             camera,
             k,
             laserFrame,
-            (at) => (poses ?? runtime)?.pose(index.target, at),
-            // Per reading: a regenerated image has the same path, and the webview would show the cached one.
-            (path) => `${fileUrl(`${index.output}/${path}`)}?run=${encodeURIComponent(source.run)}`,
-          ),
-    [index, source, captures, samples, laserFrame, poses, runtime],
+            (path) => `${fileUrl(`${poseIndex.output}/${path}`)}?run=${encodeURIComponent(poseSource.run)}`,
+          )
+        : index === null || source === null
+          ? { kind: "none", reason: "No rendered dataset: the playhead is not at the rendered pose", k: null }
+          : frameOf(
+              index,
+              captures,
+              samples,
+              camera,
+              k,
+              laserFrame,
+              (at) => (poses ?? runtime)?.pose(index.target, at),
+              // Per reading: a regenerated image has the same path, and the webview would show the cached one.
+              (path) => `${fileUrl(`${index.output}/${path}`)}?run=${encodeURIComponent(source.run)}`,
+            ),
+    [index, source, poseIndex, poseSource, atPose, captures, samples, laserFrame, poses, runtime],
   );
   const sizes = useMemo(() => new Map(cameras.map((c) => [c.id, c.resolution])), [cameras]);
   const rendered = useMemo(
     () =>
-      rendering && source
+      rendering
         ? {
             frameAt,
             layer: (camera: string, f: Frame) => {
               const size = sizes.get(camera);
               return detected && f.kind === "image" && size ? (
                 <RenderedLayer
-                  source={source}
+                  sources={sources}
                   camera={camera}
                   frame={f}
                   laser={laserFrame}
@@ -116,25 +144,27 @@ export function CameraWall({
             },
           }
         : undefined,
-    [rendering, source, frameAt, sizes, detected, laserFrame, scale],
+    [rendering, sources, frameAt, sizes, detected, laserFrame, scale],
   );
   const badge = useMemo(
     () =>
-      rendering && source && index
+      rendering
         ? (camera: string) => (
             <RenderedBadge
-              source={source}
+              sources={sources}
               camera={camera}
               playhead={playhead}
               frameAt={frameAt}
               laser={laserFrame}
-              calibration={detected ? (index.calibration.find((c) => c.camera === camera) ?? null) : null}
+              calibration={detected ? (index?.calibration.find((c) => c.camera === camera) ?? null) : null}
             />
           )
         : undefined,
-    [rendering, source, index, playhead, frameAt, laserFrame, detected],
+    [rendering, sources, index, playhead, frameAt, laserFrame, detected],
   );
-  const detector = index !== null && (laserFrame ? index.stripeMethod !== null : index.detector !== null);
+  const detector = [index, poseIndex].some(
+    (i) => i !== null && (laserFrame ? i.stripeMethod !== null : i.detector !== null),
+  );
   const native = isTauri();
   const reflections = useGlareState().on;
   const glareSubject = useGlare(current, poses, playhead);
@@ -150,15 +180,15 @@ export function CameraWall({
           title={
             !native
               ? "Rendered frames are the desktop app's: it reads a dataset's Blender images from disk."
-              : source === null
-                ? "No rendered dataset for this cell: generate one (Dataset) to see its Blender frames."
+              : !readable
+                ? "No rendered dataset for this cell: generate one (Dataset), or render this pose, to see Blender frames."
                 : undefined
           }
         >
           <SegmentedControl
             aria-label="Camera images"
             value={rendering ? "rendered" : "live"}
-            disabled={source === null || index === null}
+            disabled={!readable}
             options={[
               { value: "live", label: "Live preview" },
               { value: "rendered", label: "Rendered" },
@@ -227,18 +257,34 @@ export function CameraWall({
         >
           Reflections
         </ToggleChip>
+        {renderPose !== null && (
+          <ToggleChip
+            checked={posing}
+            onCheckedChange={setPosing}
+            disabled={!native}
+            title={
+              native
+                ? "Render the playhead's pose with Blender (photometric, every camera, target and laser frames), and detect in it"
+                : "Rendering is the desktop app's: it runs Blender."
+            }
+          >
+            Render this pose…
+          </ToggleChip>
+        )}
         {controls}
         <span className="ml-auto text-[11px] text-fg-muted" data-testid="camera-wall-source">
           {rendering
-            ? "Blender render (synthetic) at the nearest capture"
+            ? "Blender render (synthetic)"
             : (error ?? datasetFailure) !== null
               ? `The dataset did not read: ${error ?? datasetFailure}`
               : "Live preview · real-time approximation"}
         </span>
       </div>
-      {rendering && index && (
+      {posing && renderPose}
+      {rendering && (
         <RenderedBar
           index={index}
+          pose={poseIndex ? { index: poseIndex, at: atPose } : null}
           captures={captures}
           playhead={playhead}
           laser={laserFrame}

@@ -13,14 +13,22 @@ import { residual } from "../../units";
 import { type Frame, detectionMarks, stripeMarks } from "./frames";
 import { type RenderedSource, useCaptureMarks } from "./source";
 
-function useView(source: RenderedSource, camera: string, frame: Frame) {
-  const marks = useCaptureMarks(source, frame.kind === "image" ? frame.capture : null);
+/** The wall's two rendered sources: the cell's dataset, and a render of one pose. */
+export interface Sources {
+  dataset: RenderedSource | null;
+  preview: RenderedSource | null;
+}
+
+function useView(sources: Sources, camera: string, frame: Frame) {
+  const image = frame.kind === "image";
+  const source = image && frame.preview ? sources.preview : sources.dataset;
+  const marks = useCaptureMarks(source, image ? frame.capture : null);
   return marks?.views.find((v) => v.camera === camera) ?? null;
 }
 
 /** The detections over `camera`'s frame: residuals ×`scale`, or the laser stripes. */
 export function RenderedLayer({
-  source,
+  sources,
   camera,
   frame,
   laser,
@@ -28,7 +36,7 @@ export function RenderedLayer({
   width,
   height,
 }: {
-  source: RenderedSource;
+  sources: Sources;
   camera: string;
   frame: Frame;
   laser: boolean;
@@ -36,7 +44,7 @@ export function RenderedLayer({
   width: number;
   height: number;
 }) {
-  const view = useView(source, camera, frame);
+  const view = useView(sources, camera, frame);
   if (!view) return null;
   const marks = laser ? stripeMarks(view) : detectionMarks(view, scale).marks;
   return (
@@ -53,14 +61,14 @@ export function RenderedLayer({
 
 /** `camera`'s detection counts at the playhead's frame, and its calibration RMS. */
 export function RenderedBadge({
-  source,
+  sources,
   camera,
   playhead,
   frameAt,
   laser,
   calibration,
 }: {
-  source: RenderedSource;
+  sources: Sources;
   camera: string;
   playhead: Playhead;
   frameAt: (camera: string, k: number) => Frame;
@@ -69,8 +77,9 @@ export function RenderedBadge({
 }) {
   const k = usePlayhead(playhead);
   const frame = frameAt(camera, k);
-  const view = useView(source, camera, frame);
-  const cal = calibration && (
+  const view = useView(sources, camera, frame);
+  // A calibration is of the dataset's images, not of a render of this pose.
+  const cal = calibration && !(frame.kind === "image" && frame.preview) && (
     <span
       className="font-mono text-[11px] text-fg-muted"
       title={`The dataset's calibration: RMS reprojection error of ${calibration.points} points of ${camera}`}

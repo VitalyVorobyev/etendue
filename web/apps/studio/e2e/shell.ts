@@ -106,7 +106,7 @@ export async function installShell(page: Page): Promise<void> {
           }
           case "list_dir": {
             if (inProject(args.path as string)) {
-              const dir = `${args.path as string}/`;
+              const dir = `${(args.path as string).replace(/\/+$/, "")}/`;
               return Object.keys(disk())
                 .filter((p) => p.startsWith(dir) && !p.slice(dir.length).includes("/"))
                 .map((p) => p.slice(dir.length))
@@ -227,6 +227,8 @@ export async function installShell(page: Page): Promise<void> {
             await new Promise((resolve) => {
               w.__finishRun = resolve;
             });
+            // A test may make the run end otherwise (`__runOutcome`).
+            if (w.__runOutcome) return w.__runOutcome;
             const request = args.request as { output: string };
             return {
               kind: "ok",
@@ -300,8 +302,11 @@ export async function installShell(page: Page): Promise<void> {
           case "dataset_index": {
             // A rendered dataset (`src-tauri/src/datasets.rs`): a test sets `__datasetIndex`, and
             // `__captureMarks` by capture id.
-            const index = w.__datasetIndex as { output: string } | undefined;
-            if (!index || index.output !== args.dir) throw new Error(`${args.dir as string}: not a dataset`);
+            // `__datasetIndexes` by folder, for more than one.
+            const indexes = (w.__datasetIndexes ?? {}) as Record<string, unknown>;
+            const one = w.__datasetIndex as { output: string } | undefined;
+            const index = indexes[args.dir as string] ?? (one?.output === args.dir ? one : undefined);
+            if (!index) throw new Error(`${args.dir as string}: not a dataset`);
             return index;
           }
           case "dataset_capture": {
