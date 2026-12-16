@@ -37,13 +37,13 @@ nalgebra = { version = "0.34", features = ["serde-serialize"] }
 # calibration-rs crates come from crates.io, and only from there. The pin is
 # exact. To try an unreleased calibration-rs locally, pass a `[patch.crates-io]`
 # table with `cargo --config <file>` (CONTRIBUTING.md); never commit one.
-vision-calibration-core = "=1.3.0"
-vision-calibration-dataset = "=1.3.0"
+vision-calibration-core = "=1.4.0"
+vision-calibration-dataset = "=1.4.0"
 # The calibration workflows (P13, `etendue calibrate`): native only. It pulls the
 # solvers (faer, rayon) and calibration-rs's detectors; none of it reaches wasm.
-vision-calibration-pipeline = "=1.3.0"
+vision-calibration-pipeline = "=1.4.0"
 # The dataset runner's detection cache (etendue-cli, P20a).
-vision-calibration-detect = "=1.3.0"
+vision-calibration-detect = "=1.4.0"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # Float-comparison assertions for kernel unit tests. 0.5 matches the version

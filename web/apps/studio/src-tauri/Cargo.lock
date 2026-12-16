@@ -6124,9 +6124,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision-calibration-core"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "faf373da1b1b0a0c484b76863967974b7fc2a2e68409281fa64fe63e2fd514a7"
+checksum = "a0630161f8d9ed21cb6d630f1ce865df35c9407a776cba7231be8f8218ab58e7"
 dependencies = [
  "nalgebra 0.34.2",
  "rand 0.10.3",
@@ -6137,9 +6137,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-dataset"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d92b9fff2a68dc853a304590d7673a0f3e87c2342f06b63a940a2030eb87758c"
+checksum = "774798f283edc0a672b44a0e0cb126f9e0fef2192445b9d3a8ee9768dc38f1f9"
 dependencies = [
  "schemars 1.2.2",
  "serde",
@@ -6150,9 +6150,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-detect"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bee70fb499a7791e5a32862e4814a31532320f2f0ba185461f98050bc3664a9"
+checksum = "4edf87a1d1c0d28bca15b9f11f93d318e4cc6e1fbf3b798d5c942d1fccc83231"
 dependencies = [
  "calib-targets",
  "chess-corners",
@@ -6166,9 +6166,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-linear"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a8ae83eb8dfcf97dc16b0b15d2f04a10125e67763fc9f46661ba0272c1c402a"
+checksum = "01ba2e5bace666319b49c80eb5a37c3aa470a3e9587cc6f82dc23d8fd14b2f70"
 dependencies = [
  "log",
  "nalgebra 0.34.2",
@@ -6181,9 +6181,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-optim"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cc817163fa3ce8047397e49cab903b7458512bb34763f732e05de13c8700e08"
+checksum = "e2d3f38f3de46a034500d63243c5c13c58cd4f915d386461fb33e9cb5c44ba23"
 dependencies = [
  "factrs",
  "faer",
@@ -6200,9 +6200,9 @@ dependencies = [
 
 [[package]]
 name = "vision-calibration-pipeline"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ba42380cabac942d72d63c79f8c61e251e37b25eba1dc26e8f33f45b71a0d25"
+checksum = "503fb4a078033c1a366d5ab1733b061aed3557f757651964cc130142cb165e20"
 dependencies = [
  "glob",
  "image",
@@ -6224,9 +6224,9 @@ dependencies = [
 
 [[package]]
 name = "vision-geometry"
-version = "1.3.0"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f403dd3ded9af8cd261c537477ea827bf8808785780dd607524488d71f63565"
+checksum = "664adca97fdf1a0eb2ecb05be84a5749187897cee7df65ba47f07e9e41850944"
 dependencies = [
  "nalgebra 0.34.2",
  "thiserror 2.0.21",
