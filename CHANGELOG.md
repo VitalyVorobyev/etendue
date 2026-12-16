@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Lasers over a covered target.** A laser line on a covered target is modelled on the cover's
+  top face: `etendue gt` cuts the stripe there, `etendue render` draws it there (the top face
+  scatters with the cover's Fresnel reflectance), and `etendue calibrate` states the cover and
+  `laser_scatter = "cover_top"` to calibration-rs. Such a scene was refused before.
+- **`etendue calibrate --cover-model auto|stated|estimate|none`.** By default the dataset's cover
+  is now stated to every calibration-rs workflow that models one, so a covered synthetic dataset
+  recovers its truth; `none` calibrates as before.
 - **Ring grids in `etendue detect`**, through calibration-rs's ring-grid detector, with
   `--ringgrid-centers ellipse|photometric`. A view's check in `features.json` gains the mean
   offset, the scatter about it and the median and 95th percentile of the distance.

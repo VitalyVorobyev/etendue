@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::observations::from_features;
 use super::report::Report;
 use super::stats::{ParamStats, RowStats, param_stats, row_stats};
-use super::{Options, calibrate};
+use super::{CoverModel, Options, calibrate};
 
 /// How [`run_dir`] calibrates a dataset directory.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -26,6 +26,9 @@ pub struct RunOptions {
     pub detected: bool,
     /// The procedure to run, by value (so a kept run says exactly what ran); `None` for `auto`.
     pub procedure: Option<RunProcedure>,
+    /// The cover the calibration models over the target; `None` for the automatic choice (the
+    /// dataset's cover, stated, where its workflow has one).
+    pub cover_model: Option<CoverModel>,
 }
 
 /// A procedure as a run keeps it: its id and its stages.
@@ -128,6 +131,7 @@ pub fn run_trials(
             .procedure
             .as_ref()
             .map(|p| (p.id.clone(), p.procedure.clone())),
+        cover_model: options.cover_model,
     };
     let mut reports = Vec::with_capacity(trials as usize);
     for k in 0..trials {

@@ -4,10 +4,12 @@
 //! calibration-rs 1.0 groups its configs by stage, and each stage has its own reprojection loss.
 //! A stage's robust loss here is the loss of every reprojection residual its workflow has.
 
+use anyhow::Result;
 use etendue_scene::{Loss, Problem, Stage};
 use serde_json::{Value, json};
+use vision_calibration_core::TargetCover;
 
-use crate::calibrate::handeye_mode;
+use crate::calibrate::{CoverModel, handeye_mode, workflow_cover};
 
 fn loss_json(l: Loss) -> Value {
     match l {
@@ -186,6 +188,29 @@ pub(super) fn patch(s: &Stage, eye_in_hand: bool, scheimpflug: bool) -> Value {
     v
 }
 
+/// `v` with the cover its workflow is given for the dataset's `cover` under `model`
+/// ([`workflow_cover`]), where calibration-rs reads it: `target.cover`, or `handeye.target.cover`
+/// in the joint laser workflow.
+///
+/// # Errors
+///
+/// As [`workflow_cover`].
+pub(super) fn apply_cover(
+    mut v: Value,
+    problem: Problem,
+    cover: Option<&TargetCover>,
+    model: Option<CoverModel>,
+) -> Result<Value> {
+    let path: &[&str] = if problem == Problem::RigHandeyeLaserline {
+        &["handeye", "target", "cover"]
+    } else {
+        &["target", "cover"]
+    };
+    let spec = workflow_cover(problem, cover, model)?;
+    put(&mut v, path, spec.map(serde_json::to_value).transpose()?);
+    Ok(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +270,28 @@ mod tests {
                 );
                 crate::calibrate::check_config(problem, &v)
                     .unwrap_or_else(|e| panic!("{loss:?} on {problem:?}: {e:#}"));
+            }
+        }
+    }
+
+    /// The cover each workflow is given passes calibration-rs's config check, wherever it goes.
+    #[test]
+    fn a_workflow_s_cover_is_read_by_calibration_rs() {
+        let cover = TargetCover::new(0.0015, 1.52).unwrap();
+        for problem in Problem::ALL {
+            for model in [None, Some(CoverModel::Stated), Some(CoverModel::Estimate)] {
+                let plain = patch(&stage("s", problem), false, false);
+                let Ok(v) = apply_cover(plain.clone(), problem, Some(&cover), model) else {
+                    assert_eq!(problem, Problem::SingleCamHandeye, "{model:?}");
+                    continue;
+                };
+                assert_eq!(
+                    v != plain,
+                    problem != Problem::SingleCamHandeye,
+                    "{model:?} on {problem:?}"
+                );
+                crate::calibrate::check_config(problem, &v)
+                    .unwrap_or_else(|e| panic!("{model:?} on {problem:?}: {e:#} ({v})"));
             }
         }
     }

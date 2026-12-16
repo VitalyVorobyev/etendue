@@ -14,6 +14,13 @@ pub(super) const HALF_WINDOW: usize = 20;
 /// Board pixels darker than this (ink) carry no measurement: neither the
 /// dimming nor the stripe is taken from them.
 pub(super) const MIN_BOARD_DN: u8 = 16;
+/// Whether a board pixel measures the board's light: not ink ([`MIN_BOARD_DN`]) and not
+/// saturated. A clipped pixel (a glare on a cover) is brighter than it reads, so the laser image
+/// minus the dimmed board leaves light there that is not the stripe.
+fn measures(board: u8) -> bool {
+    (MIN_BOARD_DN..u8::MAX).contains(&board)
+}
+
 /// The stripe's local slope is fitted over this many lines either side.
 pub(super) const SLOPE_LINES: f64 = 8.0;
 
@@ -28,14 +35,14 @@ pub struct Centre {
 }
 
 /// The fraction of the board image's light in the laser image: the median
-/// ratio over pixels lit in both.
+/// ratio over the board pixels that measure it (lit, and not saturated).
 #[must_use]
 pub fn dimming(laser: &Gray8, board: &Gray8) -> f64 {
     let mut ratios: Vec<f64> = laser
         .data
         .iter()
         .zip(&board.data)
-        .filter(|&(_, &b)| b >= MIN_BOARD_DN)
+        .filter(|&(_, &b)| measures(b))
         .map(|(&l, &b)| f64::from(l) / f64::from(b))
         .collect();
     if ratios.is_empty() {
@@ -120,7 +127,7 @@ pub fn extract_along(laser: &Gray8, board: Option<&Gray8>, along_x: Option<bool>
                 .iter()
                 .zip(&board.data)
                 .map(|(&l, &b)| {
-                    (b >= MIN_BOARD_DN && l < u8::MAX).then(|| {
+                    (measures(b) && l < u8::MAX).then(|| {
                         let r = (f64::from(l) - s * f64::from(b)).max(0.0);
                         (r, r / f64::from(b))
                     })
@@ -369,5 +376,45 @@ mod tests {
             ..board.clone()
         };
         assert!(extract(&dark, Some(&board)).is_empty());
+    }
+
+    /// A band the board image saturates in (a glare), still bright in the laser image, crosses
+    /// a vertical stripe: no centre is taken from it, and the stripe's direction stays its own.
+    #[test]
+    fn a_saturated_band_of_the_board_gives_no_centres() {
+        let (laser, board) = images(100.0, 0.0);
+        // Transpose into a vertical stripe at x = 100.
+        let mut t_laser = Gray8 {
+            width: laser.height,
+            height: laser.width,
+            data: (0..laser.width)
+                .flat_map(|x| (0..laser.height).map(move |y| (x, y)))
+                .map(|(x, y)| laser.data[(y * laser.width + x) as usize])
+                .collect(),
+        };
+        let mut t_board = Gray8 {
+            width: board.height,
+            height: board.width,
+            data: (0..board.width)
+                .flat_map(|x| (0..board.height).map(move |y| (x, y)))
+                .map(|(x, y)| board.data[(y * board.width + x) as usize])
+                .collect(),
+        };
+        // Add a wide horizontal glare band across y = 20..50 where the board saturated at 255
+        // while the dimmed unclipped laser image has 60 DN (> 0.1 * 255).
+        for y in 20..50 {
+            for x in 0..t_board.width as usize {
+                let k = y * t_board.width as usize + x;
+                t_board.data[k] = u8::MAX;
+                t_laser.data[k] = t_laser.data[k].max(60);
+            }
+        }
+        let centres = extract(&t_laser, Some(&t_board));
+        assert!(centres.len() > 100, "got {}", centres.len());
+        assert!(
+            centres.iter().all(|c| (c.pixel[0] - 100.0).abs() < 0.25),
+            "bad centre: {:?}",
+            centres.first()
+        );
     }
 }

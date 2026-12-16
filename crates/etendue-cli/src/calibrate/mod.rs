@@ -20,6 +20,7 @@
 
 mod cell;
 mod compare;
+mod cover;
 mod observations;
 mod report;
 mod rig;
@@ -32,6 +33,8 @@ mod workflows;
 
 pub use cell::{cell, covariance};
 pub(crate) use compare::{difference, with_planes, with_triangulation};
+pub use cover::CoverModel;
+pub(crate) use cover::workflow_cover;
 pub use observations::from_features;
 pub(crate) use observations::{check_observations, robot_poses};
 pub use report::{
@@ -88,6 +91,9 @@ pub struct Options {
     pub detected: bool,
     /// The procedure to run (its id and stages); `None` for `auto`'s choice by the dataset's shape.
     pub procedure: Option<(String, etendue_scene::ProcedurePart)>,
+    /// The cover the calibration models over the target; `None` for the automatic choice (the
+    /// dataset's cover, stated, where its workflow has one).
+    pub cover_model: Option<CoverModel>,
 }
 
 /// Calibrate `obs` of `gt`'s dataset with the procedure the dataset's shape calls for (`auto`,
@@ -104,7 +110,8 @@ pub fn calibrate(gt: &GroundTruth, obs: &Observations, options: &Options) -> Res
         // A twin of a laser stage on a frozen rig calibration: its upstream is the truth.
         check_observations(gt, obs)?;
         let gated = obs.noise == ObservationNoise::default() && !options.detected;
-        let mut report = rig_laser_device::rig_laser_device(&Truth::new(gt), obs, gated)?;
+        let mut report =
+            rig_laser_device::rig_laser_device(&Truth::new(gt), obs, gated, options.cover_model)?;
         report.procedure = "rig_laserline_device".into();
         return Ok(report);
     }

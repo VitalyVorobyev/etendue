@@ -221,7 +221,7 @@ The [Datasets](datasets.md) page shows an example.
 ```text
 etendue calibrate <dir> [--noise noise.json] [--trials N] [--camera <id>] [--procedure <id | file>]
                   [--features features.json] [--laser-features laser_features.json]
-                  [-o report.json] [--run <folder>]
+                  [--cover-model auto|stated|estimate|none] [-o report.json] [--run <folder>]
 ```
 
 Calibrates a dataset (the directory `gt` wrote) with calibration-rs, natively, and compares
@@ -236,6 +236,7 @@ the workflow, and the dataset needs a robot (a hand-eye cell).
 | `--procedure <id \| file>` | Calibrate in stages: a built-in (`intrinsics`, `stereo`, `handeye`, `rig_handeye`, `laser_head`, `laser_rig`) or a procedure file. See [Procedures](calibration.md#procedures). The `intrinsics` and `stereo` built-ins need no robot. |
 | `--features <file>` | Calibrate from `etendue detect`'s detections instead of the ground truth. Cannot be combined with `--noise` or `--trials`. |
 | `--laser-features <file>` | The detected laser stripes (default: `laser_features.json` next to `--features`). |
+| `--cover-model <m>` | The cover the calibration models over a covered target (its surface's `cover`). `auto` (default): the dataset's cover, its thickness stated, in every workflow that models one. `stated`: the same, and an error on a dataset without a cover. `estimate`: its thickness estimated from the stated one (the laserline device holds the stated one: one camera does not determine it). `none`: calibrate as a bare target. A laser workflow reads the line on the cover's top face. calibration-rs's single-camera hand-eye workflow models no cover: `auto` gives it none, so a single camera's (or a triangulation head's) hand-eye over a cover keeps the glass's displacement. |
 | `-o`, `--output` | Write the report (JSON). |
 | `--run <folder>` | Keep the run in this folder: `config.json`, `report.json` and `result.json` (calibration-rs's own export), as the studio does. |
 

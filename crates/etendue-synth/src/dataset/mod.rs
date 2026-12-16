@@ -156,12 +156,16 @@ pub struct RecordedRobot {
 /// not exactly one board target, cameras and target both on robots, a laser
 /// anywhere but on a hand-eye rig of two or more cameras (or more than one
 /// laser), a scenario without captures, a frame missing from `baked`, a cover on a target that
-/// is not planar, a cover with lasers in the scene (laser stripes through a cover are not
-/// modelled), or a camera inside a cover's thickness.
+/// is not planar, or a camera inside a cover's thickness.
 ///
 /// A target whose surface has a cover is seen through it: each view's pixel of a point is the
 /// projection of where its refracted ray leaves the cover ([`crate::gt::seen_through`]), and
 /// occluders test that ray in air.
+///
+/// A laser line on a covered target scatters on the cover's top face (calibration-rs's
+/// `cover_top`): its stripe is the fan's intersection with the plane the cover's thickness above
+/// the pattern, its points carry that height in the target frame, and the cameras see them
+/// directly, unrefracted.
 pub fn emit(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -403,7 +407,6 @@ pub fn emit_with(
         .iter()
         .map(|c| c.params.build())
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    crate::job::refuse_laser_under_cover(scene)?;
     let cover = cover_of(target)?;
     if cover.is_some() && points.iter().any(|p| p.xyz().z != 0.0) {
         return bad(format!(
@@ -411,6 +414,9 @@ pub fn emit_with(
             target.id
         ));
     }
+    // A laser line on a covered target scatters on the cover's top face, this far above the
+    // pattern along the target's +Z.
+    let cover_top_m = cover.map_or(0.0, |c| c.thickness_m());
     let image = |camera: &str, capture: &str| format!("images/{camera}/{capture}.png");
     let laser_image = |camera: &str, capture: &str| format!("images/{camera}/{capture}_laser.png");
     let mut gt_captures = Vec::with_capacity(captures.len());
@@ -424,24 +430,37 @@ pub fn emit_with(
         let world_se3_target = poses.at(&target.id, k)?;
         let posed = occluders.posed(|_, frame| poses.at(frame, k))?;
         let laser_stripes = match extent {
-            Some(extent) => lasers_on_rig
-                .iter()
-                .map(|l| {
-                    let world_se3_laser = poses.at(&l.id, k)?;
-                    let points = stripe(
-                        l,
-                        &world_se3_laser,
-                        &world_se3_target,
-                        extent,
-                        options.laser_spacing_m,
-                    )?;
-                    Ok(GtStripe {
-                        laser: l.id.clone(),
-                        width_m: beam_widths(l, &world_se3_laser, &world_se3_target, &points)?,
-                        points,
+            Some(extent) => {
+                let world_se3_top =
+                    world_se3_target * Isometry3::translation(0.0, 0.0, cover_top_m);
+                lasers_on_rig
+                    .iter()
+                    .map(|l| {
+                        let world_se3_laser = poses.at(&l.id, k)?;
+                        // The stripe on the scattering plane, then its points in the target's
+                        // frame: the cameras see them there directly, without refraction.
+                        let mut points = stripe(
+                            l,
+                            &world_se3_laser,
+                            &world_se3_top,
+                            extent,
+                            options.laser_spacing_m,
+                        )?;
+                        let width_m = beam_widths(l, &world_se3_laser, &world_se3_top, &points)?;
+                        if cover_top_m != 0.0 {
+                            for p in &mut points {
+                                let at = p.xyz();
+                                p.xyz_m = Some([at.x, at.y, at.z + cover_top_m]);
+                            }
+                        }
+                        Ok(GtStripe {
+                            laser: l.id.clone(),
+                            width_m,
+                            points,
+                        })
                     })
-                })
-                .collect::<Result<Vec<_>>>()?,
+                    .collect::<Result<Vec<_>>>()?
+            }
             None => Vec::new(),
         };
         let views = scene

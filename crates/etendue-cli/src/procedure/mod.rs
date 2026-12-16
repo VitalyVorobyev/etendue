@@ -17,7 +17,8 @@ use etendue_synth::observe::{ObservationNoise, Observations};
 use serde_json::Value;
 
 use crate::calibrate::{
-    Options, Report, StageRun, StageSummary, Truth, check_observations, robot_poses, with_planes,
+    CoverModel, Options, Report, StageRun, StageSummary, Truth, check_observations, robot_poses,
+    with_planes,
 };
 
 mod builtin;
@@ -25,7 +26,7 @@ mod patch;
 mod seeds;
 
 pub use builtin::{builtin, find_builtin};
-use patch::patch;
+use patch::{apply_cover, patch};
 use seeds::{Done, seeds};
 
 fn stage(id: &str, problem: Problem) -> Stage {
@@ -185,6 +186,7 @@ fn run_stage(
     s: &Stage,
     done: &Done,
     gated: bool,
+    cover_model: Option<CoverModel>,
 ) -> Result<Vec<Report>> {
     let cams = cameras_of(truth, s)?;
     let scheimpflug = |cams: &[usize]| tilted(truth, s, cams);
@@ -201,8 +203,14 @@ fn run_stage(
     let resolve = |cams: &[usize]| -> Result<StageRun> {
         let sch = scheimpflug(cams);
         let seeds = seeds(truth, s, cams, done, sch)?;
+        let patch = apply_cover(
+            patch(s, eye_in_hand, sch),
+            s.problem,
+            truth.gt.target.cover.as_ref(),
+            cover_model,
+        )?;
         Ok(StageRun {
-            patch: patch(s, eye_in_hand, sch),
+            patch,
             seeds,
             scheimpflug: sch,
         })
@@ -322,8 +330,8 @@ pub fn run(
     let mut done: Done = Vec::new();
     let mut summaries = Vec::new();
     for s in &procedure.stages {
-        let reports =
-            run_stage(&truth, obs, s, &done, gated).with_context(|| format!("stage `{}`", s.id))?;
+        let reports = run_stage(&truth, obs, s, &done, gated, options.cover_model)
+            .with_context(|| format!("stage `{}`", s.id))?;
         for r in &reports {
             summaries.push(StageSummary {
                 id: s.id.clone(),

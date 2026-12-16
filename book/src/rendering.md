@@ -167,8 +167,7 @@ A scene without annular lights or target surfaces renders exactly as before.
   glass–pattern interface. A cover needs a planar target. The slab spans the target's paper,
   which reaches at least three cover thicknesses past the pattern's ink (a frame of paper is
   added where it does not), so oblique rays under an edge marker do not leave through the slab's
-  sides. Laser stripes through a cover are not modelled: a scene with a laser and a covered
-  target is refused.
+  sides. A laser line on a covered target is taken to scatter on the cover's top face (below).
 - **Paper and ink heights.** Measured ink (a ring grid's rings) lies exactly on the target's
   plane, where its ground-truth points are, and the paper under it lies 1 µm below. Either
   offset moves an edge seen at an angle: ink drawn 10 µm above its points, or paper 10 µm below
@@ -278,6 +277,16 @@ depth, normal and albedo:
   over the fan;
 - a Gaussian beam profile across the fan, as wide as the beam is where it hits;
 - shadows, from depth views rendered at the laser.
+
+**On a covered target** the line scatters on the cover's top face, not on the pattern: the
+ground truth cuts the stripe on the plane the cover's thickness above the pattern, the cameras
+see it there without refraction, and `etendue calibrate` tells calibration-rs the same
+(`laser_scatter = "cover_top"`). The glass has no diffuse colour, so the compositor gives its top
+face one: the cover's Fresnel reflectance at normal incidence, `((n − 1)/(n + 1))²` (0.04 at
+`n = 1.5`), treated as Lambertian. That sets the stripe's brightness against the dimmed scene,
+not its position or width. It is the model of a matte or anti-glare top; a polished (`clear`)
+cover is drawn the same way, although it would show the line mostly on the pattern beneath,
+which is not modelled.
 
 The power is as the camera responds to it: it counts the same in every colour channel. The stripe
 is as sharp as the pinhole render (no defocus) and has no speckle.

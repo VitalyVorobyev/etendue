@@ -24,6 +24,7 @@ use super::report::{Estimate, Plane, Report, Workflow};
 use super::truth::Truth;
 use super::upstream::{camera_of, exported, plane_of, predicted, residuals, sizes};
 use super::workflows::{Solved, finish};
+use super::{CoverModel, workflow_cover};
 
 /// Calibrate each camera's laser plane on the truth's rig: the views where a camera sees the
 /// target, their laser pixels, and the truth's cameras, `cam_se3_rig` and target poses frozen (in
@@ -34,7 +35,12 @@ use super::workflows::{Solved, finish};
 ///
 /// No view, or a calibration-rs failure (a camera with no laser pixels, a plane the pixels do not
 /// determine).
-pub(crate) fn rig_laser_device(truth: &Truth, obs: &Observations, gated: bool) -> Result<Report> {
+pub(crate) fn rig_laser_device(
+    truth: &Truth,
+    obs: &Observations,
+    gated: bool,
+    cover_model: Option<CoverModel>,
+) -> Result<Report> {
     let gt = truth.gt;
     let n = gt.cameras.len();
     let all: Vec<usize> = (0..n).collect();
@@ -63,7 +69,7 @@ pub(crate) fn rig_laser_device(truth: &Truth, obs: &Observations, gated: bool) -
         views.push(RigLaserlineView::new(cameras, lasers));
     }
     let count = views.len();
-    let upstream = RigUpstreamCalibration::new(
+    let mut upstream = RigUpstreamCalibration::new(
         gt.cameras
             .iter()
             .map(|c| c.params.clone())
@@ -71,6 +77,17 @@ pub(crate) fn rig_laser_device(truth: &Truth, obs: &Observations, gated: bool) -
         cam_se3_ref.clone(),
         ref_se3_target,
     );
+    // The cover as a laserline device takes it: the dataset's, stated, the line on its top face.
+    let stage_cover = workflow_cover(
+        etendue_scene::Problem::LaserlineDevice,
+        gt.target.cover.as_ref(),
+        cover_model,
+    )?;
+    if let (Some(spec), Some(cover)) = (stage_cover, gt.target.cover) {
+        upstream = upstream
+            .with_target_cover(Some(cover))
+            .with_laser_scatter(spec.laser_scatter);
+    }
     let mut session = CalibrationSession::<RigLaserlineDeviceProblem>::new();
     session.set_input(RigLaserlineDeviceInput::new(
         RigLaserlineDataset::new(views, n)?,

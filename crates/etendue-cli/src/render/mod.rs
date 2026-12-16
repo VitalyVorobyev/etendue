@@ -16,7 +16,9 @@ use etendue_synth::job::{
     Device, JobMesh, LaserView, OutputKind, ROBOT_PASS_INDEX, RenderSettings, add_laser_views,
     build_job,
 };
-use etendue_synth::laser_render::{Beam, ShadowView, laser_image, laser_radiance, laser_views};
+use etendue_synth::laser_render::{
+    Beam, ShadowView, cover_scatter_albedo, laser_image, laser_radiance_over_cover, laser_views,
+};
 use etendue_synth::photometry::Photometric;
 use etendue_synth::sensor::SensorModel;
 use etendue_synth::{CanonicalCamera, CanonicalSpec, PixelCentre, RemapLut, remap_lut};
@@ -146,6 +148,31 @@ fn imaged_by<'a>(scene: &'a SceneSpec, camera: &str) -> Vec<&'a LaserSpec> {
         .iter()
         .filter(|l| l.camera.as_deref().is_none_or(|c| c == camera))
         .collect()
+}
+
+/// The albedo a laser line scatters with on the top face of the scene's covers
+/// ([`cover_scatter_albedo`]); `None` when no target has a cover.
+///
+/// # Errors
+///
+/// If the scene's covers differ in refractive index: the laser image is composited with one
+/// top-face albedo for the scene.
+fn cover_albedo(scene: &SceneSpec) -> Result<Option<f64>> {
+    let mut albedos = scene
+        .targets
+        .iter()
+        .filter_map(|t| t.surface.as_ref()?.cover.as_ref())
+        .map(cover_scatter_albedo);
+    let Some(albedo) = albedos.next() else {
+        return Ok(None);
+    };
+    if albedos.any(|a| a != albedo) {
+        bail!(
+            "the scene's covers differ in refractive index: a laser image takes one top-face \
+             albedo for the scene"
+        );
+    }
+    Ok(Some(albedo))
 }
 
 /// Render every capture of `baked` with `blender` (ADR 0005): choose each
@@ -346,6 +373,11 @@ pub fn run(
         }
         anyhow::Ok(())
     };
+    let cover_albedo = if lasers.is_empty() {
+        None
+    } else {
+        cover_albedo(scene)?
+    };
     let (mut frame, mut done, mut laser_images) = (0u64, 0usize, 0usize);
     for shot in &job.shots {
         let sample = &baked.samples[shot.sample];
@@ -406,7 +438,8 @@ pub fn run(
                     .filter(|(id, _)| mine.contains(id))
                     .map(|(_, b)| b)
                     .collect();
-                let radiance = laser_radiance(cam, &world_se3_camera, &passes, &lit)?;
+                let radiance =
+                    laser_radiance_over_cover(cam, &world_se3_camera, &passes, &lit, cover_albedo)?;
                 let image = resample(&laser_image(&render, &radiance, args.laser_ambient))?;
                 write(
                     image,

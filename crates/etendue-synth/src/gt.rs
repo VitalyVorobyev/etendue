@@ -20,8 +20,9 @@ pub struct BoardPoint {
     /// frame's `z = 0` plane for a planar target; for a PuzzlePole the
     /// unrolled `[z, arc]` (calib-targets' surface position).
     pub position_m: [f64; 2],
-    /// Position in the target frame, when the target is not planar (a
-    /// PuzzlePole); a planar point is `[x, y, 0]`.
+    /// Position in the target frame, when the point is not in its `z = 0` plane: a point of a
+    /// target that is not planar (a PuzzlePole), or a laser stripe's point on a cover's top
+    /// face (`z` the cover's thickness). A planar point is `[x, y, 0]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xyz_m: Option<[f64; 3]>,
     /// Outward surface normal there, when the target is not planar; a planar
