@@ -10,7 +10,9 @@
 //!   the user picked ([`Access`]), and loads assets (meshes, images) from
 //!   the same folders through the asset protocol;
 //! - dataset generation: [`generate_dataset`] (ground truth → Blender →
-//!   detection, with progress over a channel) and [`cancel_run`];
+//!   detection, with progress over a channel) and [`cancel_run`]; a dataset
+//!   on disk read for the camera wall (the `datasets` module: its captures,
+//!   images, detections, exposure and calibration);
 //! - documents: [`save_dialog`], [`write_text`] and [`save_scene`]. The
 //!   webview writes only under the folders the user chose in a dialog (to
 //!   save or to pick) and the datasets folder ([`Access`]) — never into the
@@ -26,6 +28,7 @@
 //!   browser kernel draws with blank code bands.
 
 mod access;
+mod datasets;
 mod docs;
 mod imports;
 mod pipeline;
@@ -558,6 +561,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Runs::default())
         .manage(Access::default())
+        .manage(datasets::DatasetCache::default())
         .setup(|app| {
             // The examples, the robot library (meshes) and the datasets folder.
             let root = DataRoot::find(app.handle());
@@ -599,6 +603,8 @@ pub fn run() {
             scenario_from_poses,
             generate_dataset,
             detect_dataset,
+            datasets::dataset_index,
+            datasets::dataset_capture,
             calibrate_dataset,
             calibration_runs,
             cancel_run,

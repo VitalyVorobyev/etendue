@@ -6,18 +6,20 @@ import {
   StageButton,
   StageReadout,
   StageToolbar,
+  type StageHandle,
   type StageView,
   useStage,
 } from "@vitavision/stage2d";
-import { Grid3x3, Image as ImageIcon } from "lucide-react";
+import { Grid3x3, Image as ImageIcon, Maximize, Scan } from "lucide-react";
 import { type FrameTreeRuntime, matrixFromIso3 } from "@vitavision/three";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Vector3 } from "three";
 
 import { blockedPoints } from "../kernel/occluders";
 import type { PoseSource } from "../kernel/posed";
 import { LiveSensorImage } from "../preview/LiveSensorImage";
+import type { Frame } from "../simulate/rendered/frames";
 import { targetOutline } from "../scene/targets";
 import { VeilShade } from "../simulate/glare/TileGlare";
 import { countRender } from "../state/renders";
@@ -144,7 +146,15 @@ function observedMarks(view: ObservedView): MeasurePrimitive[] {
  */
 const MARK_SCALE = 0.6;
 
-function Overlay({ width, height, primitives }: { width: number; height: number; primitives: MeasurePrimitive[] }) {
+export function Overlay({
+  width,
+  height,
+  primitives,
+}: {
+  width: number;
+  height: number;
+  primitives: MeasurePrimitive[];
+}) {
   const stage = useStage();
   // Marks are sized in screen pixels per unit of `strokeScale`: holding it at MARK_SCALE scales them with the image below it.
   return (
@@ -155,6 +165,19 @@ function Overlay({ width, height, primitives }: { width: number; height: number;
       strokeScale={Math.max(stage.view.scale, MARK_SCALE)}
     />
   );
+}
+
+/** What a wall's rendered source draws over a tile's frame. */
+function FrameLayer({
+  layer,
+  camera,
+  frame,
+}: {
+  layer: (camera: string, frame: Frame) => ReactNode;
+  camera: string;
+  frame: Frame;
+}) {
+  return layer(camera, frame);
 }
 
 /**
@@ -186,9 +209,9 @@ export function CameraView({
   observedAt,
   residualsAt,
   overlays,
-  detectedAt,
   showRendered: rendersShown,
   compact = false,
+  rendered,
 }: {
   session: EtendueScene;
   runtime: FrameTreeRuntime;
@@ -212,22 +235,34 @@ export function CameraView({
    * Which overlays show, set for a whole wall of cameras (`simulate/CameraWall.tsx`); without
    * it the view has its own toggle for the projected truth and stripes.
    */
-  overlays?: { truth: boolean; stripe: boolean; detections: boolean } | undefined;
-  /** What the detector found in the dataset image of `camera` at sample `k` (pixels). */
-  detectedAt?: ((camera: string, k: number) => readonly (readonly [number, number])[] | null) | undefined;
+  overlays?: { truth: boolean; stripe: boolean } | undefined;
   /** Whether the dataset image shows where there is one (set for a wall); else the view's own toggle. */
   showRendered?: boolean | undefined;
   /** A small tile of a wall: no zoom bar or cursor readout over the image (wheel and double-click still work). */
   compact?: boolean;
+  /**
+   * A wall's rendered source (`simulate/rendered/`): the frame `camera` shows at sample `k`,
+   * drawn instead of the live preview, the overlays projected at its capture, and what the
+   * source draws over it (`layer`).
+   */
+  rendered?:
+    | { frameAt: (camera: string, k: number) => Frame; layer: (camera: string, frame: Frame) => ReactNode }
+    | undefined;
 }) {
   countRender("CameraView");
-  const k = usePlayhead(playhead);
+  const playheadK = usePlayhead(playhead);
+  const frameAt = rendered?.frameAt;
+  const layerOf = rendered?.layer;
+  const frame = frameAt ? frameAt(camera.id, playheadK) : null;
+  // Over a rendered frame the overlays are of its capture, wherever the playhead is.
+  const k = frame?.k ?? playheadK;
+  const stage = useRef<StageHandle>(null);
   const [view, setView] = useState<StageView | null>(null);
   const [ownOverlay, setOverlay] = useState(true);
   const [ownRendered, setShowRendered] = useState(true);
   const showRendered = rendersShown ?? ownRendered;
-  const shown = overlays ?? { truth: ownOverlay, stripe: ownOverlay, detections: false };
-  const rendered = showRendered ? (renderedAt?.(camera.id, k) ?? null) : null;
+  const shown = overlays ?? { truth: ownOverlay, stripe: ownOverlay };
+  const image = showRendered ? (renderedAt?.(camera.id, k) ?? null) : null;
   const hasDataset = renderedAt !== undefined && renderedAt(camera.id, k) !== null;
   const remap = useMemo(() => {
     const { canonical, lut } = session.remap(camera.id, { supersample: 1 }, PIXEL_CENTRE);
@@ -243,15 +278,13 @@ export function CameraView({
     [session, poses, camera, targets, lasers, k],
   );
   const observed = observedAt?.(camera.id, k) ?? null;
-  const detected = shown.detections ? (detectedAt?.(camera.id, k) ?? null) : null;
   const marks = useMemo(
     () => [
       ...(shown.truth ? primitives : []),
       ...(shown.stripe ? stripeMarks : []),
       ...(observed && shown.truth ? observedMarks(observed) : []),
-      ...(detected ?? []).map(([x, y]): MeasurePrimitive => ({ kind: "point", x, y, radius: 3, role: "feature" })),
     ],
-    [primitives, stripeMarks, observed, detected, shown.truth, shown.stripe],
+    [primitives, stripeMarks, observed, shown.truth, shown.stripe],
   );
   const residuals = residualsAt?.(camera.id, k) ?? null;
   const [w, h] = [camera.resolution[0], camera.resolution[1]];
@@ -263,10 +296,10 @@ export function CameraView({
       data-stripes={stripes}
       data-blocked={blocked}
       data-observed={observed ? observed.points.length : undefined}
-      data-detected={detected ? detected.length : undefined}
       data-residuals={residuals ? residuals.points : undefined}
     >
       <ImageStage
+        ref={stage}
         image={{ width: w, height: h }}
         view={view}
         onView={setView}
@@ -281,6 +314,12 @@ export function CameraView({
                   <Grid3x3 className="size-4" aria-hidden />
                 </StageButton>
               )}
+              <StageButton label="Actual pixels (1:1)" onClick={() => stage.current?.zoomTo(1)}>
+                <Scan className="size-4" aria-hidden />
+              </StageButton>
+              <StageButton label="Fit the image" onClick={() => stage.current?.fit()}>
+                <Maximize className="size-4" aria-hidden />
+              </StageButton>
               {hasDataset && rendersShown === undefined && (
                 <StageButton
                   label="Dataset image (Blender)"
@@ -295,9 +334,32 @@ export function CameraView({
         }
         readout={compact ? undefined : <StageReadout cursor={cursor} />}
       >
-        {rendered !== null ? (
+        {frame !== null ? (
+          frame.kind === "image" ? (
+            <img
+              src={frame.url}
+              alt={`${camera.id} rendered frame ${frame.capture}`}
+              data-testid={`rendered-frame-${camera.id}`}
+              data-capture={frame.capture}
+              className="absolute inset-0 h-full w-full"
+              style={{ imageRendering: "pixelated" }}
+              draggable={false}
+            />
+          ) : (
+            <div
+              className="absolute inset-0 flex items-center justify-center bg-canvas p-4 text-center text-xs text-fg-muted"
+              data-testid={`no-frame-${camera.id}`}
+            >
+              <span>
+                No rendered frame for this pose
+                <br />
+                <span className="text-[11px]">{frame.reason}</span>
+              </span>
+            </div>
+          )
+        ) : image !== null ? (
           <img
-            src={rendered}
+            src={image}
             alt={`${camera.id} dataset image`}
             data-testid={`dataset-image-${camera.id}`}
             className={
@@ -331,6 +393,7 @@ export function CameraView({
             <Overlay width={w} height={h} primitives={residuals.marks} />
           </div>
         )}
+        {frame !== null && layerOf && <FrameLayer layer={layerOf} camera={camera.id} frame={frame} />}
       </ImageStage>
     </div>
   );

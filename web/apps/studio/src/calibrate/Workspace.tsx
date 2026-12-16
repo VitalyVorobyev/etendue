@@ -9,8 +9,8 @@ import { SegmentedControl } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 
-import { useDetections } from "../kernel/detections";
 import { CameraWall } from "../simulate/CameraWall";
+import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
 
 import { type Bank, type Project, itemsOf } from "../io/project";
 import { isTauri } from "../io/tauri";
@@ -129,12 +129,15 @@ export function useCalibrateWorkspace({
     return estimateDrawing(calibrated, estimateScale, current.loaded.scene, current.baked, extent);
   }, [active, calibrated, current, estimateScale]);
   const residualsAt = useResiduals(calibrated, current?.baked ?? null, residualScale);
-  // Read again for every run and every new detection of its images.
-  const detections = useDetections(
-    active && dataset?.render ? dataset.output : null,
-    dataset?.run ?? null,
-    datasetRun.detections,
-  );
+  // The cell's dataset on disk, when it has one and none was generated in this session.
+  const disk = useDiskDataset({
+    active,
+    studio,
+    cell: example,
+    folder: projectDatasets,
+    dataset,
+    running: datasetRun.run !== null,
+  });
   const showResiduals = residualsAt !== undefined && layer === "residuals";
   // A view chosen in the residual table: its camera in the camera view, the playhead at its capture.
   const chooseView = (v: ViewChoice) => {
@@ -198,7 +201,8 @@ export function useCalibrateWorkspace({
           poses={poses}
           playhead={playhead}
           dataset={dataset}
-          detections={detections}
+          onOpenDataset={disk.open}
+          datasetFailure={disk.failure}
           observedAt={showResiduals ? undefined : observedAt}
           residualsAt={showResiduals ? residualsAt : undefined}
           hint={hint}

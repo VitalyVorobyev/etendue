@@ -297,6 +297,18 @@ export async function installShell(page: Page): Promise<void> {
               ],
             };
           }
+          case "dataset_index": {
+            // A rendered dataset (`src-tauri/src/datasets.rs`): a test sets `__datasetIndex`, and
+            // `__captureMarks` by capture id.
+            const index = w.__datasetIndex as { output: string } | undefined;
+            if (!index || index.output !== args.dir) throw new Error(`${args.dir as string}: not a dataset`);
+            return index;
+          }
+          case "dataset_capture": {
+            const marks = (w.__captureMarks as Record<string, unknown> | undefined)?.[args.capture as string];
+            if (!marks) throw new Error(`no capture ${args.capture as string}`);
+            return marks;
+          }
           case "discover_local_projects":
             return [
               {
