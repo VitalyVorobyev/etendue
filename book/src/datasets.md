@@ -114,8 +114,11 @@ rig quantities in its reference camera's frame (the first camera's). Compare thr
   seen to label it); `ambiguous` (the board's orientation is not decided); `undecoded` (a grid
   was found but its markers, circles or code did not identify it);
 - the detected `points` (`point`, an index into `gt.json`'s target points, and `pixel`);
-- a `check` against the ground truth: `matched`, `mislabelled` (nearer another point's true
-  pixel), `unmatched` (no true pixel near), and the RMS and largest distance from the true pixels.
+- a `check` against the ground truth: `visible` (the points with a true pixel in the view),
+  `matched`, `mislabelled` (nearer another point's true pixel), `unmatched` (no true pixel near),
+  and over the matched features the RMS and largest distance from the true pixels, the mean
+  offset (`bias_x_px`, `bias_y_px`), the scatter about it (`std_x_px`, `std_y_px`, `std_px`) and
+  the median and 95th percentile of the distance.
 
 `detect` prints the checks as a table, for example on the rendered `laser_ur5e` example:
 

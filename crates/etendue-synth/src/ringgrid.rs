@@ -30,9 +30,11 @@ use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
+use vision_calibration_dataset::{RinggridCodingSpec, RinggridLatticeSpec, TargetSpec as Board};
 
 use crate::board::{BoardLayout, Cell, Disc, RingSector, Surface};
 use crate::gt::BoardPoint;
+use crate::{Error, Result};
 
 /// Sectors of a coded marker's band.
 pub const CODE_SECTORS: u32 = 16;
@@ -170,6 +172,153 @@ fn arcs(word: u16) -> Vec<(bool, [f64; 2])> {
         }
     }
     out
+}
+
+/// Preview [`BoardLayout`] for a `ringgrid` board using the same lattice coordinates,
+/// ink boundaries, and half-pitch margin as `ringgrid`, without pulling `ringgrid` into
+/// `etendue-synth` (keeping WASM free of a second `nalgebra` version).
+///
+/// Coded markers receive uniform two-ring preview bands (codewords still come from
+/// `etendue_cli::prints::ring_print` during CLI Blender rendering and detection).
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`] if rows, columns, pitch, or radii are non-positive or ordered wrong.
+pub fn preview_layout(board: &Board) -> Result<Option<BoardLayout>> {
+    let Board::Ringgrid {
+        lattice,
+        rows,
+        long_row_cols,
+        pitch_m,
+        marker_outer_radius_m,
+        marker_inner_radius_m,
+        marker_ring_width_m,
+        coding,
+        ..
+    } = board
+    else {
+        return Ok(None);
+    };
+    let mm = |m: f64| (m * 1000.0) as f32;
+    let (pitch, outer, inner, width) = (
+        mm(*pitch_m),
+        mm(*marker_outer_radius_m),
+        mm(*marker_inner_radius_m),
+        mm(*marker_ring_width_m),
+    );
+    let (rows, cols) = (*rows as usize, *long_row_cols as usize);
+    if rows == 0 || cols == 0 || pitch <= 0.0 || inner <= 0.0 || outer <= inner {
+        return Err(Error::InvalidInput(
+            "invalid ring grid geometry: positive rows, cols, pitch and radii required".into(),
+        ));
+    }
+
+    let mut cells: Vec<([i32; 2], [f32; 2])> = Vec::new();
+    match lattice {
+        RinggridLatticeSpec::Hex => {
+            if rows > 1 && cols < 2 {
+                return Err(Error::InvalidInput(
+                    "hex ring grid with multiple rows requires long_row_cols >= 2".into(),
+                ));
+            }
+            let row_mid = (rows as i32) / 2;
+            let s3 = 3.0_f64.sqrt();
+            for row_idx in 0..rows {
+                let r = row_idx as i32 - row_mid;
+                let n_cols = if rows == 1 || ((r + cols as i32 - 1) & 1) == 0 {
+                    cols
+                } else {
+                    cols.saturating_sub(1)
+                };
+                let q_start = -((r + n_cols as i32 - 1) / 2);
+                for col_idx in 0..n_cols {
+                    let q = q_start + col_idx as i32;
+                    let x = f64::from(pitch) * (s3 * f64::from(q) + 0.5 * s3 * f64::from(r));
+                    let y = f64::from(pitch) * (1.5 * f64::from(r));
+                    cells.push(([q, r], [x as f32, y as f32]));
+                }
+            }
+        }
+        RinggridLatticeSpec::Rect => {
+            let col_mid = (cols as i32 - 1) / 2;
+            let row_mid = (rows as i32 - 1) / 2;
+            for row in 0..rows {
+                for col in 0..cols {
+                    let x = (f64::from(pitch) * col as f64) as f32;
+                    let y = (f64::from(pitch) * row as f64) as f32;
+                    cells.push(([col as i32 - col_mid, row as i32 - row_mid], [x, y]));
+                }
+            }
+        }
+        _ => {
+            return Err(Error::InvalidInput(
+                "unsupported ring grid lattice variant".into(),
+            ));
+        }
+    }
+
+    if let Some(&(_, origin)) = cells.first() {
+        for (_, xy) in &mut cells {
+            xy[0] -= origin[0];
+            xy[1] -= origin[1];
+        }
+    }
+
+    let (coded, ink_radii_mm) = match coding {
+        RinggridCodingSpec::Coded => {
+            let half = 0.5 * f64::from(width);
+            let (i, o) = (f64::from(inner), f64::from(outer));
+            (true, [i - half, i + half, o - half, o + half])
+        }
+        RinggridCodingSpec::Plain { .. } => {
+            let (i, o) = (f64::from(inner), f64::from(outer));
+            (false, [i, o, o, o])
+        }
+        _ => {
+            return Err(Error::InvalidInput(
+                "unsupported ring grid coding variant".into(),
+            ));
+        }
+    };
+    let r3 = ink_radii_mm[3];
+
+    let markers: Vec<RingMarker> = cells
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (coord, xy_mm))| RingMarker {
+            xy_mm,
+            coord,
+            code: coded.then_some((idx as u32, 0xffff)),
+        })
+        .collect();
+
+    let mut bounds_mm = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for m in &markers {
+        let (x, y) = (f64::from(m.xy_mm[0]), f64::from(m.xy_mm[1]));
+        bounds_mm = [
+            bounds_mm[0].min(x - r3),
+            bounds_mm[1].min(y - r3),
+            bounds_mm[2].max(x + r3),
+            bounds_mm[3].max(y + r3),
+        ];
+    }
+
+    let pitch_mm = f64::from(pitch);
+    let print = RingPrint {
+        markers,
+        ink_radii_mm,
+        coded,
+        dots_mm: vec![],
+        dot_radius_mm: 0.0,
+        bounds_mm,
+        pitch_mm,
+    };
+    Ok(Some(print.layout(0.5e-3 * pitch_mm)))
 }
 
 #[cfg(test)]

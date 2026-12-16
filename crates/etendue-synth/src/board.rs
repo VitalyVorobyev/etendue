@@ -205,6 +205,11 @@ pub fn to_calib_targets(target: &PrintedTarget) -> Result<TargetSpec> {
 /// [`Error::InvalidInput`] if calib-targets rejects the target, or paints a
 /// rectangle over a disk (no calib-targets target does).
 pub fn layout(geometry: &TargetGeometry) -> Result<Option<BoardLayout>> {
+    if let TargetGeometry::Board { board } = geometry
+        && let Some(layout) = crate::ringgrid::preview_layout(board)?
+    {
+        return Ok(Some(layout));
+    }
     let Some(spec) = printable(geometry)? else {
         return Ok(None);
     };

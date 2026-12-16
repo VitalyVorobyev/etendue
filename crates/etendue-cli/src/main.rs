@@ -136,6 +136,10 @@ enum Command {
         /// synthetic renders only.
         #[arg(long)]
         corners: Option<etendue_cli::detect::Corners>,
+        /// How a ring grid's marker centres are estimated: `ellipse` (calibration-rs's default)
+        /// or `photometric` (its fit of each marker's image).
+        #[arg(long, value_enum, default_value_t = RinggridCenters::Ellipse)]
+        ringgrid_centers: RinggridCenters,
     },
     /// Calibrate a dataset (`etendue gt`'s directory) with calibration-rs and
     /// compare the result with its ground truth. On exact observations this is
@@ -265,6 +269,22 @@ enum Command {
         #[arg(long, default_value = "examples/eye_in_hand_ur5e/scenario.json")]
         scenario: PathBuf,
     },
+}
+
+/// `etendue detect --ringgrid-centers`.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum RinggridCenters {
+    Ellipse,
+    Photometric,
+}
+
+impl From<RinggridCenters> for detect::RingCentres {
+    fn from(v: RinggridCenters) -> Self {
+        match v {
+            RinggridCenters::Ellipse => Self::Ellipse,
+            RinggridCenters::Photometric => Self::Photometric,
+        }
+    }
 }
 
 /// Gates measured by `etendue measure`.
@@ -449,8 +469,13 @@ fn run(cli: Cli) -> Result<()> {
             println!("{summary} → {}", output.display());
             Ok(())
         }
-        Command::Detect { dir, corners } => {
-            let features = detect::run_with(&dir, corners, &console())?;
+        Command::Detect {
+            dir,
+            corners,
+            ringgrid_centers,
+        } => {
+            let features =
+                detect::run_with_options(&dir, corners, ringgrid_centers.into(), &console())?;
             for line in detect::summary_table(&features.summary()) {
                 println!("{line}");
             }

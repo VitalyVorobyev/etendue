@@ -14,6 +14,10 @@
 //!   detected by the code and version `etendue real calibrate` detects a real
 //!   one with. A chessboard's rotation is decided by square colour
 //!   (`detect/chessboard.rs`); ChArUco and PuzzleBoard corners are matched by id.
+//! - ring grid (a `board` target): calibration-rs's ring-grid detector the same way, its markers
+//!   matched to the points of ringgrid's own print (`crate::prints`) by marker id, a plain
+//!   grid's by lattice cell. Their centres are ellipse centres by default, or calibration-rs's
+//!   photometric fit ([`RingCentres`]).
 //! - marker board, PuzzlePole: calibration-rs has no detector for them, so
 //!   calib-targets' own, at the version calibration-rs resolves (the marker
 //!   board's grid placed by its three circles and matched by grid label, the
@@ -140,6 +144,27 @@ enum Backend {
     Charuco(Box<charuco::Charuco>),
 }
 
+/// How a ring grid's marker centres are estimated (calibration-rs's
+/// `[detector.ringgrid] center_method`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RingCentres {
+    /// The centre of the fitted ellipses, calibration-rs's default.
+    #[default]
+    Ellipse,
+    /// calibration-rs's photometric fit of each marker's image.
+    Photometric,
+}
+
+impl RingCentres {
+    /// calibration-rs's name of the method.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Ellipse => "ellipse",
+            Self::Photometric => "photometric",
+        }
+    }
+}
+
 /// A target's detector, its labels matched to the target's points
 /// (`etendue_synth::board::layout` order, as in `gt.json`).
 pub struct Detector {
@@ -159,14 +184,28 @@ impl Detector {
     }
 
     /// The detector for a scene target, finding corners as `corners` says (`None`: the
-    /// kind's default, [`Corners::default_for`]).
+    /// kind's default, [`Corners::default_for`]) and a ring grid's centres as ellipses.
     ///
     /// # Errors
     ///
-    /// If the target has nothing to detect (a plain rectangle), is not one
-    /// calib-targets prints (a `board` PuzzleBoard named by layout, a ring
-    /// grid), or the detector rejects it or the corner setting.
+    /// As [`Self::with_options`].
     pub fn with_corners(geometry: &TargetGeometry, corners: Option<Corners>) -> Result<Self> {
+        Self::with_options(geometry, corners, RingCentres::default())
+    }
+
+    /// [`Self::with_corners`], estimating a ring grid's marker centres as `ring_centres` says
+    /// (other kinds have none).
+    ///
+    /// # Errors
+    ///
+    /// If the target has nothing to detect (a plain rectangle), is not one calib-targets or
+    /// ringgrid prints (a `board` PuzzleBoard named by layout), or the detector rejects it or
+    /// the corner setting.
+    pub fn with_options(
+        geometry: &TargetGeometry,
+        corners: Option<Corners>,
+        ring_centres: RingCentres,
+    ) -> Result<Self> {
         if matches!(geometry, TargetGeometry::Rectangle { .. }) {
             return Err(anyhow!(
                 "the target is a plain rectangle: it has no features to detect"
@@ -174,18 +213,32 @@ impl Detector {
         }
         let unsupported = || {
             anyhow!(
-                "the target is not one calib-targets prints, so etendue detect has no \
-                 detector for it"
+                "the target is not one calib-targets or ringgrid prints, so etendue detect has \
+                 no detector for it"
             )
         };
+        if let Some((kind, target)) = unified::manifest_target(geometry) {
+            let layout = match geometry {
+                TargetGeometry::Board {
+                    board: board @ vision_calibration_dataset::TargetSpec::Ringgrid { .. },
+                } => crate::prints::ring_print(board)?
+                    .ok_or_else(unsupported)?
+                    .layout(0.0),
+                _ => etendue_synth::board::layout(geometry)?.ok_or_else(unsupported)?,
+            };
+            let points = layout.points.clone();
+            let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
+            let detector = unified::Calibration::new(kind, target, layout, corners, ring_centres)?;
+            return Ok(Self {
+                kind,
+                points,
+                backend: Backend::Calibration(Box::new(detector)),
+            });
+        }
         let spec = etendue_synth::board::printable(geometry)?.ok_or_else(unsupported)?;
         let layout = etendue_synth::board::layout(geometry)?.ok_or_else(unsupported)?;
         let points = layout.points.clone();
-        let (kind, backend) = if let Some((kind, target)) = unified::manifest_target(geometry) {
-            let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
-            let detector = unified::Calibration::new(kind, target, layout, corners)?;
-            (kind, Backend::Calibration(Box::new(detector)))
-        } else {
+        let (kind, backend) = {
             let corners = |kind| corners.unwrap_or_else(|| Corners::default_for(kind));
             match &spec {
                 TargetSpec::MarkerBoard(s) => (
@@ -244,10 +297,12 @@ impl Detector {
     pub fn describe(&self) -> String {
         match &self.backend {
             Backend::Calibration(d) => {
-                let labels = if self.kind == "chessboard" {
-                    "rotation by square colour"
-                } else {
-                    "matched by id"
+                let labels = match self.kind {
+                    "chessboard" => "rotation by square colour",
+                    "ringgrid" => {
+                        "matched by marker id, or by lattice cell where a marker has none"
+                    }
+                    _ => "matched by id",
                 };
                 format!(
                     "vision-calibration-detect {} (the dataset runner's detector), [detector] {}, \
@@ -338,11 +393,25 @@ pub fn run(dir: &Path, ctl: &Control) -> Result<Features> {
 ///
 /// As [`run`].
 pub fn run_with(dir: &Path, corners: Option<Corners>, ctl: &Control) -> Result<Features> {
+    run_with_options(dir, corners, RingCentres::default(), ctl)
+}
+
+/// [`run_with`], estimating a ring grid's marker centres as `ring_centres` says.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn run_with_options(
+    dir: &Path,
+    corners: Option<Corners>,
+    ring_centres: RingCentres,
+    ctl: &Control,
+) -> Result<Features> {
     let path = dir.join("gt.json");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let gt: GroundTruth = serde_json::from_str(&text).context("parsing gt.json")?;
-    let detector = Detector::with_corners(&dataset_target(dir, &gt)?, corners)?;
+    let detector = Detector::with_options(&dataset_target(dir, &gt)?, corners, ring_centres)?;
     // Features index gt.json's points, which closed_loop.py reads: they must
     // be the layout's, in its order.
     if detector.points() != gt.target.points.as_slice() {
