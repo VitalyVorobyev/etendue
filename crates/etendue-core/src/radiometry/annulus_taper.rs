@@ -23,8 +23,8 @@
 //!
 //! the disc's irradiance ([`disc_irradiance`]) averaged over each ramp with the ramp's slope as
 //! the weight (which integrates to 1). A ramp of zero width is the disc at the edge itself, so
-//! hard edges give back [`annulus_irradiance`]'s two terms. The average is a Gauss–Legendre
-//! quadrature on [`PANELS`] panels of eight nodes; the integrand is analytic above the ring's
+//! hard edges give back [`super::annulus::annulus_irradiance`]'s two terms. The average is a Gauss–Legendre
+//! quadrature on 16 panels of eight nodes; the integrand is analytic above the ring's
 //! plane, and the tests check it against a two-dimensional quadrature of
 //! `E = ∫ L t cos θ cos θ' / d² dA`.
 //!
