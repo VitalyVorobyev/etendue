@@ -127,6 +127,25 @@ pub struct Photometric<S = SensorPart> {
     /// a floor ([`CameraBlur`]). A camera not named stays sharp, as with no `blur` at all.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blur: BTreeMap<String, CameraBlur>,
+    /// The exposure of laser images, when it is not the scene images' (P27). Absent, a laser
+    /// image is its scene image's exposure with the scene's light dimmed by the render's laser
+    /// ambient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_frame: Option<LaserFrame>,
+}
+
+/// A laser image's own exposure: a second, short frame of each camera with its laser on and the
+/// scene's light as it is (not dimmed).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct LaserFrame {
+    /// Exposure time, seconds.
+    pub exposure_s: f64,
+    /// Analogue gain relative to the scene images': the conversion gain (DN per electron) is
+    /// multiplied by it, so the top code is reached at `1 / gain` of the well (1 by default).
+    #[serde(default = "unit")]
+    pub gain: f64,
 }
 
 /// A camera's blur (P25b). The camera still projects with its model; its optics give only how a
@@ -182,6 +201,7 @@ impl<S> Photometric<S> {
             noiseless: self.noiseless,
             optics: self.optics,
             blur: self.blur,
+            laser_frame: self.laser_frame,
         })
     }
 }
@@ -219,6 +239,10 @@ impl Photometric {
                     return bad(format!("min_s ({min_s}) exceeds max_s ({max_s})"));
                 }
             }
+        }
+        if let Some(laser) = self.laser_frame {
+            positive("laser_frame.exposure_s", laser.exposure_s)?;
+            positive("laser_frame.gain", laser.gain)?;
         }
         if !(1..=16).contains(&self.bits()) {
             return bad("bits must be in 1 … 16");
@@ -418,6 +442,22 @@ impl CameraPhotometry {
             seed: s.seed,
             noiseless: s.noiseless,
         }
+    }
+
+    /// The sensor model of a laser image under the settings' [`LaserFrame`], or `None` without
+    /// one: [`Self::sensor_model`] at its exposure with the conversion gain times its `gain`. The
+    /// converter then clips before the well fills, so the model's well is what reaches the top
+    /// code.
+    #[must_use]
+    pub fn laser_sensor_model(&self) -> Option<SensorModel> {
+        let laser = self.settings.laser_frame?;
+        let mut model = self.sensor_model(laser.exposure_s);
+        model.gain_dn_per_electron *= laser.gain;
+        let full_scale = f64::from((1u32 << model.bits) - 1) - model.black_level_dn;
+        model.full_well_electrons = model
+            .full_well_electrons
+            .min(full_scale / model.gain_dn_per_electron);
+        Some(model)
     }
 }
 

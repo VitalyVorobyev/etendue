@@ -52,6 +52,7 @@
 pub mod blur;
 pub mod board;
 pub mod dataset;
+pub mod display;
 #[doc(hidden)]
 pub mod gate;
 pub mod gt;

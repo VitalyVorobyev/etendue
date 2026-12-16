@@ -756,6 +756,11 @@ export interface RobotSpec {
  */
 export interface TargetSpec {
   /**
+   * The pixel display that shows the pattern (an e-paper reader): renders then draw the
+   * pattern as the display's pixels show it. Absent, the pattern is drawn exactly, as printed.
+   */
+  display?: TargetDisplay | null;
+  /**
    * What the target is.
    */
   geometry:
@@ -1073,6 +1078,26 @@ export interface TargetSpec {
    * and paper.
    */
   surface?: SurfaceSpec | null;
+}
+/**
+ * A one-bit pixel display under a planar target's pattern.
+ *
+ * The display's grid is centred on the target frame's origin with its pixels along the frame's
+ * x and y. A pixel is ink when its centre lies in the pattern's ink, paper otherwise: a ring's
+ * edge becomes a staircase of the pixel pitch. The ground truth keeps the pattern's own points.
+ */
+export interface TargetDisplay {
+  /**
+   * Pixel pitch, metres, `> 0`.
+   */
+  pixel_pitch_m: number;
+  /**
+   * Pixels along the target frame's x and y; the pattern's ink must lie within them.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  resolution_px: [number, number];
 }
 /**
  * A marker board circle: on square `(i, j)` (column, row), white or black.

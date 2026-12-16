@@ -66,7 +66,9 @@ pub struct RenderOptions {
     /// and an exposure; it writes `photometric_report.json`.
     pub photometric: Option<Photometric>,
     /// Laser images: the fraction of the scene's light left on while the
-    /// laser is ([`DEFAULT_LASER_AMBIENT`]).
+    /// laser is ([`DEFAULT_LASER_AMBIENT`]). Not applied when the photometric
+    /// document gives laser images their own exposure (`laser_frame`): the
+    /// light is then left as it is.
     pub laser_ambient: f32,
 }
 
@@ -211,6 +213,7 @@ pub fn run(
     let mut blurs = match &args.photometric {
         Some(settings) if !settings.blur.is_empty() => Some(blur::Blurs::new(
             scene,
+            &loaded.optics,
             &loaded.prints,
             &selected,
             settings,
@@ -360,6 +363,11 @@ pub fn run(
         photo.resolve();
     }
 
+    // A laser frame of its own exposure sees the scene's light as it is.
+    let laser_ambient = match &photo {
+        Some(p) if p.has_laser_frame() => 1.0,
+        _ => args.laser_ambient,
+    };
     let sensor = args.sensor.as_ref();
     let mut write = |image: LinearImage, camera: &str, laser: bool, png: &Path, frame: u64| {
         // Temporal noise per image: the frame counter is unique within the job.
@@ -440,7 +448,7 @@ pub fn run(
                     .collect();
                 let radiance =
                     laser_radiance_over_cover(cam, &world_se3_camera, &passes, &lit, cover_albedo)?;
-                let image = resample(&laser_image(&render, &radiance, args.laser_ambient))?;
+                let image = resample(&laser_image(&render, &radiance, laser_ambient))?;
                 write(
                     image,
                     &o.camera,
@@ -478,6 +486,38 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Laser images are per-camera sequential exposures: a camera's laser image holds the laser
+    /// paired with it (`LaserSpec::camera`) and no other; a laser paired with no camera (a
+    /// single-camera head's, or one laser every camera images) is in every camera's.
+    #[test]
+    fn a_camera_images_its_own_laser_only() {
+        let laser = |id: &str, camera: Option<&str>| -> LaserSpec {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "parent": "world",
+                "parent_se3_self": {"rotation": [0.0, 0.0, 0.0, 1.0], "translation": [0.0, 0.0, 0.0]},
+                "camera": camera,
+                "fan_half_angle": 0.4, "fan_length": 0.3, "wavelength_nm": 405.0,
+                "beam_waist_m": 1e-4
+            }))
+            .unwrap()
+        };
+        let mut scene = SceneSpec::new();
+        scene.lasers = (0..6)
+            .map(|i| laser(&format!("laser{i}"), Some(&format!("cam{i}"))))
+            .collect();
+        for i in 0..6 {
+            let mine = imaged_by(&scene, &format!("cam{i}"));
+            assert_eq!(mine.len(), 1);
+            assert_eq!(mine[0].id, format!("laser{i}"));
+        }
+        // A camera no laser is paired with has no laser image.
+        assert!(imaged_by(&scene, "cam6").is_empty());
+        // An unpaired laser (a head's) is in every camera's.
+        scene.lasers = vec![laser("head", None)];
+        assert_eq!(imaged_by(&scene, "cam0").len(), 1);
+        assert_eq!(imaged_by(&scene, "cam3").len(), 1);
+    }
 
     #[test]
     fn the_ground_truth_uses_the_renders_pixel_centres() {

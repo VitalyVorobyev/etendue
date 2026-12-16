@@ -88,6 +88,7 @@ fn photometric(sensor: SensorPart, exposure: Exposure, prnu: f64) -> Photometric
         noiseless: false,
         optics: Default::default(),
         blur: Default::default(),
+        laser_frame: None,
     }
 }
 

@@ -418,6 +418,7 @@ pub fn replay(
             .iter()
             .map(|(id, r)| (id.clone(), r.blur.clone()))
             .collect(),
+        laser_frame: None,
     };
     let document: PhotometricDocument = photometric
         .clone()

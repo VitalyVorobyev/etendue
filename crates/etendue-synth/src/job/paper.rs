@@ -165,6 +165,7 @@ mod tests {
             },
             surface: None,
             housing: None,
+            display: None,
         };
         assert_eq!(paper_margin_m(&target, None), 0.0);
         target.surface = Some(SurfaceSpec {

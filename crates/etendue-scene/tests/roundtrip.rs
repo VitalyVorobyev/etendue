@@ -176,7 +176,7 @@ prop_compose! {
                     },
                 },
             }).collect(),
-            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None }).collect(),
+            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None, display: None }).collect(),
             parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { id, parent, parent_se3_self, mesh }).collect(),
             description,
         }

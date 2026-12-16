@@ -21,5 +21,6 @@ pub mod progress;
 pub mod project;
 pub mod real;
 pub mod render;
+pub mod station_import;
 
 pub use load::{Loaded, bake_file, load, read_json};

@@ -188,6 +188,11 @@ enum Command {
         #[command(subcommand)]
         command: real_cmd::RealCommand,
     },
+    /// A designed light station (calib-light's station document).
+    Station {
+        #[command(subcommand)]
+        command: StationCommand,
+    },
     /// Build scenarios.
     Scenario {
         #[command(subcommand)]
@@ -329,6 +334,23 @@ enum Gate {
 }
 
 /// `etendue project …`.
+#[derive(Subcommand)]
+enum StationCommand {
+    /// Turn calib-light's station document (`calib-light station-design --export`) into what
+    /// etendue renders with: `lights.json` (scene lights in the station frame, a soft-edged
+    /// table as an annulus with an edge taper), `photometric_<rig>.json` per rig (the design's
+    /// sensor, wavelength, lens transmission and the exposure of each frame kind),
+    /// `levels.json` (its predicted electrons per pose, in etendue's target frame) and
+    /// `import_report.json` (where each sensor number comes from).
+    Import {
+        /// The station document.
+        document: PathBuf,
+        /// Output directory.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+}
+
 #[derive(Subcommand)]
 enum ProjectCommand {
     /// Check a project folder: its manifest, every cell (scene and scenario), every library
@@ -534,6 +556,30 @@ fn run(cli: Cli) -> Result<()> {
             (output.as_deref(), run.as_deref()),
         ),
         Command::Real { command } => real_cmd::run(command),
+        Command::Station {
+            command: StationCommand::Import { document, output },
+        } => {
+            let report = etendue_cli::station_import::import(&document, &output)?;
+            println!(
+                "station `{}`: {} W emitted (the document: {} W) → {}",
+                report.station,
+                report.power_w,
+                report.document_power_w,
+                output.display()
+            );
+            for rig in &report.rigs {
+                println!(
+                    "  {}: {} (levels for f/{})",
+                    rig.rig,
+                    rig.photometric.display(),
+                    rig.f_number
+                );
+                for (name, source) in &rig.provenance {
+                    println!("    {name}: {source}");
+                }
+            }
+            Ok(())
+        }
         Command::Scenario { command } => scenario_cmd::run(command),
         Command::Render {
             scene,
