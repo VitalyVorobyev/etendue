@@ -19,6 +19,7 @@ import { blockedPoints } from "../kernel/occluders";
 import type { PoseSource } from "../kernel/posed";
 import { LiveSensorImage } from "../preview/LiveSensorImage";
 import { targetOutline } from "../scene/targets";
+import { VeilShade } from "../simulate/glare/TileGlare";
 import { countRender } from "../state/renders";
 
 /** `[u0, v0, u1, v1, …]` with `NaN` breaks as segments between consecutive seen points. */
@@ -318,6 +319,7 @@ export function CameraView({
             label={`${camera.id} rendered image`}
           />
         )}
+        <VeilShade camera={camera.id} width={w} height={h} />
         {/* Only what lands on the sensor is drawn. */}
         {marks.length > 0 && (
           <div className="absolute inset-0 overflow-hidden">

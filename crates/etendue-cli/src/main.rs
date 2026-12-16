@@ -8,6 +8,7 @@
 //! etendue detect <dataset_dir>
 //! etendue calibrate <dataset_dir> [--noise <noise.json>] [--trials N] [--camera ID] [--features <features.json>] [-o <report.json>]
 //! etendue real calibrate <id | dataset.toml> -o <run_dir>
+//! etendue glare <scene.json> <scenario.json> [-o <report.json>] [--height MIN MAX]
 //! etendue scenario from-poses <poses.json> --robot <id> -o <scenario.json> [--scene <scene.json>]
 //! ```
 //!
@@ -28,6 +29,7 @@ use etendue_synth::sensor::SensorModel;
 
 mod calibrate_cmd;
 mod corners;
+mod glare_cmd;
 mod library_cmd;
 mod measure;
 mod real_cmd;
@@ -193,6 +195,9 @@ enum Command {
         #[command(subcommand)]
         command: StationCommand,
     },
+    /// The mirror-footprint glare criterion at every capture: where each camera sees the light
+    /// mirrored in the target's cover, an edge of it across the pattern, the veil's contrast.
+    Glare(glare_cmd::GlareArgs),
     /// Build scenarios.
     Scenario {
         #[command(subcommand)]
@@ -580,6 +585,7 @@ fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
+        Command::Glare(args) => glare_cmd::run(&args),
         Command::Scenario { command } => scenario_cmd::run(command),
         Command::Render {
             scene,

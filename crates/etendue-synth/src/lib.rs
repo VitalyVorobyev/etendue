@@ -40,6 +40,10 @@
 //!   [`sensor`] model: the camera equation's rate, the relative illumination,
 //!   and the exposure, fixed or automatic (P24c).
 //!
+//! - [`glare`] — the mirror-footprint glare criterion on a scene and over a
+//!   baked scenario: where each camera sees a light mirrored in a target's
+//!   cover, and the veil's contrast (P27).
+//!
 //! - [`twin`] — the ground truth of a real calibration's twin: its result as
 //!   the truth, its robot poses, and the points its detector found (P20b).
 //!
@@ -55,6 +59,7 @@ pub mod dataset;
 pub mod display;
 #[doc(hidden)]
 pub mod gate;
+pub mod glare;
 pub mod gt;
 #[cfg(feature = "images")]
 pub mod images;

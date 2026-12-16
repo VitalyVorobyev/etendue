@@ -345,6 +345,15 @@ image** at a capture instead of the live view.
 and closed-loop calibration) and **Real Dataset & Replay** (real/private datasets, exports, and
 photometric cell replays).
 
+**Reflections**, on the camera wall's bar, shows where each camera sees the cell's light mirrored
+in the target's cover ([the mirror footprint](models/photometry.md#checking-a-cell-the-mirror-footprint)):
+in the 3-D view each camera's footprint on the light, in the camera's colour, its part on the
+emitting area filled (the camera under the pointer drawn stronger); on each tile the veiled part
+of the image shaded, and the lowest contrast left in view in the tile's header; under the bar the
+share of views over the program passing each tier, and the worst view, a click on which moves the
+timeline there. It follows the playhead and edits of the light. It is a geometric criterion on a
+clear cover: it ignores the cover's inter-reflections and the lens's flare.
+
 ### Generate a dataset
 
 Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell

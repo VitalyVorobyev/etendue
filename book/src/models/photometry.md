@@ -183,6 +183,51 @@ mirror image keeps the geometry above; its borders become ramps of the same rela
 The cover study in the repository's measurement records (`g24_5_cover_study.md`) measures what
 this does to detection and calibration over the recommended table.
 
+### Checking a cell: the mirror footprint
+
+The formulas above describe one view. To check a whole program (every camera at every capture)
+etendue has a fast geometric test, `etendue glare` on the command line and **Reflections** on the
+Simulate workspace's camera wall.
+
+![The mirror footprint](mirror_footprint.svg)
+
+Mirror the camera's entrance pupil $C$ in the target's plane $\Pi$ to get $C'$. The camera sees
+the light mirrored at a target point $P$ exactly when the straight line from $C'$ through $P$,
+carried on past the plane, lands on the light. The part of the pattern the camera sees (its
+image border traced back onto $\Pi$, lens distortion included, clipped to the pattern) therefore
+maps, through $C'$, to a region of the light's plane: the **footprint**. Lines stay lines, so it
+is a polygon. For a level target and a camera in the light's plane each point maps to $2P - C$,
+and the footprint is the visible pattern doubled in size about the point under the camera; a
+target tilted by $\alpha$ turns the mirrored axis by twice that angle: for a pupil in the light's
+plane, $h$ below the target's centre, the point straight above the pupil mirrors to the light's
+plane $h \tan 2\alpha$ off the pupil.
+
+Three tiers, each stricter than the one before it fails:
+
+1. **Dark field.** The footprint misses the emitting area: the camera sees no reflection of the
+   light at all. The report gives the share of the footprint on the light (0 is a dark field).
+2. **Edge-free veil.** The light is mirrored, but smoothly: no hard edge of the light lies in the
+   footprint (a soft `edge_taper` has none), and the veil changes by little across one pattern
+   pitch, relative to the veiled white ($|\nabla L_m|\cdot\text{pitch}/(L_w + L_m)$, at most 0.05
+   by default).
+3. **Contrast.** The mirrored radiance $L_m = R(\theta)\,L_\text{light}$ (Fresnel's reflectance
+   of the cover's top face at the angle of view) adds the same amount to paper and ink. With
+   $L_w$ and $L_b$ the paper's and the ink's radiance under the light (the print darkening of
+   the previous section included), the contrast left is $(L_w + L_m)/(L_b + L_m)$; the tier
+   asks for at least 2 everywhere in view. All three radiances scale with the light's power,
+   so the contrast does not depend on it.
+
+The report gives, per camera and capture, the footprint, its share on the light, the radii and
+azimuths of the light it covers, whether a hard edge lies in it, the largest gradient, and the
+lowest and median contrast against the unveiled one; per program, the share of views passing
+each tier and the worst view. The footprint's farthest radius from the light's axis, at the worst
+view, is the inner radius a ring light would need for a dark field there.
+
+It is a geometric criterion on a clear cover: it ignores the light that bounces between the
+cover's faces, anything mirrored other than the light, and the lens's own flare. An anti-glare
+finish blurs the veil (see above); the criterion does not. Against the renderer the contrast it
+predicts under a veil is a few percent high.
+
 ## What is not modelled
 
 - **One wavelength.** The QE and the photon energy are taken at `wavelength_nm`; there is no

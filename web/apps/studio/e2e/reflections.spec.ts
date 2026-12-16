@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+
+test("Reflections shows where the light mirrors in the cover, and the worst capture", async ({ page }) => {
+  await page.goto("/?example=ringgrid_cover_ur5e");
+  await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+  const wall = page.getByTestId("observations");
+  await expect(wall.getByTestId("glare-strip")).toHaveCount(0);
+  await wall.getByText("Reflections", { exact: true }).click();
+  const strip = wall.getByTestId("glare-strip");
+  await expect(strip).toContainText("ignores inter-reflections and lens flare");
+  // Over every capture: the shares of views passing each tier, and the worst view.
+  await expect(strip.getByTestId("glare-contrast")).toContainText("%", { timeout: 30_000 });
+  await expect(strip).toContainText(/of \d+ views/);
+  const worst = strip.getByTestId("glare-worst");
+  await expect(worst).toContainText(/worst \S+ · \S+ · C \d+\.\d\d/);
+  // A click moves the timeline to that capture; there the camera's tile gives its contrast.
+  const [camera, , contrast] = (await worst.innerText()).replace("worst ", "").split(" · ");
+  const position = page.getByText(/^\d+\/\d+$/);
+  const before = await position.textContent();
+  await worst.click();
+  await expect(position).not.toHaveText(before!);
+  await expect(wall.getByTestId(`glare-badge-${camera}`)).toContainText(contrast!);
+  // Off again: nothing of it is left on the wall.
+  await wall.getByText("Reflections", { exact: true }).first().click();
+  await expect(wall.getByTestId("glare-strip")).toHaveCount(0);
+  await expect(wall.getByTestId(`glare-badge-${camera}`)).toHaveCount(0);
+});

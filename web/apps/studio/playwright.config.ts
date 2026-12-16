@@ -17,6 +17,7 @@ export default defineConfig({
     "real.spec.ts",
     "replay.spec.ts",
     "replay_guards.spec.ts",
+    "reflections.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: process.env.CI ? 90_000 : 60_000,

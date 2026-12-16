@@ -3,7 +3,8 @@
  * and as large. Each tile shows the dataset's rendered image at the timeline's capture when
  * there is one (the Blender render), else the live preview (the shared renderer, a real-time
  * approximation); over it the projected truth, the laser stripes and the detector's points, as
- * toggled here for every camera. A click on a camera's name shows it alone.
+ * toggled here for every camera, and the Reflections overlay (`glare/`): where each camera sees
+ * the light mirrored in the target's cover. A click on a camera's name shows it alone.
  */
 
 import type { ObservedView } from "@etendue/wasm";
@@ -20,6 +21,9 @@ import type { Dataset } from "../kernel/native";
 import type { PoseSource } from "../kernel/posed";
 import { lighting, useLighting } from "../lighting/store";
 import { CameraGrid } from "../panels/CameraGrid";
+import { GlareStrip } from "./glare/GlareStrip";
+import { glareStore, useGlareState } from "./glare/store";
+import { useGlare } from "./glare/useGlare";
 
 /** The dataset image of `camera` at capture `capture` in a target or a laser frame. */
 export function datasetImagePath(output: string, camera: string, capture: string, laser: boolean): string {
@@ -84,6 +88,8 @@ export function CameraWall({
     [samples, detections],
   );
   const hasImages = dataset?.render !== null && dataset?.render !== undefined;
+  const reflections = useGlareState().on;
+  const glareSubject = useGlare(current, poses, playhead);
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label="Observations" data-testid="observations">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-2 py-1 text-xs">
@@ -147,6 +153,13 @@ export function CameraWall({
             Detections
           </ToggleChip>
         )}
+        <ToggleChip
+          checked={reflections}
+          onCheckedChange={(on) => glareStore.set({ on })}
+          title="Where each camera sees the light mirrored in the target's cover, and the contrast the veil leaves (a geometric criterion)"
+        >
+          Reflections
+        </ToggleChip>
         {controls}
         <span className="ml-auto text-[11px] text-fg-muted" data-testid="camera-wall-source">
           {hasImages && rendered
@@ -154,6 +167,7 @@ export function CameraWall({
             : "Live preview · real-time approximation"}
         </span>
       </div>
+      {reflections && <GlareStrip playhead={playhead} light={glareSubject} />}
       {hint && (truth || residualsAt) && <div className="shrink-0 px-2 py-1 text-xs text-fg-muted">{hint}</div>}
       <div className="min-h-0 flex-1">
         <CameraGrid

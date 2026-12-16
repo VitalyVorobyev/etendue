@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A glare check: where each camera sees the light mirrored in the target's cover.** The pupil
+  mirrored in the cover's plane maps the pattern a camera sees onto the light's plane; its
+  footprint there, against the emitting area, gives three tiers per camera and capture: a dark
+  field (no reflection), an edge-free veil (no hard edge of the light in view, a gentle gradient
+  across one pitch), and the contrast `(L_w + L_m)/(L_b + L_m)` the veil leaves (Fresnel's
+  reflectance, the print under the cover, the light's own irradiance). `etendue glare` prints and
+  writes it for a scene and its program, with the shares of views passing each tier, the worst
+  view and the inner radius a ring light would need for a dark field. Geometric, on a clear
+  cover: it ignores the cover's inter-reflections and lens flare (`etendue-core`
+  `radiometry::mirror`, `etendue-synth::glare`).
+- **Reflections in the studio.** A toggle on the Simulate camera wall: each camera's footprint
+  on the light in the 3-D view (one colour per camera, the camera under the pointer drawn
+  stronger, the part on the light filled), the veiled part of each image shaded with the lowest
+  contrast in the tile's header, and over the program the share of views passing each tier with
+  the worst view, a click on which moves the timeline there. It follows the playhead and edits of
+  the light (`@etendue/wasm` `mirrorGlare`).
 - **`etendue real station`: a real calibration's rig as a library component.** From a kept real
   run it writes a library rig whose units are the ones as built: every camera with its calibrated
   model and pose, in the rig's symmetric frame (the pupils' centroid at the origin, the mean
