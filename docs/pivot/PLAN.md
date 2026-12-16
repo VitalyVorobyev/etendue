@@ -582,8 +582,13 @@ degradation tolerated near its border, not formal coverage.
      from the pupils' plane, the housing's front not being recorded), the long-range ring from
      175 to 275 mm, the three-camera rig where its focus holds (rendered 100 to 300 mm).
    - **One light for all.** The soft-edged table, static and all on, serves the three sensors;
-     only exposures differ. The six-camera sensor is the weakest (86 % of its whole markers,
-     against 96 and 97 %), limited by its focus and the marker size, not by the light.
+     only exposures differ. The six-camera sensor is the weakest (80 % of its whole markers,
+     against 96 and 98 %), limited by its focus and the marker size, not by the light.
+   - **Ring centres as the real runs take them** (correction of 2026-12-16): the renders are
+     detected with photometric centres (`--ringgrid-centers photometric`); the first version's
+     ellipse centres made a +0.14 px v bias and 0.28 px reprojection on the six-camera sensor
+     (now none and 0.06 px). The twin reproduces the real noise floor, not its structure:
+     pupil walk, PSF asymmetry and the display's bow and marker errors are not simulated.
 4. **Studio**: a camera wall beside the 3-D scene, the scene's lights as viewport lights, lasers
    clipped to the working range with the stripes on the target, real ring-grid codewords, an
    Illuminate view of the imported station.
