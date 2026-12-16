@@ -512,6 +512,11 @@ export interface LightSpec {
       }
     | {
         /**
+         * Soft edges: the radiance rolls off towards each edge. Absent = hard
+         * edges, a uniform ring.
+         */
+        edge_taper?: AnnulusTaper | null;
+        /**
          * Inner radius `r_in` in metres, `≥ 0` (`0` = a disc).
          */
         inner_radius_m: number;
@@ -555,6 +560,23 @@ export interface LightSpec {
         side_wall_height_m: number;
         type: "indirect_annular";
       };
+}
+/**
+ * Soft edges of an [`LightShape::Annulus`]: over a width at each edge the
+ * radiance rises from zero at the edge to the ring's full radiance as a raised
+ * cosine, `t = (1 − cos(π d / w)) / 2` at the distance `d ≤ w` from the edge
+ * (`calib-light`'s `edge_taper_m`). The two widths together are at most the
+ * ring's own width, so the ramps do not overlap.
+ */
+export interface AnnulusTaper {
+  /**
+   * Width of the ramp at the inner edge, metres, `≥ 0` (`0` = a hard edge).
+   */
+  inner_width_m: number;
+  /**
+   * Width of the ramp at the outer edge, metres, `≥ 0` (`0` = a hard edge).
+   */
+  outer_width_m: number;
 }
 /**
  * A passive rigid part rendered from a mesh (a fixture, a workpiece).

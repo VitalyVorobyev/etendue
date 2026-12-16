@@ -59,11 +59,19 @@ pub enum LightShape {
     /// radiance. `power_w` is the total emitted radiant power, so its area is
     /// `A = π (r_out² − r_in²)`, its exitance `M = power_w / A` and its
     /// radiance `L = M / π`.
+    ///
+    /// With an `edge_taper` the radiance is `L · t(r)`, `t` rising from 0 at
+    /// each edge to 1 ([`AnnulusTaper`]); `power_w` is still the total emitted
+    /// power, `π L · 2π ∫ t(r) r dr`.
     Annulus {
         /// Inner radius `r_in` in metres, `≥ 0` (`0` = a disc).
         inner_radius_m: f64,
         /// Outer radius `r_out` in metres, `> inner_radius_m`.
         outer_radius_m: f64,
+        /// Soft edges: the radiance rolls off towards each edge. Absent = hard
+        /// edges, a uniform ring.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge_taper: Option<AnnulusTaper>,
     },
     /// An indirect annular calibration station (`calib-light`'s
     /// `bowl_with_side_wall`): a concave diffuse reflector bowl plus vertical
@@ -90,4 +98,19 @@ pub enum LightShape {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sector_weights: Option<Vec<f64>>,
     },
+}
+
+/// Soft edges of an [`LightShape::Annulus`]: over a width at each edge the
+/// radiance rises from zero at the edge to the ring's full radiance as a raised
+/// cosine, `t = (1 − cos(π d / w)) / 2` at the distance `d ≤ w` from the edge
+/// (`calib-light`'s `edge_taper_m`). The two widths together are at most the
+/// ring's own width, so the ramps do not overlap.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AnnulusTaper {
+    /// Width of the ramp at the inner edge, metres, `≥ 0` (`0` = a hard edge).
+    pub inner_width_m: f64,
+    /// Width of the ramp at the outer edge, metres, `≥ 0` (`0` = a hard edge).
+    pub outer_width_m: f64,
 }

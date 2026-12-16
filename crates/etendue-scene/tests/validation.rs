@@ -139,6 +139,34 @@ fn an_annular_light_needs_ordered_radii() {
 }
 
 #[test]
+fn an_annulus_taper_fits_the_ring_and_is_optional() {
+    let mut v = eye_in_hand();
+    v["lights"] = light_table(0.09, 0.35);
+    let hard = scene(v.clone());
+    hard.validate().expect("hard edges");
+    // A document without the taper is written back without it.
+    assert!(
+        serde_json::to_value(&hard).unwrap()["lights"][0]["shape"]
+            .get("edge_taper")
+            .is_none()
+    );
+    let taper = |i: f64, o: f64| json!({"inner_width_m": i, "outer_width_m": o});
+    for (i, o) in [(0.1, 0.1), (0.0, 0.26), (0.13, 0.13), (0.0, 0.0)] {
+        v["lights"][0]["shape"]["edge_taper"] = taper(i, o);
+        scene(v.clone()).validate().expect("a taper that fits");
+    }
+    for (i, o) in [(0.2, 0.1), (-0.01, 0.1), (0.1, f64::NAN)] {
+        v["lights"][0]["shape"]["edge_taper"] = taper(i, o);
+        let Ok(s) = serde_json::from_value::<etendue_scene::SceneSpec>(v.clone()) else {
+            continue; // NaN is not JSON
+        };
+        let err = s.validate().unwrap_err();
+        assert_eq!(err.issues.len(), 1, "{err}");
+        assert_eq!(err.issues[0].path, "lights[0].shape.edge_taper", "{err}");
+    }
+}
+
+#[test]
 fn a_target_surface_is_checked_under_its_path() {
     let mut v = eye_in_hand();
     v["targets"][0]["surface"] = json!({"white_reflectance": 0.2, "black_reflectance": 0.025,

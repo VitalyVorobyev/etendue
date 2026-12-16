@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use etendue_core::radiometry::annulus::{annulus_radiance, indirect_annular_radiance};
+use etendue_core::radiometry::annulus_taper::tapered_annulus_radiance;
 use etendue_scene::{BakedScenario, LightShape, SceneSpec};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
@@ -118,7 +119,8 @@ pub struct JobLight {
     pub shape: LightShape,
     /// The radiance it emits, W/(m²·sr), for a light the renderer draws as an
     /// emissive surface (an annulus: `power_w / (π · π(r_out² − r_in²))`,
-    /// `etendue_core::radiometry::annulus`). Its colour scales it per channel.
+    /// `etendue_core::radiometry::annulus`; with soft edges, of its untapered part,
+    /// `annulus_taper`). Its colour scales it per channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radiance: Option<f64>,
 }
@@ -251,7 +253,18 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
                 LightShape::Annulus {
                     inner_radius_m,
                     outer_radius_m,
+                    edge_taper: None,
                 } => Some(annulus_radiance(l.power_w, inner_radius_m, outer_radius_m)),
+                LightShape::Annulus {
+                    inner_radius_m,
+                    outer_radius_m,
+                    edge_taper: Some(t),
+                } => Some(tapered_annulus_radiance(
+                    l.power_w,
+                    inner_radius_m,
+                    outer_radius_m,
+                    [t.inner_width_m, t.outer_width_m],
+                )),
                 LightShape::IndirectAnnular {
                     inner_radius_m,
                     outer_radius_m,
@@ -526,6 +539,7 @@ mod tests {
         scene.lights[0].shape = LightShape::Annulus {
             inner_radius_m: 0.125,
             outer_radius_m: 0.35,
+            edge_taper: None,
         };
         let table = job_lights(&scene);
         let l = table[0].radiance.unwrap();
