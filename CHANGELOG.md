@@ -125,6 +125,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     live summaries and pin **Save** / **Place in cell** in a sticky bottom bar; **Navigator**
     removes the redundant secondary add toolbar.
 
+### Fixed
+
+- **The calibration station record detects ring centres as the real runs do**
+  (`docs/measurements/station_design.md`). Its renders were detected with `etendue detect`'s
+  default ellipse centres, which put a +0.14 px bias along v and 0.28 px of reprojection on the
+  six-camera sensor; detected again with `--ringgrid-centers photometric` (no new render), the
+  bias is gone and the reprojection is 0.06 px. The twin check is corrected with it: the renders
+  are easier than the real images, not harder, because the simulation does not yet have the
+  real lenses' pupil walk, an asymmetric blur or the display's bow and marker errors.
+  `etendue detect`'s default is unchanged.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

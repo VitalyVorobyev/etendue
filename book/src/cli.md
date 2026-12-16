@@ -199,7 +199,9 @@ default is under study in calibration-rs.
 `--ringgrid-centers` sets how a ring grid's marker centres are estimated (calibration-rs's
 `[detector.ringgrid] center_method`): `ellipse`, the centre of the fitted ellipses (the default),
 or `photometric`, calibration-rs's fit of each marker's image. It changes nothing for another
-kind.
+kind. To set a render beside a real run, detect it with the real run's method (its manifest's
+`[detector.ringgrid] center_method`): on blurred rings seen by tilted sensors the two differ by a
+bias of a tenth of a pixel or more.
 
 Every label
 is then checked against the ground truth — reported, never corrected — and a table per camera is
