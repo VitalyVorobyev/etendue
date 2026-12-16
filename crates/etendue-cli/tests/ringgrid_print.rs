@@ -329,3 +329,39 @@ fn ringgrids_detector_on_a_rendered_dataset() {
         (outer_sum2 / f64::from(outer_n.max(1))).sqrt()
     );
 }
+
+#[test]
+fn preview_layout_matches_ringgrid_print_points_and_bounds() {
+    use etendue_scene::TargetGeometry;
+    use vision_calibration_dataset::RinggridLatticeSpec;
+
+    for board in [
+        TargetSpec::ringgrid(0.008, 9, 10, 0.0032, 0.0016, 0.0006),
+        TargetSpec::ringgrid(0.0072, 12, 11, 0.00288, 0.00144, 0.00055),
+        TargetSpec::ringgrid_rect(0.01, 5, 6, 0.004, 0.002, 0.001),
+        TargetSpec::ringgrid_plain(RinggridLatticeSpec::Hex, 0.008, 7, 8, 0.0048, 0.0032),
+    ] {
+        let print = ring_print(&board).unwrap().expect("ringgrid print");
+        let margin = 0.5e-3 * print.pitch_mm;
+        let expected = print.layout(margin);
+        let preview = etendue_synth::board::layout(&TargetGeometry::Board { board })
+            .unwrap()
+            .expect("preview layout");
+        for (a, b) in preview.size_m.iter().zip(expected.size_m) {
+            assert!((a - b).abs() < 1e-6, "size_m mismatch: {a} vs {b}");
+        }
+        assert_eq!(preview.points.len(), expected.points.len());
+        for (a, b) in preview.points.iter().zip(&expected.points) {
+            assert_eq!(a.grid, b.grid);
+            assert_eq!(a.id, b.id);
+            assert!(
+                (a.position_m[0] - b.position_m[0]).abs() < 1e-6
+                    && (a.position_m[1] - b.position_m[1]).abs() < 1e-6,
+                "point {:?} mismatch: {:?} vs {:?}",
+                a.grid,
+                a.position_m,
+                b.position_m
+            );
+        }
+    }
+}

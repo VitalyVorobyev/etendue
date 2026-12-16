@@ -5,9 +5,10 @@
 
 use std::collections::HashMap;
 
-use etendue_cli::detect::{Detector, ViewStatus, check};
+use etendue_cli::detect::{Detector, RingCentres, ViewStatus, check};
+use etendue_cli::prints::ring_print;
 use etendue_scene::TargetGeometry;
-use etendue_synth::board::{BoardLayout, Disc, Surface, layout};
+use etendue_synth::board::{BoardLayout, Disc, RingSector, Surface, layout};
 use nalgebra::{Isometry3, Point3, Rotation3, Translation3, UnitQuaternion, Vector3};
 use serde_json::json;
 
@@ -27,6 +28,7 @@ struct Print {
     ys: Vec<f64>,
     dark: Vec<bool>,
     discs: Vec<Disc>,
+    rings: Vec<RingSector>,
     bin: f64,
     bins: HashMap<(i64, i64), Vec<usize>>,
 }
@@ -81,6 +83,7 @@ impl Print {
             ys,
             dark,
             discs: layout.discs.clone(),
+            rings: layout.rings.clone(),
             bin,
             bins,
         }
@@ -96,6 +99,24 @@ impl Print {
             let d = &self.discs[k];
             if (u - d.center[0]).hypot(v - d.center[1]) < d.radius {
                 dark = d.dark;
+            }
+        }
+        for r in &self.rings {
+            let dx = u - r.center[0];
+            let dy = v - r.center[1];
+            let dist = dx.hypot(dy);
+            if dist >= r.radii[0] && dist <= r.radii[1] {
+                let mut ang = dy.atan2(dx);
+                let [a0, a1] = r.angles;
+                if ang < a0 {
+                    ang += std::f64::consts::TAU;
+                }
+                if ang > a1 {
+                    ang -= std::f64::consts::TAU;
+                }
+                if ang >= a0 && ang <= a1 {
+                    dark = r.dark;
+                }
             }
         }
         Some(dark)
@@ -540,5 +561,48 @@ fn labels_a_puzzlepole_by_pole_id() {
         // 13 inner axial corners × at least 5 rows round the front.
         assert!(n >= 13 * 5, "{what}: {n}");
         assert!(max < 0.3, "{what}: {max}");
+    }
+}
+
+/// A coded ring grid through calibration-rs's detector, with ellipse and with photometric
+/// centres: the markers it finds are matched to ringgrid's print by id. On this sharp raster the
+/// photometric centres are several times closer to the truth (0.014 px against 0.09 px at most)
+/// on the markers the fit keeps, which are under half of them.
+#[test]
+fn labels_a_coded_ringgrid_board() {
+    let board =
+        vision_calibration_dataset::TargetSpec::ringgrid(0.008, 6, 8, 0.0048, 0.0032, 0.001152);
+    let geometry = TargetGeometry::Board {
+        board: board.clone(),
+    };
+    let print = ring_print(&board).unwrap().unwrap();
+    let board_layout = print.layout(0.004);
+    let raster = Print::new(&board_layout);
+    for centres in [RingCentres::Ellipse, RingCentres::Photometric] {
+        let detector = Detector::with_options(&geometry, None, centres).unwrap();
+        for (name, camera) in [
+            ("facing", facing(1800.0, [960, 720], 0.58, 0.0, 0.0)),
+            ("tilted", facing(1800.0, [960, 720], 0.58, 0.25, -0.15)),
+        ] {
+            let name = format!("{name}, {centres:?}");
+            let (status, n, max) = detect(
+                &detector,
+                &camera.image(&raster),
+                &camera,
+                &board_layout,
+                &name,
+            );
+            assert_eq!(status, ViewStatus::Ok, "{name}");
+            // The ellipses' centres label every marker of this raster. The photometric fit keeps
+            // fewer of them, and how many depends on the platform's arithmetic (18 and 19 of 45
+            // on aarch64 macOS, 14 on x86-64 Linux), so only a floor is asked of it.
+            let total = board_layout.points.len();
+            let floor = match centres {
+                RingCentres::Ellipse => total - total / 10,
+                RingCentres::Photometric => total / 5,
+            };
+            assert!(n >= floor, "{name}: only {n} of {total} points detected");
+            assert!(max < 0.25, "{name}: max error {max} px");
+        }
     }
 }

@@ -54,6 +54,10 @@ pub struct Feature {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
+    /// Target points with an analytic pixel in this view that face the camera: what the
+    /// features are matched against.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub visible: usize,
     /// Features whose nearest analytic pixel is their own point's, within [`MATCH_PX`].
     pub matched: usize,
     /// Features nearer to another point's analytic pixel.
@@ -64,6 +68,27 @@ pub struct Check {
     /// features).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub off_board: usize,
+    /// Signed mean horizontal residual `(detected_x - truth_x)` over matched features (accuracy).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub bias_x_px: f64,
+    /// Signed mean vertical residual `(detected_y - truth_y)` over matched features (accuracy).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub bias_y_px: f64,
+    /// Horizontal residual standard deviation around `bias_x_px` (precision).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub std_x_px: f64,
+    /// Vertical residual standard deviation around `bias_y_px` (precision).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub std_y_px: f64,
+    /// Combined radial residual standard deviation `hypot(std_x_px, std_y_px)` (precision).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub std_px: f64,
+    /// Median radial residual over matched features.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub median_px: f64,
+    /// 95th-percentile radial residual over matched features.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub p95_px: f64,
     /// RMS distance of the matched features to their analytic pixels.
     pub rms_px: f64,
     /// Largest such distance.
@@ -72,6 +97,10 @@ pub struct Check {
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// What the detector found in one image.
@@ -125,18 +154,24 @@ pub struct Features {
 /// (`truth[point]`, `None` for points behind the camera or facing away).
 pub fn check(points: &[Feature], truth: &[Option<[f64; 2]>]) -> Check {
     let mut out = Check::default();
-    let mut sq = 0.0;
     let candidates: Vec<(usize, [f64; 2])> = truth
         .iter()
         .enumerate()
         .filter_map(|(i, p)| Some((i, (*p)?)))
         .collect();
+    out.visible = candidates.len();
+    let mut residuals: Vec<[f64; 2]> = Vec::new();
+    let mut dists: Vec<f64> = Vec::new();
     for f in points {
         match nearest(candidates.iter().map(|c| c.1), f.pixel) {
             Some((k, d)) if d <= MATCH_PX => {
                 if candidates[k].0 == f.point {
                     out.matched += 1;
-                    sq += d * d;
+                    residuals.push([
+                        f.pixel[0] - candidates[k].1[0],
+                        f.pixel[1] - candidates[k].1[1],
+                    ]);
+                    dists.push(d);
                     out.max_px = out.max_px.max(d);
                 } else {
                     out.mislabelled += 1;
@@ -145,8 +180,62 @@ pub fn check(points: &[Feature], truth: &[Option<[f64; 2]>]) -> Check {
             _ => out.unmatched += 1,
         }
     }
-    out.rms_px = (sq / out.matched.max(1) as f64).sqrt();
+    if !residuals.is_empty() {
+        let n = residuals.len() as f64;
+        let sq: f64 = dists.iter().map(|d| d * d).sum();
+        out.rms_px = (sq / n).sqrt();
+        out.bias_x_px = residuals.iter().map(|r| r[0]).sum::<f64>() / n;
+        out.bias_y_px = residuals.iter().map(|r| r[1]).sum::<f64>() / n;
+        let var_x = residuals
+            .iter()
+            .map(|r| (r[0] - out.bias_x_px).powi(2))
+            .sum::<f64>()
+            / n;
+        let var_y = residuals
+            .iter()
+            .map(|r| (r[1] - out.bias_y_px).powi(2))
+            .sum::<f64>()
+            / n;
+        out.std_x_px = var_x.sqrt();
+        out.std_y_px = var_y.sqrt();
+        out.std_px = (var_x + var_y).sqrt();
+        dists.sort_by(f64::total_cmp);
+        out.median_px = percentile_sorted(&dists, 0.50);
+        out.p95_px = percentile_sorted(&dists, 0.95);
+    }
     out
+}
+
+fn percentile_sorted(sorted: &[f64], q: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = q.clamp(0.0, 1.0) * (sorted.len() - 1) as f64;
+    let lo = pos.floor() as usize;
+    let hi = pos.ceil() as usize;
+    let frac = pos - lo as f64;
+    sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+}
+
+fn weighted_quantile(items: &[(f64, usize)], q: f64) -> f64 {
+    let mut pairs: Vec<(f64, usize)> = items.iter().copied().filter(|&(_, w)| w > 0).collect();
+    if pairs.is_empty() {
+        return 0.0;
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total: usize = pairs.iter().map(|p| p.1).sum();
+    let target = q.clamp(0.0, 1.0) * total as f64;
+    let mut acc = 0usize;
+    for &(val, w) in &pairs {
+        acc += w;
+        if (acc as f64) >= target {
+            return val;
+        }
+    }
+    pairs.last().map(|p| p.0).unwrap_or(0.0)
 }
 
 /// Detection results of one camera.
@@ -168,12 +257,28 @@ pub struct CameraSummary {
     pub undecoded: usize,
     /// Features found.
     pub points: usize,
+    /// Target points with an analytic pixel, summed over the imaged views ([`Check::visible`]).
+    pub visible: usize,
+    /// Detected features matched to ground truth.
+    pub matched: usize,
     /// Features nearer another point's analytic pixel.
     pub mislabelled: usize,
     /// Features with no analytic pixel near.
     pub unmatched: usize,
     /// Labelled corners that name no point of the target.
     pub off_board: usize,
+    /// Pooled signed mean horizontal residual (accuracy).
+    pub bias_x_px: f64,
+    /// Pooled signed mean vertical residual (accuracy).
+    pub bias_y_px: f64,
+    /// Pooled bias magnitude `hypot(bias_x_px, bias_y_px)` (accuracy).
+    pub bias_px: f64,
+    /// Pooled radial residual standard deviation (precision).
+    pub std_px: f64,
+    /// Matched-weighted median of per-view median radial errors.
+    pub median_px: f64,
+    /// Matched-weighted 95th percentile of per-view p95 radial errors.
+    pub p95_px: f64,
     /// RMS distance of matched features to their analytic pixels.
     pub rms_px: f64,
     /// Largest such distance.
@@ -198,10 +303,61 @@ impl Features {
                     .collect();
                 let count = |s: ViewStatus| views.iter().filter(|v| v.status == s).count();
                 let matched: usize = views.iter().map(|v| v.check.matched).sum();
+                let visible: usize = views.iter().map(|v| v.check.visible).sum();
+                let denom = matched.max(1) as f64;
                 let sq: f64 = views
                     .iter()
                     .map(|v| v.check.rms_px.powi(2) * v.check.matched as f64)
                     .sum();
+                let bias_x_px = if matched > 0 {
+                    views
+                        .iter()
+                        .map(|v| v.check.bias_x_px * v.check.matched as f64)
+                        .sum::<f64>()
+                        / denom
+                } else {
+                    0.0
+                };
+                let bias_y_px = if matched > 0 {
+                    views
+                        .iter()
+                        .map(|v| v.check.bias_y_px * v.check.matched as f64)
+                        .sum::<f64>()
+                        / denom
+                } else {
+                    0.0
+                };
+                let std_px = if matched > 0 {
+                    let var_x = views
+                        .iter()
+                        .map(|v| {
+                            v.check.matched as f64
+                                * (v.check.std_x_px.powi(2)
+                                    + (v.check.bias_x_px - bias_x_px).powi(2))
+                        })
+                        .sum::<f64>()
+                        / denom;
+                    let var_y = views
+                        .iter()
+                        .map(|v| {
+                            v.check.matched as f64
+                                * (v.check.std_y_px.powi(2)
+                                    + (v.check.bias_y_px - bias_y_px).powi(2))
+                        })
+                        .sum::<f64>()
+                        / denom;
+                    (var_x + var_y).sqrt()
+                } else {
+                    0.0
+                };
+                let medians: Vec<(f64, usize)> = views
+                    .iter()
+                    .map(|v| (v.check.median_px, v.check.matched))
+                    .collect();
+                let p95s: Vec<(f64, usize)> = views
+                    .iter()
+                    .map(|v| (v.check.p95_px, v.check.matched))
+                    .collect();
                 CameraSummary {
                     camera: first.views[i].camera.clone(),
                     views: views.len(),
@@ -211,10 +367,18 @@ impl Features {
                     ambiguous: count(ViewStatus::Ambiguous),
                     undecoded: count(ViewStatus::Undecoded),
                     points: views.iter().map(|v| v.points.len()).sum(),
+                    visible,
+                    matched,
                     mislabelled: views.iter().map(|v| v.check.mislabelled).sum(),
                     unmatched: views.iter().map(|v| v.check.unmatched).sum(),
                     off_board: views.iter().map(|v| v.check.off_board).sum(),
-                    rms_px: (sq / matched.max(1) as f64).sqrt(),
+                    bias_x_px,
+                    bias_y_px,
+                    bias_px: bias_x_px.hypot(bias_y_px),
+                    std_px,
+                    median_px: weighted_quantile(&medians, 0.50),
+                    p95_px: weighted_quantile(&p95s, 0.95),
+                    rms_px: (sq / denom).sqrt(),
                     max_px: views.iter().map(|v| v.check.max_px).fold(0.0, f64::max),
                 }
             })
@@ -286,8 +450,81 @@ mod tests {
             },
         ];
         let c = check(&points, &truth);
-        assert_eq!((c.matched, c.mislabelled, c.unmatched), (1, 1, 1));
+        assert_eq!(
+            (c.visible, c.matched, c.mislabelled, c.unmatched),
+            (2, 1, 1, 1)
+        );
         assert!((c.rms_px - 0.1).abs() < 1e-9);
+        assert!((c.bias_x_px - 0.1).abs() < 1e-9);
+        assert!(c.std_px < 1e-9);
+    }
+
+    #[test]
+    fn check_separates_bias_and_precision_across_views() {
+        let truth = vec![Some([10.0, 10.0]), Some([20.0, 10.0])];
+        let v1_pts = [
+            Feature {
+                point: 0,
+                pixel: [10.3, 10.0],
+            },
+            Feature {
+                point: 1,
+                pixel: [20.1, 10.0],
+            },
+        ];
+        let c1 = check(&v1_pts, &truth);
+        assert_eq!(c1.visible, 2);
+        assert!((c1.bias_x_px - 0.2).abs() < 1e-9);
+        assert!((c1.std_x_px - 0.1).abs() < 1e-9);
+        assert!((c1.median_px - 0.2).abs() < 1e-9);
+        assert!((c1.p95_px - 0.29).abs() < 1e-9);
+
+        let v2_pts = [
+            Feature {
+                point: 0,
+                pixel: [10.0, 10.0],
+            },
+            Feature {
+                point: 1,
+                pixel: [20.0, 10.0],
+            },
+        ];
+        let c2 = check(&v2_pts, &truth);
+        let f = Features {
+            version: FEATURES_VERSION,
+            kind: "ringgrid".into(),
+            detector: "test".into(),
+            captures: vec![
+                FeatureCapture {
+                    id: "c0".into(),
+                    views: vec![FeatureView {
+                        camera: "cam".into(),
+                        image: "c0.png".into(),
+                        status: ViewStatus::Ok,
+                        reason: None,
+                        points: v1_pts.to_vec(),
+                        check: c1,
+                    }],
+                },
+                FeatureCapture {
+                    id: "c1".into(),
+                    views: vec![FeatureView {
+                        camera: "cam".into(),
+                        image: "c1.png".into(),
+                        status: ViewStatus::Ok,
+                        reason: None,
+                        points: v2_pts.to_vec(),
+                        check: c2,
+                    }],
+                },
+            ],
+        };
+        let s = &f.summary()[0];
+        assert_eq!((s.matched, s.visible), (4, 4));
+        assert!((s.bias_x_px - 0.1).abs() < 1e-9);
+        assert!((s.bias_px - 0.1).abs() < 1e-9);
+        // Combined residuals: [+0.3, +0.1, 0.0, 0.0], mean=0.1, diffs=[+0.2, 0.0, -0.1, -0.1], sum sq = 0.06, var = 0.015
+        assert!((s.std_px - (0.015_f64).sqrt()).abs() < 1e-9);
     }
 
     #[test]

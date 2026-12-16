@@ -25,7 +25,7 @@ use vision_calibration_detect::{
 };
 use vision_calibration_pipeline::dataset_runner::detect_target_detail;
 
-use super::{Corners, Detection, ViewStatus, by_id, chessboard, labelled};
+use super::{Corners, Detection, RingCentres, ViewStatus, by_id, chessboard, labelled};
 
 /// How a feature's label names a point of the target.
 enum Labels {
@@ -33,6 +33,12 @@ enum Labels {
     Chessboard(chessboard::Chessboard),
     /// A ChArUco or PuzzleBoard corner id → point index.
     ById(HashMap<u32, usize>),
+    /// A ring grid's marker id → point index, and its lattice cell → point index for a marker
+    /// that carries no id (a plain grid's, or a coded one the detector placed without decoding).
+    Ringgrid {
+        by_id: HashMap<u32, usize>,
+        by_grid: HashMap<[i32; 2], usize>,
+    },
 }
 
 /// calibration-rs's detector for one target.
@@ -53,6 +59,7 @@ pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str
             return match board {
                 TargetSpec::Chessboard { .. } => Some(("chessboard", board.clone())),
                 TargetSpec::Charuco { .. } => Some(("charuco", board.clone())),
+                TargetSpec::Ringgrid { .. } => Some(("ringgrid", board.clone())),
                 _ => None,
             };
         }
@@ -106,24 +113,36 @@ pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str
 
 impl Calibration {
     /// The detector for `target` (a [`manifest_target`] of kind `kind`), matching to the points
-    /// of `layout`, finding corners as `corners` says (its `[detector.chess_corners]`).
+    /// of `layout`, finding corners as `corners` says (its `[detector.chess_corners]`) and a
+    /// ring grid's centres as `ring_centres` says (its `[detector.ringgrid] center_method`).
     ///
     /// # Errors
     ///
-    /// If calibration-rs refuses the target or the corner setting, or the layout's points carry
-    /// no grid labels (a chessboard) or ids (the others).
+    /// If calibration-rs refuses the target or the setting, or the layout's points carry no
+    /// grid labels (a chessboard) or ids (a ChArUco board, a PuzzleBoard).
     pub(super) fn new(
         kind: &str,
         target: TargetSpec,
         layout: BoardLayout,
         corners: Corners,
+        ring_centres: RingCentres,
     ) -> Result<Self> {
-        let detector: DetectorSpec =
-            serde_json::from_value(json!({ "chess_corners": corners.chess_corners() }))?;
-        let labels = if kind == "chessboard" {
-            Labels::Chessboard(chessboard::Chessboard::new(layout)?)
+        let detector: DetectorSpec = if kind == "ringgrid" {
+            serde_json::from_value(json!({ "ringgrid": { "center_method": ring_centres.name() } }))?
         } else {
-            Labels::ById(by_id(&layout.points)?)
+            serde_json::from_value(json!({ "chess_corners": corners.chess_corners() }))?
+        };
+        let labels = match kind {
+            "chessboard" => Labels::Chessboard(chessboard::Chessboard::new(layout)?),
+            "ringgrid" => Labels::Ringgrid {
+                by_id: (layout.points.iter().enumerate())
+                    .filter_map(|(i, p)| Some((p.id?, i)))
+                    .collect(),
+                by_grid: (layout.points.iter().enumerate())
+                    .filter_map(|(i, p)| Some((p.grid?, i)))
+                    .collect(),
+            },
+            _ => Labels::ById(by_id(&layout.points)?),
         };
         // The dataset runner checks the target and the detector settings before it detects: a
         // blank image surfaces what it refuses here, not as a failed view in every image.
@@ -178,14 +197,60 @@ impl Calibration {
                 );
             }
             DetectionOutcome::Filtered => {
-                return Detection::failed(
-                    ViewStatus::Partial,
-                    "every feature the detector found lies outside the board",
-                );
+                let (mut outside, mut uncorrected, mut unanchored, mut other) = (0usize, 0, 0, 0);
+                for r in &d.rejected {
+                    match &r.reason {
+                        PointRejection::OutsideBoard => outside += 1,
+                        PointRejection::UncorrectedCenter { .. } => uncorrected += 1,
+                        PointRejection::Unanchored { .. } => unanchored += 1,
+                        _ => other += 1,
+                    }
+                }
+                let reason = if outside > 0 && uncorrected == 0 && unanchored == 0 && other == 0 {
+                    "every feature the detector found lies outside the board".to_string()
+                } else {
+                    format!(
+                        "all {} candidate(s) rejected ({unanchored} unanchored, {uncorrected} \
+                         uncorrected_center, {outside} outside_board, {other} other)",
+                        d.rejected.len()
+                    )
+                };
+                return Detection::failed(ViewStatus::Partial, reason);
             }
             other => {
                 return Detection::failed(ViewStatus::Undecoded, format!("{other:?}"));
             }
+        }
+        if let TargetDetail::Ringgrid(ringgrid) = &d.target {
+            let outside = d
+                .rejected
+                .iter()
+                .filter(|r| matches!(r.reason, PointRejection::OutsideBoard))
+                .count();
+            debug_assert_eq!(ringgrid.rings.len(), d.features.len());
+            let Labels::Ringgrid { by_id, by_grid } = &self.labels else {
+                return Detection::failed(
+                    ViewStatus::Undecoded,
+                    "internal ringgrid label mismatch",
+                );
+            };
+            let mut points = Vec::new();
+            let mut off_board = 0;
+            for (r, f) in ringgrid.rings.iter().zip(&d.features) {
+                let point =
+                    r.id.and_then(|id| by_id.get(&id).copied())
+                        .or_else(|| r.grid.and_then(|g| by_grid.get(&g).copied()));
+                match point {
+                    Some(idx) => points.push(super::Feature {
+                        point: idx,
+                        pixel: f.image_xy,
+                    }),
+                    None => off_board += 1,
+                }
+            }
+            let mut found = Detection::ok(points, off_board);
+            found.off_board += outside;
+            return found;
         }
         let corners: &[CornerDetail] = match &d.target {
             TargetDetail::Chessboard(t) => &t.corners,
@@ -214,6 +279,12 @@ impl Calibration {
                 corners.iter().map(|c| c.grid).zip(pixels),
             ),
             Labels::ById(index) => labelled(index, corners.iter().map(|c| c.id).zip(pixels)),
+            Labels::Ringgrid { .. } => {
+                return Detection::failed(
+                    ViewStatus::Undecoded,
+                    "internal ringgrid corner label mismatch",
+                );
+            }
         };
         if found.status == ViewStatus::Ok {
             found.off_board += outside;

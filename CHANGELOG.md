@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ring grids in `etendue detect`**, through calibration-rs's ring-grid detector, with
+  `--ringgrid-centers ellipse|photometric`. A view's check in `features.json` gains the mean
+  offset, the scatter about it and the median and 95th percentile of the distance.
 - **Soft-shadow PBR workcell lighting & optical hardware geometry (`vision-guidance` parity)**:
   - Soft PCF shadows (`2048×2048`), overhead suspended soft-box `RectAreaLight` luminaire, tuned
     procedural HDR environment, and steel riser plinths grounding world-mounted stations.
@@ -25,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **calibration-rs 1.4.0**, whose default corner localizer for a chessboard and a PuzzleBoard is
+  the saddle point: a real run of such a target detects differently, and a run kept with 1.3.0
+  must be calibrated again. `etendue detect --corners chess` stays ChESS's centre of mass.
 - **Etendue Studio UI decluttering & workflow layout**:
   - **Scene › Inspector** puts dynamic runtime state (**Illumination station**, **Target cover
     state**, robot pose/joints, `Placement`) first, adds clear scene-overview workflow CTAs, and

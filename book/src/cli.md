@@ -151,7 +151,7 @@ etendue render scene.json scenario.json -o out --supersample 4 --samples 16 --se
 ## `detect`
 
 ```text
-etendue detect <dir> [--corners saddle_point|radon_locator|radon|chess]
+etendue detect <dir> [--corners saddle_point|radon_locator|radon|chess] [--ringgrid-centers ellipse|photometric]
 ```
 
 Detects the target in every image of a rendered dataset (`gt` and `render` into the same
@@ -164,6 +164,7 @@ the one `etendue real calibrate` detects real images with, at the same version:
 | chessboard | calibration-rs's chessboard detector | grid position; the whole board must be found, and the square colours decide its half-turn |
 | ChArUco | calibration-rs's ChArUco detector; a board printed with a marker border other than 1 bit, calib-targets' | ChArUco corner id |
 | PuzzleBoard | calibration-rs's PuzzleBoard detector | corner id |
+| ring grid (a `board` target) | calibration-rs's ring-grid detector | marker id; a marker without one (a plain grid's) by its lattice cell |
 | marker board | calib-targets' marker-board detector (the three circles fix the grid) | grid position |
 | PuzzlePole | calib-targets' PuzzlePole detector | corner id on the cylinder |
 
@@ -190,6 +191,11 @@ ChArUco and marker boards still default to the Radon locator, because renders ar
 real data. On a real six-camera ChArUco rig the ranking reverses: reprojection RMS is 0.52 px with
 the Radon locator, which keeps 39 % of the features, against 0.82 px with the saddle point. The
 default is under study in calibration-rs.
+
+`--ringgrid-centers` sets how a ring grid's marker centres are estimated (calibration-rs's
+`[detector.ringgrid] center_method`): `ellipse`, the centre of the fitted ellipses (the default),
+or `photometric`, calibration-rs's fit of each marker's image. It changes nothing for another
+kind.
 
 Every label
 is then checked against the ground truth — reported, never corrected — and a table per camera is
