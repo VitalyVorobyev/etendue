@@ -10,6 +10,8 @@ import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 
 import { CameraWall } from "../simulate/CameraWall";
+import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
+import { RenderPose } from "../simulate/rendered/RenderPose";
 import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
 
 import { type Bank, type Project, itemsOf } from "../io/project";
@@ -102,6 +104,9 @@ export function useCalibrateWorkspace({
     project?.write && project.source.absolute ? project.source.absolute(project.root).replace(/[\\/]+$/, "") : null;
   const cellName = project?.cells.some((c) => c.id === example) ? example.split("/").at(-1) : undefined;
   const projectDatasets = projectFolder && cellName ? `${projectFolder}/datasets/${cellName}` : null;
+  // "Render this pose" writes apart from the designed datasets.
+  const previewOutput = projectFolder && cellName ? `${projectFolder}/datasets/${PREVIEW_FOLDER}/${cellName}` : null;
+  const photometricFolder = useMemo(() => (project ? { source: project.source, root: project.root } : null), [project]);
   // The calibration procedures the project sees (its own, the bank's, the built-ins), and where an
   // edited one can be kept.
   const procedures = useMemo(() => new Map(project ? itemsOf(project, "procedure") : []), [project]);
@@ -203,6 +208,16 @@ export function useCalibrateWorkspace({
           dataset={dataset}
           onOpenDataset={disk.open}
           datasetFailure={disk.failure}
+          preview={datasetRun.preview?.generation === studio.generation() ? datasetRun.preview : null}
+          renderPose={
+            <RenderPose
+              current={current}
+              playhead={playhead}
+              runner={runner}
+              project={photometricFolder}
+              output={previewOutput}
+            />
+          }
           observedAt={showResiduals ? undefined : observedAt}
           residualsAt={showResiduals ? residualsAt : undefined}
           hint={hint}

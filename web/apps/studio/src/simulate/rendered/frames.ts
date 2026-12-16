@@ -82,6 +82,8 @@ export type Frame =
       k: number;
       dt: number;
       url: string;
+      /** A render of the playhead's pose ("Render this pose"), not of the dataset. */
+      preview?: boolean;
     }
   | { kind: "none"; reason: string; k: number | null };
 
@@ -121,6 +123,25 @@ export function frameAt(
   }
   const dt = (samples[k]?.t ?? 0) - (samples[near.k]?.t ?? 0);
   return { kind: "image", capture: near.id, k: near.k, dt, url: url(imagePath(camera, near.id, laser)) };
+}
+
+/**
+ * The frame of `camera` in a render of the playhead's pose (sample `k`): its one capture, `id`,
+ * or why there is none.
+ */
+export function poseFrameAt(
+  index: DatasetIndex,
+  id: string,
+  camera: string,
+  k: number,
+  laser: boolean,
+  url: (path: string) => string,
+): Frame {
+  const images = index.images.find((c) => c.camera === camera);
+  if (!(laser ? images?.laser : images?.target)?.includes(id)) {
+    return { kind: "none", reason: `No ${laser ? "laser-frame " : ""}image of ${camera} in this pose's render`, k };
+  }
+  return { kind: "image", capture: id, k, dt: 0, url: url(imagePath(camera, id, laser)), preview: true };
 }
 
 /** What a tile's header says of its detections. */

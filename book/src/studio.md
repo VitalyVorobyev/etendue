@@ -377,6 +377,19 @@ the true stripe, with their RMS. If the dataset has a calibration (`calibration.
 the ground truth), the header adds each camera's reprojection RMS (`cal`). Everything is labelled
 **synthetic render**: the detector's accuracy on renders says nothing of a real camera's images.
 
+**Render this pose…** (desktop app) renders the playhead's pose with Blender, for every camera:
+the target frame, and on a cell with lasers each camera's laser frame with its own laser only,
+then detects in them. It uses the project's photometric document (`photometric*.json`, which
+[`etendue station import`](cli.md#station-import) writes; the one naming the cell's cameras by default) and the
+scene's lights. Exposure and gain of both frames, and each light's power or whether it is on,
+show the document's and the scene's values; a value changed here is marked **override** and
+goes back to the document's with ↺. The live preview's exposure follows the target frame's
+overrides (their ratio to the document). **Quick** renders 32 samples per pixel, **Final** 256
+(a 720 × 540 frame with its laser frame takes about 14 s). The render goes to the project's
+`datasets/_preview/<cell>`, apart from the cell's dataset, and replaces the last one; the wall
+shows it while the playhead is at that pose (**Go to it** returns there). It needs a project
+opened for writing and Blender at the pinned version; a failure is shown under the controls.
+
 ### Generate a dataset
 
 Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell
@@ -551,5 +564,6 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
 - **Check _project_…**, **Motion to a folder**, **Real Dataset & Replay** (persistent dataset
-  import and twinning) and the camera wall's **Rendered** frames are the desktop app's; per-file
+  import and twinning), the camera wall's **Rendered** frames and **Render this pose…** are the
+  desktop app's; per-file
   exports in the File menu work in a browser.

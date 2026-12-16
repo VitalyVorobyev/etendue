@@ -121,7 +121,7 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   await expect(bar.getByTestId("rendered-dataset")).toHaveText("closed_loop_ur5e");
   await expect(bar.getByTestId("rendered-exposure")).toHaveText("exposure 20.0 ms · 0.0775 DN/e⁻ · 8 bit");
   await expect(bar.getByTestId("rendered-lights")).toHaveText("ring 2.50 W · 256 spp");
-  await expect(page.getByTestId("camera-wall-source")).toHaveText("Blender render (synthetic) at the nearest capture");
+  await expect(page.getByTestId("camera-wall-source")).toHaveText("Blender render (synthetic)");
 
   // The playhead starts before the first capture: its frame, labelled with the distance.
   await expect(bar.getByTestId("rendered-capture")).toHaveText(ids[0]!);

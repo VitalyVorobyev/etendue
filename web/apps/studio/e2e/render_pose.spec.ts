@@ -1,0 +1,215 @@
+/**
+ * "Render this pose" (the desktop app): the playhead's pose rendered with the project's
+ * photometric document and the studio's overrides into `datasets/_preview/<cell>`, then shown
+ * on the wall while the playhead stays there. The shell is mocked (`./shell`): the test checks
+ * the request the studio sends and what it shows of the answer; the render itself is
+ * `etendue_cli`'s (`src-tauri/src/photometric.rs` is tested in the shell).
+ */
+
+import { type Page, expect, test } from "@playwright/test";
+
+import { installShell } from "./shell";
+
+const OUTPUT = "/proj/datasets/_preview/cover";
+const DOCUMENT = {
+  sensor: {
+    pixel_pitch_m: 6.9e-6,
+    resolution: [720, 540],
+    well_depth_e: 33000,
+    read_noise_e: 3.1,
+    qe_curve: [[400, 0.5]],
+  },
+  wavelength_nm: 405,
+  exposure: { type: "fixed", exposure_s: 0.02 },
+  bits: 8,
+  gain_dn_per_electron: 0.00776,
+  blur: { cam: {} },
+};
+
+type W = Record<string, unknown>;
+
+/** A project with the ring-grid cell saved as `cover`, a photometric document beside it, reopened. */
+async function openCell(page: Page): Promise<void> {
+  await page.goto("/?example=ringgrid_cover_ur5e");
+  await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "New project…" }).click();
+  await expect(page.getByText("Opened proj")).toBeVisible();
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("menuitem", { name: "Save as a cell of proj…" }).click();
+  await page.getByRole("textbox", { name: "Cell" }).fill("cover");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved as cover")).toBeVisible();
+  await page.evaluate((doc) => {
+    const files = JSON.parse(sessionStorage.getItem("fake-disk") ?? "{}") as Record<string, string>;
+    files["/proj/photometric_cover.json"] = JSON.stringify(doc);
+    sessionStorage.setItem("fake-disk", JSON.stringify(files));
+  }, DOCUMENT);
+  await page.goto("/");
+  await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+}
+
+test("renders the playhead's pose with the document and the overrides, and shows it there", async ({ page }) => {
+  test.slow();
+  await installShell(page);
+  await openCell(page);
+  const wall = page.getByTestId("observations");
+  // No dataset yet: nothing rendered to show.
+  await expect(wall.getByRole("radio", { name: "Rendered" })).toBeDisabled();
+
+  await wall.getByText("Render this pose…", { exact: true }).click();
+  const strip = page.getByTestId("render-pose");
+  await expect(strip.getByRole("combobox", { name: "Photometric document" })).toContainText("photometric_cover.json");
+  await expect(strip.getByTestId("render-pose-doc")).toHaveText("blur of 1 cameras · 8 bit");
+  // The document's values, until one is changed: then it is an override, and the live preview follows.
+  const exposure = strip.getByTestId("setting-exposure");
+  await expect(exposure.getByRole("spinbutton")).toHaveValue("20");
+  await expect(exposure).toContainText("document");
+  await exposure.getByRole("spinbutton").fill("10");
+  await exposure.getByRole("spinbutton").press("Enter");
+  await expect(exposure).toContainText("override");
+  await expect(strip).toContainText("live preview ×0.500");
+  // The light at another power.
+  const power = strip.getByTestId("setting-ring_light power");
+  await expect(power.getByRole("spinbutton")).toHaveValue("4");
+  await power.getByRole("spinbutton").fill("2.5");
+  await power.getByRole("spinbutton").press("Enter");
+  await expect(power).toContainText("override");
+
+  // At the second capture.
+  await page.getByRole("button", { name: "Next marker" }).click();
+  await page.getByRole("button", { name: "Next marker" }).click();
+  await strip.getByTestId("render-pose-start").click();
+  await expect(strip.getByRole("button", { name: "Cancel" })).toBeVisible();
+  const request = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
+  expect(request).toMatchObject({
+    output: OUTPUT,
+    render: true,
+    samples: 32,
+    sensor: null,
+    photometric: { document: "/proj/photometric_cover.json", exposureS: 0.01 },
+  });
+  expect(request!.photometric).not.toHaveProperty("gainDnPerElectron");
+  const steps = (request!.scenario as { steps: { type: string; robot?: string; q?: number[]; id?: string }[] }).steps;
+  expect(steps.map((s) => s.type)).toEqual(["ptp_joints", "capture"]);
+  expect(steps[0]).toMatchObject({ robot: "ur5e" });
+  expect(steps[0]!.q).toHaveLength(6);
+  expect(steps[1]).toMatchObject({ id: "preview" });
+  expect((request!.scene as { lights: { power_w: number }[] }).lights[0]!.power_w).toBe(2.5);
+
+  // The shell's answer: the render of `cam`, its detections.
+  await page.evaluate((output) => {
+    const w = window as unknown as W;
+    w.__datasetIndexes = {
+      [output]: {
+        output,
+        cameras: ["cam"],
+        target: "board",
+        points: 3,
+        views: 1,
+        visible: 3,
+        captures: [
+          { id: "preview", sample: 0, t: 0, worldSe3Target: { rotation: [0, 0, 0, 1], translation: [0, 0, 0] } },
+        ],
+        images: [{ camera: "cam", target: ["preview"], laser: [] }],
+        detector: "calibration-rs (test)",
+        detection: [],
+        stripeMethod: null,
+        photometric: {
+          wavelength_nm: 405,
+          lens_transmission: 1,
+          exposure: { type: "fixed", exposure_s: 0.01 },
+          cameras: [{ camera: "cam", exposure: { exposure_s: 0.01 }, gain_dn_per_electron: 0.00776, bits: 8 }],
+        },
+        render: { samples: 32, lights: [{ id: "ring_light", power_w: 2.5 }] },
+        calibration: [],
+        problems: [],
+      },
+    };
+    w.__captureMarks = {
+      preview: {
+        capture: "preview",
+        views: [
+          {
+            camera: "cam",
+            truth: [
+              { point: 0, pixel: [100, 100] },
+              { point: 1, pixel: [200, 100] },
+              { point: 2, pixel: [300, 100] },
+            ],
+            blocked: 0,
+            detected: [
+              { point: 0, pixel: [100.2, 100] },
+              { point: 1, pixel: [200.2, 100] },
+            ],
+            status: "ok",
+            reason: null,
+            check: { matched: 2, mislabelled: 0, unmatched: 0, rms_px: 0.2, max_px: 0.2 },
+            stripeTruth: [],
+            stripe: [],
+            stripeCheck: null,
+          },
+        ],
+      },
+    };
+    (w.__finishRun as () => void)();
+  }, OUTPUT);
+
+  await expect(strip.getByTestId("render-pose-status")).toHaveText("The wall shows this pose's render.");
+  await expect(wall.getByRole("radio", { name: "Rendered" })).toBeChecked();
+  const bar = page.getByTestId("rendered-bar");
+  await expect(bar.getByTestId("rendered-dataset")).toContainText("this pose (cover");
+  await expect(bar.getByTestId("rendered-exposure")).toHaveText("exposure 10.0 ms · 0.00776 DN/e⁻ · 8 bit");
+  await expect(bar.getByTestId("rendered-lights")).toHaveText("ring_light 2.50 W · 32 spp");
+  await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute("data-capture", "preview");
+  await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute(
+    "src",
+    new RegExp(`^${OUTPUT}/images/cam/preview\\.png\\?run=`),
+  );
+  await expect(page.getByTestId("detection-counts-cam")).toHaveText("2/3 · 0.20 px");
+
+  // Elsewhere on the timeline it is not this pose's: the wall says so, and goes back on request.
+  await page.getByRole("button", { name: "Next marker" }).click();
+  await expect(page.getByTestId("no-frame-cam")).toContainText("the playhead is not at the rendered pose");
+  await expect(strip.getByTestId("render-pose-status")).toContainText("The render is of another sample.");
+  await strip.getByRole("button", { name: "Go to it" }).click();
+  await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute("data-capture", "preview");
+});
+
+test("a light turned off leaves the render's scene, and a failed render says why", async ({ page }) => {
+  test.slow();
+  await installShell(page);
+  await openCell(page);
+  await page.getByTestId("observations").getByText("Render this pose…", { exact: true }).click();
+  const strip = page.getByTestId("render-pose");
+  await strip.getByTestId("light-ring_light").getByRole("switch").click();
+  await expect(strip.getByTestId("light-ring_light")).toContainText("override: off");
+  await strip.getByRole("radio", { name: /^Final/ }).click();
+  await strip.getByTestId("render-pose-start").click();
+  const request = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
+  expect((request!.scene as { lights: unknown[] }).lights).toEqual([]);
+  expect(request).toMatchObject({ samples: 256 });
+  await page.evaluate(() => {
+    const w = window as unknown as W;
+    w.__runOutcome = { kind: "failed", message: "Blender 4.2.0 found; etendue.toml pins 5.2" };
+    (w.__finishRun as () => void)();
+  });
+  await expect(strip.getByTestId("render-pose-failure")).toHaveText("Blender 4.2.0 found; etendue.toml pins 5.2");
+});
+
+test("in a browser, rendering a pose is the desktop app's", async ({ page }) => {
+  await page.goto("/?example=ringgrid_cover_ur5e");
+  await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+  const chip = page.getByTestId("observations").getByText("Render this pose…", { exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click({ force: true });
+  await expect(page.getByTestId("render-pose")).toHaveCount(0);
+});
