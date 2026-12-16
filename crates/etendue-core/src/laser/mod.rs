@@ -25,7 +25,10 @@
 //!    plane intersected with a [`TargetEntity`](crate::scene::TargetEntity) (a rectangle, a
 //!    cylinder or a mesh), clipped to the fan extent and the target, and sampled into a 3D
 //!    polyline with a per-sample width.
+//! 4. [`cover`] — a line on a target under a clear cover: the fan's rays refracted to the
+//!    pattern, and where their light entered the cover.
 
+pub mod cover;
 pub mod intersect;
 pub mod plane;
 pub mod width;

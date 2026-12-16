@@ -146,6 +146,7 @@ pub fn blur(
             thickness_m: c.thickness_m(),
             refractive_index: c.refractive_index(),
             finish: CoverFinish::Clear,
+            laser_scatter: None,
         });
         notes.push(format!(
             "the calibration models a {:.2} mm cover of index {}: the cell's surface carries it \

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A laser line under a clear cover scatters on the pattern.** A cover says where a laser line
+  scatters (`laser_scatter`: `pattern` or `cover_top`); left out, a `clear` cover passes the line
+  to the pattern and an `anti_glare` one scatters it on top. On the pattern, the laser's rays
+  refract into the cover from the fan's apex, scatter on the ink layer, and are seen through the
+  cover: `etendue gt` puts the stripe's points on the pattern and their pixels where the
+  refracted rays leave the glass (`gt.json` version 6: `target.laser_scatter`, each laser's
+  `camera_apexes`), `etendue render` draws the line with the brightness of the ink or paper
+  under it, with an anti-glare top's own lobe beside it, and the studio's stripe overlay follows.
+  `etendue calibrate` still tells calibration-rs 1.4.0 `cover_top`, its only laser scatter, and
+  says what that costs: the laser planes come out short of the light
+  (`docs/measurements/laser_under_cover.md`). **A scene with a clear cover and a laser changes:**
+  state `"laser_scatter": "cover_top"` to keep the earlier model.
 - **A glare check: where each camera sees the light mirrored in the target's cover.** The pupil
   mirrored in the cover's plane maps the pattern a camera sees onto the light's plane; its
   footprint there, against the emitting area, gives three tiers per camera and capture: a dark

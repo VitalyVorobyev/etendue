@@ -199,6 +199,7 @@ mod tests {
                 thickness_m: 0.0016,
                 refractive_index: 1.5,
                 finish: CoverFinish::Clear,
+                laser_scatter: None,
             }),
         }
     }

@@ -202,6 +202,7 @@ pub fn twin(
             geometry: None,
             // A real calibration's cover is not carried into its twin yet.
             cover: None,
+            laser_scatter: None,
             points,
         },
         lasers,

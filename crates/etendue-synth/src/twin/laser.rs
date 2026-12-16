@@ -40,6 +40,7 @@ pub(super) fn lasers(cameras: &[TwinCamera]) -> Vec<GtLaser> {
                     .iter()
                     .map(|o| plane.moved(&o.id, &(o.cam_se3_rig * rig_se3_cam)))
                     .collect(),
+                camera_apexes: Vec::new(),
             })
         })
         .collect()

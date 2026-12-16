@@ -1,5 +1,14 @@
 # Lasers over a covered target: the closed loop on exact observations
 
+> **Note of 2026-12-16 (later the same day).** This is the record of the top-face model, which
+> etendue now calls `laser_scatter = cover_top` and applies by default to an anti-glare cover:
+> the cells below have one, so the record stands for them. A study of real laser frames then
+> showed that a **clear** cover does not scatter the line on its top face: the line scatters on
+> the ink layer under it. etendue models that since
+> [laser_ink_layer_scatter.md](laser_ink_layer_scatter.md), which replaces the first item of
+> "What is assumed" below. The tests moved: the ground truth's are in
+> `cargo test -p etendue-synth --test laser_cover`.
+
 A laser line on a covered target is modelled as scattering on the cover's top face
 (calibration-rs's `laser_scatter = "cover_top"`): `etendue gt` cuts the stripe on the plane the
 cover's thickness above the pattern and projects its points directly, and `etendue calibrate`

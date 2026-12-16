@@ -31,7 +31,6 @@ use etendue_scene::{
 };
 use nalgebra::{Isometry3, Point3};
 use serde_json::json;
-use vision_calibration_core::TargetCover;
 use vision_calibration_dataset::{DatasetSpec, ProblemKind};
 
 pub use document::*;
@@ -40,6 +39,7 @@ use frames::{Anchor, Poses, anchor, mounted_on};
 
 use crate::gt::{BoardPoint, VisibilitySpec, project_points, seen_through};
 use crate::laser::{StripeSurface, beam_widths, plane_in, stripe};
+use crate::laser_cover::LaserCover;
 use crate::occlusion::Occluders;
 use crate::ringgrid::TargetPrints;
 use crate::{Error, PixelCentre, Result};
@@ -162,10 +162,12 @@ pub struct RecordedRobot {
 /// projection of where its refracted ray leaves the cover ([`crate::gt::seen_through`]), and
 /// occluders test that ray in air.
 ///
-/// A laser line on a covered target scatters on the cover's top face (calibration-rs's
-/// `cover_top`): its stripe is the fan's intersection with the plane the cover's thickness above
-/// the pattern, its points carry that height in the target frame, and the cameras see them
-/// directly, unrefracted.
+/// A laser line on a covered target scatters where the cover says ([`crate::laser_cover`],
+/// [`GtTarget::laser_scatter`]). On the pattern (a clear cover): each ray of the fan refracts
+/// entering the cover, the stripe's points are on `z = 0`, and a camera sees them through the
+/// cover as it sees the pattern's features. On the cover's top face (an anti-glare one): the
+/// stripe is the fan's intersection with the plane the cover's thickness above the pattern, its
+/// points carry that height in the target frame, and the cameras see them directly.
 pub fn emit(
     scene: &SceneSpec,
     baked: &BakedScenario,
@@ -391,11 +393,21 @@ pub fn emit_with(
                         ))
                     })
                     .collect::<Result<Vec<_>>>()?;
+                let camera_apexes = scene
+                    .cameras
+                    .iter()
+                    .map(|c| {
+                        let apex = poses.at(&c.id, first)?.inverse()
+                            * Point3::from(world_se3_laser.translation.vector);
+                        Ok([apex.x, apex.y, apex.z])
+                    })
+                    .collect::<Result<Vec<_>>>()?;
                 Ok(GtLaser {
                     id: l.id.clone(),
                     camera: if per_camera { l.camera.clone() } else { None },
                     rig_plane: plane_in(r, &(poses.at(r, first)?.inverse() * world_se3_laser)),
                     camera_planes,
+                    camera_apexes,
                 })
             })
             .collect::<Result<Vec<_>>>()?,
@@ -407,16 +419,14 @@ pub fn emit_with(
         .iter()
         .map(|c| c.params.build())
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    let cover = cover_of(target)?;
+    let laser_cover = LaserCover::of(target)?;
+    let cover = laser_cover.map(|c| c.cover);
     if cover.is_some() && points.iter().any(|p| p.xyz().z != 0.0) {
         return bad(format!(
             "target `{}`: a cover needs a planar target",
             target.id
         ));
     }
-    // A laser line on a covered target scatters on the cover's top face, this far above the
-    // pattern along the target's +Z.
-    let cover_top_m = cover.map_or(0.0, |c| c.thickness_m());
     let image = |camera: &str, capture: &str| format!("images/{camera}/{capture}.png");
     let laser_image = |camera: &str, capture: &str| format!("images/{camera}/{capture}_laser.png");
     let mut gt_captures = Vec::with_capacity(captures.len());
@@ -430,37 +440,48 @@ pub fn emit_with(
         let world_se3_target = poses.at(&target.id, k)?;
         let posed = occluders.posed(|_, frame| poses.at(frame, k))?;
         let laser_stripes = match extent {
-            Some(extent) => {
-                let world_se3_top =
-                    world_se3_target * Isometry3::translation(0.0, 0.0, cover_top_m);
-                lasers_on_rig
-                    .iter()
-                    .map(|l| {
-                        let world_se3_laser = poses.at(&l.id, k)?;
-                        // The stripe on the scattering plane, then its points in the target's
-                        // frame: the cameras see them there directly, without refraction.
-                        let mut points = stripe(
-                            l,
-                            &world_se3_laser,
-                            &world_se3_top,
-                            extent,
-                            options.laser_spacing_m,
-                        )?;
-                        let width_m = beam_widths(l, &world_se3_laser, &world_se3_top, &points)?;
-                        if cover_top_m != 0.0 {
-                            for p in &mut points {
-                                let at = p.xyz();
-                                p.xyz_m = Some([at.x, at.y, at.z + cover_top_m]);
-                            }
+            Some(extent) => lasers_on_rig
+                .iter()
+                .map(|l| {
+                    let world_se3_laser = poses.at(&l.id, k)?;
+                    let (points, width_m) = match &laser_cover {
+                        // Where the line scatters: the cover's top face, or the pattern.
+                        Some(c) => {
+                            let StripeSurface::Plane(extent_m) = extent else {
+                                return Err(Error::InvalidInput(format!(
+                                    "target `{}`: a cover needs a planar target",
+                                    target.id
+                                )));
+                            };
+                            let s = c.stripe(
+                                l,
+                                &world_se3_laser,
+                                &world_se3_target,
+                                extent_m,
+                                options.laser_spacing_m,
+                            )?;
+                            (s.points, s.width_m)
                         }
-                        Ok(GtStripe {
-                            laser: l.id.clone(),
-                            width_m,
-                            points,
-                        })
+                        None => {
+                            let points = stripe(
+                                l,
+                                &world_se3_laser,
+                                &world_se3_target,
+                                extent,
+                                options.laser_spacing_m,
+                            )?;
+                            let width_m =
+                                beam_widths(l, &world_se3_laser, &world_se3_target, &points)?;
+                            (points, width_m)
+                        }
+                    };
+                    Ok(GtStripe {
+                        laser: l.id.clone(),
+                        width_m,
+                        points,
                     })
-                    .collect::<Result<Vec<_>>>()?
-            }
+                })
+                .collect::<Result<Vec<_>>>()?,
             None => Vec::new(),
         };
         let views = scene
@@ -484,22 +505,25 @@ pub fn emit_with(
                     posed.mark(&mut seen, points, &world_se3_target, eyes);
                     seen
                 };
+                let eye_in_target = world_se3_target.inverse() * eye;
                 let laser_points = imaged_by(&c.id)
                     .into_iter()
                     .map(|i| {
                         let apex = poses.at(&lasers_on_rig[i].id, k)?.translation.vector;
+                        // A line under a cover is seen where its light leaves the glass.
+                        let seen = match &laser_cover {
+                            Some(c) => c.seen(&eye_in_target, &laser_stripes[i].points)?,
+                            None => laser_stripes[i].points.clone(),
+                        };
                         Ok(GtStripeView {
                             laser: laser_stripes[i].laser.clone(),
-                            points: project(&laser_stripes[i].points, &[eye, Point3::from(apex)]),
+                            points: project(&seen, &[eye, Point3::from(apex)]),
                         })
                     })
                     .collect::<Result<Vec<_>>>()?;
                 // Under a cover, each pattern point is seen where its ray leaves the glass.
                 let points = match &cover {
-                    Some(cover) => {
-                        let eye_in_target = world_se3_target.inverse() * eye;
-                        project(&seen_through(cover, &eye_in_target, points)?, &[eye])
-                    }
+                    Some(cover) => project(&seen_through(cover, &eye_in_target, points)?, &[eye]),
                     None => project(points, &[eye]),
                 };
                 Ok(GtView {
@@ -608,20 +632,13 @@ pub fn emit_with(
                 id: target.id.clone(),
                 geometry: Some(target.geometry.clone()),
                 cover,
+                laser_scatter: laser_cover
+                    .filter(|_| !lasers_on_rig.is_empty())
+                    .map(|c| c.scatter),
                 points: points.to_vec(),
             },
             lasers,
             captures: gt_captures,
         },
     })
-}
-
-/// The cover of `target`'s surface as calibration-rs models it, if it has one.
-fn cover_of(target: &etendue_scene::TargetSpec) -> Result<Option<TargetCover>> {
-    let Some(c) = target.surface.as_ref().and_then(|s| s.cover.as_ref()) else {
-        return Ok(None);
-    };
-    TargetCover::new(c.thickness_m, c.refractive_index)
-        .map(Some)
-        .map_err(|e| Error::InvalidInput(format!("target `{}`: cover: {e}", target.id)))
 }

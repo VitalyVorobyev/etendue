@@ -39,6 +39,7 @@ fn covered(name: &str) -> SceneSpec {
             thickness_m: THICKNESS_M,
             refractive_index: 1.5,
             finish: CoverFinish::AntiGlare { lobe_fwhm_rad: 0.2 },
+            laser_scatter: None,
         }),
     });
     scene

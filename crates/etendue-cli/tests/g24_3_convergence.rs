@@ -96,6 +96,7 @@ fn surface(finish: Option<CoverFinish>) -> SurfaceSpec {
             thickness_m: COVER.0,
             refractive_index: COVER.1,
             finish,
+            laser_scatter: None,
         }),
     }
 }

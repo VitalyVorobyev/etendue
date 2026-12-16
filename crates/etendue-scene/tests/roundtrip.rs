@@ -202,6 +202,7 @@ fn surface() -> impl Strategy<Value = SurfaceSpec> {
                 finish: lobe.map_or(CoverFinish::Clear, |lobe_fwhm_rad| CoverFinish::AntiGlare {
                     lobe_fwhm_rad,
                 }),
+                laser_scatter: None,
             }),
         })
 }

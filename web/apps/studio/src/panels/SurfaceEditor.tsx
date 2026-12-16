@@ -270,6 +270,31 @@ export function SurfaceFields({
               }
             />
           )}
+          <Row
+            label="laser line"
+            title="Where a laser line scatters: on the pattern under a clear cover, on the top of an anti-glare one, unless stated"
+          >
+            <Select
+              aria-label="Laser line scatters on"
+              value={cover.laser_scatter ?? "auto"}
+              disabled={disabled}
+              options={[
+                {
+                  value: "auto",
+                  label: cover.finish.type === "clear" ? "By finish (pattern)" : "By finish (cover top)",
+                },
+                { value: "pattern", label: "On the pattern" },
+                { value: "cover_top", label: "On the cover's top" },
+              ]}
+              onValueChange={(scatter) => {
+                const next = { ...cover };
+                if (scatter === "pattern" || scatter === "cover_top") next.laser_scatter = scatter;
+                else if (scatter === "auto") delete next.laser_scatter;
+                else return;
+                setCover(next, "laser line scatter");
+              }}
+            />
+          </Row>
         </div>
       )}
     </div>

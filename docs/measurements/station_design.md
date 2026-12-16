@@ -202,10 +202,12 @@ Over the range one camera's plane is off by 0.29° and its triangulated points b
 
 - **The laser's power is not known.** At the 2 mW the scenes had, the stripe was 1 to 6 DN: not
   detectable. 40 mW puts its peak where the real frames have it, and is what these renders use.
-- **Conditional on the scatter model.** etendue scatters the stripe on the cover's top face. The
-  study of the real laser frames finds it scatters at the ink layer under the clear cover. The
-  plane errors below are therefore of a self-consistent simulation, not a prediction for the
-  real reader; the laser model was not changed here.
+- **Conditional on the scatter model.** These renders scatter the stripe on the cover's top face
+  (what is now `laser_scatter = cover_top`). The study of the real laser frames finds it
+  scatters at the ink layer under the clear cover. The plane errors below are therefore of a
+  self-consistent simulation, not a prediction for the real reader. The ink-layer model came
+  after this record ([laser_under_cover.md](laser_under_cover.md)), which has the same cell's
+  laser frames under it.
 
 ## The three-camera rig
 

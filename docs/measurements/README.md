@@ -43,7 +43,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g9_2_solver.md](g9_2_solver.md) | G9.2–G9.3 Scheimpflug solver | historical (removed in P19f) |
 | | [g10_head_kernel.md](g10_head_kernel.md), [g11_rigs.md](g11_rigs.md), [scheimpflug_observability.md](scheimpflug_observability.md) | G10.1–G10.3, G11.1–G11.3 | current (re-run in p25a_rerun) |
 | | [g22b_radiometry.md](g22b_radiometry.md) | G22b stripe radiometry and SNR | current |
-| | [laser_under_cover.md](laser_under_cover.md) | a laser line on a covered target (the cover's top face): ground truth and `etendue calibrate --cover-model` on exact observations | characterisation, no gate of its own: a rig and its laser close (G5.3's limits); a single head's plane closes, its hand-eye does not (0.71 mm: calibration-rs's single-camera hand-eye models no cover) |
+| | [laser_under_cover.md](laser_under_cover.md) | a laser line on the top face of a covered target (`laser_scatter = cover_top`, an anti-glare top): ground truth and `etendue calibrate --cover-model` on exact observations | characterisation, no gate of its own: a rig and its laser close (G5.3's limits); a single head's plane closes, its hand-eye does not (0.71 mm: calibration-rs's single-camera hand-eye models no cover). Current for `cover_top`; for a clear cover see the next row |
+| | [laser_ink_layer_scatter.md](laser_ink_layer_scatter.md) | a laser line under a clear cover, scattered on the ink layer (`laser_scatter = pattern`): the stripe against Snell's law in closed form, the laser plane each wrong assumption gives (true poses, and `etendue calibrate` on calibration-rs 1.4.0, which has only `cover_top`), the render's stripe against the pattern, and the real study's aggregates | characterisation, no gate of its own: closed form within 1e-12 m; read on the top face, a plane is −98 µm off on the example rig and −218 µm (0.085°) at a real six-camera rig's poses, against about −235 µm (0.087°) on the real frames; with no cover +160 µm against +163 µm; `etendue calibrate` on such a dataset fails G5.3 by that bias, with a note |
 | | [g27_station_rigs.md](g27_station_rigs.md) | G27.1 (P27 step 1): a rig's laser assembly, stripes against the image rows and the polygon of the planes, on the nominal inspection rings (`ring6_laser`, the long-range `ring6_laser_long`) and on a real rig's component (`etendue real station`) | pass on both nominal rings (CI); a real six-camera rig: stripes within 0.43° (pass), polygon sides within 3 % at 80 mm and 29 % at 190 mm (reported: over the nominal 1 %) |
 | | [g27_2_soft_table.md](g27_2_soft_table.md) | G27.2 (P27 step 3): the irradiance of a light table with soft edges (`LightShape::Annulus::edge_taper`, raised-cosine ramps), rendered against its analytic integral, G24.1's set-up and tolerance | pass (worst 0.047 %, gate 2 %) |
 | | [station_design.md](station_design.md) | P27 step 3: the calibration station rendered for three sensors under one static light table (the two real rigs and the nominal long-range ring, each in its own working range): detection and calibration against the truth, levels against calib-light's predictions, soft against hard edges, clear against anti-glare, the target sweep, the twin check (on synthetic renders) | reported: one station serves all three; whole markers found 96 % / 86 % / 97 %; levels within 2 to 6 % of the predictions (medians) |
@@ -129,6 +130,12 @@ etendue render examples/closed_loop_ur5e/{scene,scenario}.json -o target/gt --su
   --sensor examples/closed_loop_ur5e/sensor_linear.json
 etendue detect target/gt [--corners saddle_point|radon_locator|radon|chess]   # one_detection_path.md: before/after
 uv run --locked --project tools/closed-loop tools/closed-loop/closed_loop.py target/gt --features target/gt/features.json
+# A laser line on a covered target: on its top face (laser_under_cover.md), on the ink layer (laser_ink_layer_scatter.md); CI runs them
+cargo test -p etendue-cli --test calibrate_cover -- --nocapture
+cargo test -p etendue-synth --test laser_cover
+cargo test -p etendue-cli --test laser_scatter -- --nocapture
+# the same plane study of a dataset on disk (gt.json; the detector's stripes when laser_features.json is there)
+ETENDUE_LASER_SCATTER_DATASET=DIR cargo test -p etendue-cli --test laser_scatter -- --ignored --nocapture
 cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocapture   # G18
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 

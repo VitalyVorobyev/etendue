@@ -167,7 +167,8 @@ A scene without annular lights or target surfaces renders exactly as before.
   glass–pattern interface. A cover needs a planar target. The slab spans the target's paper,
   which reaches at least three cover thicknesses past the pattern's ink (a frame of paper is
   added where it does not), so oblique rays under an edge marker do not leave through the slab's
-  sides. A laser line on a covered target is taken to scatter on the cover's top face (below).
+  sides. A laser line on a covered target scatters on the pattern under a clear cover, and on
+  the top face of an anti-glare one (below).
 - **Paper and ink heights.** Measured ink (a ring grid's rings) lies exactly on the target's
   plane, where its ground-truth points are, and the paper under it lies 1 µm below. Either
   offset moves an edge seen at an angle: ink drawn 10 µm above its points, or paper 10 µm below
@@ -290,15 +291,37 @@ depth, normal and albedo:
 - a Gaussian beam profile across the fan, as wide as the beam is where it hits;
 - shadows, from depth views rendered at the laser.
 
-**On a covered target** the line scatters on the cover's top face, not on the pattern: the
-ground truth cuts the stripe on the plane the cover's thickness above the pattern, the cameras
-see it there without refraction, and `etendue calibrate` tells calibration-rs the same
-(`laser_scatter = "cover_top"`). The glass has no diffuse colour, so the compositor gives its top
-face one: the cover's Fresnel reflectance at normal incidence, `((n − 1)/(n + 1))²` (0.04 at
-`n = 1.5`), treated as Lambertian. That sets the stripe's brightness against the dimmed scene,
-not its position or width. It is the model of a matte or anti-glare top; a polished (`clear`)
-cover is drawn the same way, although it would show the line mostly on the pattern beneath,
-which is not modelled.
+**On a covered target** the cover says where the line scatters (`laser_scatter` of the
+surface's `cover`; left out, the finish decides):
+
+- **`pattern`**, the default of a `clear` cover (an e-paper reader's front glass). The laser's
+  rays refract entering the cover and scatter on the pattern under it, and each camera sees the
+  line through the glass, refracted again, as it sees the pattern's own features. The ground
+  truth's stripe points are on the pattern (`z = 0`), and their pixels are where each point's
+  ray leaves the cover. A fan is not a plane inside the glass (a ray along the line refracts
+  more steeply than one across it), so the rays start at the laser's apex. In the render the
+  line's brightness follows the pattern under it: the compositor refracts each pixel's ray to
+  the pattern, reads ink or paper there, and lights it with the beam's irradiance where that
+  light entered the cover, less the Fresnel loss on the way in and out and the factor `1/n²` of
+  radiance leaving glass. The top face adds its own reflection at the unrefracted position: the
+  GGX lobe of an `anti_glare` finish, and nothing for a polished `clear` one away from the
+  mirror direction (the surface model has no residual scatter of polished glass, so the faint
+  top-face return real covers show is not drawn).
+- **`cover_top`**, the default of an `anti_glare` cover (a matte top). The ground truth cuts the
+  stripe on the plane the cover's thickness above the pattern, and the cameras see it there
+  without refraction. The glass has no diffuse colour, so the compositor gives its top face
+  one: the cover's Fresnel reflectance at normal incidence, `((n − 1)/(n + 1))²` (0.04 at
+  `n = 1.5`), treated as Lambertian. That sets the stripe's brightness against the dimmed
+  scene, not its position or width.
+
+Not drawn in either: the light the top face sends back down inside the glass, which lands
+millimetres from the line as a faint halo, and the beam's mirror image in the cover.
+
+The two differ by a fraction of the cover's thickness on the target, a pixel or more: under a
+1.55 mm cover, a calibration that reads a pattern-scattered line on the top face puts the laser
+plane about 0.1 to 0.25 mm short of the light, seen from the camera. calibration-rs 1.4.0 has
+only the top-face model, so `etendue calibrate` on a `pattern` dataset says so and shows that
+bias ([`--cover-model`](cli.md#calibrate)).
 
 The power is as the camera responds to it: it counts the same in every colour channel. The stripe
 is as sharp as the pinhole render (no defocus) and has no speckle.

@@ -256,6 +256,7 @@ mod tests {
                 thickness_m: 0.00155,
                 refractive_index: 1.52,
                 finish: CoverFinish::Clear,
+                laser_scatter: None,
             }),
         };
         assert_eq!(
