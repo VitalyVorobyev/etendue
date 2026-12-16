@@ -11,8 +11,8 @@ Three sensors share the station, each judged inside its own working range:
 
 | Sensor | What it is | Working range (from the pupils' plane) |
 |---|---|---|
-| three-camera rig | a real rig as calibrated (`etendue real station`), 494×433 px, 4.8 mm lenses | none stated; rendered from 100 to 300 mm (its real captures span 155 to 198 mm) |
-| six-camera, six-laser sensor | a real rig as calibrated, 720×540 px, 7.5 mm lenses on tilted sensors | **75 to 175 mm** (owner's statement; its real captures span 80 to 194 mm) |
+| three-camera rig | a real rig as calibrated (`etendue real station`), 494×433 px, 5 mm class lenses | none stated; rendered from 100 to 300 mm (its real captures span 155 to 198 mm) |
+| six-camera, six-laser sensor | a real rig as calibrated, 720×540 px, 8 mm class lenses on tilted sensors | **75 to 175 mm** (owner's statement; its real captures span 80 to 194 mm) |
 | long-range ring | `ring6_laser_long`, a **nominal design, invented** for this check ([G27.1](g27_station_rigs.md)): the same architecture, 12 mm f/8 | 175 to 275 mm, best at 250 mm |
 
 **Assumption, stated because the ranges depend on it:** the ranges are from the sensor's
