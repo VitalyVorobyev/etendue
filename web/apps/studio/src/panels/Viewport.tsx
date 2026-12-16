@@ -1,11 +1,10 @@
-import type { CameraSpec, Candidate, EtendueScene, Iso3Schema, MotionReport } from "@etendue/wasm";
+import type { CameraSpec, Candidate, EtendueScene, Iso3Schema, MotionReport, SceneSpec } from "@etendue/wasm";
 import { type FrameTreeRuntime, type LightShapeLike, imageBorderPixels } from "@vitavision/three";
 import {
   AtFrame,
   CameraFrustum,
   FrameAxes,
   FrameTree,
-  LaserFan,
   LightGizmo,
   Robot,
   SceneCanvas,
@@ -15,6 +14,13 @@ import {
 import { SegmentedControl, ToggleChip } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
+
+import { meterWhite } from "../lighting/exposure";
+import { ExposureControl, LightingModeControl } from "../lighting/LightingControls";
+import { targetOptics } from "../lighting/material";
+import { PhysicalLight, UniformAmbient, ViewerFill } from "../lighting/PhysicalLights";
+import { type LightingMode, exposureOf, lighting, useLighting } from "../lighting/store";
+import { previews } from "../preview/sharedPreviews";
 
 import type { LoadedRobot } from "../io/load";
 import type { Baked } from "../kernel/etendue";
@@ -26,16 +32,58 @@ import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { IlluminationStation } from "../scene/IlluminationStation";
+import { LaserSheet, type SheetTarget } from "../scene/LaserSheet";
 import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
-import { studioCanvasProps, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
+import { isSoftwareWebGL, studioCanvasProps, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
 import { countRender } from "../state/renders";
 
 /** Per kernel session: each camera's border rays and the model they were computed for. */
 const rayCache = new WeakMap<EtendueScene, Map<string, { key: string; rays: Float64Array }>>();
 
-export type ViewportStyle = "studio" | "schematic";
+/** The canvas of the physical style: a dark room, the cell's light only, its exposure. */
+function physicalCanvasProps(exposure: number) {
+  return {
+    lighting: "none",
+    shadows: false,
+    environment: "none",
+    background: "rgb(14, 15, 17)",
+    toneMapping: "neutral",
+    exposure,
+    grid: 0,
+  } as const;
+}
+
+/** The planar targets a laser sheet stops on and draws its stripe on. */
+function sheetTargets(scene: SceneSpec, session: EtendueScene): SheetTarget[] {
+  return (scene.targets ?? []).flatMap((t) => {
+    if (t.geometry.type === "printed" && t.geometry.target.kind === "puzzlepole") return [];
+    let extent: [number, number] | undefined;
+    try {
+      extent = session.targetExtent(t.id);
+    } catch {
+      return [];
+    }
+    return extent ? [{ id: t.id, half: [extent[0] / 2, extent[1] / 2], white: targetOptics(t.surface).white }] : [];
+  });
+}
+
+/** The table a laser sheet stops on: the plane of the lowest robot base, if the cell has a robot. */
+function tablePlane(scene: SceneSpec): number | null {
+  const robots = (scene.robots ?? []).filter((r) => r.parent === "world");
+  return robots.length > 0 ? Math.min(...robots.map((r) => r.parent_se3_self.translation[2])) : null;
+}
+
+/** Meter the cell's light on its targets (`lighting/exposure.ts`) for the shared exposure. */
+function useMeter(current: Baked) {
+  const { scene } = current.loaded;
+  const metered = useMemo(
+    () => meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked),
+    [scene, current.baked],
+  );
+  useEffect(() => lighting.set({ metered }), [metered]);
+}
 
 /**
  * Border rays of every camera, from the kernel's back-projection (distortion included). A
@@ -105,6 +153,7 @@ function PoseOverrides({
       showOverrides(runtime, combined, bodies);
       // Sensor images draw on their own schedule: wake them.
       invalidateScene(runtime);
+      previews.invalidateAll();
     };
     apply();
     return jogStore ? jogStore.subscribe(apply) : undefined;
@@ -184,6 +233,8 @@ const SceneEntities = memo(function SceneEntities({
   selected,
   onSelect,
   studioStyle,
+  mode,
+  laserFrame,
   showFrustums,
   showFrames,
   candidates,
@@ -194,6 +245,9 @@ const SceneEntities = memo(function SceneEntities({
   selected: string | null;
   onSelect: (id: string | null) => void;
   studioStyle: boolean;
+  mode: LightingMode;
+  /** Whether the lasers draw their stripes (a laser frame). */
+  laserFrame: boolean;
   showFrustums: boolean;
   showFrames: boolean;
   candidates: readonly Candidate[] | null | undefined;
@@ -202,6 +256,10 @@ const SceneEntities = memo(function SceneEntities({
   const { loaded, session, baked } = current;
   const { scene } = loaded;
   const selectedFrame = selected !== null && baked.frames.includes(selected) ? selected : null;
+  const targets = useMemo(() => sheetTargets(scene, session), [scene, session]);
+  const table = useMemo(() => tablePlane(scene), [scene]);
+  const physical = mode === "physical";
+  const software = useMemo(() => isSoftwareWebGL(), []);
   return (
     <>
       {loaded.robots.map((r) => (
@@ -241,9 +299,11 @@ const SceneEntities = memo(function SceneEntities({
       {(scene.lasers ?? []).map((l) => (
         <AtFrame key={l.id} name={l.id}>
           {studioStyle && <LaserHousing laser={l} active={selected === l.id} onSelect={() => onSelect(l.id)} />}
-          <LaserFan
-            halfAngle={l.fan_half_angle}
-            length={l.fan_length}
+          <LaserSheet
+            laser={l}
+            targets={targets}
+            tableZ={table}
+            stripe={laserFrame}
             active={selected === l.id}
             onSelect={() => onSelect(l.id)}
           />
@@ -251,8 +311,14 @@ const SceneEntities = memo(function SceneEntities({
       ))}
       {(scene.lights ?? []).map((l) => (
         <AtFrame key={l.id} name={l.id}>
+          {physical && <PhysicalLight light={l} software={software} />}
           {studioStyle && (l.shape.type === "annulus" || l.shape.type === "indirect_annular") ? (
-            <IlluminationStation light={l} active={selected === l.id} onSelect={() => onSelect(l.id)} />
+            <IlluminationStation
+              light={l}
+              active={selected === l.id}
+              onSelect={() => onSelect(l.id)}
+              physical={physical}
+            />
           ) : l.shape.type === "annulus" || l.shape.type === "indirect_annular" ? (
             <AnnulusGizmo
               inner={l.shape.inner_radius_m}
@@ -326,30 +392,31 @@ export function Viewport({
 }) {
   countRender("Viewport");
   const [options, setOptions] = useState<GizmoOptions>({ mode: "translate", space: "local", snap: false });
-  const [viewStyle, setViewStyle] = useState<ViewportStyle>("studio");
+  const lightingState = useLighting();
   const [showFrustums, setShowFrustums] = useState(true);
   const [showFrames, setShowFrames] = useState(false);
 
   const { loaded, session, baked } = current;
   const { scene } = loaded;
   const rays = useBorderRays(session, scene.cameras ?? NO_CAMERAS);
-  const studioStyle = bare || viewStyle === "studio";
-  const canvasProps = useMemo(() => (studioStyle ? studioCanvasProps() : {}), [studioStyle]);
+  useMeter(current);
+  // A bare view (presentation and video capture) is always lit for pictures.
+  const mode: LightingMode = bare && lightingState.mode === "schematic" ? "presentation" : lightingState.mode;
+  const studioStyle = mode !== "schematic";
+  const exposure = exposureOf(lightingState);
+  const canvasProps = useMemo(
+    () => (mode === "physical" ? physicalCanvasProps(exposure) : mode === "presentation" ? studioCanvasProps() : {}),
+    [mode, exposure],
+  );
+  const hasLights = (scene.lights ?? []).some((l) => l.power_w > 0);
+  const hasLasers = (scene.lasers ?? []).length > 0;
 
   return (
     <div className="relative h-full w-full">
       {!bare && gizmo && poses && <GizmoBar options={options} onChange={setOptions} />}
       {!bare && (
         <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-panel border border-line bg-surface/90 p-1 shadow-sm">
-          <SegmentedControl
-            aria-label="Viewport style"
-            value={viewStyle}
-            options={[
-              { value: "studio", label: "Studio" },
-              { value: "schematic", label: "Schematic" },
-            ]}
-            onValueChange={(v) => (v === "studio" || v === "schematic") && setViewStyle(v)}
-          />
+          <LightingModeControl />
           <ToggleChip checked={showFrustums} onCheckedChange={setShowFrustums} title="Show camera optical frustums">
             Frustums
           </ToggleChip>
@@ -362,6 +429,11 @@ export function Viewport({
           </ToggleChip>
         </div>
       )}
+      {!bare && mode === "physical" && (
+        <div className="absolute top-12 right-2 z-10 rounded-panel border border-line bg-surface/90 p-1 shadow-sm">
+          <ExposureControl hasLights={hasLights} />
+        </div>
+      )}
       <SceneCanvas
         className="h-full w-full"
         onPointerMissed={() => onSelect(null)}
@@ -370,7 +442,9 @@ export function Viewport({
         {...(target ? { target } : {})}
         {...canvasProps}
       >
-        {studioStyle && <WorkcellEnvironment scene={scene} />}
+        {mode === "presentation" && <WorkcellEnvironment scene={scene} />}
+        {mode === "physical" && <ViewerFill exposure={exposure} />}
+        {mode === "physical" && !hasLights && <UniformAmbient />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
           <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />
           <SceneEntities
@@ -379,6 +453,8 @@ export function Viewport({
             selected={selected}
             onSelect={onSelect}
             studioStyle={studioStyle}
+            mode={mode}
+            laserFrame={hasLasers && lightingState.frame === "laser"}
             showFrustums={showFrustums}
             showFrames={showFrames}
             candidates={candidates}

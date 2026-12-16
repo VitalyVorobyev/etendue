@@ -49,6 +49,7 @@ export function useSimulateWorkspace({
   realRunner,
   onOpenScenePath,
   importRefreshKey = 0,
+  toolbarExtra,
 }: {
   active: boolean;
   source: SimulateSource;
@@ -57,6 +58,8 @@ export function useSimulateWorkspace({
   realRunner: Parameters<typeof useRealWorkspace>[0];
   onOpenScenePath: (path: string) => void;
   importRefreshKey?: number;
+  /** More controls at the end of the bar on the open cell (the layout's). */
+  toolbarExtra?: ReactNode;
 }): SimulateWorkspace {
   countRender("SimulateWorkspace");
   const native = isTauri();
@@ -207,6 +210,7 @@ export function useSimulateWorkspace({
           Import Dataset / Scene…
         </Button>
       )}
+      {source === "synthetic" && toolbarExtra && <div className={native ? "" : "ml-auto"}>{toolbarExtra}</div>}
     </div>
   );
 

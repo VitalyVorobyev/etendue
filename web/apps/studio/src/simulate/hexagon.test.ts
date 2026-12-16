@@ -1,0 +1,106 @@
+import type { Iso3Schema, SceneSpec } from "@etendue/wasm";
+import { describe, expect, it } from "vitest";
+
+import { hexagonAt, laserRig } from "./hexagon";
+
+type Quat = [number, number, number, number];
+
+/** The quaternion of rotation `angle` about unit `axis`. */
+function quat(axis: [number, number, number], angle: number): Quat {
+  const s = Math.sin(angle / 2);
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)];
+}
+
+/** `a ∘ b`. */
+function mul(a: Quat, b: Quat): Quat {
+  const [ax, ay, az, aw] = a;
+  const [bx, by, bz, bw] = b;
+  return [
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+    aw * bw - ax * bx - ay * by - az * bz,
+  ];
+}
+
+/**
+ * A rig at the origin looking down −Z (its axis) with `n` lasers on a ring of radius 0.1 m,
+ * each sheet tangent to the ring and tilted inward by `tilt`, and a 0.4 m target 0.5 m below.
+ */
+function ring(n: number, tilt = 0.15, wobble = 0): { scene: SceneSpec; poses: Map<string, Iso3Schema> } {
+  const poses = new Map<string, Iso3Schema>();
+  poses.set("rig", { rotation: [0, 0, 0, 1], translation: [0, 0, 0] });
+  poses.set("board", { rotation: [0, 0, 0, 1], translation: [0, 0, -0.5] });
+  const lasers = [];
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    // Laser +Z (the sheet's centre ray) down, the sheet normal (+X) radial, then tilted about the tangent.
+    const down = quat([1, 0, 0], Math.PI);
+    const yaw = quat([0, 0, 1], a);
+    const lean = quat([0, 1, 0], -(tilt + (i === 0 ? wobble : 0)));
+    poses.set(`l${i}`, {
+      rotation: mul(yaw, mul(down, lean)),
+      translation: [0.1 * Math.cos(a), 0.1 * Math.sin(a), 0],
+    });
+    lasers.push({ id: `l${i}`, parent: "rig", wavelength_nm: 650, fan_half_angle: 0.5, fan_length: 2 });
+  }
+  const scene = {
+    rigs: [{ id: "rig", parent: "world" }],
+    lasers,
+    targets: [{ id: "board", parent: "world", geometry: { type: "rectangle", width: 0.4, height: 0.4 } }],
+  } as unknown as SceneSpec;
+  return { scene, poses };
+}
+
+describe("laser hexagon", () => {
+  it("finds the rig the lasers hang from, through frames", () => {
+    const scene = {
+      rigs: [{ id: "a" }, { id: "b" }],
+      frames: [{ id: "mount", parent: "b" }],
+      lasers: [
+        { id: "l0", parent: "mount" },
+        { id: "l1", parent: "b" },
+        { id: "l2", parent: "a" },
+      ],
+    } as unknown as SceneSpec;
+    expect(laserRig(scene)).toBe("b");
+    expect(laserRig({} as SceneSpec)).toBeNull();
+  });
+
+  it("a symmetric ring cuts a regular polygon about the axis", () => {
+    const { scene, poses } = ring(6);
+    const hex = hexagonAt(
+      scene,
+      (id) => poses.get(id),
+      () => [0.4, 0.4],
+    )!;
+    expect(hex.rig).toBe("rig");
+    expect(hex.target).toBe("board");
+    expect(hex.lines).toHaveLength(6);
+    expect(hex.metrics.spread).toBeLessThan(1e-9);
+    // A plane through the ring at radius 0.1, leaning 0.15 rad, is 0.1 − 0.5·tan 0.15 from the axis at the board.
+    expect(hex.metrics.mean).toBeCloseTo(0.1 - 0.5 * Math.tan(0.15), 9);
+    for (const l of hex.lines) expect(l.stripe).not.toBeNull();
+  });
+
+  it("one leaning laser spreads the distances", () => {
+    const { scene, poses } = ring(6, 0.15, 0.02);
+    const hex = hexagonAt(
+      scene,
+      (id) => poses.get(id),
+      () => [0.4, 0.4],
+    )!;
+    expect(hex.metrics.spread).toBeGreaterThan(0.1);
+  });
+
+  it("is absent without poses", () => {
+    const { scene } = ring(3);
+    expect(
+      hexagonAt(
+        scene,
+        () => null,
+        () => [0.4, 0.4],
+      ),
+    ).toBeNull();
+  });
+});

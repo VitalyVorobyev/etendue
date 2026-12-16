@@ -473,6 +473,40 @@ test("each camera of a laser ring shows its own laser's stripe", async ({ page }
   }
 });
 
+test("Simulate shows the 3D view beside a wall of every camera, and the laser hexagon", async ({ page }) => {
+  await page.goto("/?example=rig3_laser_ur5e");
+  await expect(page.getByRole("treeitem", { name: /rig_cam0/ })).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+  const split = page.getByTestId("simulate-split");
+  await expect(split).toHaveAttribute("data-orientation", "horizontal");
+  // Three cameras, live, each with its image size.
+  const wall = page.getByTestId("observations");
+  await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
+  await expect(wall.getByRole("img", { name: "rig_cam0 rendered image" })).toHaveAttribute("width", "1280");
+  await expect(wall.getByTestId("image-size-rig_cam0")).toBeVisible();
+  // A symmetric ring of three lasers: three lines on the board, at one distance from the axis.
+  const hexagon = page.getByTestId("laser-hexagon");
+  await expect(hexagon).toHaveAttribute("data-lines", "3");
+  // A click on a camera's name shows it alone, another shows them all.
+  await wall.getByRole("button", { name: "rig_cam1" }).first().click();
+  await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(1);
+  await wall.getByRole("button", { name: "rig_cam1" }).first().click();
+  await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
+  // Stacked, and with the settings panel folded away.
+  await page.getByRole("button", { name: "Place the cameras under the 3D view" }).click();
+  await expect(split).toHaveAttribute("data-orientation", "vertical");
+  await page.getByRole("button", { name: "Hide the settings panel" }).click();
+  await expect(page.getByRole("button", { name: "Show the settings panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Show the settings panel" }).click();
+  await page.getByRole("button", { name: "Place the cameras beside the 3D view" }).click();
+  // Physical light by default: a cell without lights says so.
+  await expect(page.getByRole("radio", { name: "Physical" })).toBeChecked();
+  await expect(page.getByTestId("no-lights")).toBeVisible();
+});
+
 test("the Head Designer inside Library designs a laser head: Scheimpflug, handles, optimiser", async ({ page }) => {
   await loaded(page);
   await page

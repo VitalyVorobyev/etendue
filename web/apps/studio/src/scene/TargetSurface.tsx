@@ -5,21 +5,16 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   DoubleSide,
   type Group,
   MeshBasicMaterial,
-  SRGBColorSpace,
+  MeshPhysicalMaterial,
 } from "three";
 
+import { type FlatMesh, usePrintedMesh } from "../kernel/printMesh";
+import { INK, PAPER, targetOptics } from "../lighting/material";
+import { useLighting } from "../lighting/store";
 import { deviceSpec } from "./einkDevices";
-
-/**
- * Paper and ink, the sRGB colours `@vitavision/three`'s `TargetBoard` prints in (242 and 26 of
- * 255): a physical object, the same in every theme, so not design tokens.
- */
-const PAPER = new Color().setRGB(242 / 255, 242 / 255, 242 / 255, SRGBColorSpace);
-const INK = new Color().setRGB(26 / 255, 26 / 255, 26 / 255, SRGBColorSpace);
 
 interface PlanarBounds {
   cx: number;
@@ -31,16 +26,20 @@ interface PlanarBounds {
 /**
  * What the target is housed in (`TargetSpec.housing`: a machined plate, or an e-paper reader's
  * body with its display at the pattern) and its cover glass, if it has one. A drawing for the
- * 3-D view, on `GIZMO_LAYER`: camera views (`SensorImage`) show the pattern alone.
+ * 3-D view, on `GIZMO_LAYER`: camera previews show the pattern alone (and its cover's
+ * reflection, which the pattern's material carries).
  */
 function TargetHardware({
   bounds,
   target,
   onSelect,
+  drawCover,
 }: {
   bounds: PlanarBounds;
   target: TargetSpec;
   onSelect?: (() => void) | undefined;
+  /** Draw the cover as a glass sheet; with physical light the target's material is its reflection. */
+  drawCover: boolean;
 }) {
   const hwRef = useRef<Group>(null);
   const cover = target.surface?.cover ?? null;
@@ -137,7 +136,7 @@ function TargetHardware({
       </mesh>
 
       {/* Translucent protective cover glass sheet in front of the +Z E-Ink surface */}
-      {cover && (
+      {cover && drawCover && (
         <group position={[bounds.cx, bounds.cy, 0.0008 + glassThick / 2]}>
           <mesh>
             <boxGeometry args={[glassW, glassH, glassThick]} />
@@ -174,11 +173,51 @@ function TargetHardware({
   );
 }
 
+/** The mesh's triangles, unindexed so each carries its own colour: `white` or `black` reflectance. */
+function buildGeometry(mesh: FlatMesh, white: number, black: number) {
+  const n = mesh.indices.length;
+  const positions = new Float32Array(n * 3);
+  const normals = new Float32Array(n * 3);
+  const colors = new Float32Array(n * 3);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const v = mesh.indices[i]!;
+    const p = mesh.positions.subarray(3 * v, 3 * v + 3);
+    positions.set(p, 3 * i);
+    normals.set(mesh.normals.subarray(3 * v, 3 * v + 3), 3 * i);
+    minX = Math.min(minX, p[0]!);
+    maxX = Math.max(maxX, p[0]!);
+    minY = Math.min(minY, p[1]!);
+    maxY = Math.max(maxY, p[1]!);
+    // Vertex colours are linear: the reflectances as they are.
+    const c = mesh.dark[Math.floor(i / 3)] ? black : white;
+    colors.set([c, c, c], 3 * i);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(positions, 3));
+  g.setAttribute("normal", new BufferAttribute(normals, 3));
+  g.setAttribute("color", new BufferAttribute(colors, 3));
+  g.computeBoundingSphere();
+  const bounds: PlanarBounds | null =
+    Number.isFinite(minX) && maxX > minX && maxY > minY
+      ? { cx: 0.5 * (minX + maxX), cy: 0.5 * (minY + maxY), w: maxX - minX, h: maxY - minY }
+      : null;
+  return { geometry: g, bounds };
+}
+
 /**
  * The surface of a target as the kernel draws it (`EtendueScene.targetMesh`): the pattern
  * calib-targets prints — chessboard, ChArUco markers, PuzzleBoard dots, the PuzzlePole's cylinder
- * — or plain paper. One mesh with a colour per triangle, unlit like `TargetBoard`, on the
- * physical layer, so camera images (`SensorImage`) show the true pattern.
+ * — or plain paper; a ring grid as `ringgrid` prints it, codewords included, in the desktop app
+ * (`kernel/printMesh.ts`). On the physical layer, so camera previews show it.
+ *
+ * Lit (`lighting/material.ts`): each triangle diffuses the white or black reflectance of the
+ * target's `SurfaceSpec` (paper and ink without one), and a cover or film is a specular
+ * interface the cell's lights mirror in, sharp or spread by an anti-glare finish. In the
+ * schematic style it stays unlit, as `TargetBoard` draws.
  */
 export function TargetSurface({
   session,
@@ -192,48 +231,39 @@ export function TargetSurface({
   studioStyle?: boolean;
   onSelect?: (() => void) | undefined;
 }) {
+  const printed = usePrintedMesh(target);
+  const { mode } = useLighting();
+  const lit = mode !== "schematic";
+  const optics = useMemo(() => targetOptics(target.surface), [target.surface]);
   const built = useMemo(() => {
-    let mesh;
-    try {
-      mesh = session.targetMesh(target.id);
-    } catch {
-      return null;
+    let mesh: FlatMesh | null = printed;
+    if (!mesh) {
+      try {
+        const kernel: unknown = session.targetMesh(target.id);
+        mesh = kernel as FlatMesh;
+      } catch {
+        return null;
+      }
     }
-    // Unindexed, so each triangle carries its own colour.
-    const n = mesh.indices.length;
-    const positions = new Float32Array(n * 3);
-    const normals = new Float32Array(n * 3);
-    const colors = new Float32Array(n * 3);
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const v = mesh.indices[i]!;
-      const p = mesh.positions.subarray(3 * v, 3 * v + 3);
-      positions.set(p, 3 * i);
-      normals.set(mesh.normals.subarray(3 * v, 3 * v + 3), 3 * i);
-      minX = Math.min(minX, p[0]!);
-      maxX = Math.max(maxX, p[0]!);
-      minY = Math.min(minY, p[1]!);
-      maxY = Math.max(maxY, p[1]!);
-      const c = mesh.dark[Math.floor(i / 3)] ? INK : PAPER;
-      colors.set([c.r, c.g, c.b], 3 * i);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute("position", new BufferAttribute(positions, 3));
-    g.setAttribute("normal", new BufferAttribute(normals, 3));
-    g.setAttribute("color", new BufferAttribute(colors, 3));
-    g.computeBoundingSphere();
-    const bounds: PlanarBounds | null =
-      Number.isFinite(minX) && maxX > minX && maxY > minY
-        ? { cx: 0.5 * (minX + maxX), cy: 0.5 * (minY + maxY), w: maxX - minX, h: maxY - minY }
-        : null;
-    return { geometry: g, bounds };
+    // Unlit, the paper and ink `TargetBoard` prints in.
+    return lit ? buildGeometry(mesh, optics.white, optics.black) : buildGeometry(mesh, PAPER, INK);
     // `target` changes when the target is edited; the mesh is the kernel's for the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, target]);
-  const material = useMemo(() => new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), []);
+  }, [session, target, printed, lit, optics]);
+  const material = useMemo(
+    () =>
+      lit
+        ? new MeshPhysicalMaterial({
+            vertexColors: true,
+            side: DoubleSide,
+            metalness: 0,
+            roughness: optics.roughness,
+            ior: optics.ior,
+            specularIntensity: optics.specular ? 1 : 0,
+          })
+        : new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }),
+    [lit, optics],
+  );
   useEffect(() => () => built?.geometry.dispose(), [built]);
   useEffect(() => () => material.dispose(), [material]);
   if (!built) return null;
@@ -251,7 +281,7 @@ export function TargetSurface({
         })}
       />
       {studioStyle && isPlanar && built.bounds && (
-        <TargetHardware bounds={built.bounds} target={target} onSelect={onSelect} />
+        <TargetHardware bounds={built.bounds} target={target} onSelect={onSelect} drawCover={mode !== "physical"} />
       )}
     </group>
   );

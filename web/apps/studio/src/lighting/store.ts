@@ -1,0 +1,114 @@
+/**
+ * How the studio lights what it draws, shared by the 3-D view and every camera preview:
+ *
+ * - `physical` (the default): only the scene's own lights (`scene.lights`), at their power, and
+ *   one exposure for the view and the previews — metered (auto) or locked;
+ * - `presentation`: the decor lights of a lit workcell, for pictures: not the cell's light;
+ * - `schematic`: flat theme colours, no workcell.
+ *
+ * And which frame the cameras show when the cell has lasers: a target frame (no stripes) or a
+ * laser frame (each laser's stripe drawn where it meets the target).
+ */
+
+import { useSyncExternalStore } from "react";
+
+import { exposureFor } from "./exposure";
+
+export type LightingMode = "physical" | "presentation" | "schematic";
+export type FrameKind = "target" | "laser";
+
+export interface LightingState {
+  mode: LightingMode;
+  /** Metered exposure (true) or locked at `ev`. */
+  auto: boolean;
+  /** The locked exposure, as log₂ of the multiplier. */
+  ev: number;
+  /** The metered white radiance of the open cell, or `null` when no light reaches a target. */
+  metered: number | null;
+  frame: FrameKind;
+}
+
+const KEY = "etendue-studio:lighting";
+export const EV_RANGE: readonly [number, number] = [-8, 8];
+
+const DEFAULTS: LightingState = { mode: "physical", auto: true, ev: 0, metered: null, frame: "laser" };
+
+function load(): LightingState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return DEFAULTS;
+    const v = JSON.parse(raw) as Partial<LightingState>;
+    return {
+      ...DEFAULTS,
+      mode: v.mode === "presentation" || v.mode === "schematic" ? v.mode : "physical",
+      auto: v.auto !== false,
+      ev: typeof v.ev === "number" && Number.isFinite(v.ev) ? clampEv(v.ev) : 0,
+      frame: v.frame === "target" ? "target" : "laser",
+    };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+export function clampEv(ev: number): number {
+  return Math.min(EV_RANGE[1], Math.max(EV_RANGE[0], ev));
+}
+
+/** The exposure multiplier `state` draws with. */
+export function exposureOf(state: LightingState): number {
+  if (state.mode !== "physical") return 1;
+  if (!state.auto) return 2 ** state.ev;
+  return state.metered !== null && state.metered > 0 ? exposureFor(state.metered) : 1;
+}
+
+type Listener = () => void;
+
+/** A store of {@link LightingState}; `lighting` is the studio's one. */
+export class LightingStore {
+  #state: LightingState;
+  readonly #listeners = new Set<Listener>();
+
+  constructor(initial: LightingState = load()) {
+    this.#state = initial;
+  }
+
+  get = (): LightingState => this.#state;
+
+  subscribe = (l: Listener): (() => void) => {
+    this.#listeners.add(l);
+    return () => this.#listeners.delete(l);
+  };
+
+  set = (patch: Partial<LightingState>): void => {
+    const next = { ...this.#state, ...patch };
+    if (patch.ev !== undefined) next.ev = clampEv(patch.ev);
+    if (
+      next.mode === this.#state.mode &&
+      next.auto === this.#state.auto &&
+      next.ev === this.#state.ev &&
+      next.metered === this.#state.metered &&
+      next.frame === this.#state.frame
+    ) {
+      return;
+    }
+    // Locking keeps the picture: the locked exposure starts at the metered one.
+    if (patch.auto === false && this.#state.auto && patch.ev === undefined) {
+      next.ev = clampEv(Math.log2(exposureOf(this.#state)));
+    }
+    this.#state = next;
+    try {
+      const { mode, auto, ev, frame } = next;
+      localStorage.setItem(KEY, JSON.stringify({ mode, auto, ev, frame }));
+    } catch {
+      // Remembering the lighting is a convenience.
+    }
+    this.#listeners.forEach((l) => l());
+  };
+}
+
+export const lighting = new LightingStore();
+
+/** The studio's lighting state, re-rendering on change. */
+export function useLighting(store: LightingStore = lighting): LightingState {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
