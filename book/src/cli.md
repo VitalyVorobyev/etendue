@@ -19,6 +19,7 @@ etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue real replay <run> --cell <cell.json> -o <dir> [--samples N] [--cpu] [--cover-model none|stated|estimate]
 etendue real station <run> -o <dir> [--id <id>] [--lasers <planes.json>] [--pixel-pitch-um P --f-number N --focus-distance-m D]
+etendue station import <station.json> -o <dir>
                   [--robot-poses recorded|corrected]
 etendue real blur <run> --cell <cell.json> -o <dir> [--f-number N] [--render-ratio K] [--fixed-tilt] [--replay <replay>]
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
@@ -134,7 +135,7 @@ the render job to `job.json`. See [Rendering](rendering.md).
 | `--sensor <file>` | — | A [sensor model](rendering.md#sensor-model): raw mono PNGs with exposure, noise and quantisation. Without it, sRGB PNGs. |
 | `--exposure` | 1 | Linear scale before sRGB encoding (without `--sensor`). |
 | `--ambient` | 1 | Radiance of a uniform white environment; 0 lights the scene with its own lights only. |
-| `--laser-ambient` | 0.1 | In laser images, the fraction of the scene's light left on with the laser. |
+| `--laser-ambient` | 0.1 | In laser images, the fraction of the scene's light left on with the laser. Not applied when the photometric document has a `laser_frame`. |
 | `--camera <id>` | all | Render only this camera (repeatable). |
 | `--cpu` | GPU | Render on the CPU: bit-identical images between runs. |
 | `--seed` | 0 | Blender's render seed. |
@@ -744,6 +745,26 @@ lasers over 80 to 190 mm along the axis:
   polygon: inradius 21.00 mm (sides within 3.00 %) to 5.00 mm (30.00 %), centre within 0.600 mm of the axis
   every camera sees its stripe from 60 to 230 mm
 ```
+
+## `station import`
+
+```text
+etendue station import <station.json> -o <folder>
+```
+
+Turns a light station designed in calib-light (`calib-light station-design --export`, a station
+document of version 1) into what etendue renders with:
+
+| File | What it holds |
+|---|---|
+| `lights.json` | The scene lights, in the station frame (the centroid of the rig's entrance pupils, +Z along the mean viewing direction, camera 0 on +X). A flat diffuser table is an `annulus`; its raised-cosine edges are the annulus's `edge_taper`; its `power_w` is everything it emits. Place them in a scene by the rig's pose. |
+| `photometric_<rig>.json` | One [photometric document](rendering.md) per rig of the design: its sensor (pitch, resolution, full well, read noise, QE curve, dark current), the wavelength, the lens's transmission at it, the conversion gain and black level, the `target` frame's exposure as the fixed exposure and the `laser` frame's as `laser_frame`. Add `blur` and, for cameras without optics in the scene, `optics`. |
+| `levels.json` | The design's predicted electrons at its named poses, per camera and probed point, with the target's pose and the points in etendue's target frame (the design's target frame has +Y print-down and faces −Z). |
+| `import_report.json` | The power against the document's own total, the f-number the levels are for, and where each sensor and lens number comes from in the document's words (`datasheet`, `assumed`, …), with its assumptions verbatim. |
+
+A station that is more than flat tables emitting upwards (a wall, a cone, a ring of LEDs, crossed
+polarisers) is refused whole: no scene light describes those. The sensor numbers are the
+design's, not measurements of a camera: the report says which the design assumed.
 
 ## `scenario from-poses`
 

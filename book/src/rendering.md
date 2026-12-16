@@ -270,8 +270,20 @@ A camera that images a laser also gets `images/<camera>/<capture>_laser.png`. In
 laser per camera, each camera images its own laser; a laser that names no camera is imaged by
 every camera. The board image stays free of the laser.
 
+Laser images are sequential exposures, one camera and its own laser at a time: no camera's laser
+image holds another camera's laser.
+
 The laser image is the same capture with the scene's light dimmed to `--laser-ambient` (default
-0.1), plus the stripe. The stripe is not path-traced: etendue composites it from the render's
+0.1), plus the stripe. A photometric document with a `laser_frame` gives laser images their own
+exposure instead, and leaves the scene's light as it is:
+
+```json
+"laser_frame": { "exposure_s": 0.00009, "gain": 4 }
+```
+
+`gain` multiplies the conversion gain (DN per electron) of the scene images, so the top code is
+reached at `1/gain` of the well; 1 by default. A light table left on during a 90 µs laser frame
+then reads `(90 µs × 4) / (20 ms × 1) = 1.8 %` of its level in a 20 ms target frame. The stripe is not path-traced: etendue composites it from the render's
 depth, normal and albedo:
 - Lambertian reflection of a line laser whose power (`power_w`, default 0.5 mW) is spread evenly
   over the fan;
