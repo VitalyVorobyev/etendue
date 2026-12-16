@@ -18,6 +18,9 @@
 //! it against the real one in one document ([`TwinReport`]), which the CLI writes and the studio
 //! shows (P20e).
 //!
+//! [`station`] writes a real run's rig as a library component: its cameras (and lasers) as
+//! calibrated, in the rig's symmetric frame.
+//!
 //! A dataset is named by a manifest path or an id ([`resolve`]): the git-ignored
 //! `local/datasets.toml` maps ids to manifests, so a private dataset's path never leaves the
 //! machine.
@@ -34,6 +37,7 @@ mod resolve;
 mod run;
 mod split_half;
 mod splits;
+mod station;
 mod twin;
 mod twin_report;
 mod versus;
@@ -57,6 +61,10 @@ pub use split_half::{
     calibrate_splits, judge, learnt_model, planner_procedure, split_half, split_half_run,
 };
 pub use splits::{Split, splits};
+pub use station::{
+    AssemblySummary, Beam, PLANE_FILE_VERSION, PlaneFile, Spread, Station, StationOptions,
+    StationSummary, ThinLens, assembly_summary, station, symmetric_se3_rig,
+};
 pub use twin::{
     DistortionAwareViews, OtherCalibrationRs, TakenView, Twin, taken_views, twin, twin_of,
 };

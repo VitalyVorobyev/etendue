@@ -16,6 +16,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | the `etendue-optics` crate (`CameraOptics`, the defocus footprint, the focus plane, the blur budget; ADR 0012), re-exported as `optics::*` | `PhysicalCamera`, `head`, `rig`, `photometry`; calib-light and vision-guidance (P25d) |
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
+| `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
@@ -110,7 +111,7 @@ calibration-rs bridge: `pinhole` (the derived `CameraParams`), `project`, `backp
   by imaging the entrance pupil, not from the closed-form `m_p`), and the source of the section's
   ray fans.
 
-## `head` and `rig`
+## `head`, `rig` and `assembly`
 
 - `Head::from_design(&HeadDesign)`; `sample(a, b)` → `Sample { visible, pixel, coc_px, airy_px,
   blur_px, lateral_m_per_px, depth_m_per_px, triangulation_rad, beam_px }`; `map(window, grid)`
@@ -126,6 +127,14 @@ calibration-rs bridge: `pinhole` (the derived `CameraParams`), `project`, `backp
 - `rig::coverage(layout, grid, criteria)` → `Coverage { views, lit }` (u8 counts, x fastest);
   `Grid` allows 1–512 voxels per axis; `Criteria { max_blur_px: 2, wavelength_nm: 550 }` by
   default. `rig::sharpness` gives each camera's `Sharpness::{Everywhere, Nowhere, Between}`.
+
+- `assembly::check(&RigDesign, heights)` → `Assembly { pairs, polygons }`: on the planes `z = h`
+  across the rig's axis, each laser's stripe in its own camera (`StripeAt { pixel, angle_rad,
+  visible, triangulation_rad, lit_columns }`, at the stripe's point nearest the principal point,
+  where a radial distortion leaves the line's direction as it is) and the polygon the lines close
+  (`PolygonAt { inradius_m, side_spread, centre_offset_m }`). It measures the rig a design
+  expands to (its units as built when it has them). `assembly::visible_range` scans the heights at
+  which every camera sees its stripe. Gate G27.1 (`g27_station_rigs.md`).
 
 - `head` is split by responsibility: `mod.rs` (the head, `sample`, `map`, `scheimpflug`,
   `apply`), `optimise.rs`, `section.rs`, `radiometry.rs`.
@@ -204,5 +213,6 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |
 | `crates/etendue-core/tests/radiometry.rs` | the stripe radiometry against hand calculations, its scaling, the summary's recommendations (G22b) |
 | `crates/etendue-core/tests/photometry.rs` | the camera equation: paraxial `π/(4N_w²)` on the axis, the P22b chain for a patch on the axis, cos⁴ of the image-side angle untilted, the object-space étendue from the back-projection tilted (`m_p = 1`), sensor points on the image-side chief rays |
+| `crates/etendue-core/tests/assembly.rs` | the nominal inspection ring (`examples/library/rigs/ring6_laser.json`): stripes along the image rows, a regular hexagon around the axis, visible over the working range (G27.1) |
 | `crates/etendue-core/tests/rig_coverage.rs` | two-view volume against the analytic frusta (G11.2), sharp ranges |
 | `solver::nelder_mead` unit tests | the minimiser on its test functions |

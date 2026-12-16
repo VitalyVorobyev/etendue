@@ -11,7 +11,10 @@ use etendue_synth::observe::ObservationNoise;
 
 mod print;
 
-use print::{print, print_blur, print_blur_comparison, print_replay, print_split_half, print_twin};
+use print::{
+    print, print_blur, print_blur_comparison, print_replay, print_split_half, print_station,
+    print_twin,
+};
 
 /// `etendue real …`.
 #[derive(Subcommand)]
@@ -168,6 +171,60 @@ pub enum RealCommand {
         #[arg(long)]
         allow_blender_version: bool,
     },
+    /// Write a real run's rig as a library component: its cameras as calibrated (and its lasers,
+    /// from the run's laser planes or a plane file), in the rig's symmetric frame (the pupils'
+    /// centroid at the origin, the mean viewing direction along +Z, camera 0 on +X). Writes
+    /// `<id>.json` (a library rig whose units are the ones as built), `target_poses.json` (where
+    /// each view put the target in that frame) and `station.json` (the rig in numbers, with the
+    /// lasers' assembly check: stripes along the image rows, a regular polygon around the axis).
+    Station {
+        /// The real run's folder (`real calibrate`'s; the dataset's images must still be where
+        /// it found them).
+        run: PathBuf,
+        /// The output folder.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// The component's id (its file stem).
+        #[arg(long, default_value = "rig")]
+        id: String,
+        /// The component's name (by default its id).
+        #[arg(long)]
+        name: Option<String>,
+        /// Laser planes from another calibration of the device: `{"version": 1, "planes":
+        /// [{"frame": <camera id>, "convention": "unit_normal_offset_m", "normal": [..],
+        /// "distance": d}]}`, each plane in its own camera's frame, metres. By default the run's
+        /// own laser planes, if it calibrated any.
+        #[arg(long)]
+        lasers: Option<PathBuf>,
+        /// The cameras' pixel pitch, micrometres. With `--f-number` and `--focus-distance-m`
+        /// each camera gets physical optics (the thin lens of its calibrated focal length) and
+        /// the pinhole they derive; without them it keeps its calibrated pinhole.
+        #[arg(long, requires_all = ["f_number", "focus_distance_m"])]
+        pixel_pitch_um: Option<f64>,
+        /// The lenses' f-number.
+        #[arg(long, requires = "pixel_pitch_um")]
+        f_number: Option<f64>,
+        /// The focus distance from the image plane, metres.
+        #[arg(long, requires = "pixel_pitch_um")]
+        focus_distance_m: Option<f64>,
+        /// The heights along the rig's axis the lasers' fans cover, metres: near, far. By
+        /// default the range of the run's target heights.
+        #[arg(long, num_args = 2, value_names = ["NEAR", "FAR"])]
+        range_m: Option<Vec<f64>>,
+        /// The lasers' wavelength, nanometres.
+        #[arg(long, default_value_t = 405.0)]
+        wavelength_nm: f64,
+        /// The lasers' beam-waist radius (1/e²), micrometres.
+        #[arg(long, default_value_t = 100.0)]
+        beam_waist_um: f64,
+        /// The lasers' optical power, milliwatts.
+        #[arg(long)]
+        laser_power_mw: Option<f64>,
+        /// The emitters' height along the rig's axis, millimetres: a calibration gives a
+        /// laser's plane, not where its emitter sits in it.
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        emitter_height_mm: f64,
+    },
 }
 
 pub fn run(command: RealCommand) -> Result<()> {
@@ -304,6 +361,66 @@ pub fn run(command: RealCommand) -> Result<()> {
                 Some(error) => Err(anyhow::anyhow!("the replay's calibration failed: {error}")),
                 None => Ok(()),
             }
+        }
+        RealCommand::Station {
+            run,
+            output,
+            id,
+            name,
+            lasers,
+            pixel_pitch_um,
+            f_number,
+            focus_distance_m,
+            range_m,
+            wavelength_nm,
+            beam_waist_um,
+            laser_power_mw,
+            emitter_height_mm,
+        } => {
+            let optics = match (pixel_pitch_um, f_number, focus_distance_m) {
+                (Some(pitch), Some(f_number), Some(focus_distance_m)) => Some(real::ThinLens {
+                    pixel_pitch_m: pitch * 1e-6,
+                    f_number,
+                    focus_distance_m,
+                }),
+                _ => None,
+            };
+            let options = real::StationOptions {
+                name: name.unwrap_or_else(|| id.clone()),
+                id,
+                optics,
+                planes: lasers,
+                beam: real::Beam {
+                    wavelength_nm,
+                    beam_waist_m: beam_waist_um * 1e-6,
+                    power_w: laser_power_mw.map(|mw| mw * 1e-3),
+                    emitter_height_m: emitter_height_mm * 1e-3,
+                },
+                range_m: range_m.map(|r| [r[0], r[1]]),
+            };
+            let station = real::station(&run, &options)?;
+            print_station(&station.summary);
+            std::fs::create_dir_all(&output)?;
+            let write = |name: &str, text: String| -> Result<()> {
+                std::fs::write(output.join(name), text + "\n")?;
+                Ok(())
+            };
+            let file = format!("{}.json", station.item.id);
+            write(&file, serde_json::to_string_pretty(&station.item)?)?;
+            write(
+                "target_poses.json",
+                serde_json::to_string_pretty(&station.rig_se3_target)?,
+            )?;
+            write(
+                "station.json",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "rig": file,
+                    "target": station.target,
+                    "summary": station.summary,
+                }))?,
+            )?;
+            println!("station → {}", output.display());
+            Ok(())
         }
     }
 }

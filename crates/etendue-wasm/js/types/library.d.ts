@@ -728,13 +728,79 @@ export interface SolverChoice {
   robust_loss?: Loss | null;
 }
 /**
- * A rig of identical units.
+ * A rig: the layout it is designed to, and its units as built when a device was calibrated.
  */
 export interface RigDesign {
+  /**
+   * The units of one device as built (version 3): what the rig expands to instead of its
+   * layout, which stays as the nominal design.
+   */
+  as_built?: BuiltRig | null;
   layout: RigLayout;
 }
 /**
- * The layout, its camera (and lasers) included.
+ * The units of a rig as built (module docs).
+ */
+export interface BuiltRig {
+  /**
+   * The cameras, in the layout's order.
+   */
+  cameras: BuiltCamera[];
+  /**
+   * The lasers: none, or one per camera in the cameras' order.
+   */
+  lasers?: BuiltLaser[];
+}
+/**
+ * One camera of a rig as built.
+ */
+export interface BuiltCamera {
+  /**
+   * Its physical optics, if it has them; `params` must hold what they derive.
+   */
+  optics?: OpticsSpec | null;
+  params: CameraParams;
+  /**
+   * Image size in pixels, `[width, height]`.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  resolution: [number, number];
+  rig_se3_camera: Iso3Schema;
+}
+/**
+ * One line laser of a rig as built.
+ */
+export interface BuiltLaser {
+  /**
+   * Beam-waist `1/e²` radius, metres.
+   */
+  beam_waist_m: number;
+  /**
+   * Fan half-angle, radians, in `(0, π/2)`.
+   */
+  fan_half_angle: number;
+  /**
+   * Fan radius, metres.
+   */
+  fan_length: number;
+  /**
+   * Optical power, watts.
+   */
+  power_w?: number | null;
+  rig_se3_laser: Iso3Schema;
+  /**
+   * Distance from the laser origin to the waist along each ray, metres.
+   */
+  waist_distance_m?: number | null;
+  /**
+   * Wavelength, nanometres.
+   */
+  wavelength_nm: number;
+}
+/**
+ * The layout, its camera (and lasers) included: a rig of identical units.
  */
 export interface RigLayout {
   camera: CameraTemplate;
@@ -745,7 +811,7 @@ export interface RigLayout {
   /**
    * Which way each camera's image +X points.
    */
-  image_x?: "tangential" | "radial" | "common";
+  image_x?: "tangential" | "tangential_cw" | "radial" | "common";
   /**
    * One laser per camera, if any.
    */

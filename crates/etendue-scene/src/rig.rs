@@ -14,7 +14,9 @@
 //! radial plane through the camera; by default `tilt = atan(radius /
 //! working_distance)`, so every axis meets the rig axis at the working point
 //! `(0, 0, working_distance)`. The image +X is the tangential direction
-//! (`image_x = tangential`) or the outward radial one (`radial`).
+//! (`image_x = tangential`), the same turned half a turn about the camera's axis
+//! (`tangential_cw`: +X clockwise and +Y away from the rig axis, as an inspection ring that
+//! reads its images upright from outside mounts its cameras) or the outward radial one (`radial`).
 //!
 //! Laser `i` sits at azimuth `φᵢ + azimuth` and `radius` from the axis. With
 //! `aim_radius_m` (defaulting to the laser's `radius` when `count >= 3`, and
@@ -74,6 +76,9 @@ pub enum ImageX {
     /// Along the ring (counter-clockwise seen from +Z).
     #[default]
     Tangential,
+    /// Along the ring the other way (clockwise seen from +Z): `tangential` turned half a turn
+    /// about the camera's axis, so the image +Y points away from the rig axis.
+    TangentialCw,
     /// Away from the rig axis.
     Radial,
     /// The rig's +X, as each camera sees it: classical stereo. For two cameras on the rig's x
@@ -231,6 +236,7 @@ impl RigLayout {
             let outward = (radial * tilt.cos() + Vector3::z() * tilt.sin()).normalize();
             let along = match self.image_x {
                 ImageX::Tangential => tangential,
+                ImageX::TangentialCw => -tangential,
                 ImageX::Radial => outward,
                 // The rig's +X projected onto the image plane; about the axis (a camera looking
                 // along the rig's x) the tangential direction stands in.
@@ -386,6 +392,32 @@ mod tests {
                 &(c.parent_se3_self.translation.vector - laser.parent_se3_self.translation.vector),
             );
             assert!(camera_from_plane.abs() > 0.01);
+        }
+    }
+
+    #[test]
+    fn tangential_cw_is_tangential_turned_half_a_turn_about_the_axis() {
+        let mut l = layout(6, true);
+        let (ccw, ccw_lasers) = l.expand("rig");
+        l.image_x = ImageX::TangentialCw;
+        assert_eq!(
+            serde_json::to_value(l.image_x).unwrap(),
+            serde_json::json!("tangential_cw")
+        );
+        let (cw, cw_lasers) = l.expand("rig");
+        for (a, b) in ccw.iter().zip(&cw) {
+            let (ra, rb) = (a.parent_se3_self.rotation, b.parent_se3_self.rotation);
+            assert!((ra * Vector3::x() + rb * Vector3::x()).norm() < 1e-12);
+            assert!((ra * Vector3::y() + rb * Vector3::y()).norm() < 1e-12);
+            assert!((ra * Vector3::z() - rb * Vector3::z()).norm() < 1e-12);
+            // +Y away from the rig's axis.
+            let outward = b.parent_se3_self.translation.vector.normalize();
+            assert!((rb * Vector3::y()).dot(&outward) > 0.9);
+            assert_eq!(a.parent_se3_self.translation, b.parent_se3_self.translation);
+        }
+        // The lasers do not move.
+        for (a, b) in ccw_lasers.iter().zip(&cw_lasers) {
+            assert_eq!(a.parent_se3_self, b.parent_se3_self);
         }
     }
 

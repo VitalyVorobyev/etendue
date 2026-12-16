@@ -32,6 +32,8 @@
 //! - [`photometry`]: the camera equation, scene radiance to sensor irradiance and electrons
 //!   through a physical camera, and its relative illumination.
 //! - [`rig`]: a rig layout's coverage and each camera's sharp range.
+//! - [`assembly`]: how a rig's line lasers sit with its cameras: each stripe against its camera's
+//!   image rows, and the polygon the laser planes close around the rig's axis.
 //! - [`laser`]: the laser-line model — the fan plane, its Gaussian-beam width, and the stripe
 //!   where it strikes a target ([`scene`]'s posed laser and target entities).
 //! - [`geom`]: triangle meshes, for mesh targets.
@@ -42,6 +44,7 @@
 //! aggregate, `CameraEntity`, `ThickLens`, the CoC formulas and the Scheimpflug solver were removed
 //! in P19f: nothing outside their own tests used them.
 
+pub mod assembly;
 pub mod error;
 pub mod from_scene;
 pub mod geom;

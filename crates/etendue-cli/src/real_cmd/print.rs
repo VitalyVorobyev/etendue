@@ -373,3 +373,60 @@ pub(super) fn print_blur_comparison(c: &real::BlurComparison) {
         );
     }
 }
+
+/// A station's rig in numbers.
+pub(super) fn print_station(s: &real::StationSummary) {
+    let spread = |s: &real::Spread| format!("{:.2} (from {:.2} to {:.2})", s.mean, s.min, s.max);
+    println!(
+        "{} camera(s), {} laser(s): pupils {} mm from the axis, tilted {}° to it",
+        s.cameras,
+        s.lasers,
+        spread(&s.pupil_radius_mm),
+        spread(&s.tilt_deg)
+    );
+    if let Some(change) = s.focal_change {
+        println!(
+            "stated optics: the focal lengths (px) move by up to {:.2} % (fx and fy become their geometric mean)",
+            change * 100.0
+        );
+    }
+    if let (Some(h), Some(o), Some(t)) =
+        (&s.target_height_mm, &s.target_offset_mm, &s.target_tilt_deg)
+    {
+        println!(
+            "the run's views: target centre {:.0} to {:.0} mm along the axis, up to {:.0} mm from it, tilted up to {:.1}°",
+            h.min, h.max, o.max, t.max
+        );
+    }
+    let Some(a) = &s.assembly else { return };
+    let range = s.range_m.unwrap_or_default();
+    println!(
+        "lasers over {:.0} to {:.0} mm along the axis:",
+        range[0] * 1e3,
+        range[1] * 1e3
+    );
+    println!(
+        "  stripes within {:.3}° of the image rows, triangulation {:.1}° to {:.1}°",
+        a.max_stripe_angle_deg, a.triangulation_deg[0], a.triangulation_deg[1]
+    );
+    if let (Some(spread), Some(centre), Some(r)) =
+        (a.side_spread, a.max_centre_offset_mm, a.inradius_mm)
+    {
+        println!(
+            "  polygon: inradius {:.2} mm (sides within {:.2} %) to {:.2} mm ({:.2} %), centre within {:.3} mm of the axis",
+            r[0],
+            spread[0] * 100.0,
+            r[1],
+            spread[1] * 100.0,
+            centre
+        );
+    }
+    match a.visible_m {
+        Some([near, far]) => println!(
+            "  every camera sees its stripe from {:.0} to {:.0} mm",
+            near * 1e3,
+            far * 1e3
+        ),
+        None => println!("  no height at which every camera sees its stripe"),
+    }
+}

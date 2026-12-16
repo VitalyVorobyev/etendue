@@ -16,6 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::built::BuiltRig;
 use crate::entity::TargetGeometry;
 use crate::optics::Focusing;
 use crate::rig::{CameraTemplate, RigLayout};
@@ -30,11 +31,12 @@ pub struct Versioned {
 }
 
 /// The library item format this build writes. Version 2 (ADR 0010) adds `source`, `origin` and the
-/// `mount` kind; version 1 files still read.
-pub const LIBRARY_VERSION: u32 = 2;
+/// `mount` kind; version 3 adds a rig's units `as_built` and the layout's
+/// `image_x: tangential_cw`. Older files still read.
+pub const LIBRARY_VERSION: u32 = 3;
 
 /// The library item formats this build reads.
-pub const LIBRARY_VERSIONS: [u32; 2] = [1, LIBRARY_VERSION];
+pub const LIBRARY_VERSIONS: [u32; 3] = [1, 2, LIBRARY_VERSION];
 
 /// Where an item's data comes from: its datasheet, for people.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,13 +290,29 @@ pub struct HeadDesign {
     pub window: Option<HeadWindow>,
 }
 
-/// A rig of identical units.
+/// A rig: the layout it is designed to, and its units as built when a device was calibrated.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct RigDesign {
-    /// The layout, its camera (and lasers) included.
+    /// The layout, its camera (and lasers) included: a rig of identical units.
     pub layout: RigLayout,
+    /// The units of one device as built (version 3): what the rig expands to instead of its
+    /// layout, which stays as the nominal design.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_built: Option<BuiltRig>,
+}
+
+impl RigDesign {
+    /// The rig's cameras (`<rig>_cam<i>`) and lasers (`<rig>_laser<i>`), attached to `rig`: the
+    /// units as built when it has them, else its layout's.
+    #[must_use]
+    pub fn expand(&self, rig: &str) -> (Vec<crate::CameraSpec>, Vec<crate::LaserSpec>) {
+        match &self.as_built {
+            Some(built) => built.expand(rig),
+            None => self.layout.expand(rig),
+        }
+    }
 }
 
 /// One library item. Exactly one of the part fields is set: it names the item's kind.
@@ -530,6 +548,9 @@ impl LibraryItem {
         }
         if let Some(r) = &self.rig {
             r.layout.check(&mut issues, "rig.layout");
+            if let Some(built) = &r.as_built {
+                built.check(&mut issues, "rig.as_built", r.layout.count);
+            }
         }
         if let Some(p) = &self.procedure {
             p.check(&mut issues, "procedure");

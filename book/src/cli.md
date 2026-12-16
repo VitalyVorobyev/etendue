@@ -18,6 +18,7 @@ etendue real calibrate <id | dataset.toml> [--export <calibration.json> | --conf
 etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue real replay <run> --cell <cell.json> -o <dir> [--samples N] [--cpu] [--cover-model none|stated|estimate]
+etendue real station <run> -o <dir> [--id <id>] [--lasers <planes.json>] [--pixel-pitch-um P --f-number N --focus-distance-m D]
                   [--robot-poses recorded|corrected]
 etendue real blur <run> --cell <cell.json> -o <dir> [--f-number N] [--render-ratio K] [--fixed-tilt] [--replay <replay>]
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
@@ -691,6 +692,59 @@ etendue real replay runs/real --cell runs/blur/cell.json --robot-poses corrected
 etendue real blur runs/real --cell examples/cell_table.json -o runs/blur --replay runs/replay_blur
 ```
 
+## `real station`
+
+```text
+etendue real station <run> -o <folder> [--id <id>] [--name <name>] [--lasers <planes.json>]
+                     [--pixel-pitch-um P --f-number N --focus-distance-m D] [--range-m NEAR FAR]
+                     [--wavelength-nm 405] [--beam-waist-um 100] [--laser-power-mw P]
+                     [--emitter-height-mm 0]
+```
+
+Writes the rig a real run calibrated as a [library rig](library.md) whose units are the ones
+**as built**: every camera with its own calibrated model and pose, not one camera repeated on a
+ring. A station scene is assembled from it instead of from invented poses.
+
+- **The frame** is the rig's symmetric one: the origin at the centroid of the cameras' entrance
+  pupils, +Z along their mean viewing direction, +X towards camera 0. (calibration-rs's rig
+  frame is its reference camera's.)
+- **The cameras** keep their calibrated pinholes by default, their frames at the entrance
+  pupils. With `--pixel-pitch-um`, `--f-number` and `--focus-distance-m` each becomes a
+  [physical camera](physical_cameras.md): the thin lens that has its calibrated focal length, its frame
+  moved back to the image plane, and its `params` what those optics derive. The principal point,
+  the distortion and the sensor's tilt are the calibration's; its two focal lengths become their
+  geometric mean (the command prints by how much they move).
+- **The lasers** come from the run's own laser planes, or from `--lasers`: planes from another
+  calibration of the same device, one per camera, each in its own camera's frame
+  (`n̂·p + d = 0`, metres):
+
+  ```json
+  { "version": 1, "planes": [
+      { "frame": "cam0", "convention": "unit_normal_offset_m", "normal": [0.0, -0.97, 0.25], "distance": -0.033 }
+  ] }
+  ```
+
+  A calibration gives a laser's plane and nothing else, so the rest is chosen: the emitter sits in
+  the plane at `--emitter-height-mm` along the rig's axis (the pupils' plane by default), beside
+  its camera; the fan's central ray runs across the line the plane draws on a surface square to
+  the axis; and the fan's angle and reach cover what the camera images of the plane over
+  `--range-m` (by default the heights the run's views put the target at), with a 15 % margin.
+- **The layout** of the library rig is the symmetric design nearest the units (their mean
+  radius and tilt, camera 0's model), for the rig editors. The rig expands to its units.
+
+The folder gets `<id>.json` (the library rig), `target_poses.json` (where each view of the run
+put the target, in the rig's frame and etendue's target frame) and `station.json`: the rig in
+numbers, and what its lasers draw over the range, as [`project check`](#project-check) notes it.
+
+```text
+$ etendue real station runs/rig -o stations/rig --id my_rig --lasers planes.json --range-m 0.08 0.19
+6 camera(s), 6 laser(s): pupils 66.00 (from 65.90 to 66.10) mm from the axis, tilted 22.50 (from 22.30 to 22.80)° to it
+lasers over 80 to 190 mm along the axis:
+  stripes within 0.400° of the image rows, triangulation 9.5° to 21.0°
+  polygon: inradius 21.00 mm (sides within 3.00 %) to 5.00 mm (30.00 %), centre within 0.600 mm of the axis
+  every camera sees its stripe from 60 to 230 mm
+```
+
 ## `scenario from-poses`
 
 ```text
@@ -816,7 +870,18 @@ every library item, the defaults and the project's robots. See
 
 ```text
 $ etendue project check examples
-project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 2 rigs, 3 sensors, 4 targets, 0 robot(s)
+project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 4 rigs, 3 sensors, 4 targets, 0 robot(s)
+```
+
+It also notes, for each library rig with lasers, what the lasers draw on a surface square to the
+rig's axis, from half the layout's working distance to a fifth beyond it: how far the stripes are
+from their cameras' image rows (at the point of the stripe nearest the principal point), and the
+polygon the lines close around the axis (its inradius and how unequal its sides are). An
+inspection ring is built for stripes along the rows and a regular polygon; a rig as built shows
+its tolerances here.
+
+```text
+note: library/rigs/ring6_laser.json: lasers from 84 to 200 mm: stripes within 0.00° of the image rows; polygon of inradius 21.7 mm (sides within 0.0 %) to 4.1 mm (0.0 %)
 ```
 
 With `--bank <dir>` it also notes each copy whose source in that bank has changed since it was

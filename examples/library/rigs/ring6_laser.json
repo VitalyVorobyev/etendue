@@ -1,15 +1,16 @@
 {
-  "version": 1,
+  "version": 3,
   "id": "ring6_laser",
-  "name": "Ring of six cameras, hexagonal line lasers",
-  "description": "Six-camera ring converging 0.30 m ahead on a 90 mm radius, each laser forming one side of an 18 mm hexagon around the working point.",
+  "name": "Inspection ring: six cameras, six line lasers",
+  "description": "Six cameras tilted 22.5° to the rig axis, their entrance pupils on a 66 mm ring 8 mm ahead of the rig's origin and their axes meeting 0.16 m ahead of the pupils; 8 mm lenses on 720×540 sensors tilted −5°, images read from outside the ring. Each camera's 405 nm line laser sits 34 mm from the axis and leans 8.5° towards it: on a surface across the axis the six lines run along the image rows and close a regular hexagon around the axis, 21 mm in inradius 0.08 m ahead of the pupils and closed at 0.22 m.",
   "rig": {
     "layout": {
       "count": 6,
-      "radius_m": 0.09,
+      "radius_m": 0.0692,
       "phase_rad": 0,
-      "working_distance_m": 0.3,
-      "image_x": "tangential",
+      "working_distance_m": 0.167,
+      "tilt_rad": 0.39269908169872414,
+      "image_x": "tangential_cw",
       "camera": {
         "params": {
           "projection": {
@@ -17,36 +18,59 @@
           },
           "distortion": {
             "type": "brown_conrady5",
-            "k1": -0.08,
-            "k2": 0.02,
+            "k1": -0.4,
+            "k2": 0.15,
             "k3": 0,
             "p1": 0,
             "p2": 0,
             "iters": 8
           },
           "sensor": {
-            "type": "identity"
+            "type": "scheimpflug",
+            "tilt_x": -0.08726646259971646,
+            "tilt_y": 0
           },
           "intrinsics": {
-            "fx": 1600,
-            "fy": 1600,
-            "cx": 640,
-            "cy": 512
+            "fx": 1228.8879017028462,
+            "fy": 1228.8879017028462,
+            "cx": 360,
+            "cy": 270
           }
         },
         "resolution": [
-          1280,
-          1024
-        ]
+          720,
+          540
+        ],
+        "optics": {
+          "sensor": {
+            "pixel_pitch_m": 0.0000069
+          },
+          "lens": {
+            "focal_length_m": 0.008,
+            "f_number": 4,
+            "principal_gap_m": 0,
+            "entrance_pupil_m": 0,
+            "focusing": {
+              "type": "unit"
+            }
+          },
+          "focus_distance_m": 0.15,
+          "tilt_rad": [
+            -0.08726646259971647,
+            0
+          ]
+        }
       },
       "lasers": {
-        "radius_m": 0.03,
+        "radius_m": 0.0342,
         "azimuth_rad": 0,
-        "aim_radius_m": 0.018,
+        "aim_radius_m": 0.0091,
         "fan_half_angle": 0.4363323129985824,
-        "fan_length": 0.7,
-        "wavelength_nm": 660,
-        "beam_waist_m": 0.0005
+        "fan_length": 0.3,
+        "wavelength_nm": 405,
+        "beam_waist_m": 0.0001,
+        "waist_distance_m": 0.16,
+        "power_w": 0.002
       }
     }
   }

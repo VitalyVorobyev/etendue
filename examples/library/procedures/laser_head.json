@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "laser_head",
   "name": "Laser triangulation head",
   "description": "The camera, its sensor tilt and its laser plane from the device workflow, seeded from the datasheet tilt; then the hand-eye with that camera held, so the plane and the hand-eye share its frame.",

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "stereo",
   "name": "Stereo or multi-camera rig",
   "description": "Each camera's intrinsics, then the rig's extrinsics from the shared views, refining the intrinsics jointly; no robot.",

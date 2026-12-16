@@ -639,6 +639,11 @@
           "const": "tangential"
         },
         {
+          "description": "Along the ring the other way (clockwise seen from +Z): `tangential` turned half a turn\nabout the camera's axis, so the image +Y points away from the rig axis.",
+          "type": "string",
+          "const": "tangential_cw"
+        },
+        {
           "description": "Away from the rig axis.",
           "type": "string",
           "const": "radial"

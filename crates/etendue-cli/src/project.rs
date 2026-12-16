@@ -23,8 +23,9 @@ pub struct ProjectSummary {
     pub library: BTreeMap<&'static str, usize>,
     /// Robots the project carries.
     pub robots: usize,
-    /// With a bank: copies whose source in the bank has changed or gone (ADR 0010 §3). These
-    /// are not problems: the project is self-contained.
+    /// What is worth saying and is not a problem: what each rig's lasers draw (stripes against
+    /// the image rows, the polygon around the axis), and with a bank the copies whose source
+    /// there has changed or gone (ADR 0010 §3; the project is self-contained).
     pub notes: Vec<String>,
 }
 
@@ -118,6 +119,38 @@ pub fn inspect(dir: &Path, bank: Option<&Path>) -> Result<(ProjectSummary, Vec<S
                 )),
                 Some(_) => {}
             }
+        }
+    }
+
+    // What each rig's lasers draw (`etendue-core`'s `assembly`), from half its working distance
+    // to a fifth beyond it.
+    for (reference, item) in &contents.items {
+        let Some(rig) = item.rig.as_ref().filter(|r| {
+            r.as_built
+                .as_ref()
+                .map_or(r.layout.lasers.is_some(), |b| !b.lasers.is_empty())
+        }) else {
+            continue;
+        };
+        let d = rig.layout.working_distance_m;
+        if let Ok(Some(a)) = crate::real::assembly_summary(rig, [0.5 * d, 1.2 * d]) {
+            let polygon = match (a.side_spread, a.inradius_mm) {
+                (Some(s), Some(r)) => format!(
+                    "; polygon of inradius {:.1} mm (sides within {:.1} %) to {:.1} mm ({:.1} %)",
+                    r[0],
+                    s[0] * 100.0,
+                    r[1],
+                    s[1] * 100.0
+                ),
+                _ => String::new(),
+            };
+            summary.notes.push(format!(
+                "library/{reference}.json: lasers from {:.0} to {:.0} mm: stripes within {:.2}° of \
+                 the image rows{polygon}",
+                0.5 * d * 1e3,
+                1.2 * d * 1e3,
+                a.max_stripe_angle_deg
+            ));
         }
     }
 
