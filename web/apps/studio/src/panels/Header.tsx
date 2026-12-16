@@ -1,12 +1,4 @@
-import {
-  Button,
-  DropdownMenu,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-  SegmentedControl,
-  ThemeToggle,
-} from "@vitavision/ui";
+import { Button, DropdownMenu, MenuItem, MenuLabel, MenuSeparator, ThemeToggle } from "@vitavision/ui";
 import { FileDrop } from "@vitavision/workbench";
 import {
   Aperture,
@@ -31,10 +23,11 @@ import { isTauri } from "../io/tauri";
 import { pickJsonFiles } from "../kernel/native";
 import { countRender } from "../state/renders";
 
-/** The studio's workspaces. Each keeps the 3D view or the camera images as its main surface. */
-export type Mode = "library" | "scene" | "simulate";
+/** The studio's workspaces, as the navigation rail lists them. */
+export type Mode = "projects" | "library" | "scene" | "simulate";
 
 export const MODES: { value: Mode; label: string }[] = [
+  { value: "projects", label: "Projects" },
   { value: "library", label: "Library" },
   { value: "scene", label: "Scene" },
   { value: "simulate", label: "Simulate" },
@@ -57,9 +50,6 @@ export function Header({
   label,
   description,
   dirty,
-  mode,
-  modes,
-  onMode,
   undo,
   redo,
   onUndo,
@@ -86,9 +76,6 @@ export function Header({
   label: string | null;
   description: string | null;
   dirty: boolean;
-  mode: Mode;
-  modes: Mode[];
-  onMode: (mode: Mode) => void;
   /**
    * What Undo and Redo would do, latest last; empty when there is nothing to do, `null` where
    * they do not apply (a workspace that does not show the cell): the buttons are absent.
@@ -152,13 +139,7 @@ export function Header({
         </div>
       )}
       {!label && <div className="flex-1" />}
-      <SegmentedControl
-        value={mode}
-        options={MODES.filter((m) => modes.includes(m.value))}
-        onValueChange={(v) => v !== "" && onMode(v as Mode)}
-        aria-label="Workspace"
-      />
-      <div className="flex flex-1 items-center justify-end gap-1">
+      <div className="flex shrink-0 items-center justify-end gap-1">
         {native && onImport && (
           <Button
             variant="ghost"

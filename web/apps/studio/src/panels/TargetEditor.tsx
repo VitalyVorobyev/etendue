@@ -1,7 +1,16 @@
-import { type TargetSpec, poleCircumferences } from "@etendue/wasm";
-import { NumberInput, Section, Select } from "@vitavision/ui";
-import type { ReactNode } from "react";
-import { mm, withUnit } from "../units";
+import { type TargetHousing, type TargetSpec, poleCircumferences } from "@etendue/wasm";
+import { Badge, NumberInput, Section, Select, Switch } from "@vitavision/ui";
+import { type ReactNode, useState } from "react";
+import {
+  RINGGRID_MAX_CODED_MARKERS,
+  TARGET_HOUSING_OPTIONS,
+  deviceSpec,
+  recommendedRinggridForDevice,
+  ringgridMarkerCount,
+  targetFitsDevice,
+} from "../scene/einkDevices";
+import { type RinggridBoard, ringgridExtentM } from "../scene/ringgrid";
+import { fromMm, mm, toMm, withUnit } from "../units";
 
 /** The geometry of a target. */
 type Geometry = TargetSpec["geometry"];
@@ -30,6 +39,7 @@ const DICTIONARIES = [
 ];
 
 const KINDS = [
+  { value: "ringgrid", label: "Coded RingGrid" },
   { value: "chessboard", label: "Chessboard" },
   { value: "charuco", label: "ChArUco" },
   { value: "marker_board", label: "Marker board" },
@@ -59,9 +69,11 @@ function defaultCircles(innerRows: number, innerCols: number) {
 }
 
 /** A new target of `kind`, sized like `from` where that makes sense. */
-function newGeometry(kind: string, square: number): Geometry {
+function newGeometry(kind: string, square: number, housing?: TargetHousing | null): Geometry {
   const s = square;
   switch (kind) {
+    case "ringgrid":
+      return { type: "board", board: recommendedRinggridForDevice(housing, "fine") };
     case "chessboard":
       return { type: "printed", target: { kind, inner_rows: 6, inner_cols: 9, square_size_mm: s } };
     case "charuco":
@@ -323,9 +335,161 @@ function PrintedFields({
   }
 }
 
+/** Editable geometry parameters of a ringgrid `board` target. */
+function RinggridFields({
+  board,
+  housing,
+  set,
+}: {
+  board: RinggridBoard;
+  housing?: TargetHousing | null;
+  set: (b: RinggridBoard, field: string) => void;
+}) {
+  const [lockProportions, setLockProportions] = useState(true);
+  const codingKind = (board.coding ?? "coded") === "coded" ? "coded" : "plain";
+  const markerCount = ringgridMarkerCount(board);
+  const exceedsCodebook = codingKind === "coded" && markerCount > RINGGRID_MAX_CODED_MARKERS;
+
+  const updatePitch = (nextPitchMm: number) => {
+    const nextPitchM = fromMm(nextPitchMm);
+    if (lockProportions && board.pitch_m > 0) {
+      const k = nextPitchM / board.pitch_m;
+      set(
+        {
+          ...board,
+          pitch_m: nextPitchM,
+          marker_outer_radius_m: Number((board.marker_outer_radius_m * k).toFixed(6)),
+          marker_inner_radius_m: Number((board.marker_inner_radius_m * k).toFixed(6)),
+          marker_ring_width_m: Number(((board.marker_ring_width_m ?? board.pitch_m * 0.144) * k).toFixed(6)),
+        },
+        "pitch",
+      );
+    } else {
+      set({ ...board, pitch_m: nextPitchM }, "pitch");
+    }
+  };
+
+  return (
+    <>
+      <Row label="lattice">
+        <Select
+          aria-label="Lattice"
+          value={board.lattice ?? "hex"}
+          options={[
+            { value: "hex", label: "Hexagonal" },
+            { value: "rect", label: "Rectangular" },
+          ]}
+          onValueChange={(v) => (v === "hex" || v === "rect") && set({ ...board, lattice: v }, "lattice")}
+        />
+      </Row>
+      <Row label="coding">
+        <Select
+          aria-label="Coding"
+          value={codingKind}
+          options={[
+            { value: "coded", label: "Coded (16-sector)" },
+            { value: "plain", label: "Plain + origin dots" },
+          ]}
+          onValueChange={(v) =>
+            set({ ...board, coding: v === "coded" ? "coded" : { plain: { origin_dots: true } } }, "coding")
+          }
+        />
+      </Row>
+      <Row label="markers">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+          <span>{markerCount} pts</span>
+          {codingKind === "coded" && (
+            <Badge tone={exceedsCodebook ? "defect" : "info"}>
+              {exceedsCodebook
+                ? `exceeds ${RINGGRID_MAX_CODED_MARKERS} codebook`
+                : `codebook ≤ ${RINGGRID_MAX_CODED_MARKERS}`}
+            </Badge>
+          )}
+        </div>
+      </Row>
+      <Count label="rows" value={board.rows} min={2} onChange={(rows) => set({ ...board, rows }, "rows")} />
+      <Count
+        label="cols"
+        value={board.long_row_cols}
+        min={2}
+        onChange={(long_row_cols) => set({ ...board, long_row_cols }, "long row cols")}
+      />
+      <Size label="pitch" value={toMm(board.pitch_m)} unit="mm" min={0.5} precision={3} onChange={updatePitch} />
+      <Row label="scale lock">
+        <div className="flex items-center justify-between gap-2">
+          <Switch checked={lockProportions} onCheckedChange={setLockProportions} label="Lock" />
+          <button
+            type="button"
+            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] text-fg-muted hover:bg-surface-2 hover:text-fg"
+            onClick={() =>
+              set(
+                {
+                  ...board,
+                  marker_outer_radius_m: Number((board.pitch_m * 0.6).toFixed(6)),
+                  marker_inner_radius_m: Number((board.pitch_m * 0.4).toFixed(6)),
+                  marker_ring_width_m: Number((board.pitch_m * 0.144).toFixed(6)),
+                },
+                "scale radii",
+              )
+            }
+          >
+            Scale radii (0.6/0.4)
+          </button>
+        </div>
+      </Row>
+      <Size
+        label="outer r"
+        value={toMm(board.marker_outer_radius_m)}
+        unit="mm"
+        min={0.2}
+        precision={3}
+        onChange={(v) => set({ ...board, marker_outer_radius_m: fromMm(v) }, "outer radius")}
+      />
+      <Size
+        label="inner r"
+        value={toMm(board.marker_inner_radius_m)}
+        unit="mm"
+        min={0.1}
+        precision={3}
+        onChange={(v) => set({ ...board, marker_inner_radius_m: fromMm(v) }, "inner radius")}
+      />
+      {codingKind === "coded" && (
+        <Size
+          label="ring w"
+          value={toMm(board.marker_ring_width_m ?? 0)}
+          unit="mm"
+          min={0.05}
+          precision={3}
+          onChange={(v) => set({ ...board, marker_ring_width_m: fromMm(v) }, "ring width")}
+        />
+      )}
+      <Row label="fit preset">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { label: "Coarse (8.0 mm)", profile: "coarse" as const },
+            { label: "Standard (6.8 mm)", profile: "standard" as const },
+            { label: "Dense (6.0 mm)", profile: "dense" as const },
+            { label: "Fine (4.0 mm)", profile: "fine" as const },
+          ].map((p) => (
+            <button
+              key={p.profile}
+              type="button"
+              className="rounded border border-line bg-surface px-2 py-0.5 text-xs text-fg hover:bg-surface-2"
+              onClick={() => set(recommendedRinggridForDevice(housing, p.profile), `preset ${p.profile}`)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </Row>
+    </>
+  );
+}
+
 /**
- * A target's kind and parameters: any calib-targets target (as printed, millimetres), or a plain
- * rectangle. Changing the kind starts from that kind's defaults at the same square size.
+ * A target's housing, kind and parameters: any calib-targets target (as printed, millimetres), a
+ * ring grid, or a plain rectangle. Changing the kind starts from that kind's defaults at the same
+ * square size (a ring grid: from one that fills the housing's display).
  */
 export function TargetEditor({
   target,
@@ -338,17 +502,36 @@ export function TargetEditor({
   set: ((t: TargetSpec, field: string) => void) | null;
 }) {
   const g = target.geometry;
-  const kind = g.type === "printed" ? g.target.kind : g.type === "rectangle" ? "rectangle" : null;
+  const kind =
+    g.type === "printed"
+      ? g.target.kind
+      : g.type === "rectangle"
+        ? "rectangle"
+        : g.type === "board" && g.board.kind === "ringgrid"
+          ? "ringgrid"
+          : null;
   const square =
     g.type === "printed"
       ? g.target.square_size_mm
       : g.type === "board" && "square_size_m" in g.board
         ? g.board.square_size_m * 1000
         : 25;
+  const resolvedExtent =
+    extent ?? (g.type === "board" && g.board.kind === "ringgrid" ? ringgridExtentM(g.board) : undefined);
+  const dev = deviceSpec(target.housing);
+  const fit = targetFitsDevice(resolvedExtent, target.housing);
   const setGeometry = (geometry: Geometry, field: string) => set?.({ ...target, geometry }, field);
   let fields: ReactNode = null;
   if (g.type === "printed" && set) {
     fields = <PrintedFields target={g.target} set={(t, field) => setGeometry({ type: "printed", target: t }, field)} />;
+  } else if (g.type === "board" && g.board.kind === "ringgrid" && set) {
+    fields = (
+      <RinggridFields
+        board={g.board}
+        housing={target.housing ?? null}
+        set={(board, field) => setGeometry({ type: "board", board }, field)}
+      />
+    );
   } else if (g.type === "rectangle" && set) {
     fields = (
       <>
@@ -382,6 +565,42 @@ export function TargetEditor({
   return (
     <Section title="Target">
       <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5">
+        <Row label="device">
+          {set ? (
+            <Select
+              aria-label="Target device housing"
+              value={target.housing ?? "plate"}
+              options={TARGET_HOUSING_OPTIONS}
+              onValueChange={(v) => {
+                if (v === "plate") {
+                  const { housing: _, ...rest } = target;
+                  set(rest, "housing");
+                } else {
+                  set({ ...target, housing: v as TargetHousing }, "housing");
+                }
+              }}
+            />
+          ) : (
+            <span className="font-mono text-xs">{dev.label}</span>
+          )}
+        </Row>
+        {dev.id !== "plate" && (
+          <Row label="display">
+            <div className="flex flex-col gap-0.5 text-xs">
+              <span className="font-mono text-fg">
+                {withUnit(dev.activeWidthMm, 1, "mm")} × {withUnit(dev.activeHeightMm, 1, "mm")} ({dev.resolution[0]} ×{" "}
+                {dev.resolution[1]}, {dev.dpi} DPI)
+              </span>
+              {fit.marginMm && (
+                <span className={fit.fits ? "text-normal" : "text-warn"}>
+                  {fit.fits
+                    ? `Fits the display (margin ${withUnit(Math.min(...fit.marginMm), 1, "mm")})`
+                    : `Larger than the display (by ${withUnit(-Math.min(...fit.marginMm), 1, "mm")})`}
+                </span>
+              )}
+            </div>
+          </Row>
+        )}
         <Row label="kind">
           {set ? (
             <Select
@@ -389,17 +608,19 @@ export function TargetEditor({
               value={kind ?? ""}
               placeholder={g.type === "board" ? `${g.board.kind} (dataset board)` : undefined}
               options={KINDS}
-              onValueChange={(k) => k !== "" && k !== kind && setGeometry(newGeometry(k, square), "kind")}
+              onValueChange={(k) =>
+                k !== "" && k !== kind && setGeometry(newGeometry(k, square, target.housing), "kind")
+              }
             />
           ) : (
             <span className="font-mono text-xs">{kind ?? (g.type === "board" ? g.board.kind : "")}</span>
           )}
         </Row>
         {fields}
-        {extent && (
+        {resolvedExtent && (
           <Row label="extent">
             <span className="font-mono text-xs">
-              {(extent[0] * 1000).toFixed(1)} × {mm(extent[1], 1)}
+              {(resolvedExtent[0] * 1000).toFixed(1)} × {mm(resolvedExtent[1], 1)}
             </span>
           </Row>
         )}

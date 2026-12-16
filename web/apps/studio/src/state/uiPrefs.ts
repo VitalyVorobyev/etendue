@@ -46,6 +46,8 @@ export function parseInitialState(): {
     raw = null;
   }
   switch (raw) {
+    case "projects":
+      return { mode: "projects", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
     case "optics":
       return { mode: "library", libraryTab: "head", sceneDock: "none", simSource: "synthetic" };
     case "rigs":

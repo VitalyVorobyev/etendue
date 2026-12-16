@@ -57,7 +57,9 @@ use serde::{Deserialize, Serialize};
 
 pub use baked::{BakedRobot, BakedSample, BakedScenario, CaptureEvent};
 pub use bank::{BANK_FILE, BANK_VERSION, BankManifest};
-pub use entity::{CameraSpec, LaserSpec, PartSpec, RigSpec, TargetGeometry, TargetSpec};
+pub use entity::{
+    CameraSpec, LaserSpec, PartSpec, RigSpec, TargetGeometry, TargetHousing, TargetSpec,
+};
 pub use export::{CaptureExport, CaptureRow, ExportError};
 pub use frame::{FrameGraph, FrameRef, FrameSpec, ParsedFrameRef, WORLD, is_valid_id};
 pub use library::{

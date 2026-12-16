@@ -215,6 +215,7 @@ export function newEntity(scene: SceneSpec, list: EntityList, parent: string, de
           target: { kind: "chessboard", inner_rows: 6, inner_cols: 9, square_size_mm: 25 },
         },
         ...(target?.surface ? { surface: target.surface } : {}),
+        ...(target?.housing ? { housing: target.housing } : {}),
       };
   }
 }

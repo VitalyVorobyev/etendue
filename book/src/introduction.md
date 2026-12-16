@@ -42,7 +42,8 @@ The datasets are in calibration-rs's format, so you can also calibrate them with
 
 ## The parts
 
-- **etendue studio**, the desktop app, organised into three workspaces: **Library** (component
+- **etendue studio**, the desktop app, organised into four workspaces: **Projects** (the open
+  project's cells, and the projects on this computer), **Library** (component
   library with visual editors, **Head Designer**, **Rig Designer**, and **Stations & Robots**),
   **Scene** (the textured 3-D workcell, dynamic controls vs collapsed hardware specs, plus
   **Camera Views** and **Motion** docks), and **Simulate** (synthetic dataset generation,

@@ -131,7 +131,10 @@ export async function openReal(
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
   await expect(page.getByTestId("real-panel")).toBeVisible();
 }

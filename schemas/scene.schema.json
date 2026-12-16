@@ -1913,6 +1913,36 @@
         }
       ]
     },
+    "TargetHousing": {
+      "description": "What a planar target is housed in: a plate, or the e-paper reader that displays it.\n\nIt is for the studio: the body drawn around the target and the check that the pattern fits\nthe display. The ground truth, the render and the calibration do not read it. The readers'\ndimensions live with the studio (`scene/einkDevices.ts`).",
+      "oneOf": [
+        {
+          "description": "A machined plate (as when the field is absent).",
+          "type": "string",
+          "const": "plate"
+        },
+        {
+          "description": "PocketBook InkPad Lite, 9.7\" e-paper.",
+          "type": "string",
+          "const": "pocketbook_inkpad_lite"
+        },
+        {
+          "description": "PocketBook InkPad 4, 7.8\" e-paper.",
+          "type": "string",
+          "const": "pocketbook_inkpad4"
+        },
+        {
+          "description": "PocketBook Era, 7.0\" e-paper.",
+          "type": "string",
+          "const": "pocketbook_era"
+        },
+        {
+          "description": "PocketBook Verse Pro, 6.0\" e-paper.",
+          "type": "string",
+          "const": "pocketbook_verse_pro"
+        }
+      ]
+    },
     "TargetSpec": {
       "description": "A target surface.",
       "type": "object",
@@ -1920,6 +1950,17 @@
         "geometry": {
           "description": "What the target is.",
           "$ref": "#/$defs/TargetGeometry"
+        },
+        "housing": {
+          "description": "What the target is housed in (the studio's drawing of it; nothing else reads it).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetHousing"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "description": "Unique id.",

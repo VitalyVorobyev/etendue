@@ -9,7 +9,10 @@ import { type Page, expect, test } from "@playwright/test";
 async function optics(page: Page) {
   await page.goto("/?example=eye_in_hand_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByTestId("section-view")).toBeVisible();
   await page.locator("summary", { hasText: /^Exposure/ }).click();

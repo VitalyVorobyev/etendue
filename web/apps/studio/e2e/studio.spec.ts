@@ -188,11 +188,17 @@ test("unsaved changes stay until discarded, and undo acts only where the cell sh
   await editWidth(page);
 
   // Out of the cell's sight, Undo is absent and its shortcut does nothing.
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   await expect(page.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
-  await page.getByRole("radio", { name: "Scene", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Scene", exact: true })
+    .click();
   await expect(page.getByTestId("dirty")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo edit cam_left" })).toBeEnabled();
 
@@ -469,7 +475,10 @@ test("each camera of a laser ring shows its own laser's stripe", async ({ page }
 
 test("the Head Designer inside Library designs a laser head: Scheimpflug, handles, optimiser", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   const section = page.getByTestId("section-view");
   await expect(section).toBeVisible();
@@ -542,7 +551,9 @@ test("the Head Designer inside Library designs a laser head: Scheimpflug, handle
 
   // Placed in the cell: a physical camera with the laser on its body, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
-  await expect(page.getByRole("radio", { name: "Scene", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Scene", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /head_cam/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /head_laser/ })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Id" })).toHaveValue("head_cam");
@@ -553,7 +564,10 @@ test("the Rig Designer inside Library lays out a stereo pair and a ring of heads
   page,
 }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Rig Designer" }).click();
   await expect(page.getByTestId("rig-view")).toBeVisible();
   const figures = page.getByTestId("rig-readouts");
@@ -586,7 +600,9 @@ test("the Rig Designer inside Library lays out a stereo pair and a ring of heads
 
   // Placed in the cell: a rig frame with its expanded cameras and lasers, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
-  await expect(page.getByRole("radio", { name: "Scene", exact: true })).toBeChecked();
+  await expect(
+    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Scene", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /stereo_pair_cam2/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /stereo_pair_laser2/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo place Stereo pair" })).toBeEnabled();
@@ -639,7 +655,10 @@ test("the Motion dock jogs a robot and teaches its pose", async ({ page }) => {
 
 test("the Library workspace in a browser: built-ins read-only, a bank to choose, filters", async ({ page }) => {
   await loaded(page);
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await expect(page.getByTestId("library-layers")).toContainText("Choose a bank folder first");
   const list = page.getByTestId("library-list");
   await expect(list.locator('[data-layer="project"]')).toHaveCount(0);
@@ -659,4 +678,44 @@ test("the Library workspace in a browser: built-ins read-only, a bank to choose,
   await expect(detail.getByRole("button", { name: "Duplicate…" })).toBeDisabled();
   await detail.getByText("Raw JSON").click();
   await expect(detail.getByRole("textbox", { name: "JSON" })).toHaveValue(/"square_size_m": 0.025/);
+});
+
+test("the Projects workspace lists the open project's cells and opens one", async ({ page }) => {
+  await loaded(page);
+  const rail = page.getByRole("navigation", { name: "Workspaces" });
+  await rail.getByRole("button", { name: "Projects", exact: true }).click();
+  const projects = page.getByTestId("projects-workspace");
+  await expect(projects.getByTestId("open-project")).toContainText("etendue examples");
+  await expect(projects.getByRole("button", { name: /^eye_in_hand_ur5e/ })).toHaveAttribute("aria-current", "true");
+  // A browser lists no folders of the computer.
+  await expect(projects).toContainText("In a browser, open a project folder");
+
+  await projects.getByRole("button", { name: /^laser_ur5e/ }).click();
+  await expect(rail.getByRole("button", { name: "Scene", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("treeitem", { name: /^laser/ })).toBeVisible({ timeout: 30_000 });
+  const status = page.getByRole("group", { name: "Status" });
+  await expect(status).toContainText("etendue examples");
+  await expect(status).toContainText("2 cameras, 1 lasers");
+});
+
+test("a target becomes a ring grid on a reader, sized to its display", async ({ page }) => {
+  await loaded(page);
+  await page.getByRole("treeitem", { name: /^board/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
+  const inspector = page.getByTestId("inspector");
+  await page.getByRole("combobox", { name: "Target device housing" }).click();
+  await page.getByRole("option", { name: /InkPad 4/ }).click();
+  await expect(inspector).toContainText("118.9 mm × 158.5 mm (1404 × 1872, 300 DPI)");
+  await expect(page.getByRole("group", { name: "Status" })).toContainText("chessboard on InkPad 4");
+
+  await page.getByRole("combobox", { name: "Target kind" }).click();
+  await page.getByRole("option", { name: "Coded RingGrid" }).click();
+  await expect(inspector).toContainText("Fits the display");
+  await expect(inspector).toContainText("codebook ≤ 893");
+  // A pitch too coarse for the grid's rows and columns no longer fits.
+  await page.getByRole("spinbutton", { name: "pitch", exact: true }).fill("12");
+  await page.getByRole("spinbutton", { name: "pitch", exact: true }).press("Enter");
+  await expect(inspector).toContainText("Larger than the display");
+  await page.getByRole("button", { name: "Fine (4.0 mm)" }).click();
+  await expect(inspector).toContainText("Fits the display");
 });

@@ -53,6 +53,15 @@ export interface DatasetRequest {
   cpu: boolean;
   blender: string | null;
   allowBlenderVersion: boolean;
+  /** Estimate a ring grid's centres with calibration-rs's photometric fit, not from the ellipses. */
+  ringgridPhotometric?: boolean;
+}
+
+/** Detect again in a rendered dataset (`DetectRequest`). */
+export interface DetectRequest {
+  /** The dataset's folder. */
+  output: string;
+  ringgridPhotometric?: boolean;
 }
 
 /** `etendue_cli::gt::GtSummary`. */
@@ -80,10 +89,21 @@ export interface CameraSummary {
   /** Views whose grid was found but not identified (marker ids, PuzzleBoard code). */
   undecoded: number;
   points: number;
+  /** Ground-truth points in view, and how many of them a detection matched. */
+  visible: number;
+  matched: number;
   mislabelled: number;
   unmatched: number;
   /** Labelled corners that name no point of the target. */
   off_board: number;
+  /** The mean offset of the matched detections from the truth, and its length. */
+  bias_x_px: number;
+  bias_y_px: number;
+  bias_px: number;
+  /** Their scatter about that mean, and the median and 95th percentile of the distance. */
+  std_px: number;
+  median_px: number;
+  p95_px: number;
   rms_px: number;
   max_px: number;
 }
@@ -93,8 +113,16 @@ export interface DatasetSummary {
   output: string;
   gt: GtSummary;
   render: RenderSummary | null;
+  /** The detector that ran, as `features.json` names it. */
+  detector?: string | null;
   detection: CameraSummary[];
 }
+
+/** How a detection of a rendered dataset ended (`DetectOutcome`). */
+export type DetectOutcome =
+  | { kind: "ok"; output: string; detector: string; detection: CameraSummary[] }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
 
 /** A generated dataset, with the run that made it (its images' URLs change per run). */
 export interface Dataset extends DatasetSummary {
@@ -146,6 +174,17 @@ export function generateDataset(
   const channel = new Channel<Progress>();
   channel.onmessage = onProgress;
   return invoke<Outcome>("generate_dataset", { runId, request, onProgress: channel });
+}
+
+/** Detect again in a rendered dataset as `runId`, without rendering. */
+export function detectDataset(
+  runId: string,
+  request: DetectRequest,
+  onProgress: (p: Progress) => void,
+): Promise<DetectOutcome> {
+  const channel = new Channel<Progress>();
+  channel.onmessage = onProgress;
+  return invoke<DetectOutcome>("detect_dataset", { runId, request, onProgress: channel });
 }
 
 export type { ObservationNoise };

@@ -166,6 +166,7 @@ pub fn replay_scene(
         parent_se3_self: parent_se3_target,
         geometry: drawn.geometry.clone(),
         surface: Some(surface.clone()),
+        housing: None,
     });
     scene.lights.push(LightSpec {
         id: TABLE.to_owned(),

@@ -129,8 +129,8 @@ fn arc_step(surface: &Surface) -> f64 {
 }
 
 /// The surface of a scene target as a mesh: the print
-/// ([`crate::board::layout`]) or, for a target calib-targets does not print
-/// (a plain rectangle, a ring grid), one paper quad over its extent.
+/// ([`crate::board::layout`]: a ring grid's is its preview, the rings without their codes) or,
+/// for a target without one (a plain rectangle), one paper quad over its extent.
 ///
 /// # Errors
 ///

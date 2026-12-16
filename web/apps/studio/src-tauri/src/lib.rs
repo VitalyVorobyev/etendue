@@ -314,10 +314,10 @@ fn checkout() -> Option<PathBuf> {
 /// are (`root`), where datasets go by default (`datasets`), and the user's
 /// component bank (`bank`, ADR 0010).
 #[derive(Clone, Debug, serde::Serialize)]
-struct DataRoot {
-    root: PathBuf,
-    datasets: PathBuf,
-    bank: PathBuf,
+pub(crate) struct DataRoot {
+    pub(crate) root: PathBuf,
+    pub(crate) datasets: PathBuf,
+    pub(crate) bank: PathBuf,
 }
 
 impl DataRoot {
@@ -427,6 +427,29 @@ async fn generate_dataset(
     .await;
     runs.finish(&run_id);
     result.map_err(|e| format!("dataset run panicked: {e}"))
+}
+
+/// Detect again in a rendered dataset (`etendue detect`), without rendering.
+#[tauri::command]
+async fn detect_dataset(
+    run_id: String,
+    request: pipeline::DetectRequest,
+    on_progress: Channel<Progress>,
+    runs: State<'_, Runs>,
+    access: State<'_, Access>,
+) -> Result<pipeline::DetectOutcome, String> {
+    let mut request = request;
+    request.output = access.writable(&request.output)?;
+    let cancel = runs.start(&run_id);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let report = move |p: Progress| {
+            let _ = on_progress.send(p);
+        };
+        pipeline::detect_only(&request, &Control::new(&report, Some(&cancel)))
+    })
+    .await;
+    runs.finish(&run_id);
+    result.map_err(|e| format!("detection run panicked: {e}"))
 }
 
 /// How a calibration run ended.
@@ -572,6 +595,7 @@ pub fn run() {
             blender_status,
             scenario_from_poses,
             generate_dataset,
+            detect_dataset,
             calibrate_dataset,
             calibration_runs,
             cancel_run,
@@ -581,6 +605,7 @@ pub fn run() {
             imports::import_path,
             imports::remove_imported,
             imports::pick_any_import,
+            imports::discover_local_projects,
             real::real_datasets,
             real::pick_real,
             real::real_calibrate,

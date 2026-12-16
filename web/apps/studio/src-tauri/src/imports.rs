@@ -17,6 +17,7 @@ pub(crate) enum ImportKind {
     Dataset,
     Scene,
     CalibrationExport,
+    Project,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +58,10 @@ fn save_store(app: &AppHandle, items: &[ImportedItem]) -> Result<(), String> {
 
 fn grant_access(app: &AppHandle, access: &Access, item: &ImportedItem) {
     let p = Path::new(&item.path);
+    if item.kind == ImportKind::Project {
+        access.allow_read(app, p);
+        return;
+    }
     if let Some(dir) = p.parent() {
         access.allow_read(app, dir);
     }
@@ -121,6 +126,19 @@ fn classify(raw: &Path) -> Result<ImportedItem, String> {
                 });
             }
         }
+        if path.join("etendue-project.json").is_file() {
+            let name = path.file_name().map_or_else(
+                || "etendue_project".into(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            return Ok(ImportedItem {
+                id: path.to_string_lossy().into_owned(),
+                name,
+                kind: ImportKind::Project,
+                path: path.to_string_lossy().into_owned(),
+                export_path: None,
+            });
+        }
         if path.join("project.json").is_file() {
             let name = path
                 .file_name()
@@ -164,6 +182,17 @@ fn classify(raw: &Path) -> Result<ImportedItem, String> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| file_name.clone());
 
+    if file_name == "etendue-project.json"
+        && let Some(dir) = path.parent()
+    {
+        return Ok(ImportedItem {
+            id: dir.to_string_lossy().into_owned(),
+            name: parent_name,
+            kind: ImportKind::Project,
+            path: dir.to_string_lossy().into_owned(),
+            export_path: None,
+        });
+    }
     if file_name == "dataset.toml" || file_name == "dataset.json" {
         return Ok(ImportedItem {
             id: path.to_string_lossy().into_owned(),
@@ -267,4 +296,129 @@ pub(crate) async fn pick_any_import(
     };
     let item = import_path(app, path, access)?;
     Ok(Some(item))
+}
+
+/// A project found on this computer: its manifest's name, description and cells, and where it
+/// is (`source`: `local`, `examples` or `imported`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct DiscoveredProject {
+    pub(crate) name: String,
+    pub(crate) path: String,
+    pub(crate) source: String,
+    pub(crate) cells: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) description: Option<String>,
+}
+
+fn read_project_summary(dir: &Path, source: &str) -> Option<DiscoveredProject> {
+    let manifest = dir.join("etendue-project.json");
+    let text = std::fs::read_to_string(manifest).ok()?;
+    let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let name = doc
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| {
+            dir.file_name()
+                .map_or_else(|| "project".into(), |n| n.to_string_lossy().into_owned())
+        });
+    let cells = doc
+        .get("cells")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let description = doc
+        .get("description")
+        .and_then(|v| v.as_str())
+        .map(ToOwned::to_owned);
+    Some(DiscoveredProject {
+        name,
+        path: dir.to_string_lossy().into_owned(),
+        source: source.to_owned(),
+        cells,
+        description,
+    })
+}
+
+/// The projects the Projects workspace lists: the folders of `local/projects/` in the data root
+/// that hold an `etendue-project.json`, the examples, and the projects imported before.
+#[tauri::command]
+pub(crate) fn discover_local_projects(
+    app: AppHandle,
+    access: State<'_, Access>,
+    root: State<'_, Option<crate::DataRoot>>,
+) -> Vec<DiscoveredProject> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if let Some(dr) = root.inner() {
+        let local_projects = dr.root.join("local/projects");
+        if let Ok(entries) = std::fs::read_dir(&local_projects) {
+            let mut dirs: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            for dir in dirs {
+                if let Some(proj) = read_project_summary(&dir, "local") {
+                    access.allow_read(&app, &dir);
+                    seen.insert(proj.path.clone());
+                    out.push(proj);
+                }
+            }
+        }
+        let examples = dr.root.join("examples");
+        if let Some(proj) = read_project_summary(&examples, "examples") {
+            access.allow_read(&app, &examples);
+            seen.insert(proj.path.clone());
+            out.push(proj);
+        }
+    }
+    for item in load_store(&app) {
+        if item.kind == ImportKind::Project && !seen.contains(&item.path) {
+            let p = PathBuf::from(&item.path);
+            if let Some(proj) = read_project_summary(&p, "imported") {
+                access.allow_read(&app, &p);
+                seen.insert(proj.path.clone());
+                out.push(proj);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MANIFEST: &str = r#"{"version": 1, "name": "A cell", "description": "Two cameras.",
+        "cells": ["first", "second"]}"#;
+
+    #[test]
+    fn a_project_is_imported_by_its_folder_or_its_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = dir.path().join("etendue-project.json");
+        std::fs::write(&manifest, MANIFEST).unwrap();
+        for picked in [dir.path(), manifest.as_path()] {
+            let item = classify(picked).unwrap();
+            assert_eq!(item.kind, ImportKind::Project, "{}", picked.display());
+            // Either way the item is the folder: what `open_project` takes.
+            assert!(Path::new(&item.path).join("etendue-project.json").is_file());
+        }
+    }
+
+    #[test]
+    fn a_project_s_summary_is_its_manifest_s_name_and_cells() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(read_project_summary(dir.path(), "local").is_none());
+        std::fs::write(dir.path().join("etendue-project.json"), MANIFEST).unwrap();
+        let summary = read_project_summary(dir.path(), "local").unwrap();
+        assert_eq!(summary.name, "A cell");
+        assert_eq!(summary.cells, ["first", "second"]);
+        assert_eq!(summary.description.as_deref(), Some("Two cameras."));
+        assert_eq!(summary.source, "local");
+    }
 }

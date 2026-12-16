@@ -19,7 +19,10 @@ import { CELL, DATASETS, FAILED, REPORT, images, openReal, replayView, shot, v }
 test("a browser edits and saves a replay's cell, and cannot replay", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
   const panel = page.getByTestId("replay-panel");
   await expect(panel.getByText("Replays run in the desktop app", { exact: true })).toBeVisible();

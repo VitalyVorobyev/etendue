@@ -11,6 +11,7 @@ import {
   Table,
 } from "@vitavision/ui";
 import { FolderOpen, Play, Square } from "lucide-react";
+import type { SceneSpec } from "@etendue/wasm";
 import { useEffect, useState } from "react";
 
 import { parentDir } from "../io/tauri";
@@ -100,6 +101,8 @@ interface Form {
   supersample: number;
   cameras: string[] | null;
   cpu: boolean;
+  /** A ring grid's centres from calibration-rs's photometric fit, not from the ellipses. */
+  ringgridPhotometric: boolean;
 }
 
 const COLUMNS = [
@@ -115,6 +118,11 @@ const COLUMNS = [
   { key: "rms", header: "RMS vs GT", numeric: true, cell: (r: CameraSummary) => `${px(r.rms_px, 4)}` },
   { key: "max", header: "Max", numeric: true, cell: (r: CameraSummary) => `${px(r.max_px, 3)}` },
 ];
+
+/** Whether a target of `scene` is a ring grid. */
+export function hasRinggrid(scene: SceneSpec): boolean {
+  return (scene.targets ?? []).some((t) => t.geometry.type === "board" && t.geometry.board.kind === "ringgrid");
+}
 
 /**
  * Generate a synthetic dataset of the current scene and scenario with the native pipeline
@@ -136,12 +144,14 @@ export function DatasetPanel({
   const { origin, scenario, scene, label } = current.loaded;
   const defaults = useDefaults(origin, label);
   const allCameras = (scene.cameras ?? []).map((c) => c.id);
+  const ringgrid = hasRinggrid(scene);
   const [form, setForm] = useState<Form>({
     render: true,
     samples: 16,
     supersample: 4,
     cameras: null,
     cpu: false,
+    ringgridPhotometric: false,
   });
   const { run, failure } = useDatasetRun(runner);
 
@@ -173,6 +183,7 @@ export function DatasetPanel({
       cpu: form.cpu,
       blender: null,
       allowBlenderVersion: false,
+      ringgridPhotometric: form.ringgridPhotometric,
     });
 
   const step = run?.step ?? null;
@@ -279,6 +290,15 @@ export function DatasetPanel({
               description="Bit-exact between runs, and slower."
               disabled={running}
             />
+            {ringgrid && (
+              <Switch
+                checked={form.ringgridPhotometric}
+                onCheckedChange={(ringgridPhotometric) => set({ ringgridPhotometric })}
+                label="Photometric ring centres"
+                description="calibration-rs's fit of each marker's image. Off: the centres of the fitted ellipses, its default."
+                disabled={running}
+              />
+            )}
           </>
         )}
         <div className="flex gap-2">

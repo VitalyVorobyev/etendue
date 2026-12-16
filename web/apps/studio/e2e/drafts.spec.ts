@@ -10,7 +10,10 @@ test("G23.2: Optics and Rigs drafts survive a reload", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   const head = page.getByRole("textbox", { name: "Design name" });
   await expect(head).toBeVisible();

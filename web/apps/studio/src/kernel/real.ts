@@ -183,7 +183,16 @@ export function readText(path: string): Promise<string> {
   return invoke<string>("read_text", { path });
 }
 
-export type ImportedKind = "dataset" | "scene" | "calibration_export";
+export type ImportedKind = "dataset" | "scene" | "calibration_export" | "project";
+
+/** A project found on this computer (`DiscoveredProject`): `source` is `local`, `examples` or `imported`. */
+export interface DiscoveredProject {
+  name: string;
+  path: string;
+  source: string;
+  cells: string[];
+  description?: string | null;
+}
 
 export interface ImportedItem {
   id: string;
@@ -222,4 +231,9 @@ export function pickAnyImport(title: string, directory = false): Promise<Importe
 /** Build a live 3D workcell preview scene and baked poses for a real calibration run or replay. */
 export function realScenePreview(runOrReplay: string): Promise<RealScenePreview> {
   return invoke<RealScenePreview>("real_scene_preview", { runOrReplay });
+}
+
+/** The projects the desktop app finds: the data root's `local/projects/*`, the examples, the imported ones. */
+export function discoverLocalProjects(): Promise<DiscoveredProject[]> {
+  return invoke<DiscoveredProject[]>("discover_local_projects");
 }

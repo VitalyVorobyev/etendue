@@ -243,6 +243,9 @@ pub struct TargetPart {
     /// them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<SurfaceSpec>,
+    /// What the target is housed in, as [`crate::TargetSpec::housing`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub housing: Option<crate::TargetHousing>,
 }
 
 /// Where a head must work: a window in its laser plane, measured from the laser's origin.

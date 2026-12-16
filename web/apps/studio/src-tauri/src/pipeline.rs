@@ -48,10 +48,34 @@ pub struct DatasetRequest {
     pub blender: Option<PathBuf>,
     /// Render even if Blender's version differs from the `etendue.toml` pin.
     pub allow_blender_version: bool,
+    /// Estimate a ring grid's marker centres with calibration-rs's photometric fit
+    /// ([`detect::RingCentres::Photometric`]) and not from the fitted ellipses, its default.
+    #[serde(default)]
+    pub ringgrid_photometric: bool,
     /// The data root (set by the shell, not the webview): where else to look
     /// for the Blender pin, after the scene's folder, and the robot library.
     #[serde(skip)]
     pub pin_dir: Option<PathBuf>,
+}
+
+/// Detect again in a dataset that is already rendered.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DetectRequest {
+    /// The dataset's folder (`gt.json` and `images/`).
+    pub output: PathBuf,
+    /// As [`DatasetRequest::ringgrid_photometric`].
+    #[serde(default)]
+    pub ringgrid_photometric: bool,
+}
+
+/// How a request estimates a ring grid's centres.
+fn ring_centres(photometric: bool) -> detect::RingCentres {
+    if photometric {
+        detect::RingCentres::Photometric
+    } else {
+        detect::RingCentres::Ellipse
+    }
 }
 
 /// What a run produced.
@@ -64,8 +88,38 @@ pub struct Dataset {
     pub gt: GtSummary,
     /// The render, if one ran.
     pub render: Option<RenderSummary>,
+    /// The detector that ran (after a render), as `features.json` names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector: Option<String>,
     /// Detection per camera (after a render).
     pub detection: Vec<CameraSummary>,
+}
+
+/// What a detection of a rendered dataset produced.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DetectResult {
+    /// The dataset's folder.
+    pub output: PathBuf,
+    /// The detector that ran, as `features.json` names it.
+    pub detector: String,
+    /// Detection per camera.
+    pub detection: Vec<CameraSummary>,
+}
+
+/// The end of a detection.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DetectOutcome {
+    /// Done.
+    Ok(DetectResult),
+    /// Stopped by `cancel_run`.
+    Cancelled,
+    /// Failed; the error chain.
+    Failed {
+        /// The error and its causes.
+        message: String,
+    },
 }
 
 /// The end of a run.
@@ -167,6 +221,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             output: out.clone(),
             gt,
             render: None,
+            detector: None,
             detection: vec![],
         });
     };
@@ -189,7 +244,8 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         },
         ctl,
     )?;
-    let features = detect::run(out, ctl)?;
+    let features =
+        detect::run_with_options(out, None, ring_centres(request.ringgrid_photometric), ctl)?;
     let detection = features.summary();
     for line in detect::summary_table(&detection) {
         ctl.log(line);
@@ -198,6 +254,39 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         output: out.clone(),
         gt,
         render: Some(render),
+        detector: Some(features.detector),
+        detection,
+    })
+}
+
+/// Detect again in a rendered dataset (`etendue detect`), without rendering.
+pub fn detect_only(request: &DetectRequest, ctl: &Control) -> DetectOutcome {
+    match run_detect(request, ctl) {
+        Ok(result) => DetectOutcome::Ok(result),
+        Err(e) if e.downcast_ref::<Cancelled>().is_some() => DetectOutcome::Cancelled,
+        Err(e) => DetectOutcome::Failed {
+            message: format!("{e:#}"),
+        },
+    }
+}
+
+fn run_detect(request: &DetectRequest, ctl: &Control) -> Result<DetectResult> {
+    let out = &request.output;
+    if !out.join("gt.json").is_file() {
+        return Err(anyhow!(
+            "no ground truth (gt.json) in {}: generate the dataset first",
+            out.display()
+        ));
+    }
+    let features =
+        detect::run_with_options(out, None, ring_centres(request.ringgrid_photometric), ctl)?;
+    let detection = features.summary();
+    for line in detect::summary_table(&detection) {
+        ctl.log(line);
+    }
+    Ok(DetectResult {
+        output: out.clone(),
+        detector: features.detector,
         detection,
     })
 }
@@ -271,6 +360,7 @@ mod tests {
             samples: 16,
             supersample: 4.0,
             sensor: None,
+            ringgrid_photometric: false,
             cameras: vec![],
             cpu: false,
             blender: None,

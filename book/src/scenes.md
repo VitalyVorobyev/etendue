@@ -43,7 +43,7 @@ another item's id (a rig, a frame), or a robot link, `"<robot>/<link>"` (for exa
 | `cameras` | `resolution` `[width, height]`; `params`, the camera model ([below](#cameras)); optionally `optics`, its physical optics. |
 | `lasers` | A line laser: `fan_half_angle` (rad, below π/2), `fan_length` (its reach, m), `wavelength_nm`, `beam_waist_m` (the 1/e² radius); optionally `waist_distance_m` (where it is focused: the waist's distance from the laser along each ray; default 0, at the laser), `power_w` (for laser images; default 0.5 mW) and `camera` (the one camera that images it, in a rig with one laser per camera). The fan lies in the laser's local `x = 0` plane and opens symmetrically about +Z. |
 | `lights` | `power_w`, linear RGB `color` (each 0–1), and a `shape`: `point` (`radius_m`), `spot` (`cone_angle`, the full angle; `blend`, the soft edge, 0–1), `area` (`size_m` `[x, y]`, emitting along +Z) or `annulus` (`inner_radius_m`, `outer_radius_m`: a flat ring, a light table, in the light's `z = 0` plane, emitting along +Z). |
-| `targets` | `geometry`: a `printed` target, a `board` or a `rectangle`; optionally `surface`, its optics ([below](#targets)). |
+| `targets` | `geometry`: a `printed` target, a `board` or a `rectangle`; optionally `surface`, its optics ([below](#targets)), and `housing`, what the studio draws it in (`plate`, or an e-paper reader: `pocketbook_inkpad_lite`, `pocketbook_inkpad4`, `pocketbook_era`, `pocketbook_verse_pro`). Only the studio reads `housing`. |
 | `parts` | `mesh`: a glTF binary file, relative to the scene, in the part's frame, in metres. |
 
 A short eye-in-hand scene:
@@ -122,9 +122,9 @@ is detected by `etendue detect`. A `board` chessboard or ChArUco board is printe
 detected as its printed equivalent. A `board` ring grid is drawn as the `ringgrid` crate prints
 it (calibration-rs's ring-grid detector), code band and origin dots included, centred on its
 markers' outer ink, on paper half a pitch wider on every side (three cover thicknesses under a
-thicker cover), and its ground-truth points are the ring centres; `etendue detect` does not
-detect it (calibration-rs's dataset runner does). A `board` PuzzleBoard named by layout has no
-detector. A calibration-rs dataset (`dataset.json`) is written only for the targets calibration-rs
+thicker cover), and its ground-truth points are the ring centres; `etendue detect` detects it
+with calibration-rs's ring-grid detector. The studio draws its rings without their code bands. A
+`board` PuzzleBoard named by layout has no detector. A calibration-rs dataset (`dataset.json`) is written only for the targets calibration-rs
 takes: a `board`, a printed chessboard (without `inner_square_rel`), and a printed ChArUco board
 in OpenCV's layout with one-bit borders. For the other kinds `etendue gt` writes the ground
 truth alone.

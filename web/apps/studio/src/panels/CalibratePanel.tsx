@@ -128,6 +128,16 @@ export function SourceControl({
   );
 }
 
+/** The cover a calibration models over the target (`etendue calibrate --cover-model`). */
+type CoverChoice = "auto" | NonNullable<CalibrateOptions["coverModel"]>;
+
+const COVER_CHOICES: { value: CoverChoice; label: string }[] = [
+  { value: "auto", label: "Auto (the dataset's cover)" },
+  { value: "stated", label: "Stated thickness" },
+  { value: "estimate", label: "Estimate the thickness" },
+  { value: "none", label: "No cover" },
+];
+
 /** The noise form; `trials` adds the number of trials. */
 export function NoiseFields({
   noise,
@@ -265,6 +275,8 @@ export function CalibratePanel({
   const { source, noise } = form;
   const setSource = (s: Source) => onForm({ ...form, source: s });
   const [camera, setCamera] = useState<string>("");
+  // "auto": the dataset's cover, stated, where its workflow models one (no `coverModel` sent).
+  const [coverModel, setCoverModel] = useState<CoverChoice>("auto");
   const [tab, setTab] = useState<ResultTab>("errors");
   const [procedure, setProcedure] = useState<ProcedureState>(AUTO_PROCEDURE);
   const procedureBlocked = procedureProblem(procedure);
@@ -281,6 +293,7 @@ export function CalibratePanel({
       : {}),
     ...(source === "detected" ? { detected: true } : {}),
     ...(camera !== "" ? { camera } : {}),
+    ...(coverModel !== "auto" ? { coverModel } : {}),
     ...(() => {
       const p = runProcedure(procedure, procedures);
       return p ? { procedure: p } : {};
@@ -326,6 +339,17 @@ export function CalibratePanel({
             />
           </Field>
         )}
+        <Field label="Target cover">
+          <Select
+            aria-label="Target cover model"
+            value={coverModel}
+            options={COVER_CHOICES}
+            onValueChange={(v) => {
+              const choice = COVER_CHOICES.find((c) => c.value === v);
+              if (choice) setCoverModel(choice.value);
+            }}
+          />
+        </Field>
         {running ? (
           <Button icon={<Square className="size-4" />} variant="ghost" onClick={runner.cancel}>
             Cancel
