@@ -40,8 +40,7 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use etendue_core::laser::{GaussianBeamWidth, LaserPlane, WidthModel};
-use etendue_core::radiometry::lobe::fresnel_f0;
-use etendue_scene::{CoverSpec, LaserSpec};
+use etendue_scene::LaserSpec;
 use nalgebra::{Isometry3, Point2, Point3, Translation3, UnitQuaternion, Vector3};
 use vision_calibration_core::CameraModel;
 
@@ -49,6 +48,10 @@ use crate::images::{LinearImage, RenderPasses};
 use crate::job::LaserView;
 use crate::remap::{CanonicalCamera, PixelCentre};
 use crate::{Error, Result};
+
+pub mod cover;
+
+pub use cover::{InkMap, LaserCovers, PatternUnderCover, cover_scatter_albedo};
 
 /// Laser power when the scene gives none, watts.
 pub const DEFAULT_POWER_W: f64 = 5e-4;
@@ -197,6 +200,12 @@ impl Beam {
         })
     }
 
+    /// The fan's apex, in the world.
+    #[must_use]
+    pub fn apex(&self) -> Point3<f64> {
+        self.fan.origin()
+    }
+
     /// The irradiance (W/m²) the beam puts on a surface at `p` whose unit
     /// normal `n` faces the side the light must arrive from.
     #[must_use]
@@ -238,27 +247,14 @@ pub fn laser_radiance(
     laser_radiance_over_cover(canonical, world_se3_camera, passes, beams, None)
 }
 
-/// The diffuse albedo the laser compositor gives a cover's top face ([`laser_radiance_over_cover`]):
-/// the cover's Fresnel reflectance at normal incidence, `((n − 1)/(n + 1))²`, 0.04 at index 1.5.
+/// [`laser_radiance`] in a scene whose targets have covers ([`cover`]): a pixel whose Diffuse
+/// Color pass is black is the cover's glass, which has no diffuse colour. Its Normal and Depth
+/// passes are the cover's top face. On a cover of `covers.on_pattern` the line is drawn on the
+/// pattern beneath, seen through the glass ([`PatternUnderCover::radiance`]); on any other the
+/// top face scatters it with `covers.top_albedo`. `None`: no cover.
 ///
-/// The line is taken to scatter on the cover's top face, where the ground truth puts its
-/// points and calibration-rs's `cover_top` laser scatter reads them. The light the top face
-/// turns back is its Fresnel reflection; an anti-glare finish spreads it into a lobe, and this
-/// treats that lobe as Lambertian. It is a level, not a measured finish: the stripe's position
-/// and width do not depend on it, its brightness against the laser image's ambient does. A
-/// polished (`clear`) cover is given the same value, though it scatters far less and shows the
-/// line on the pattern beneath, which is not modelled.
-#[must_use]
-pub fn cover_scatter_albedo(cover: &CoverSpec) -> f64 {
-    fresnel_f0(cover.refractive_index)
-}
-
-/// [`laser_radiance`] in a scene whose target has a cover: a pixel whose Diffuse Color pass is
-/// black (the cover's glass, which has no diffuse colour) scatters the line with `cover_albedo`
-/// ([`cover_scatter_albedo`]) instead. The Normal and Depth passes at such a pixel are the
-/// cover's top face, so the stripe is drawn where the ground truth has it. `None`: no cover.
-///
-/// Any other surface without a diffuse colour (a bare metal part) is lit the same way.
+/// Any other surface without a diffuse colour (a bare metal part) is lit with
+/// `covers.top_albedo` too.
 ///
 /// # Errors
 ///
@@ -268,7 +264,7 @@ pub fn laser_radiance_over_cover(
     world_se3_camera: &Isometry3<f64>,
     passes: &RenderPasses,
     beams: &[&Beam],
-    cover_albedo: Option<f64>,
+    covers: Option<&LaserCovers<'_>>,
 ) -> Result<LinearImage> {
     let (Some(normal), Some(albedo)) = (&passes.normal, &passes.albedo) else {
         return Err(Error::InvalidInput(
@@ -308,10 +304,22 @@ pub fn laser_radiance_over_cover(
             if n.dot(&(eye - p)) < 0.0 {
                 n = -n;
             }
+            let glass = albedo[3 * k..3 * k + 3].iter().all(|&a| a == 0.0);
+            // A line that scatters under the glass, where this pixel's ray reaches the pattern.
+            let under = covers.filter(|_| glass).and_then(|c| {
+                c.on_pattern
+                    .iter()
+                    .find_map(|cover| cover.radiance(&eye, &p, beams))
+            });
+            if let Some(radiance) = under {
+                if radiance > 0.0 {
+                    out.rgb[3 * k..3 * k + 3].fill(radiance as f32);
+                }
+                continue;
+            }
             let e: f64 = beams.iter().map(|b| b.irradiance(&p, &n)).sum();
             if e > 0.0 {
-                let glass = albedo[3 * k..3 * k + 3].iter().all(|&a| a == 0.0);
-                let over_cover = cover_albedo.filter(|_| glass);
+                let over_cover = covers.filter(|_| glass).map(|c| c.top_albedo);
                 for c in 0..3 {
                     let rho = over_cover.unwrap_or_else(|| f64::from(albedo[3 * k + c]));
                     out.rgb[3 * k + c] = (rho * e / PI) as f32;
@@ -577,20 +585,22 @@ mod tests {
         };
         let beam = Beam::new(&laser(0.6), &Isometry3::identity(), vec![]).unwrap();
         let radiance = |albedo: f32, cover: Option<f64>| {
+            let covers = cover.map(LaserCovers::on_top);
             laser_radiance_over_cover(
                 &canonical,
                 &world_se3_camera,
                 &passes(albedo),
                 &[&beam],
-                cover,
+                covers.as_ref(),
             )
             .unwrap()
             .rgb
         };
-        let cover = CoverSpec {
+        let cover = etendue_scene::CoverSpec {
             thickness_m: 0.002,
             refractive_index: 1.5,
             finish: etendue_scene::CoverFinish::Clear,
+            laser_scatter: None,
         };
         let rho = cover_scatter_albedo(&cover);
         assert!((rho - 0.04).abs() < 1e-15);

@@ -122,6 +122,11 @@ pub(super) fn plane_rows(e: &Plane, truth: &GtPlane, name: &str) -> Vec<Row> {
 /// takes a report's estimate as a whole, so it also catches parts that come from different camera
 /// solutions.
 ///
+/// The truth is the stripe's own point, where the line scatters on a surface the camera sees
+/// directly. A line that scatters on the pattern under a cover is seen through the glass, which
+/// a triangulating head does not model: its truth is the same pixel triangulated with the true
+/// camera, plane and pose, so the row measures the calibration and not the cover's depth.
+///
 /// # Errors
 ///
 /// When an estimated camera does not make a model.
@@ -140,6 +145,15 @@ pub(crate) fn triangulation_rows(truth: &Truth, estimate: &Estimate) -> Result<V
         };
         let model = params_of(cam, &truth.gt.cameras[i].params).build()?;
         let (n, d) = (Vector3::from(plane.normal), plane.distance);
+        // Under a cover that passes the line: the true head's own triangulation.
+        let under_cover = match (truth.gt.target.laser_scatter, truth.plane(i)) {
+            (Some(etendue_scene::LaserScatter::Pattern), Some(plane)) => Some((
+                truth.gt.cameras[i].params.build()?,
+                Vector3::from(plane.normal),
+                plane.distance,
+            )),
+            _ => None,
+        };
         let ref_se3_cam = cam.cam_se3_ref.inverse();
         let (mut sq, mut max, mut count) = (0.0, 0.0_f64, 0_usize);
         for c in &truth.gt.captures {
@@ -168,8 +182,17 @@ pub(crate) fn triangulation_rows(truth: &Truth, estimate: &Estimate) -> Result<V
                 };
                 let ray = model.backproject_pixel(&Point2::new(u, v)).direction;
                 let measured = base_se3_cam * Point3::from(ray * (-d / n.dot(&ray)));
-                let [x, y, z] = b.xyz_m.unwrap_or([b.position_m[0], b.position_m[1], 0.0]);
-                let e = (measured - base_se3_target * Point3::new(x, y, z)).norm();
+                let expected = match &under_cover {
+                    Some((model, n, d)) => {
+                        let ray = model.backproject_pixel(&Point2::new(u, v)).direction;
+                        base_se3_target
+                            * c.world_se3_target.inverse()
+                            * c.views[i].world_se3_camera
+                            * Point3::from(ray * (-d / n.dot(&ray)))
+                    }
+                    None => base_se3_target * b.xyz(),
+                };
+                let e = (measured - expected).norm();
                 sq += e * e;
                 max = max.max(e);
                 count += 1;

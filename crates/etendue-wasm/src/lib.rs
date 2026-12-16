@@ -20,6 +20,7 @@
 mod error;
 mod glare;
 mod head;
+mod laser_stripe;
 mod library;
 mod occlusion;
 mod optics;
@@ -49,7 +50,6 @@ use etendue_scene::{
 };
 use etendue_synth::dataset::{EmitOptions, emit_scene};
 use etendue_synth::gt::{BoardPoint, VisibilitySpec, project_points};
-use etendue_synth::laser::{StripeSurface, stripe};
 use etendue_synth::observe::{ObservationNoise, Observations, observe};
 use etendue_synth::occlusion::Occluders;
 use etendue_synth::plan::{PlanSpec, Planned, plan};
@@ -696,60 +696,6 @@ impl Session {
             .collect())
     }
 
-    /// Laser `laser_id`'s stripe on target `target_id` as camera `camera_id`
-    /// sees it, all three placed in the world: flat `[u0, v0, …]` along the
-    /// stripe (1 mm apart on the target), `NaN, NaN` where the camera does not
-    /// see it or the stripe breaks (a PuzzlePole's two arcs). Empty if the
-    /// laser misses the target or the target has no printed surface.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Input`] for an unknown camera, laser or target, or a laser
-    /// out of range.
-    pub fn laser_stripe(
-        &self,
-        camera_id: &str,
-        world_se3_camera: &Isometry3<f64>,
-        laser_id: &str,
-        world_se3_laser: &Isometry3<f64>,
-        target_id: &str,
-        world_se3_target: &Isometry3<f64>,
-    ) -> Result<Vec<f64>> {
-        const SPACING_M: f64 = 1e-3;
-        let index = self.camera_index(camera_id)?;
-        let laser = self
-            .scene
-            .lasers
-            .iter()
-            .find(|l| l.id == laser_id)
-            .ok_or_else(|| Error::Input(format!("no laser `{laser_id}`")))?;
-        let Some(surface) = StripeSurface::of(&self.target(target_id)?.geometry) else {
-            return Ok(Vec::new());
-        };
-        let points = stripe(laser, world_se3_laser, world_se3_target, surface, SPACING_M)
-            .map_err(|e| Error::Input(e.to_string()))?;
-        let projected = project_points(
-            &self.cameras[index],
-            self.scene.cameras[index].resolution,
-            world_se3_camera,
-            world_se3_target,
-            &points,
-            &VisibilitySpec { margin_px: 0.0 },
-            -0.5,
-        );
-        let mut out = Vec::with_capacity(2 * projected.len());
-        for (i, p) in projected.iter().enumerate() {
-            if i > 0 && (points[i].xyz() - points[i - 1].xyz()).norm() > 2.5 * SPACING_M {
-                out.extend([f64::NAN, f64::NAN]);
-            }
-            match (p.visible(), p.pixel) {
-                (true, Some([u, v])) => out.extend([u, v]),
-                _ => out.extend([f64::NAN, f64::NAN]),
-            }
-        }
-        Ok(out)
-    }
-
     fn camera_index(&self, camera_id: &str) -> Result<usize> {
         self.scene
             .cameras
@@ -1327,7 +1273,7 @@ mod tests {
     const MANIFEST: &str = include_str!("../../../assets/robots/ur5e/robot.json");
     const URDF: &str = include_str!("../../../assets/robots/ur5e/robot.urdf");
 
-    fn robots_json(id: &str) -> String {
+    pub(crate) fn robots_json(id: &str) -> String {
         format!(
             r#"[{{"id": {}, "manifest": {MANIFEST}, "urdf": {}}}]"#,
             serde_json::to_string(id).unwrap(),
@@ -1507,51 +1453,6 @@ mod tests {
         assert!(matches!(
             expand_rig(&bad.to_string(), "head"),
             Err(Error::Invalid { .. })
-        ));
-    }
-
-    #[test]
-    fn each_camera_sees_its_lasers_stripe() {
-        let s = Session::load(
-            include_str!("../../../examples/rig3_laser_ur5e/scene.json"),
-            &robots_json("ur5e"),
-        )
-        .unwrap();
-        let baked = s
-            .bake(include_str!(
-                "../../../examples/rig3_laser_ur5e/scenario.json"
-            ))
-            .unwrap();
-        let k = baked.capture_indices().next().unwrap();
-        let at = |f: &str| {
-            baked.samples[k].world_se3_frame[baked.frames.iter().position(|x| x == f).unwrap()]
-        };
-        for i in 0..3 {
-            let (camera, laser) = (format!("rig_cam{i}"), format!("rig_laser{i}"));
-            let uv = s
-                .laser_stripe(
-                    &camera,
-                    &at(&camera),
-                    &laser,
-                    &at(&laser),
-                    "board",
-                    &at("board"),
-                )
-                .unwrap();
-            let seen = uv.chunks(2).filter(|p| p[0].is_finite()).count();
-            // The board is 200 mm wide; the stripe crosses it at 1 mm spacing.
-            assert!(seen > 100, "{camera}: {seen} stripe points");
-        }
-        assert!(matches!(
-            s.laser_stripe(
-                "rig_cam0",
-                &at("rig_cam0"),
-                "nope",
-                &at("rig_cam0"),
-                "board",
-                &at("board")
-            ),
-            Err(Error::Input(_))
         ));
     }
 

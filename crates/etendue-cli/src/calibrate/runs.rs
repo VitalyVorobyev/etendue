@@ -133,6 +133,9 @@ pub fn run_trials(
             .map(|p| (p.id.clone(), p.procedure.clone())),
         cover_model: options.cover_model,
     };
+    if let Some(note) = super::laser_scatter_note(gt, options.cover_model) {
+        ctl.log(note);
+    }
     let mut reports = Vec::with_capacity(trials as usize);
     for k in 0..trials {
         ctl.check()?;

@@ -1,6 +1,6 @@
 //! The `gt.json` document: the ground truth of a synthetic dataset.
 
-use etendue_scene::TargetGeometry;
+use etendue_scene::{LaserScatter, TargetGeometry};
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::{CameraParams, TargetCover};
@@ -13,8 +13,10 @@ use crate::laser::GtPlane;
 /// The `gt.json` format version. Version 2 adds the laser fields; version 3
 /// the target's geometry and 3-D points, laser images and stripe widths; version 4 self-occlusion
 /// (P22a): the `blocked` reason and [`GroundTruth::occluders`]; version 5 the target's cover
-/// ([`GtTarget::cover`], P24c).
-pub const GT_VERSION: u32 = 5;
+/// ([`GtTarget::cover`], P24c); version 6 where a laser line scatters on a covered target
+/// ([`GtTarget::laser_scatter`]: a version 5 document's line is on the cover's top face) and
+/// each laser's apex ([`GtLaser::camera_apexes`]).
+pub const GT_VERSION: u32 = 6;
 
 /// Everything a synthetic dataset needs besides the renders.
 #[derive(Clone, Debug)]
@@ -78,6 +80,12 @@ pub struct GtLaser {
     pub rig_plane: GtPlane,
     /// The plane in each camera's frame, in dataset camera order.
     pub camera_planes: Vec<GtPlane>,
+    /// The fan's apex (the point its rays spread from) in each camera's frame, metres, in
+    /// dataset camera order: what a line that scatters under a cover needs besides the plane
+    /// ([`crate::laser_cover`]). Empty where it is not known (a document before version 6, a
+    /// real calibration's twin).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub camera_apexes: Vec<[f64; 3]>,
 }
 
 /// A laser's stripe on the target at one capture.
@@ -169,6 +177,12 @@ pub struct GtTarget {
     /// entrance pupil). The points stay the pattern's, on `z = 0` under it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<TargetCover>,
+    /// Where the laser lines scatter on a covered target ([`crate::laser_cover`]), in a laser
+    /// dataset: on the pattern (the stripes' points on `z = 0`, seen through the cover) or on
+    /// the cover's top face (their points at the cover's thickness, seen directly). Absent
+    /// with a cover and lasers (a version 5 document): the top face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_scatter: Option<LaserScatter>,
     /// Feature points in the target frame; [`GtPoint::point`] indexes this.
     pub points: Vec<BoardPoint>,
 }

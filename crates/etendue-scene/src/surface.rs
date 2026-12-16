@@ -57,6 +57,38 @@ pub struct CoverSpec {
     pub refractive_index: f64,
     /// The cover's top surface.
     pub finish: CoverFinish,
+    /// Where a laser line on the target scatters; absent, the finish decides
+    /// ([`CoverSpec::laser_scatter`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_scatter: Option<LaserScatter>,
+}
+
+/// Where a laser line projected on a covered target scatters (calibration-rs's `laser_scatter`,
+/// with its names).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum LaserScatter {
+    /// On the cover's top face (a matte or anti-glare top): the line lies the cover's thickness
+    /// above the pattern and the cameras see it directly, without refraction.
+    CoverTop,
+    /// On the pattern under the cover (a clear cover over a diffuse pattern, such as an e-paper
+    /// display's front glass): the laser's rays refract entering the cover, scatter on the
+    /// pattern, and the cameras see the line through the cover, refracted again.
+    Pattern,
+}
+
+impl CoverSpec {
+    /// Where a laser line scatters: the stated [`CoverSpec::laser_scatter`], else
+    /// [`LaserScatter::Pattern`] under a clear cover and [`LaserScatter::CoverTop`] on an
+    /// anti-glare one.
+    #[must_use]
+    pub fn laser_scatter(&self) -> LaserScatter {
+        self.laser_scatter.unwrap_or(match self.finish {
+            CoverFinish::Clear => LaserScatter::Pattern,
+            CoverFinish::AntiGlare { .. } => LaserScatter::CoverTop,
+        })
+    }
 }
 
 /// Serde default of a cover's refractive index.
@@ -159,6 +191,7 @@ mod tests {
                 thickness_m: 0.002,
                 refractive_index: 1.5,
                 finish: CoverFinish::AntiGlare { lobe_fwhm_rad: 0.2 },
+                laser_scatter: None,
             }),
         }
     }
@@ -230,6 +263,7 @@ mod tests {
             finish: CoverFinish::AntiGlare {
                 lobe_fwhm_rad: -0.1,
             },
+            laser_scatter: None,
         });
         assert_eq!(
             issues(&s),
@@ -243,6 +277,7 @@ mod tests {
             thickness_m: 0.001,
             refractive_index: 1.5,
             finish: CoverFinish::Clear,
+            laser_scatter: None,
         });
         assert!(issues(&s).is_empty());
     }
@@ -255,6 +290,30 @@ mod tests {
         let cover: CoverSpec =
             serde_json::from_str(r#"{"thickness_m": 0.001, "finish": {"type": "clear"}}"#).unwrap();
         assert_eq!(cover.refractive_index, 1.5);
+        assert_eq!(cover.laser_scatter, None);
+        // A clear cover passes the line to the pattern, an anti-glare one scatters it on top,
+        // and a stated scatter overrides either.
+        assert_eq!(cover.laser_scatter(), LaserScatter::Pattern);
+        let matte: CoverSpec = serde_json::from_str(
+            r#"{"thickness_m": 0.001, "finish": {"type": "anti_glare", "lobe_fwhm_rad": 0.2}}"#,
+        )
+        .unwrap();
+        assert_eq!(matte.laser_scatter(), LaserScatter::CoverTop);
+        let stated: CoverSpec = serde_json::from_str(
+            r#"{"thickness_m": 0.001, "finish": {"type": "clear"}, "laser_scatter": "cover_top"}"#,
+        )
+        .unwrap();
+        assert_eq!(stated.laser_scatter(), LaserScatter::CoverTop);
+        assert_eq!(
+            serde_json::to_value(&stated).unwrap()["laser_scatter"],
+            "cover_top"
+        );
+        assert!(
+            serde_json::from_str::<CoverSpec>(
+                r#"{"thickness_m": 0.001, "finish": {"type": "clear"}, "laser_scatter": "ink"}"#
+            )
+            .is_err()
+        );
         let glare: CoverFinish =
             serde_json::from_str(r#"{"type": "anti_glare", "lobe_fwhm_rad": 0.3}"#).unwrap();
         assert_eq!(glare, CoverFinish::AntiGlare { lobe_fwhm_rad: 0.3 });

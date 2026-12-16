@@ -901,6 +901,17 @@
           "description": "The cover's top surface.",
           "$ref": "#/$defs/CoverFinish"
         },
+        "laser_scatter": {
+          "description": "Where a laser line on the target scatters; absent, the finish decides\n([`CoverSpec::laser_scatter`]).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaserScatter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "refractive_index": {
           "description": "Refractive index, `> 1`; default 1.5 (a typical glass or acrylic).",
           "type": "number",
@@ -1419,6 +1430,21 @@
       "required": [
         "rotation",
         "translation"
+      ]
+    },
+    "LaserScatter": {
+      "description": "Where a laser line projected on a covered target scatters (calibration-rs's `laser_scatter`,\nwith its names).",
+      "oneOf": [
+        {
+          "description": "On the cover's top face (a matte or anti-glare top): the line lies the cover's thickness\nabove the pattern and the cameras see it directly, without refraction.",
+          "type": "string",
+          "const": "cover_top"
+        },
+        {
+          "description": "On the pattern under the cover (a clear cover over a diffuse pattern, such as an e-paper\ndisplay's front glass): the laser's rays refract entering the cover, scatter on the\npattern, and the cameras see the line through the cover, refracted again.",
+          "type": "string",
+          "const": "pattern"
+        }
       ]
     },
     "LensFallback": {

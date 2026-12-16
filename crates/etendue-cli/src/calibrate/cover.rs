@@ -3,12 +3,20 @@
 //!
 //! calibration-rs models a transparent cover (a slab of given index over the pattern) in the
 //! planar-intrinsics, rig and laser workflows; its single-camera hand-eye workflow has none. A
-//! laser workflow must also be told where the laser line scatters: etendue's ground truth and
-//! renders put it on the cover's top face ([`LaserScatter::CoverTop`]), so that is what they
-//! state.
+//! laser workflow must also be told where the laser line scatters, and calibration-rs 1.4.0 has
+//! one answer: on the cover's top face ([`LaserScatter::CoverTop`]). It reads every laser pixel
+//! as a point of the plane the cover's thickness above the pattern, on the camera's side, seen
+//! directly.
+//!
+//! etendue's ground truth puts the line there for an anti-glare cover, and on the pattern
+//! under a clear one (`etendue_synth::laser_cover`), which that release cannot express. A
+//! dataset of the second kind is calibrated with the top-face model all the same, and its laser
+//! planes come out short of the light, seen from the camera ([`laser_scatter_note`] says so;
+//! `docs/measurements/laser_under_cover.md` has the sizes). Nothing here corrects for it.
 
 use anyhow::{Result, bail};
 use etendue_scene::Problem;
+use etendue_synth::dataset::GroundTruth;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::TargetCover;
@@ -34,7 +42,8 @@ pub enum CoverModel {
 /// The cover `problem`'s workflow is given for a dataset whose target has `cover`, under
 /// `model` (`None`: automatic). `Ok(None)`: the workflow calibrates without a cover.
 ///
-/// - A laser workflow's cover says the line scatters on its top face.
+/// - A laser workflow's cover says the line scatters on its top face: the one laser scatter
+///   calibration-rs 1.4.0 has (module docs), whatever the dataset's is.
 /// - The laserline device takes a stated thickness only (one camera does not determine it), so
 ///   under [`CoverModel::Estimate`] it holds the dataset's.
 /// - The single-camera hand-eye workflow models no cover: the automatic choice gives it none.
@@ -80,6 +89,29 @@ pub(crate) fn workflow_cover(
     } else {
         spec
     }))
+}
+
+/// What a calibration of `gt`'s dataset under `model` gets wrong about its laser lines, if
+/// anything: a line that scatters on the pattern under a clear cover, which calibration-rs
+/// 1.4.0 reads on the cover's top face (or, with `--cover-model none`, on a bare pattern).
+#[must_use]
+pub fn laser_scatter_note(gt: &GroundTruth, model: Option<CoverModel>) -> Option<String> {
+    let on_pattern = gt.target.laser_scatter == Some(etendue_scene::LaserScatter::Pattern);
+    if !(on_pattern && gt.target.cover.is_some() && !gt.lasers.is_empty()) {
+        return None;
+    }
+    Some(if model == Some(CoverModel::None) {
+        "note: the laser line of this dataset scatters on the pattern under the target's cover \
+         and is seen through it; calibrated without a cover, its laser planes come out beyond \
+         the light, seen from the camera (docs/measurements/laser_under_cover.md)"
+            .into()
+    } else {
+        "note: the laser line of this dataset scatters on the pattern under the target's cover; \
+         calibration-rs 1.4.0 reads a laser line on the cover's top face only, so the laser \
+         planes come out short of the light, seen from the camera, by a tenth of the cover's \
+         thickness or more (docs/measurements/laser_under_cover.md)"
+            .into()
+    })
 }
 
 fn name(model: CoverModel) -> &'static str {

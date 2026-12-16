@@ -77,7 +77,8 @@ pub(crate) fn rig_laser_device(
         cam_se3_ref.clone(),
         ref_se3_target,
     );
-    // The cover as a laserline device takes it: the dataset's, stated, the line on its top face.
+    // The cover as a laserline device takes it: the dataset's, stated, the line on its top face
+    // (calibration-rs 1.4.0's one laser scatter).
     let stage_cover = workflow_cover(
         etendue_scene::Problem::LaserlineDevice,
         gt.target.cover.as_ref(),

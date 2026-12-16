@@ -165,6 +165,19 @@ const observeNoise = JSON.stringify({
 });
 const observations = new wasm.EtendueScene(observeScene, robots).observe(observeScenario, observeNoise);
 
+// A laser line under a clear cover: the same rig over a covered target, its stripes scattered on
+// the pattern and seen through the glass (the refraction of `etendue_core::laser::cover`).
+const coveredScene = (() => {
+  const s = JSON.parse(observeScene);
+  s.targets[0].surface = {
+    white_reflectance: 0.8,
+    black_reflectance: 0.05,
+    cover: { thickness_m: 0.00155, refractive_index: 1.5, finish: { type: "clear" } },
+  };
+  return JSON.stringify(s);
+})();
+const coveredObservations = new wasm.EtendueScene(coveredScene, robots).observe(observeScenario, observeNoise);
+
 // P22a: the same observations of the eye-in-hand example with a slab in the world hiding part of
 // the board (a GLB built here: the robot meshes are not in CI).
 function boxGlb([x0, y0, z0], [x1, y1, z1]) {
@@ -247,6 +260,7 @@ process.stdout.write(
       ik: ikAnswer,
     },
     observe: { scene: observeScene, scenario: observeScenario, noise: observeNoise, observations },
+    covered: { scene: coveredScene, observations: coveredObservations },
     occluded: {
       scenario: occludedScenario,
       noise: observeNoise,

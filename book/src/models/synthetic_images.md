@@ -54,7 +54,11 @@ point of the pattern appears where its ray leaves the cover, refracted at the to
 point is calibration-rs's own (`TargetCover::exit_point`, the model calibration-rs fits a cover
 with), and the pixel is its projection. `gt.json` records the cover (`target.cover`: its
 `thickness_m` and `refractive_index`) and keeps the pattern's points, on the pattern under the
-glass. Hidden points are tested along the ray in air; laser stripes are not refracted.
+glass. Hidden points are tested along the ray in air. A laser stripe follows the cover's
+`laser_scatter` (`target.laser_scatter` in `gt.json`): under a clear cover it is on the pattern,
+lit by rays refracted from the laser's apex (`lasers[].camera_apexes`) and seen through the
+cover like any other point; on an anti-glare cover it is on the top face, seen directly
+([Rendering](../rendering.md#laser-images)).
 
 A 1.6 mm cover of index 1.5 moves a point by about 0.6 mm of the target at 45° incidence, a few
 pixels at typical working distances. Renders of covered dots agree with these pixels within

@@ -349,6 +349,29 @@ fn main() -> ExitCode {
         "  observe            {} captures, {pixels} pixel values",
         native.captures.len()
     );
+    // The same rig over a clear cover: stripes scattered on the pattern, seen through the glass.
+    let covered = &probe["covered"];
+    let covered_scene = covered["scene"].as_str().expect("covered probe scene");
+    let native = Session::load(covered_scene, &robots.to_string())
+        .expect("covered scene loads")
+        .observe(text("scenario"), text("noise"))
+        .expect("native observe");
+    if serde_json::to_string(&native).expect("observations JSON")
+        != covered["observations"]
+            .as_str()
+            .expect("covered observations")
+    {
+        eprintln!("covered observe differs");
+        mismatches += 1;
+    }
+    let pixels: usize = native
+        .captures
+        .iter()
+        .flat_map(|c| &c.views)
+        .map(|v| 2 * (v.points.len() + v.laser.len()))
+        .sum();
+    total += pixels;
+    println!("  covered observe    {pixels} pixel values (laser lines under a clear cover)");
     // The eye-in-hand example's observations with a slab hiding part of the board (P22a).
     let occluded = &probe["occluded"];
     let text = |key: &str| occluded[key].as_str().expect("occluded probe text");

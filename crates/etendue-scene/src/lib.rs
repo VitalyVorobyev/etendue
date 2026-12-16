@@ -89,7 +89,7 @@ pub use robot::{
 pub use scenario::{
     AngleSteps, GeneratorSpec, ScenarioSpec, SphereGenerator, Step, Visibility, default_capture_id,
 };
-pub use surface::{CoverFinish, CoverSpec, SpecularSpec, SurfaceSpec};
+pub use surface::{CoverFinish, CoverSpec, LaserScatter, SpecularSpec, SurfaceSpec};
 pub use validate::{Issue, UNIT_QUATERNION_TOLERANCE, ValidationError};
 
 use validate::Issues;

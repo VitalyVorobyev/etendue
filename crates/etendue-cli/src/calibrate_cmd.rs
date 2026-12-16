@@ -50,6 +50,9 @@ pub fn run_calibrate(
         procedure: procedure.map(|(id, procedure)| calibrate::RunProcedure { id, procedure }),
         cover_model,
     };
+    if let Some(note) = calibrate::laser_scatter_note(&gt, cover_model) {
+        println!("{note}");
+    }
     let doc = calibrate::run_trials(
         &gt,
         detected,

@@ -138,7 +138,7 @@ one, renders draw fixed ink and paper.
 |---|---|
 | `white_reflectance`, `black_reflectance` | Diffuse (Lambertian) reflectance of the pattern's light and dark states, 0–1, black at most white. |
 | `specular` | Optional: the surface's own glossy front, `refractive_index` (above 1) and `lobe_fwhm_rad` (the full width at half maximum of its lobe). |
-| `cover` | Optional: a transparent layer over the pattern, `thickness_m`, `refractive_index` (default 1.5) and a `finish`, `{"type": "clear"}` or `{"type": "anti_glare", "lobe_fwhm_rad": …}`. |
+| `cover` | Optional: a transparent layer over the pattern, `thickness_m`, `refractive_index` (default 1.5) and a `finish`, `{"type": "clear"}` or `{"type": "anti_glare", "lobe_fwhm_rad": …}`. Optional `laser_scatter`, where a laser line scatters: `"pattern"` (under the cover, seen through it; the default of a clear cover) or `"cover_top"` (the default of an anti-glare one). |
 
 An annular light emits `power_w` in all, as an ideal Lambertian emitter of uniform radiance: its
 area is `A = π (r_out² − r_in²)` and its radiance `power_w / (π A)`. `etendue render` draws it as

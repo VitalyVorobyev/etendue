@@ -176,6 +176,7 @@ mod tests {
                 thickness_m: 0.0016,
                 refractive_index: 1.5,
                 finish: CoverFinish::Clear,
+                laser_scatter: None,
             }),
         });
         assert!((paper_margin_m(&target, None) - 0.0048).abs() < 1e-15);

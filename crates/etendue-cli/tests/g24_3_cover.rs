@@ -50,6 +50,7 @@ fn g24_3_ii_one_air_glass_interface() {
             thickness_m: 0.0016,
             refractive_index: 1.5,
             finish: CoverFinish::Clear,
+            laser_scatter: None,
         }),
     };
     let target = JobTarget::new(
@@ -272,6 +273,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             thickness_m: thickness,
             refractive_index: index,
             finish: CoverFinish::Clear,
+            laser_scatter: None,
         }),
     };
     let layout = dots();

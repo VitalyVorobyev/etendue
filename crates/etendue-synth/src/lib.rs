@@ -23,6 +23,8 @@
 //! - [`laser`] — the laser stripe on the board and the true laser plane
 //!   (P5-3).
 //!
+//! - [`laser_cover`] — a laser line on a covered target: on its top face or on the pattern
+//!   under it, and what a camera images of it
 //! - `laser_render` (feature `images`) — laser images: the stripe composited
 //!   onto a render from its depth, normal and albedo passes (P7-7).
 //!
@@ -65,6 +67,7 @@ pub mod gt;
 pub mod images;
 pub mod job;
 pub mod laser;
+pub mod laser_cover;
 #[cfg(feature = "images")]
 pub mod laser_render;
 pub mod observe;

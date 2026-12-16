@@ -15,7 +15,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 |---|---|
 | the `etendue-optics` crate (`CameraOptics`, the defocus footprint, the focus plane, the blur budget; ADR 0012), re-exported as `optics::*` | `PhysicalCamera`, `head`, `rig`, `photometry`; calib-light and vision-guidance (P25d) |
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
-| `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
+| `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect, cover}`, `geom` | `etendue-synth::laser`, `laser_cover`, `laser_render` |
 | `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
@@ -166,6 +166,9 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     distribution's half width, not the reflected radiance's, which at normal incidence also
     carries `1/cos 2θ` (3.5 % at the half width of a 30° lobe). Tests: the distribution at half
     its peak at a quarter of the FWHM, `F0(1.5) = 0.04`, narrow lobes linear in their width.
+    `ggx_reflection(α, n, l, v, normal)` is that interface's reflection BRDF (`F·D·G₁G₁/(4 cos θₗ
+    cos θᵥ)`, zero for a polished face): the laser compositor's top-face return on an anti-glare
+    cover; its cosine-weighted integral is `F` within 3 %.
   - `radiometry::annulus_taper` (P27): the annulus with soft edges, its radiance `L·t(r)` rising
     over a width from each edge as a raised cosine. `tapered_annulus_area` is `2π ∫ t r dr` in
     closed form, `tapered_annulus_radiance(P, a, b, [w_in, w_out]) = P / (π · A_eff)`;
@@ -227,6 +230,13 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
   fan's angular half-planes and radius, clip to the rectangle, sample (`StripeSample { point,
   distance_from_laser_m, width_m }`). `stripe_segments_on_mesh` cuts per triangle;
   `stripe_on_cylinder` handles the PuzzlePole (used by `etendue-synth::laser`).
+- `laser::cover`: a line on a target under a clear cover, in the target frame (pattern on
+  `z = 0`, cover to `z = t`). `refract_to_pattern(cover, entry, direction)` is closed form
+  (`P = E + t·u∥/√(n² − |u∥|²) − t·ẑ`); `laser_entry_point(cover, apex, pattern)` is
+  calibration-rs's exit point with the apex for the camera. `+ − × ÷` and `sqrt` only. They are
+  calibration-rs's `cover_refract_to_pattern` and `cover_laser_entry_point` of its release after
+  1.4.0, stated here until etendue takes it (used by `etendue-synth::laser_cover` and the laser
+  compositor).
 
 ## Tests that guard the models
 

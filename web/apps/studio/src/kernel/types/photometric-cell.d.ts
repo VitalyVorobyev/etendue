@@ -4,6 +4,12 @@
  */
 
 /**
+ * Where a laser line projected on a covered target scatters (calibration-rs's `laser_scatter`,
+ * with its names).
+ */
+export type LaserScatter = "cover_top" | "pattern";
+
+/**
  * A real cell, lit and imaged (`cell.json`).
  */
 export interface PhotometricCell {
@@ -578,6 +584,11 @@ export interface CoverSpec {
         lobe_fwhm_rad: number;
         type: "anti_glare";
       };
+  /**
+   * Where a laser line on the target scatters; absent, the finish decides
+   * ([`CoverSpec::laser_scatter`]).
+   */
+  laser_scatter?: LaserScatter | null;
   /**
    * Refractive index, `> 1`; default 1.5 (a typical glass or acrylic).
    */
