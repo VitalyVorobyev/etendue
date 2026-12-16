@@ -11,6 +11,7 @@ use etendue_kinematics::BakeOptions;
 use etendue_scene::{CoverFinish, CoverSpec, FrameRef, SceneSpec, SurfaceSpec};
 use etendue_synth::dataset::GroundTruth;
 use etendue_synth::observe::{ObservationNoise, observe};
+use vision_calibration_core::TargetCover;
 
 const THICKNESS_M: f64 = 0.002;
 
@@ -132,6 +133,22 @@ fn a_rig_recovers_its_truth_through_a_cover() {
         assert_eq!(report.workflow, Workflow::RigHandeye);
         assert!(report.gated && report.pass, "{model:?}");
     }
+    // Told half the thickness, the stated cover leaves a residual the estimated one removes.
+    let mut thin = gt.clone();
+    thin.target.cover = Some(TargetCover::new(THICKNESS_M / 2.0, 1.5).unwrap());
+    let residual = |model| {
+        let options = Options {
+            cover_model: Some(model),
+            ..Options::default()
+        };
+        let report =
+            calibrate(&thin, &observe(&gt, &ObservationNoise::default()), &options).unwrap();
+        row(&report, "mean reprojection px")
+    };
+    let (stated, estimated) = (residual(CoverModel::Stated), residual(CoverModel::Estimate));
+    println!("half the thickness: stated {stated:e} px, estimated {estimated:e} px");
+    assert!(estimated < 1e-5 && stated > 100.0 * estimated);
+
     let mut bare = gt.clone();
     bare.target.cover = None;
     let err = run(&bare, Some(CoverModel::Stated)).unwrap_err();
