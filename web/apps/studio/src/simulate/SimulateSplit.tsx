@@ -3,11 +3,12 @@ import { SplitPane } from "@vitavision/workbench";
 import { Columns2, PanelLeft, PanelRight, Rows2 } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 
+import { isTauri } from "../io/tauri";
 import { type SimLayout, loadLayout, saveLayout } from "./wallLayout";
 
 /** The Simulate layout, remembered across reloads. */
 export function useSimLayout(): [SimLayout, (patch: Partial<SimLayout>) => void] {
-  const [layout, setLayout] = useState<SimLayout>(loadLayout);
+  const [layout, setLayout] = useState<SimLayout>(() => loadLayout(isTauri()));
   const update = useCallback((patch: Partial<SimLayout>) => {
     setLayout((l) => {
       const next = { ...l, ...patch };

@@ -81,6 +81,9 @@ describe("laser hexagon", () => {
     // A plane through the ring at radius 0.1, leaning 0.15 rad, is 0.1 − 0.5·tan 0.15 from the axis at the board.
     expect(hex.metrics.mean).toBeCloseTo(0.1 - 0.5 * Math.tan(0.15), 9);
     for (const l of hex.lines) expect(l.stripe).not.toBeNull();
+    // A regular hexagon around the axis, each side labelled by its laser (no cameras here).
+    expect(hex.polygon.ok && hex.polygon.vertices.length).toBe(6);
+    expect(hex.lines.map((l) => l.label)).toEqual(["0", "1", "2", "3", "4", "5"]);
   });
 
   it("one leaning laser spreads the distances", () => {

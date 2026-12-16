@@ -28,15 +28,15 @@ export function rectQuaternion(e: RectEmitter): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
 }
 
-function SpotEmitterLight({ e, color }: { e: Extract<Emitter, { kind: "spot" }>; color: Color }) {
+function SpotEmitterLight({ e, color, scale }: { e: Extract<Emitter, { kind: "spot" }>; color: Color; scale: number }) {
   const [light, target] = useMemo(() => {
-    const s = new SpotLight(color, e.intensity, 0, e.halfAngle, e.penumbra, 2);
+    const s = new SpotLight(color, e.intensity * scale, 0, e.halfAngle, e.penumbra, 2);
     s.position.set(...e.center);
     const t = new Object3D();
     t.position.set(e.center[0] + e.axis[0], e.center[1] + e.axis[1], e.center[2] + e.axis[2]);
     s.target = t;
     return [s, t];
-  }, [e, color]);
+  }, [e, color, scale]);
   useEffect(() => () => light.dispose(), [light]);
   return (
     <>
@@ -51,8 +51,9 @@ function SpotEmitterLight({ e, color }: { e: Extract<Emitter, { kind: "spot" }>;
  * or a table as rectangular area lights of its radiance, a point or a spot as one. On software
  * WebGL (`software`) each rectangle becomes a point light of its on-axis intensity `L·A`, which
  * three.js draws far more cheaply. On the physical layer: the camera previews are lit by them.
+ * `scale` dims them all (the station in a laser frame, `store.ts`).
  */
-export function PhysicalLight({ light, software }: { light: LightSpec; software: boolean }) {
+export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec; software: boolean; scale?: number }) {
   const emitters = useMemo(() => emittersOf(light), [light]);
   const color = useMemo(() => new Color(...tint(light.color)), [light.color]);
   useEffect(() => {
@@ -68,7 +69,7 @@ export function PhysicalLight({ light, software }: { light: LightSpec; software:
               key={key}
               position={e.center}
               color={color}
-              intensity={e.radiance * e.width * e.height}
+              intensity={e.radiance * e.width * e.height * scale}
               distance={0}
               decay={2}
             />
@@ -77,16 +78,24 @@ export function PhysicalLight({ light, software }: { light: LightSpec; software:
               key={key}
               position={e.center}
               quaternion={rectQuaternion(e)}
-              args={[color, e.radiance, e.width, e.height]}
+              args={[color, 1, e.width, e.height]}
+              intensity={e.radiance * scale}
             />
           );
         }
         if (e.kind === "point") {
           return (
-            <pointLight key={key} position={e.center} color={color} intensity={e.intensity} distance={0} decay={2} />
+            <pointLight
+              key={key}
+              position={e.center}
+              color={color}
+              intensity={e.intensity * scale}
+              distance={0}
+              decay={2}
+            />
           );
         }
-        return <SpotEmitterLight key={key} e={e} color={color} />;
+        return <SpotEmitterLight key={key} e={e} color={color} scale={scale} />;
       })}
     </>
   );
@@ -107,7 +116,7 @@ export function UniformAmbient() {
  * enough to make out what the cell's own light leaves dark, at about `level` of the display's
  * white, whatever the exposure.
  */
-export function ViewerFill({ exposure, level = 0.06 }: { exposure: number; level?: number }) {
+export function ViewerFill({ exposure, level = 0.15 }: { exposure: number; level?: number }) {
   return (
     <hemisphereLight
       ref={(o) => {
@@ -116,5 +125,25 @@ export function ViewerFill({ exposure, level = 0.06 }: { exposure: number; level
       args={[0xe8edf2, 0x5a5d60]}
       intensity={(Math.PI * level) / Math.max(exposure, 1e-9)}
     />
+  );
+}
+
+/**
+ * A neutral matte floor under the cell, at `z` (world), for the 3-D view only (the gizmo layer:
+ * the scene document has no floor, so the camera previews do not see one). It takes the cell's
+ * light and the viewer's fill like everything else, so the cell stands on something.
+ */
+export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
+  return (
+    <mesh
+      position={[0, 0, z - 5e-4]}
+      ref={(o) => {
+        o?.layers.set(GIZMO_LAYER);
+      }}
+      raycast={() => undefined}
+    >
+      <planeGeometry args={[size, size]} />
+      <meshStandardMaterial color={0xc4c7ca} roughness={1} metalness={0} />
+    </mesh>
   );
 }

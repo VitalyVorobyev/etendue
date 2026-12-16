@@ -63,27 +63,45 @@ function rayPlane(origin: Vec3, dir: Vec3, point: Vec3, normal: Vec3): number | 
   return t > 1e-9 ? t : null;
 }
 
+/** How far past the plane of the nearest target the sheet is drawn where it misses every target. */
+export const RANGE_MARGIN = 1.15;
+
 /**
- * The fan as `rays` rays, each cut at the nearest target it hits inside the target's extent, or
- * at the table plane `z = tableZ` (world), or at the laser's length.
+ * The working range of `laser`: a little beyond the nearest target's centre (`RANGE_MARGIN`),
+ * never beyond its length; its length when there is no target.
+ */
+export function workingRange(laser: Laser, targets: readonly PlanarTarget[]): number {
+  let nearest = Infinity;
+  for (const t of targets) nearest = Math.min(nearest, Math.hypot(...sub(t.frame.origin, laser.frame.origin)));
+  return Number.isFinite(nearest) ? Math.min(laser.length, RANGE_MARGIN * nearest) : laser.length;
+}
+
+/**
+ * The fan as `rays` rays, each cut at the first target it hits inside the target's extent (the
+ * fan ends on its stripe), else where it crosses a target's plane (so the whole fan ends on the
+ * stripe's line), else at the working range (`workingRange`); the table plane `z = tableZ`
+ * (world) cuts any of them.
  */
 export function fanReach(laser: Laser, targets: readonly PlanarTarget[], tableZ: number | null, rays = 48): FanRay[] {
   const { origin, y, z } = laser.frame;
+  const range = workingRange(laser, targets);
   const out: FanRay[] = [];
   for (let i = 0; i <= rays; i++) {
     const phi = -laser.halfAngle + (2 * laser.halfAngle * i) / rays;
     const dir = add(scale(z, Math.cos(phi)), scale(y, Math.sin(phi)));
-    let reach = laser.length;
-    let onTarget = false;
+    let hit = Infinity;
+    let plane = Infinity;
     for (const t of targets) {
       const d = rayPlane(origin, dir, t.frame.origin, t.frame.z);
-      if (d === null || d >= reach) continue;
+      if (d === null) continue;
       const rel = sub(add(origin, scale(dir, d)), t.frame.origin);
-      if (Math.abs(dot(rel, t.frame.x)) <= t.halfWidth && Math.abs(dot(rel, t.frame.y)) <= t.halfHeight) {
-        reach = d;
-        onTarget = true;
-      }
+      const inside = Math.abs(dot(rel, t.frame.x)) <= t.halfWidth && Math.abs(dot(rel, t.frame.y)) <= t.halfHeight;
+      if (inside) hit = Math.min(hit, d);
+      else plane = Math.min(plane, d);
     }
+    let onTarget = hit <= laser.length;
+    // On a target; else on a target's plane, as far as the sheet reaches; else the working range.
+    let reach = onTarget ? hit : plane <= laser.length ? plane : range;
     if (tableZ !== null) {
       const d = rayPlane(origin, dir, [0, 0, tableZ], [0, 0, 1]);
       if (d !== null && d < reach) {
@@ -246,3 +264,23 @@ export function clipToSquare(l: Line2, h: number): [[number, number], [number, n
   const at = (t: number): [number, number] => [l.point[0] + t * l.dir[0], l.point[1] + t * l.dir[1]];
   return [at(lo), at(hi)];
 }
+
+/** The fewest camera pixels a stripe is drawn across, so it never falls between pixels. */
+export const STRIPE_MIN_PX = 2;
+
+/**
+ * The width a stripe is drawn at: the beam's (`beam`, m), or {@link STRIPE_MIN_PX} pixels of a
+ * camera whose pixel subtends `pixelAngle` (rad) at `distance` (m), whichever is wider. A
+ * wider stripe at the same power is dimmer by as much, so what a pixel collects is the same.
+ */
+export function stripeWidth(beam: number, pixelAngle: number, distance: number): number {
+  return Math.max(beam, STRIPE_MIN_PX * pixelAngle * distance);
+}
+
+/** The radiance of a stripe of length `length` and width `width` from `power` W off a diffuse `white`. */
+export function stripeRadiance(white: number, power: number, length: number, width: number): number {
+  return (white * power) / (Math.PI * Math.max(length, 1e-4) * Math.max(width, 1e-6));
+}
+
+/** The power of a laser whose power the scene does not state, W. */
+export const DEFAULT_LASER_POWER_W = 0.005;

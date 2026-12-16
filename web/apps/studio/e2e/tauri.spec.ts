@@ -343,6 +343,9 @@ test("a plain browser previews what a calibration observes", async ({ page }) =>
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
+  // In a browser the settings panel starts folded away: the 3-D view and the cameras take the width.
+  await expect(page.getByTestId("observation-preview")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show the settings panel" }).click();
   const preview = page.getByTestId("observation-preview");
   await expect(preview).toContainText("desktop app");
   await expect(page.getByTestId("dataset-panel")).toHaveCount(0);

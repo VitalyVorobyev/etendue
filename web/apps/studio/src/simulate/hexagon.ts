@@ -17,6 +17,7 @@ import {
   stripeOnTarget,
   toFrameXY,
 } from "../scene/laserGeometry";
+import { type InnerPolygon, innerPolygon } from "./innerPolygon";
 
 /** Every entity's parent, by id. */
 function parents(scene: SceneSpec): Map<string, string> {
@@ -57,6 +58,8 @@ export function laserRig(scene: SceneSpec): string | null {
 
 export interface HexagonLine {
   laser: string;
+  /** What its side is labelled: its camera's index among the scene's cameras, else its own. */
+  label: string;
   wavelength: number;
   line: Line2;
   /** The stripe on the target, in the same `xy`, if the sheet reaches it. */
@@ -69,6 +72,8 @@ export interface Hexagon {
   lines: HexagonLine[];
   /** Each line's distance from the axis, their mean and relative spread (max − min) / mean. */
   metrics: ReturnType<typeof hexagonMetrics>;
+  /** The polygon the lines enclose about the axis, or why they enclose none. */
+  polygon: InnerPolygon;
 }
 
 /**
@@ -94,7 +99,8 @@ export function hexagonAt(
   if (!targetPose || !size) return null;
   const planar: PlanarTarget = { frame: frameOfPose(targetPose), halfWidth: size[0] / 2, halfHeight: size[1] / 2 };
   const lines: HexagonLine[] = [];
-  for (const l of scene.lasers ?? []) {
+  const cameras = (scene.cameras ?? []).map((c) => c.id);
+  for (const [index, l] of (scene.lasers ?? []).entries()) {
     const p = pose(l.id);
     if (!p) continue;
     const laser: Laser = { frame: frameOfPose(p), halfAngle: l.fan_half_angle, length: l.fan_length };
@@ -105,13 +111,16 @@ export function hexagonAt(
       const { point } = toFrameXY(rigFrame, q, [1, 0, 0]);
       return point;
     };
+    const camera = l.camera ? cameras.indexOf(l.camera) : -1;
     lines.push({
       laser: l.id,
+      label: String(camera >= 0 ? camera : index),
       wavelength: l.wavelength_nm,
       line: toFrameXY(rigFrame, cut.point, cut.dir),
       stripe: seg ? [xy(seg[0]), xy(seg[1])] : null,
     });
   }
   if (lines.length === 0) return null;
-  return { rig, target: target.id, lines, metrics: hexagonMetrics(lines.map((l) => l.line)) };
+  const cut = lines.map((l) => l.line);
+  return { rig, target: target.id, lines, metrics: hexagonMetrics(cut), polygon: innerPolygon(cut) };
 }

@@ -17,28 +17,36 @@ export interface SimLayout {
 
 export const DEFAULT_LAYOUT: SimLayout = { orientation: "horizontal", left: true, right: true };
 
+/**
+ * The layout before any choice: in a browser, where the settings panel only describes what the
+ * desktop app does, it starts folded away and the view and the cameras take the width.
+ */
+export function defaultLayout(desktop: boolean): SimLayout {
+  return desktop ? DEFAULT_LAYOUT : { ...DEFAULT_LAYOUT, left: false };
+}
+
 const KEY = "etendue-studio:simulate-layout";
 
-/** The layout `raw` (stored JSON) describes, the default where it says nothing valid. */
-export function parseLayout(raw: string | null): SimLayout {
-  if (!raw) return DEFAULT_LAYOUT;
+/** The layout `raw` (stored JSON) describes, `fallback` where it says nothing valid. */
+export function parseLayout(raw: string | null, fallback: SimLayout = DEFAULT_LAYOUT): SimLayout {
+  if (!raw) return fallback;
   try {
     const v = JSON.parse(raw) as Partial<SimLayout>;
     return {
       orientation: v.orientation === "vertical" ? "vertical" : "horizontal",
-      left: v.left !== false,
-      right: v.right !== false,
+      left: typeof v.left === "boolean" ? v.left : fallback.left,
+      right: typeof v.right === "boolean" ? v.right : fallback.right,
     };
   } catch {
-    return DEFAULT_LAYOUT;
+    return fallback;
   }
 }
 
-export function loadLayout(): SimLayout {
+export function loadLayout(desktop: boolean): SimLayout {
   try {
-    return parseLayout(localStorage.getItem(KEY));
+    return parseLayout(localStorage.getItem(KEY), defaultLayout(desktop));
   } catch {
-    return DEFAULT_LAYOUT;
+    return defaultLayout(desktop);
   }
 }
 
@@ -65,7 +73,7 @@ export function fitGrid(
   n: number,
   box: { width: number; height: number } | null,
   aspect = 4 / 3,
-  header = 32,
+  header: number = TILE_CHROME.height,
   gap = 8,
 ): { cols: number; rows: number } {
   if (n <= 0) return { cols: 1, rows: 1 };
@@ -85,4 +93,27 @@ export function fitGrid(
     if (area > best.area * 1.0001) best = { cols, rows, area };
   }
   return best.area < 0 ? fitGrid(n, null) : { cols: best.cols, rows: best.rows };
+}
+
+/** A tile's chrome around its image: the header bar and borders (px). */
+export const TILE_CHROME = { width: 2, height: 35 } as const;
+
+/**
+ * The image size, px, of a tile in a `cols` × `rows` grid filling `box` (`gap` px around and
+ * between tiles), at the image's aspect `aspect`: as large as the cell allows, so the image fills
+ * its tile with no bars. `null` before the box is measured.
+ */
+export function tileImage(
+  box: { width: number; height: number } | null,
+  cols: number,
+  rows: number,
+  aspect: number,
+  gap = 8,
+): { width: number; height: number } | null {
+  if (!box || box.width <= 0 || box.height <= 0) return null;
+  const cellW = (box.width - gap * (cols + 1)) / cols - TILE_CHROME.width;
+  const cellH = (box.height - gap * (rows + 1)) / rows - TILE_CHROME.height;
+  if (cellW <= 0 || cellH <= 0) return null;
+  const width = Math.floor(Math.min(cellW, cellH * aspect));
+  return { width, height: Math.floor(width / aspect) };
 }

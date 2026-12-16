@@ -18,8 +18,9 @@ import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
 import { meterWhite } from "../lighting/exposure";
 import { ExposureControl, LightingModeControl } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
-import { PhysicalLight, UniformAmbient, ViewerFill } from "../lighting/PhysicalLights";
-import { type LightingMode, exposureOf, lighting, useLighting } from "../lighting/store";
+import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill } from "../lighting/PhysicalLights";
+import { type LightingMode, exposureOf, lighting, stationScale, useLighting } from "../lighting/store";
+import { laserPixelAngle, meterStripe } from "../lighting/stripeMeter";
 import { previews } from "../preview/sharedPreviews";
 
 import type { LoadedRobot } from "../io/load";
@@ -33,6 +34,7 @@ import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { IlluminationStation } from "../scene/IlluminationStation";
 import { LaserSheet, type SheetTarget } from "../scene/LaserSheet";
+import { frameVolume, lightObstacles, measuredFrames } from "../scene/framing";
 import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
@@ -75,14 +77,43 @@ function tablePlane(scene: SceneSpec): number | null {
   return robots.length > 0 ? Math.min(...robots.map((r) => r.parent_se3_self.translation[2])) : null;
 }
 
-/** Meter the cell's light on its targets (`lighting/exposure.ts`) for the shared exposure. */
+/**
+ * Meter the cell's light on its targets (`lighting/exposure.ts`) and its lasers' stripes
+ * (`lighting/stripeMeter.ts`) for the shared exposure.
+ */
 function useMeter(current: Baked) {
   const { scene } = current.loaded;
   const metered = useMemo(
     () => meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked),
     [scene, current.baked],
   );
-  useEffect(() => lighting.set({ metered }), [metered]);
+  const stripe = useMemo(
+    () => meterStripe(scene, sheetTargets(scene, current.session), current.baked),
+    [scene, current.session, current.baked],
+  );
+  useEffect(() => lighting.set({ metered, stripe }), [metered, stripe]);
+}
+
+/**
+ * The view's opening framing (`scene/framing.ts`), computed when the cell opens and again only
+ * when its frames change, so an edit does not move the view.
+ */
+function useFraming(current: Baked) {
+  const key = current.baked.frames.join("\n");
+  const [state, setState] = useState(() => ({
+    key,
+    framing: frameVolume(current.baked, measuredFrames(current.loaded.scene), lightObstacles(current.loaded.scene)),
+  }));
+  if (state.key !== key) {
+    // Adjusting state while rendering, as React prescribes for state derived from a changed prop.
+    const next = {
+      key,
+      framing: frameVolume(current.baked, measuredFrames(current.loaded.scene), lightObstacles(current.loaded.scene)),
+    };
+    setState(next);
+    return next.framing;
+  }
+  return state.framing;
 }
 
 /**
@@ -260,6 +291,8 @@ const SceneEntities = memo(function SceneEntities({
   const table = useMemo(() => tablePlane(scene), [scene]);
   const physical = mode === "physical";
   const software = useMemo(() => isSoftwareWebGL(), []);
+  const lightingState = useLighting();
+  const dim = physical ? stationScale(lightingState) : 1;
   return (
     <>
       {loaded.robots.map((r) => (
@@ -304,6 +337,7 @@ const SceneEntities = memo(function SceneEntities({
             targets={targets}
             tableZ={table}
             stripe={laserFrame}
+            pixelAngle={laserPixelAngle(scene, l)}
             active={selected === l.id}
             onSelect={() => onSelect(l.id)}
           />
@@ -311,7 +345,7 @@ const SceneEntities = memo(function SceneEntities({
       ))}
       {(scene.lights ?? []).map((l) => (
         <AtFrame key={l.id} name={l.id}>
-          {physical && <PhysicalLight light={l} software={software} />}
+          {physical && <PhysicalLight light={l} software={software} scale={dim} />}
           {studioStyle && (l.shape.type === "annulus" || l.shape.type === "indirect_annular") ? (
             <IlluminationStation
               light={l}
@@ -400,6 +434,8 @@ export function Viewport({
   const { scene } = loaded;
   const rays = useBorderRays(session, scene.cameras ?? NO_CAMERAS);
   useMeter(current);
+  const framing = useFraming(current);
+  const table = useMemo(() => tablePlane(scene), [scene]);
   // A bare view (presentation and video capture) is always lit for pictures.
   const mode: LightingMode = bare && lightingState.mode === "schematic" ? "presentation" : lightingState.mode;
   const studioStyle = mode !== "schematic";
@@ -439,11 +475,12 @@ export function Viewport({
         onPointerMissed={() => onSelect(null)}
         label="Scene viewport"
         keyboard
-        {...(target ? { target } : {})}
+        {...(target ? { target } : framing ? { eye: framing.eye, target: framing.target } : {})}
         {...canvasProps}
       >
         {mode === "presentation" && <WorkcellEnvironment scene={scene} />}
         {mode === "physical" && <ViewerFill exposure={exposure} />}
+        {mode === "physical" && <PhysicalFloor z={table ?? 0} />}
         {mode === "physical" && !hasLights && <UniformAmbient />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
           <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />

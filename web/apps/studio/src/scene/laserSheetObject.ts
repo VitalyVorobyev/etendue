@@ -19,7 +19,17 @@ import {
   Vector3,
 } from "three";
 
-import { type PlanarTarget, cross, dot, fanReach, frameOf, stripeOnTarget, sub } from "./laserGeometry";
+import {
+  type PlanarTarget,
+  cross,
+  dot,
+  fanReach,
+  frameOf,
+  stripeOnTarget,
+  stripeRadiance,
+  stripeWidth,
+  sub,
+} from "./laserGeometry";
 
 /** Rays the fan is drawn with. */
 const RAYS = 48;
@@ -41,9 +51,10 @@ export interface SheetPlacement {
   tableZ: number | null;
   /** Whether stripes are drawn (a laser frame). */
   stripe: boolean;
-  /** The laser's power, W, and its beam width on the target, m. */
+  /** The laser's power, W, its beam width on the target, m, and the angle a pixel of its camera subtends, rad. */
   power: number;
   width: number;
+  pixelAngle: number;
 }
 
 export class LaserSheetObject extends Group {
@@ -84,13 +95,16 @@ export class LaserSheetObject extends Group {
     });
   }
 
-  /** The laser's colour, and whether it is drawn emphasised (selected). */
-  setStyle(color: Color, active: boolean): void {
+  /**
+   * The laser's colour, whether it is drawn emphasised (selected), and whether the frame is a
+   * laser frame: there the sheet shows faintly; in a target frame (the lasers off) only a trace.
+   */
+  setStyle(color: Color, active: boolean, on: boolean): void {
     this.#color = color;
     this.#fan.material.color.copy(color);
-    this.#fan.material.opacity = active ? 0.32 : 0.16;
+    this.#fan.material.opacity = on ? (active ? 0.16 : 0.07) : active ? 0.06 : 0.02;
     this.#edge.material.color.copy(color);
-    this.#edge.material.opacity = active ? 1 : 0.8;
+    this.#edge.material.opacity = on ? (active ? 0.9 : 0.45) : active ? 0.4 : 0.12;
     this.#last = "";
   }
 
@@ -108,6 +122,7 @@ export class LaserSheetObject extends Group {
       p.length,
       p.power,
       p.width,
+      p.pixelAngle,
       p.whites,
     ]);
     if (key === this.#last) return;
@@ -143,9 +158,15 @@ export class LaserSheetObject extends Group {
       if (!seg || !target) return;
       const along = sub(seg[1], seg[0]);
       const length = Math.hypot(...along);
+      const mid: [number, number, number] = [
+        (seg[0][0] + seg[1][0]) / 2,
+        (seg[0][1] + seg[1][1]) / 2,
+        (seg[0][2] + seg[1][2]) / 2,
+      ];
+      const width = stripeWidth(p.width, p.pixelAngle, Math.hypot(...sub(mid, lf.origin)));
       const n = target.frame.z;
       const toward = dot(n, sub(lf.origin, seg[0])) >= 0 ? 1 : -1;
-      const across = cross(n, along).map((c) => (c / (length || 1)) * (p.width / 2));
+      const across = cross(n, along).map((c) => (c / (length || 1)) * (width / 2));
       const lift = n.map((c) => c * LIFT_M * toward);
       const pos = mesh.geometry.getAttribute("position") as BufferAttribute;
       const corners = [
@@ -161,8 +182,8 @@ export class LaserSheetObject extends Group {
         pos.setXYZ(i, this.#v.x, this.#v.y, this.#v.z);
       });
       pos.needsUpdate = true;
-      // The power spread over the line and the beam: ρ·P / (π·l·w) off a white surface.
-      const radiance = ((p.whites[j] ?? 1) * p.power) / (Math.PI * Math.max(length, 1e-4) * p.width);
+      // The power spread over the line and its width: ρ·P / (π·l·w) off a white surface.
+      const radiance = stripeRadiance(p.whites[j] ?? 1, p.power, length, width);
       if (this.#color) mesh.material.color.copy(this.#color).multiplyScalar(radiance);
     });
   }

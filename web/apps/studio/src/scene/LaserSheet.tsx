@@ -6,12 +6,9 @@ import { useCallback, useEffect, useMemo } from "react";
 import { Color } from "three";
 
 import { onBeforeDraw } from "../preview/beforeDraw";
-import { frameOf } from "./laserGeometry";
+import { DEFAULT_LASER_POWER_W, frameOf } from "./laserGeometry";
 import { LaserSheetObject } from "./laserSheetObject";
 import { wavelengthColor } from "./wavelength";
-
-/** The power of a laser whose power the scene does not state, W. */
-const DEFAULT_POWER_W = 0.005;
 
 /** A planar target a laser can draw on: its frame's name, half extents and white reflectance. */
 export interface SheetTarget {
@@ -34,6 +31,7 @@ export function LaserSheet({
   targets,
   tableZ,
   stripe,
+  pixelAngle,
   active = false,
   onSelect,
 }: {
@@ -41,6 +39,8 @@ export function LaserSheet({
   targets: readonly SheetTarget[];
   tableZ: number | null;
   stripe: boolean;
+  /** The angle a pixel of the laser's camera subtends (`lighting/stripeMeter.ts`), rad. */
+  pixelAngle: number;
   active?: boolean;
   onSelect?: (() => void) | undefined;
 }) {
@@ -48,7 +48,7 @@ export function LaserSheet({
   const color = useMemo(() => new Color(...wavelengthColor(laser.wavelength_nm)), [laser.wavelength_nm]);
   const sheet = useMemo(() => new LaserSheetObject(targets.length), [targets.length]);
   useEffect(() => () => sheet.dispose(), [sheet]);
-  useEffect(() => sheet.setStyle(color, active), [sheet, color, active]);
+  useEffect(() => sheet.setStyle(color, active, stripe), [sheet, color, active, stripe]);
 
   const update = useCallback(() => {
     const object = runtime.frame(laser.id);
@@ -64,10 +64,11 @@ export function LaserSheet({
       whites: targets.map((t) => t.white),
       tableZ,
       stripe,
-      power: laser.power_w ?? DEFAULT_POWER_W,
-      width: Math.max(2 * laser.beam_waist_m, 6e-4),
+      power: laser.power_w ?? DEFAULT_LASER_POWER_W,
+      width: 2 * laser.beam_waist_m,
+      pixelAngle,
     });
-  }, [runtime, sheet, laser, targets, tableZ, stripe]);
+  }, [runtime, sheet, laser, targets, tableZ, stripe, pixelAngle]);
 
   useFrame(update);
   useEffect(() => onBeforeDraw(runtime, update), [runtime, update]);

@@ -1,6 +1,7 @@
 import { InfoHint, SegmentedControl, Slider, ToggleChip } from "@vitavision/ui";
 
-import { EV_RANGE, type LightingMode, exposureOf, lighting, useLighting } from "./store";
+import { EV_RANGE, type LightingMode, exposureOf, laserExposed, lighting, useLighting } from "./store";
+import { LASER_FRAME_STATION } from "./stripeMeter";
 
 const MODES: { value: LightingMode; label: string }[] = [
   { value: "physical", label: "Physical" },
@@ -72,6 +73,18 @@ export function ExposureControl({ hasLights }: { hasLights: boolean }) {
         </span>
       )}
       {hasLights && state.metered === null && <span className="text-[11px] text-warn">No light reaches a target</span>}
+      {laserExposed(state) && (
+        <InfoHint label="About the laser frame">
+          {`Laser frame: exposed for the stripes (the brightest at a fixed level over the captures), and the ` +
+            `station light shown at 1/${Math.round(1 / LASER_FRAME_STATION)} of its target-frame level. Assumed: the ` +
+            `scene sets no laser-frame exposure or station level.`}
+        </InfoHint>
+      )}
+      {laserExposed(state) && (
+        <span className="text-[11px] text-fg-muted" data-testid="laser-frame-exposure">
+          laser frame · station ×1/{Math.round(1 / LASER_FRAME_STATION)} (assumed)
+        </span>
+      )}
     </div>
   );
 }

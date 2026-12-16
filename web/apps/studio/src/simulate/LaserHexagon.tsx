@@ -19,8 +19,10 @@ function rgb([r, g, b]: [number, number, number]): string {
 
 /**
  * A top-down inset of the laser hexagon at the playhead (`hexagon.ts`): each laser plane's line
- * on the target's plane, seen along the rig's axis (the cross), its stripe on the target drawn
- * bold, and how far from the axis the lines are — equal for a symmetric ring.
+ * on the target's plane, faint, seen along the rig's axis (the cross); the polygon they close
+ * around the axis, each side labelled by its camera; its inscribed radius and how much the
+ * sides' distances from the axis differ — nothing for a symmetric ring. When the lines close no
+ * polygon around the axis, the inset says so instead.
  */
 export function LaserHexagon({
   scene,
@@ -60,16 +62,21 @@ export function LaserHexagon({
       </Button>
     );
   }
-  const { metrics } = hex;
-  const half = Math.max(0.005, 1.8 * Math.max(...metrics.distances));
+  const { metrics, polygon } = hex;
+  const reach = polygon.ok
+    ? Math.max(...polygon.vertices.map(([x, y]) => Math.hypot(x, y)))
+    : Math.max(...metrics.distances);
+  const half = Math.max(0.005, 1.45 * reach);
   // Rig xy to the inset: x right, y up.
   const sx = (x: number) => ((x / half + 1) * SIZE) / 2;
   const sy = (y: number) => ((1 - y / half) * SIZE) / 2;
+  const c = SIZE / 2;
   return (
     <figure
       className="absolute bottom-2 left-2 z-10 rounded-panel border border-line bg-surface/90 p-1.5 text-[11px] shadow-sm"
       data-testid="laser-hexagon"
       data-lines={hex.lines.length}
+      data-closed={polygon.ok}
       data-spread={metrics.spread.toFixed(4)}
     >
       <figcaption className="flex items-center gap-1 pb-1">
@@ -87,45 +94,71 @@ export function LaserHexagon({
         />
       </figcaption>
       <svg width={SIZE} height={SIZE} role="img" aria-label="Laser lines on the target, seen along the rig axis">
-        <rect x={0} y={0} width={SIZE} height={SIZE} className="fill-canvas" />
+        <rect x={0} y={0} width={SIZE} height={SIZE} className="fill-surface" />
+        {/* Each laser plane's whole line on the target plane, faint. */}
         {hex.lines.map((l) => {
           const seg = clipToSquare(l.line, half);
-          const color = rgb(wavelengthColor(l.wavelength));
           return (
-            <g key={l.laser}>
-              {seg && (
-                <line
-                  x1={sx(seg[0][0])}
-                  y1={sy(seg[0][1])}
-                  x2={sx(seg[1][0])}
-                  y2={sy(seg[1][1])}
-                  stroke={color}
-                  strokeOpacity={0.45}
-                  strokeWidth={1}
-                />
-              )}
-              {l.stripe && (
-                <line
-                  x1={sx(l.stripe[0][0])}
-                  y1={sy(l.stripe[0][1])}
-                  x2={sx(l.stripe[1][0])}
-                  y2={sy(l.stripe[1][1])}
-                  stroke={color}
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                />
-              )}
-            </g>
+            seg && (
+              <line
+                key={l.laser}
+                x1={sx(seg[0][0])}
+                y1={sy(seg[0][1])}
+                x2={sx(seg[1][0])}
+                y2={sy(seg[1][1])}
+                stroke={rgb(wavelengthColor(l.wavelength))}
+                strokeOpacity={0.45}
+                strokeWidth={1}
+              />
+            )
           );
         })}
-        <g className="stroke-fg">
-          <line x1={SIZE / 2 - 6} y1={SIZE / 2} x2={SIZE / 2 + 6} y2={SIZE / 2} strokeWidth={1} />
-          <line x1={SIZE / 2} y1={SIZE / 2 - 6} x2={SIZE / 2} y2={SIZE / 2 + 6} strokeWidth={1} />
+        {/* The polygon they close around the axis, each side labelled by its camera. */}
+        {polygon.ok && (
+          <g>
+            <polygon
+              points={polygon.vertices.map(([x, y]) => `${sx(x)},${sy(y)}`).join(" ")}
+              className="fill-none stroke-fg"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {polygon.vertices.map(([x, y], i) => {
+              const [x2, y2] = polygon.vertices[(i + 1) % polygon.vertices.length]!;
+              const [mx, my] = [(x + x2) / 2, (y + y2) / 2];
+              const r = Math.hypot(mx, my) || 1;
+              // Just outside the side, along the axis-to-side direction.
+              const out = 0.16 * half;
+              const line = hex.lines[polygon.sides[i]!]!;
+              return (
+                <text
+                  key={line.laser}
+                  x={sx(mx + (mx / r) * out)}
+                  y={sy(my + (my / r) * out)}
+                  className="fill-fg font-mono"
+                  fontSize={10}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                >
+                  {line.label}
+                </text>
+              );
+            })}
+          </g>
+        )}
+        <g className="stroke-signal">
+          <line x1={c - 5} y1={c} x2={c + 5} y2={c} strokeWidth={1} />
+          <line x1={c} y1={c - 5} x2={c} y2={c + 5} strokeWidth={1} />
         </g>
       </svg>
-      <div className="pt-1 font-mono text-fg-muted">
-        r {mm(metrics.mean)} · spread {percent(metrics.spread, 1)} · {hex.lines.length} lines
-      </div>
+      {polygon.ok ? (
+        <div className="pt-1 font-mono text-fg-muted" data-testid="laser-hexagon-metrics">
+          inner r {mm(polygon.inner)} · side spread {percent(metrics.spread, 1)}
+        </div>
+      ) : (
+        <div className="max-w-[168px] pt-1 text-warn" data-testid="laser-hexagon-open">
+          {polygon.reason}
+        </div>
+      )}
     </figure>
   );
 }

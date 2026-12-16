@@ -13,6 +13,7 @@
 import { useSyncExternalStore } from "react";
 
 import { exposureFor } from "./exposure";
+import { LASER_FRAME_STATION, STRIPE_KEY } from "./stripeMeter";
 
 export type LightingMode = "physical" | "presentation" | "schematic";
 export type FrameKind = "target" | "laser";
@@ -25,13 +26,22 @@ export interface LightingState {
   ev: number;
   /** The metered white radiance of the open cell, or `null` when no light reaches a target. */
   metered: number | null;
+  /** The metered stripe radiance of its lasers (`stripeMeter.ts`), or `null` when no stripe lands. */
+  stripe: number | null;
   frame: FrameKind;
 }
 
 const KEY = "etendue-studio:lighting";
 export const EV_RANGE: readonly [number, number] = [-8, 8];
 
-const DEFAULTS: LightingState = { mode: "physical", auto: true, ev: 0, metered: null, frame: "laser" };
+const DEFAULTS: LightingState = {
+  mode: "physical",
+  auto: true,
+  ev: 0,
+  metered: null,
+  stripe: null,
+  frame: "laser",
+};
 
 function load(): LightingState {
   try {
@@ -54,11 +64,43 @@ export function clampEv(ev: number): number {
   return Math.min(EV_RANGE[1], Math.max(EV_RANGE[0], ev));
 }
 
-/** The exposure multiplier `state` draws with. */
-export function exposureOf(state: LightingState): number {
-  if (state.mode !== "physical") return 1;
+/** The target frame's exposure multiplier: metered (auto) or locked. */
+function targetExposure(state: LightingState): number {
   if (!state.auto) return 2 ** state.ev;
   return state.metered !== null && state.metered > 0 ? exposureFor(state.metered) : 1;
+}
+
+/**
+ * Whether `state` draws a laser frame with its own exposure: a laser frame with a metered
+ * stripe, in physical light.
+ */
+export function laserExposed(state: LightingState): boolean {
+  return state.mode === "physical" && state.frame === "laser" && state.stripe !== null && state.stripe > 0;
+}
+
+/**
+ * The exposure multiplier `state` draws with. A laser frame is exposed for its stripes
+ * (`STRIPE_KEY`); a locked exposure keeps the two frames' metered ratio.
+ */
+export function exposureOf(state: LightingState): number {
+  if (state.mode !== "physical") return 1;
+  const target = targetExposure(state);
+  if (!laserExposed(state)) return target;
+  const laser = STRIPE_KEY / state.stripe!;
+  if (state.auto) return laser;
+  const metered = state.metered !== null && state.metered > 0 ? exposureFor(state.metered) : 1;
+  return target * (laser / metered);
+}
+
+/**
+ * How much the station light is scaled in what `state` draws. In a laser frame, exposed for its
+ * stripes, the station shows at {@link LASER_FRAME_STATION} of its target-frame level: its light
+ * is scaled so that, at the laser frame's exposure, the white is drawn that much below where the
+ * target frame draws it.
+ */
+export function stationScale(state: LightingState): number {
+  if (!laserExposed(state)) return 1;
+  return (LASER_FRAME_STATION * targetExposure(state)) / exposureOf(state);
 }
 
 type Listener = () => void;
@@ -87,13 +129,14 @@ export class LightingStore {
       next.auto === this.#state.auto &&
       next.ev === this.#state.ev &&
       next.metered === this.#state.metered &&
+      next.stripe === this.#state.stripe &&
       next.frame === this.#state.frame
     ) {
       return;
     }
     // Locking keeps the picture: the locked exposure starts at the metered one.
     if (patch.auto === false && this.#state.auto && patch.ev === undefined) {
-      next.ev = clampEv(Math.log2(exposureOf(this.#state)));
+      next.ev = clampEv(Math.log2(targetExposure(this.#state)));
     }
     this.#state = next;
     try {

@@ -7,7 +7,7 @@ import { LayoutGrid, Maximize2 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import type { PoseSource } from "../kernel/posed";
-import { fitGrid, toggleFocus } from "../simulate/wallLayout";
+import { TILE_CHROME, fitGrid, tileImage, toggleFocus } from "../simulate/wallLayout";
 import { CameraView } from "./CameraView";
 import { countRender } from "../state/renders";
 
@@ -75,16 +75,26 @@ export function CameraGrid({
   const box = useBox(ref);
   const shown = focus !== null && cameras.some((c) => c.id === focus) ? cameras.filter((c) => c.id === focus) : cameras;
   const first = shown[0];
-  const { cols, rows } = fitGrid(shown.length, box, first ? first.resolution[0] / first.resolution[1] : 4 / 3);
+  const aspect = first ? first.resolution[0] / first.resolution[1] : 4 / 3;
+  const { cols, rows } = fitGrid(shown.length, box, aspect);
+  // Each image as large as its cell allows at its aspect: the tile fits the image, no bars.
+  const image = tileImage(box, cols, rows, aspect);
   if (cameras.length === 0) return <Empty>The scene has no cameras.</Empty>;
   return (
     <div
       ref={ref}
-      className="grid h-full min-h-0 gap-2 p-2"
-      style={{
-        gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-        gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-      }}
+      className="grid h-full min-h-0 content-center justify-center gap-2 p-2"
+      style={
+        image
+          ? {
+              gridTemplateColumns: `repeat(${cols}, ${image.width + TILE_CHROME.width}px)`,
+              gridTemplateRows: `repeat(${rows}, ${image.height + TILE_CHROME.height}px)`,
+            }
+          : {
+              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+            }
+      }
       data-testid="camera-grid"
       data-cols={cols}
       data-rows={rows}
@@ -98,7 +108,7 @@ export function CameraGrid({
             onPointerEnter={() => setHover(camera.id)}
             onPointerLeave={() => setHover(null)}
           >
-            <header className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-2">
+            <header className="flex h-[33px] shrink-0 items-center gap-2 border-b border-line px-2">
               {cameras.length > 1 ? (
                 <button
                   type="button"
@@ -124,7 +134,7 @@ export function CameraGrid({
                 />
               )}
             </header>
-            <div className="min-h-0 flex-1 p-1">
+            <div className="min-h-0 flex-1 overflow-hidden bg-canvas">
               <CameraView
                 session={session}
                 runtime={runtime}

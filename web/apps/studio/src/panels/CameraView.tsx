@@ -137,10 +137,22 @@ function observedMarks(view: ObservedView): MeasurePrimitive[] {
   return marks;
 }
 
+/**
+ * The display scale below which marks shrink with the image: a small tile shows small dots, not
+ * a carpet of full-size ones; at this scale and above they keep their screen size.
+ */
+const MARK_SCALE = 0.6;
+
 function Overlay({ width, height, primitives }: { width: number; height: number; primitives: MeasurePrimitive[] }) {
   const stage = useStage();
+  // Marks are sized in screen pixels per unit of `strokeScale`: holding it at MARK_SCALE scales them with the image below it.
   return (
-    <MeasureOverlay nativeWidth={width} nativeHeight={height} primitives={primitives} strokeScale={stage.view.scale} />
+    <MeasureOverlay
+      nativeWidth={width}
+      nativeHeight={height}
+      primitives={primitives}
+      strokeScale={Math.max(stage.view.scale, MARK_SCALE)}
+    />
   );
 }
 
@@ -287,7 +299,9 @@ export function CameraView({
             src={rendered}
             alt={`${camera.id} dataset image`}
             data-testid={`dataset-image-${camera.id}`}
-            className="absolute inset-0 h-full w-full border border-line-strong"
+            className={
+              compact ? "absolute inset-0 h-full w-full" : "absolute inset-0 h-full w-full border border-line-strong"
+            }
             style={{ imageRendering: "pixelated" }}
             draggable={false}
           />
@@ -298,7 +312,9 @@ export function CameraView({
             canonical={remap.canonical}
             lut={remap.lut}
             playhead={playhead}
-            className="absolute inset-0 h-full w-full border border-line-strong"
+            className={
+              compact ? "absolute inset-0 h-full w-full" : "absolute inset-0 h-full w-full border border-line-strong"
+            }
             label={`${camera.id} rendered image`}
           />
         )}

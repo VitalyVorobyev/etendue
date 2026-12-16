@@ -490,17 +490,19 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   // A symmetric ring of three lasers: three lines on the board, at one distance from the axis.
   const hexagon = page.getByTestId("laser-hexagon");
   await expect(hexagon).toHaveAttribute("data-lines", "3");
+  await expect(hexagon).toHaveAttribute("data-closed", "true");
+  await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("inner r");
   // A click on a camera's name shows it alone, another shows them all.
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(1);
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
-  // Stacked, and with the settings panel folded away.
+  // Stacked; the settings panel, folded away in a browser, opens and folds again.
   await page.getByRole("button", { name: "Place the cameras under the 3D view" }).click();
   await expect(split).toHaveAttribute("data-orientation", "vertical");
-  await page.getByRole("button", { name: "Hide the settings panel" }).click();
-  await expect(page.getByRole("button", { name: "Show the settings panel" })).toBeVisible();
   await page.getByRole("button", { name: "Show the settings panel" }).click();
+  await expect(page.getByRole("button", { name: "Hide the settings panel" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide the settings panel" }).click();
   await page.getByRole("button", { name: "Place the cameras beside the 3D view" }).click();
   // Physical light by default: a cell without lights says so.
   await expect(page.getByRole("radio", { name: "Physical" })).toBeChecked();

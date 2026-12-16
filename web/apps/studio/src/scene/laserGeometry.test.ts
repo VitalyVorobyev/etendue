@@ -30,19 +30,28 @@ function targetAt(z: number, half = 0.1): PlanarTarget {
 }
 
 describe("fan reach", () => {
-  it("rays stop on the target, else on the table, else at the length", () => {
+  it("rays stop on the target, else on its plane, else on the table, within the working range", () => {
     const laser = laserAt([0, 0, 0.5], 0, 0.6, 2);
     const rays = fanReach(laser, [targetAt(0.2)], 0, 8);
     const central = rays[4]!;
     expect(central.phi).toBeCloseTo(0, 12);
     expect(central.reach).toBeCloseTo(0.3, 12);
     expect(central.onTarget).toBe(true);
-    // The outermost rays pass the 0.2 m-wide target and stop on the table, 0.5 m down.
+    // The outermost rays pass the 0.2 m-wide target and end on its plane, 0.3 m down.
     const edge = rays[0]!;
     expect(edge.onTarget).toBe(false);
-    expect(edge.reach).toBeCloseTo(0.5 / Math.cos(0.6), 12);
-    // Without a table, the length.
+    expect(edge.reach).toBeCloseTo(0.3 / Math.cos(0.6), 12);
+    // A target facing away along the fan (its plane parallel to the rays): the working range.
+    const side: PlanarTarget = {
+      frame: { origin: [0.3, 0, 0.2], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] },
+      halfWidth: 0.1,
+      halfHeight: 0.1,
+    };
+    const range = 1.15 * Math.hypot(0.3, 0.3);
+    expect(fanReach(laser, [side], null, 2)[1]!.reach).toBeCloseTo(range, 12);
+    // Without a target or a table, the length; with only a table, the table.
     expect(fanReach(laser, [], null, 2)[0]!.reach).toBe(2);
+    expect(fanReach(laser, [], 0, 2)[1]!.reach).toBeCloseTo(0.5, 12);
   });
 });
 

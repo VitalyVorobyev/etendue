@@ -4,7 +4,9 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { faceRadiance, ringProfile } from "../lighting/diffuser";
 import { stationRadiance, tint } from "../lighting/emitters";
+import { exposureOf, stationScale, useLighting } from "../lighting/store";
 
 const SEGMENTS = 72;
 const N_SECTORS = 16;
@@ -317,6 +319,8 @@ function FlatAnnulusStationMesh({
     () => (physical ? physical.color.clone().multiplyScalar(physical.radiance[0] ?? 0) : null),
     [physical],
   );
+  const faceGeometry = useMemo(() => diffuserRing(Math.max(0.001, inner), outer), [inner, outer]);
+  useEffect(() => () => faceGeometry.dispose(), [faceGeometry]);
   const lit = powerW > 0;
   return (
     <group
@@ -331,10 +335,9 @@ function FlatAnnulusStationMesh({
         : {})}
     >
       {/* Frosted diffuser face: with physical light, at the table's radiance */}
-      <mesh position={[0, 0, 0.001]}>
-        <ringGeometry args={[Math.max(0.001, inner), outer, SEGMENTS]} />
+      <mesh position={[0, 0, 0.001]} geometry={faceGeometry}>
         {face ? (
-          <meshBasicMaterial color={face} side={THREE.DoubleSide} />
+          <meshBasicMaterial color={face} vertexColors side={THREE.DoubleSide} />
         ) : (
           <meshStandardMaterial
             color={0xeef2ff}
@@ -359,17 +362,35 @@ function FlatAnnulusStationMesh({
   );
 }
 
-/** An emissive drawing at the light's own radiance (`stationRadiance`), in its tint. */
+/**
+ * An emissive drawing of the light's own surface, in its tint: its radiance (`stationRadiance`)
+ * scaled as the station is (`stationScale`) and drawn on the face's shoulder (`faceRadiance`).
+ */
 interface Physical {
   color: THREE.Color;
   radiance: number[];
 }
 
+/** A flat ring whose vertex colours fall off toward both edges as a diffuser's face does (`ringProfile`). */
+function diffuserRing(inner: number, outer: number): THREE.BufferGeometry {
+  const g = new THREE.RingGeometry(inner, outer, SEGMENTS, 12);
+  const pos = g.getAttribute("position");
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot(pos.getX(i), pos.getY(i));
+    const v = ringProfile((r - inner) / Math.max(outer - inner, 1e-9));
+    colors.set([v, v, v], 3 * i);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
 /**
  * Physical 3D rendering of `annulus` and `indirect_annular` calibration illumination stations.
- * With `physical` light the emitting surface glows at the light's radiance — brighter with more
- * power, dimmer spread over more area — and the station is on the physical layer, so a camera
- * that sees it sees it lit; otherwise it is a decor drawing for the 3-D view only.
+ * With `physical` light the emitting surface glows by the light's radiance — brighter with more
+ * power, dimmer spread over more area, rolled off below white (`lighting/diffuser.ts`) — and the
+ * station is on the physical layer, so a camera that sees it sees it lit; otherwise it is a decor
+ * drawing for the 3-D view only.
  */
 export function IlluminationStation({
   light,
@@ -382,9 +403,18 @@ export function IlluminationStation({
   onSelect?: (() => void) | undefined;
   physical?: boolean;
 }) {
+  const state = useLighting();
+  const exposure = exposureOf(state);
+  const scale = stationScale(state);
   const glow = useMemo<Physical | null>(
-    () => (physical ? { color: new THREE.Color(...tint(light.color)), radiance: stationRadiance(light) } : null),
-    [physical, light],
+    () =>
+      physical
+        ? {
+            color: new THREE.Color(...tint(light.color)),
+            radiance: stationRadiance(light).map((l) => faceRadiance(l * scale, exposure)),
+          }
+        : null,
+    [physical, light, exposure, scale],
   );
   if (light.shape.type === "indirect_annular") {
     return (

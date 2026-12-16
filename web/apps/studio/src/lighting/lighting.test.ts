@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { annulusArea, emittersOf, revolvedArea, surfaceRadiance, tint } from "./emitters";
 import { WHITE_KEY, exposureFor, irradianceAt, meterWhite } from "./exposure";
 import { CLEAR_ROUGHNESS, INK, PAPER, fresnelF0, roughnessFromLobe, targetOptics } from "./material";
-import { LightingStore, exposureOf } from "./store";
+import { LightingStore, exposureOf, stationScale } from "./store";
+import { LASER_FRAME_STATION, STRIPE_KEY } from "./stripeMeter";
 
 const IDENTITY: Iso3Schema = { rotation: [0, 0, 0, 1], translation: [0, 0, 0] };
 /** Rotated by π about X: +Z faces down. */
@@ -172,7 +173,14 @@ describe("target material", () => {
 
 describe("lighting store", () => {
   it("physical exposure is metered, or locked where it was", () => {
-    const store = new LightingStore({ mode: "physical", auto: true, ev: 0, metered: 0.35, frame: "laser" });
+    const store = new LightingStore({
+      mode: "physical",
+      auto: true,
+      ev: 0,
+      metered: 0.35,
+      stripe: null,
+      frame: "laser",
+    });
     expect(exposureOf(store.get())).toBeCloseTo(2, 12);
     store.set({ auto: false });
     expect(store.get().ev).toBeCloseTo(1, 12);
@@ -186,8 +194,40 @@ describe("lighting store", () => {
     expect(store.get().ev).toBe(8);
   });
 
+  it("a laser frame is exposed for its stripes, the station dimmed; a target frame for the white", () => {
+    const store = new LightingStore({
+      mode: "physical",
+      auto: true,
+      ev: 0,
+      metered: 0.35,
+      stripe: 10,
+      frame: "laser",
+    });
+    expect(exposureOf(store.get())).toBeCloseTo(STRIPE_KEY / 10, 12);
+    // The white drawn at 1/16 of its target-frame level: scale × laser exposure = 1/16 × target exposure.
+    expect(stationScale(store.get()) * exposureOf(store.get())).toBeCloseTo(LASER_FRAME_STATION * 2, 12);
+    store.set({ frame: "target" });
+    expect(exposureOf(store.get())).toBeCloseTo(2, 12);
+    expect(stationScale(store.get())).toBe(1);
+    // Locked one EV over the metered white: the laser frame keeps the metered ratio.
+    store.set({ auto: false });
+    store.set({ ev: 2, frame: "laser" });
+    expect(exposureOf(store.get())).toBeCloseTo((4 * (STRIPE_KEY / 10)) / 2, 12);
+    // No stripe lands: the laser frame takes the target frame's exposure, the station at full.
+    store.set({ stripe: null });
+    expect(exposureOf(store.get())).toBeCloseTo(4, 12);
+    expect(stationScale(store.get())).toBe(1);
+  });
+
   it("notifies only on a change", () => {
-    const store = new LightingStore({ mode: "physical", auto: true, ev: 0, metered: null, frame: "laser" });
+    const store = new LightingStore({
+      mode: "physical",
+      auto: true,
+      ev: 0,
+      metered: null,
+      stripe: null,
+      frame: "laser",
+    });
     let calls = 0;
     const stop = store.subscribe(() => calls++);
     store.set({ frame: "laser" });

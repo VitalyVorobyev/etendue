@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_LAYOUT, fitGrid, parseLayout, toggleFocus } from "./wallLayout";
+import { DEFAULT_LAYOUT, defaultLayout, fitGrid, parseLayout, tileImage, toggleFocus } from "./wallLayout";
 
 describe("simulate layout", () => {
   it("reads what was stored, the default for anything else", () => {
@@ -12,6 +12,21 @@ describe("simulate layout", () => {
       right: true,
     });
     expect(parseLayout('{"orientation":"diagonal"}').orientation).toBe("horizontal");
+  });
+
+  it("a browser starts with the settings panel folded, a stored choice wins", () => {
+    expect(defaultLayout(true).left).toBe(true);
+    expect(defaultLayout(false).left).toBe(false);
+    expect(parseLayout(null, defaultLayout(false)).left).toBe(false);
+    expect(parseLayout('{"left":true}', defaultLayout(false)).left).toBe(true);
+  });
+
+  it("a tile's image is as large as its cell allows at its aspect", () => {
+    // Two columns, one row in 1000 × 500: cells 488 wide, 449 tall after the chrome.
+    const img = tileImage({ width: 1000, height: 500 }, 2, 1, 4 / 3)!;
+    expect(img.height).toBeLessThanOrEqual(500 - 16 - 35);
+    expect(Math.abs(img.width / img.height - 4 / 3)).toBeLessThan(0.01);
+    expect(tileImage(null, 2, 1, 4 / 3)).toBeNull();
   });
 
   it("a click on a tile shows it alone, another shows them all", () => {
