@@ -6,7 +6,6 @@ import {
   type PlaybackMarker,
   Toaster,
   createPlayhead,
-  toast,
   usePlaybackClock,
 } from "@vitavision/workbench";
 import { Activity, Box, Camera, Minimize2 } from "lucide-react";
@@ -16,17 +15,18 @@ import library from "virtual:etendue-robots";
 import type { LibraryItem } from "@etendue/wasm";
 import type { Cell } from "./io/project";
 import { fileUrl, isTauri } from "./io/tauri";
-import { expandRig } from "./kernel/etendue";
 import { type Bodies, type PoseOverride, bodyPoses, posed } from "./kernel/posed";
 import { pickAnyImport, readText } from "./kernel/real";
-import { scenarioFromPoses } from "./kernel/native";
 import { StationPresetsPanel } from "./library/ComponentEditors";
 import { useLibraryWorkspace } from "./library/Workspace";
 import { useMotionWorkspace } from "./motion/Workspace";
-import { fromItem as headFromItem, placement as headPlacement } from "./optics/design";
 import { useOpticsWorkspace } from "./optics/Workspace";
 import { useRigsWorkspace } from "./rigs/Workspace";
-import { IDENTITY, addEntity, applyLayout, newEntity, newIndirectStation, newLightTable, uniqueId } from "./scene/edit";
+import {
+  addComponentToScene as addComponent,
+  addStationToScene as addStation,
+  importPoses as importPosesInto,
+} from "./scene/place";
 import { useSetupWorkspace } from "./setup/Workspace";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
 import { useCellBuilder } from "./cell/CellBuilder";
@@ -230,26 +230,7 @@ export function App() {
   });
   const { estimate } = simulate;
 
-  const importPoses = (path: string) => {
-    const ids = scene?.robots?.map((r) => r.id) ?? [];
-    const robot = ids.length === 1 ? ids[0] : selectedRobot?.id;
-    if (!robot) {
-      toast({
-        title: ids.length === 0 ? "The scene has no robot to move" : "Select the robot that moves",
-        tone: "error",
-      });
-      return;
-    }
-    void scenarioFromPoses(path, robot)
-      .then((scenario) => studio.setScenario(scenario, `import poses ${path.split(/[\\/]/).at(-1) ?? path}`))
-      .catch((e: unknown) =>
-        toast({
-          title: "Could not import the poses",
-          description: e instanceof Error ? e.message : String(e),
-          tone: "error",
-        }),
-      );
-  };
+  const importPoses = (path: string) => importPosesInto(studio, scene, selectedRobot?.id, path);
 
   const exports = useMemo(() => exportsOf(current, shownRobot), [current, shownRobot]);
   // The desktop app's `etendue export` and `etendue project check` (absent in a browser).
@@ -459,55 +440,12 @@ export function App() {
   });
 
   const addComponentToScene = (item: LibraryItem) => {
-    let addedId = "";
-    const ok = studio.edit(`add ${item.name}`, (d) => {
-      if (item.camera) {
-        const entity = newEntity(d.scene, "cameras", placeParent, { camera: item });
-        addedId = entity.id;
-        return { ...d, scene: addEntity(d.scene, "cameras", entity) };
-      }
-      if (item.target) {
-        const entity = newEntity(d.scene, "targets", placeParent, { target: item });
-        addedId = entity.id;
-        return { ...d, scene: addEntity(d.scene, "targets", entity) };
-      }
-      if (item.head) {
-        const params = headFromItem(item, project);
-        if (!params) return d;
-        const camId = uniqueId(d.scene, item.id || "cam");
-        const laserId = uniqueId(d.scene, "laser");
-        const placed = headPlacement(params, placeParent, IDENTITY, camId, laserId);
-        addedId = camId;
-        let next = addEntity(d.scene, "cameras", placed.camera);
-        next = addEntity(next, "lasers", placed.laser);
-        return { ...d, scene: next };
-      }
-      if (item.rig) {
-        const rigId = uniqueId(d.scene, item.id || "rig");
-        addedId = rigId;
-        const expanded = expandRig(item.rig.layout, rigId);
-        const withRig = addEntity(d.scene, "rigs", { id: rigId, parent: placeParent, parent_se3_self: IDENTITY });
-        return { ...d, scene: applyLayout(withRig, rigId, item.rig.layout, expanded) };
-      }
-      return d;
-    });
-    if (ok && addedId) {
-      setMode("scene");
-      setSelected(addedId);
-    }
+    const id = addComponent(studio, project, placeParent, item);
+    if (id) onPlaced(id);
   };
-
   const addStationToScene = (kind: "indirect_station" | "light_table") => {
-    let addedId = "";
-    const ok = studio.edit(`add ${kind}`, (d) => {
-      const entity = kind === "indirect_station" ? newIndirectStation(d.scene) : newLightTable(d.scene);
-      addedId = entity.id;
-      return { ...d, scene: addEntity(d.scene, "lights", entity) };
-    });
-    if (ok && addedId) {
-      setMode("scene");
-      setSelected(addedId);
-    }
+    const id = addStation(studio, kind);
+    if (id) onPlaced(id);
   };
 
   const libraryActions = useMemo(
