@@ -9,7 +9,7 @@ import { FolderInput } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { canOpenFolders } from "../io/folder";
-import { LIBRARY_FOLDERS, type LibraryKind, kindOf } from "../io/project";
+import { LIBRARY_FOLDERS, LIBRARY_VERSION, type LibraryKind, kindOf } from "../io/project";
 import { isTauri } from "../io/tauri";
 import type { Studio, StudioState } from "../state/studio";
 import { type Entry, KIND_LABEL, KINDS, LAYER_LABEL, freeId, idFrom } from "./browse";
@@ -165,7 +165,7 @@ export function ItemDialog({
           )
         : newPart(kind, state.project);
       const item: LibraryItem = {
-        version: 2,
+        version: LIBRARY_VERSION,
         id,
         name: name.trim() || id,
         ...(from?.item.description ? { description: from.item.description } : {}),

@@ -7,7 +7,7 @@ import type { LibraryItem, SceneSpec } from "@etendue/wasm";
 import { toast } from "@vitavision/workbench";
 
 import type { Project } from "../io/project";
-import { expandRig } from "../kernel/etendue";
+import { expandRigDesign } from "../kernel/etendue";
 import { scenarioFromPoses } from "../kernel/native";
 import { fromItem as headFromItem, placement as headPlacement } from "../optics/design";
 import type { Studio } from "../state/studio";
@@ -49,9 +49,10 @@ export function addComponentToScene(
     if (item.rig) {
       const rigId = uniqueId(d.scene, item.id || "rig");
       addedId = rigId;
-      const expanded = expandRig(item.rig.layout, rigId);
+      // Its units as built when it has them, else its layout's.
+      const expanded = expandRigDesign(item.rig, rigId);
       const withRig = addEntity(d.scene, "rigs", { id: rigId, parent, parent_se3_self: IDENTITY });
-      return { ...d, scene: applyLayout(withRig, rigId, item.rig.layout, expanded) };
+      return { ...d, scene: applyLayout(withRig, rigId, item.rig.as_built ? null : item.rig.layout, expanded) };
     }
     return d;
   });

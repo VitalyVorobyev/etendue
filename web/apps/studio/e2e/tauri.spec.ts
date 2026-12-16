@@ -343,6 +343,9 @@ test("a plain browser previews what a calibration observes", async ({ page }) =>
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
+  // In a browser the settings panel starts folded away: the 3-D view and the cameras take the width.
+  await expect(page.getByTestId("observation-preview")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show the settings panel" }).click();
   const preview = page.getByTestId("observation-preview");
   await expect(preview).toContainText("desktop app");
   await expect(page.getByTestId("dataset-panel")).toHaveCount(0);
@@ -468,7 +471,7 @@ test("the Library workspace: a bank lens used in a project, edited, its copy upd
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Saved Bench lens")).toBeVisible();
   expect(await file("/bank/library/lenses/bench_lens.json")).toMatchObject({
-    version: 2,
+    version: 3,
     id: "bench_lens",
     name: "Bench lens",
     lens: { focal_length_m: 0.025 },

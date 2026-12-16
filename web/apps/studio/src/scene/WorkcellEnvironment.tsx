@@ -14,7 +14,7 @@ function ensureRectAreaLight(): void {
 
 let cachedSoftwareWebGL: boolean | null = null;
 /** Detect CPU software WebGL (e.g. SwiftShader on CI) so expensive VSM/RectAreaLight passes can fall back. */
-function isSoftwareWebGL(): boolean {
+export function isSoftwareWebGL(): boolean {
   if (cachedSoftwareWebGL !== null) return cachedSoftwareWebGL;
   if (typeof document === "undefined") return false;
   try {

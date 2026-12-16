@@ -31,6 +31,8 @@ import {
   importPoses as importPosesInto,
 } from "./scene/place";
 import { useSetupWorkspace } from "./setup/Workspace";
+import { LaserHexagon } from "./simulate/LaserHexagon";
+import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/SimulateSplit";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
 import { useCellBuilder } from "./cell/CellBuilder";
 import { CameraGrid } from "./panels/CameraGrid";
@@ -111,6 +113,7 @@ export function App() {
   };
   const [sceneDock, setSceneDock] = useState<SceneDock>(initialUi.sceneDock);
   const [simSource, setSimSource] = useState<SimulateSource>(initialUi.simSource);
+  const [simLayout, setSimLayout] = useSimLayout();
   const [importRefreshKey, setImportRefreshKey] = useState(0);
   const [cellDialog, setCellDialog] = useState(false);
   const [projectCheck, setProjectCheck] = useState<CheckResult | null>(null);
@@ -236,7 +239,6 @@ export function App() {
       runtime,
       poses,
       playhead,
-      renderedAt,
     },
     realRunner,
     onOpenScenePath: (path) => {
@@ -244,8 +246,11 @@ export function App() {
       setMode("scene");
     },
     importRefreshKey,
+    toolbarExtra: <SimLayoutControls layout={simLayout} onLayout={setSimLayout} />,
   });
   const { estimate } = simulate;
+  // Simulate on the open cell: its 3-D view and camera wall, with the side panels foldable.
+  const simulating = mode === "simulate" && simulate.source === "synthetic";
 
   const importPoses = (path: string) => importPosesInto(studio, scene, selectedRobot?.id, path);
 
@@ -339,17 +344,26 @@ export function App() {
       {mode === "simulate" && simulate.toolbar}
       {mode === "simulate" ? (
         simulate.source === "synthetic" ? (
-          <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div
-              className="relative min-h-0 min-w-0"
-              data-testid="viewport"
-              data-estimate={estimate ? estimate.cameras.length : undefined}
-            >
-              {viewport}
-              {loading && <div className="absolute top-2 left-2 text-xs text-fg-muted">Loading…</div>}
-            </div>
-            {simulate.main}
-          </div>
+          <SimulateSplit
+            layout={simLayout}
+            view={
+              <div
+                className="relative h-full min-h-0 min-w-0"
+                data-testid="viewport"
+                data-estimate={estimate ? estimate.cameras.length : undefined}
+              >
+                {viewport}
+                {loading && <div className="absolute top-2 left-2 text-xs text-fg-muted">Loading…</div>}
+                <LaserHexagon
+                  scene={current.loaded.scene}
+                  session={current.session}
+                  poses={poses}
+                  playhead={playhead}
+                />
+              </div>
+            }
+            wall={simulate.main}
+          />
         ) : simulate.showViewport && viewport ? (
           <div className="relative min-h-0 flex-1" data-testid="viewport">
             {viewport}
@@ -640,7 +654,7 @@ export function App() {
         storageKey="etendue-studio"
         header={header}
         rail={navRail}
-        left={guarded(left)}
+        left={simulating && !simLayout.left ? null : guarded(left)}
         leftSize={mode === "simulate" ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
         leftLabel={
           mode === "library"
@@ -654,7 +668,7 @@ export function App() {
               : "Scene frames"
         }
         main={guarded(main)}
-        right={guarded(right)}
+        right={simulating && (!simLayout.right || right === null) ? null : guarded(right)}
         rightLabel={
           mode === "library"
             ? libraryTab === "components"

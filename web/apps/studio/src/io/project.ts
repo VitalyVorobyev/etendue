@@ -21,6 +21,12 @@ import type { FileSource } from "./source";
 /** The manifest's file name. */
 export const PROJECT_FILE = "etendue-project.json";
 
+/**
+ * The library item version the studio writes: etendue-scene's `LIBRARY_VERSION` (3: a rig's
+ * units `as_built`, `image_x: tangential_cw`). Older items still read.
+ */
+export const LIBRARY_VERSION = 3;
+
 /** The library's folders, by kind (etendue-scene `KINDS`). */
 export const LIBRARY_FOLDERS = {
   sensor: "sensors",
@@ -248,11 +254,11 @@ export async function useInProject(project: Project, ref: string): Promise<Proje
 }
 
 /**
- * The project's copy of `item`, the item at `ref` in the bank or the built-ins: version 2, with
+ * The project's copy of `item`, the item at `ref` in the bank or the built-ins: the current version, with
  * its origin and the source's content hash. `id` keeps a copy's own id (an updated copy).
  */
 export function copyOf(item: LibraryItem, layer: "bank" | "builtin", ref: string, id = item.id): LibraryItem {
-  return { ...item, id, version: 2, origin: { layer, reference: ref, sha256: libraryItemHash(item) } };
+  return { ...item, id, version: LIBRARY_VERSION, origin: { layer, reference: ref, sha256: libraryItemHash(item) } };
 }
 
 /**
@@ -326,7 +332,7 @@ export async function saveToBank(bank: Bank, item: LibraryItem): Promise<Bank> {
   const folder = folderOf(item);
   if (!folder) throw new Error(`library item \`${item.id}\` holds no part`);
   if (!bank.write) throw new Error(`${bank.location} is read-only`);
-  const stored = { ...item, version: 2 };
+  const stored = { ...item, version: LIBRARY_VERSION };
   delete stored.origin;
   validateLibraryItem(JSON.stringify(stored));
   await bank.write(`library/${folder}/${item.id}.json`, text(stored));

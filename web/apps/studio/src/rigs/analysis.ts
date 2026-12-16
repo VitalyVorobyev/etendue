@@ -11,10 +11,12 @@ import {
   EtendueScene,
   type LaserSpec,
   type RigCoverage,
+  type RigDesign,
   type RigLayout,
   type SceneSpec,
   type Sharpness,
   expandRig,
+  expandRigDesign,
   rigCoverage,
   rigSharpness,
 } from "@etendue/wasm";
@@ -101,11 +103,15 @@ export function volumesOf(coverage: RigCoverage, cameras: number): RigVolumes {
   };
 }
 
-/** Analyse `p`; a string says why the kernel refused it (`failureLine`). */
-export function analyse(p: RigParams): RigAnalysis | string {
+/**
+ * Analyse `p`; a string says why the kernel refused it (`failureLine`). With `built` (a library
+ * rig's units as built, version 3) the cameras and lasers drawn are those units; the coverage
+ * stays the nominal layout's.
+ */
+export function analyse(p: RigParams, built?: RigDesign | null): RigAnalysis | string {
   try {
     const layout = toLayout(p);
-    const { cameras, lasers } = expandRig(layout, "rig");
+    const { cameras, lasers } = built?.as_built ? expandRigDesign(built, "rig") : expandRig(layout, "rig");
     const grid = gridOf(p);
     const coverage = rigCoverage(layout, grid, { max_blur_px: p.max_blur_px });
     const sharp = rigSharpness(layout, { max_blur_px: p.max_blur_px });

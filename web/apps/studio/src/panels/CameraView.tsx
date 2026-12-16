@@ -9,7 +9,6 @@ import {
   type StageView,
   useStage,
 } from "@vitavision/stage2d";
-import { SensorImage } from "@vitavision/three-react";
 import { Grid3x3, Image as ImageIcon } from "lucide-react";
 import { type FrameTreeRuntime, matrixFromIso3 } from "@vitavision/three";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
@@ -18,6 +17,7 @@ import { Vector3 } from "three";
 
 import { blockedPoints } from "../kernel/occluders";
 import type { PoseSource } from "../kernel/posed";
+import { LiveSensorImage } from "../preview/LiveSensorImage";
 import { targetOutline } from "../scene/targets";
 import { countRender } from "../state/renders";
 
@@ -35,9 +35,9 @@ function polyline(uv: Float64Array): number[] {
 /**
  * What the camera sees of every target at sample `k`: the outline of a planar target, the
  * corners it sees (behind-the-camera, out-of-image and back-facing ones are left out, by the
- * kernel's ground-truth visibility; those the robot hides are drawn in the defect tone, P22a),
- * and the stripe of every laser it images (its own, or a laser linked to no camera). The
- * projection is the kernel's; this only strings points together.
+ * kernel's ground-truth visibility; those the robot hides are drawn in the defect tone, P22a)
+ * — the truth — and the stripe of every laser it images (its own, or a laser linked to no
+ * camera). The projection is the kernel's; this only strings points together.
  */
 function project(
   session: EtendueScene,
@@ -46,10 +46,17 @@ function project(
   targets: readonly TargetSpec[],
   lasers: readonly LaserSpec[],
   k: number,
-): { primitives: MeasurePrimitive[]; visible: number; stripes: number; blocked: number } {
+): {
+  primitives: MeasurePrimitive[];
+  stripeMarks: MeasurePrimitive[];
+  visible: number;
+  stripes: number;
+  blocked: number;
+} {
   const worldSe3Camera = runtime.pose(camera.id, k);
-  if (!worldSe3Camera) return { primitives: [], visible: 0, stripes: 0, blocked: 0 };
+  if (!worldSe3Camera) return { primitives: [], stripeMarks: [], visible: 0, stripes: 0, blocked: 0 };
   const primitives: MeasurePrimitive[] = [];
+  const stripeMarks: MeasurePrimitive[] = [];
   let visible = 0;
   let stripes = 0;
   let blocked = 0;
@@ -104,7 +111,7 @@ function project(
         const stripe = session.laserStripe(camera.id, worldSe3Camera, laser.id, laserPose, target.id, pose);
         const segments = polyline(stripe);
         if (segments.length > 0) {
-          primitives.push({ kind: "segments", points: segments, tone: "defect" });
+          stripeMarks.push({ kind: "segments", points: segments, tone: "defect" });
           stripes++;
         }
       } catch {
@@ -112,7 +119,7 @@ function project(
       }
     }
   }
-  return { primitives, visible, stripes, blocked };
+  return { primitives, stripeMarks, visible, stripes, blocked };
 }
 
 /**
@@ -130,10 +137,22 @@ function observedMarks(view: ObservedView): MeasurePrimitive[] {
   return marks;
 }
 
+/**
+ * The display scale below which marks shrink with the image: a small tile shows small dots, not
+ * a carpet of full-size ones; at this scale and above they keep their screen size.
+ */
+const MARK_SCALE = 0.6;
+
 function Overlay({ width, height, primitives }: { width: number; height: number; primitives: MeasurePrimitive[] }) {
   const stage = useStage();
+  // Marks are sized in screen pixels per unit of `strokeScale`: holding it at MARK_SCALE scales them with the image below it.
   return (
-    <MeasureOverlay nativeWidth={width} nativeHeight={height} primitives={primitives} strokeScale={stage.view.scale} />
+    <MeasureOverlay
+      nativeWidth={width}
+      nativeHeight={height}
+      primitives={primitives}
+      strokeScale={Math.max(stage.view.scale, MARK_SCALE)}
+    />
   );
 }
 
@@ -165,6 +184,10 @@ export function CameraView({
   renderedAt,
   observedAt,
   residualsAt,
+  overlays,
+  detectedAt,
+  showRendered: rendersShown,
+  compact = false,
 }: {
   session: EtendueScene;
   runtime: FrameTreeRuntime;
@@ -184,12 +207,25 @@ export function CameraView({
    * are; drawn over the image whether or not the projected targets are.
    */
   residualsAt?: ((camera: string, k: number) => { marks: MeasurePrimitive[]; points: number } | null) | undefined;
+  /**
+   * Which overlays show, set for a whole wall of cameras (`simulate/CameraWall.tsx`); without
+   * it the view has its own toggle for the projected truth and stripes.
+   */
+  overlays?: { truth: boolean; stripe: boolean; detections: boolean } | undefined;
+  /** What the detector found in the dataset image of `camera` at sample `k` (pixels). */
+  detectedAt?: ((camera: string, k: number) => readonly (readonly [number, number])[] | null) | undefined;
+  /** Whether the dataset image shows where there is one (set for a wall); else the view's own toggle. */
+  showRendered?: boolean | undefined;
+  /** A small tile of a wall: no zoom bar or cursor readout over the image (wheel and double-click still work). */
+  compact?: boolean;
 }) {
   countRender("CameraView");
   const k = usePlayhead(playhead);
   const [view, setView] = useState<StageView | null>(null);
-  const [overlay, setOverlay] = useState(true);
-  const [showRendered, setShowRendered] = useState(true);
+  const [ownOverlay, setOverlay] = useState(true);
+  const [ownRendered, setShowRendered] = useState(true);
+  const showRendered = rendersShown ?? ownRendered;
+  const shown = overlays ?? { truth: ownOverlay, stripe: ownOverlay, detections: false };
   const rendered = showRendered ? (renderedAt?.(camera.id, k) ?? null) : null;
   const hasDataset = renderedAt !== undefined && renderedAt(camera.id, k) !== null;
   const remap = useMemo(() => {
@@ -201,14 +237,20 @@ export function CameraView({
     } as const;
   }, [session, camera]);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
-  const { primitives, visible, stripes, blocked } = useMemo(
+  const { primitives, stripeMarks, visible, stripes, blocked } = useMemo(
     () => project(session, poses, camera, targets, lasers, k),
     [session, poses, camera, targets, lasers, k],
   );
   const observed = observedAt?.(camera.id, k) ?? null;
+  const detected = shown.detections ? (detectedAt?.(camera.id, k) ?? null) : null;
   const marks = useMemo(
-    () => (observed ? [...primitives, ...observedMarks(observed)] : primitives),
-    [primitives, observed],
+    () => [
+      ...(shown.truth ? primitives : []),
+      ...(shown.stripe ? stripeMarks : []),
+      ...(observed && shown.truth ? observedMarks(observed) : []),
+      ...(detected ?? []).map(([x, y]): MeasurePrimitive => ({ kind: "point", x, y, radius: 3, role: "feature" })),
+    ],
+    [primitives, stripeMarks, observed, detected, shown.truth, shown.stripe],
   );
   const residuals = residualsAt?.(camera.id, k) ?? null;
   const [w, h] = [camera.resolution[0], camera.resolution[1]];
@@ -220,6 +262,7 @@ export function CameraView({
       data-stripes={stripes}
       data-blocked={blocked}
       data-observed={observed ? observed.points.length : undefined}
+      data-detected={detected ? detected.length : undefined}
       data-residuals={residuals ? residuals.points : undefined}
     >
       <ImageStage
@@ -230,45 +273,53 @@ export function CameraView({
         label={`${camera.id} image`}
         className="min-h-0 flex-1"
         toolbar={
-          <StageToolbar>
-            <StageButton label="Projected targets" pressed={overlay} onClick={() => setOverlay(!overlay)}>
-              <Grid3x3 className="size-4" aria-hidden />
-            </StageButton>
-            {hasDataset && (
-              <StageButton
-                label="Dataset image (Blender)"
-                pressed={showRendered}
-                onClick={() => setShowRendered(!showRendered)}
-              >
-                <ImageIcon className="size-4" aria-hidden />
-              </StageButton>
-            )}
-          </StageToolbar>
+          compact ? undefined : (
+            <StageToolbar>
+              {!overlays && (
+                <StageButton label="Projected targets" pressed={ownOverlay} onClick={() => setOverlay(!ownOverlay)}>
+                  <Grid3x3 className="size-4" aria-hidden />
+                </StageButton>
+              )}
+              {hasDataset && rendersShown === undefined && (
+                <StageButton
+                  label="Dataset image (Blender)"
+                  pressed={ownRendered}
+                  onClick={() => setShowRendered(!ownRendered)}
+                >
+                  <ImageIcon className="size-4" aria-hidden />
+                </StageButton>
+              )}
+            </StageToolbar>
+          )
         }
-        readout={<StageReadout cursor={cursor} />}
+        readout={compact ? undefined : <StageReadout cursor={cursor} />}
       >
         {rendered !== null ? (
           <img
             src={rendered}
             alt={`${camera.id} dataset image`}
             data-testid={`dataset-image-${camera.id}`}
-            className="absolute inset-0 h-full w-full border border-line-strong"
+            className={
+              compact ? "absolute inset-0 h-full w-full" : "absolute inset-0 h-full w-full border border-line-strong"
+            }
             style={{ imageRendering: "pixelated" }}
             draggable={false}
           />
         ) : (
-          <SensorImage
+          <LiveSensorImage
             runtime={runtime}
             frame={camera.id}
             canonical={remap.canonical}
             lut={remap.lut}
             playhead={playhead}
-            className="absolute inset-0 h-full w-full border border-line-strong"
+            className={
+              compact ? "absolute inset-0 h-full w-full" : "absolute inset-0 h-full w-full border border-line-strong"
+            }
             label={`${camera.id} rendered image`}
           />
         )}
         {/* Only what lands on the sensor is drawn. */}
-        {overlay && (
+        {marks.length > 0 && (
           <div className="absolute inset-0 overflow-hidden">
             <Overlay width={w} height={h} primitives={marks} />
           </div>

@@ -21,12 +21,15 @@
 //! - real datasets (`etendue real`, P20e): the `real` module's commands, a
 //!   dataset calibrated or read from calibration-rs's export, its twin and
 //!   the planner's split-half check, kept in the datasets folder; and the
-//!   `replay` module's, a real run replayed under a light table (P24e).
+//!   `replay` module's, a real run replayed under a light table (P24e);
+//! - a ring grid's printed mesh, codewords included (`prints`), which the
+//!   browser kernel draws with blank code bands.
 
 mod access;
 mod docs;
 mod imports;
 mod pipeline;
+mod prints;
 mod real;
 mod replay;
 mod tools;
@@ -616,6 +619,7 @@ pub fn run() {
             real::real_scene_preview,
             replay::real_replay,
             replay::real_replay_images,
+            prints::ring_print_mesh,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the etendue studio");

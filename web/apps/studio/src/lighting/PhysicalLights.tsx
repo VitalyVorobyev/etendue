@@ -1,0 +1,149 @@
+import type { LightSpec } from "@etendue/wasm";
+import { GIZMO_LAYER } from "@vitavision/three";
+import { useEffect, useMemo } from "react";
+import { Color, Matrix4, Object3D, Quaternion, SpotLight, Vector3 } from "three";
+import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+
+import { type Emitter, type RectEmitter, emittersOf, tint } from "./emitters";
+import { WHITE_KEY } from "./exposure";
+import { PAPER } from "./material";
+
+let rectAreaReady = false;
+/** `RectAreaLight` needs its lookup tables registered once per page. */
+export function ensureRectAreaLight(): void {
+  if (!rectAreaReady) {
+    RectAreaLightUniformsLib.init();
+    rectAreaReady = true;
+  }
+}
+
+/**
+ * The orientation of a three.js `RectAreaLight` for `e`: it emits along its local −Z, with its
+ * width along local X and its height along local Y.
+ */
+export function rectQuaternion(e: RectEmitter): Quaternion {
+  const x = new Vector3(...e.u);
+  const z = new Vector3(...e.normal).negate();
+  const y = new Vector3().crossVectors(z, x);
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+}
+
+function SpotEmitterLight({ e, color, scale }: { e: Extract<Emitter, { kind: "spot" }>; color: Color; scale: number }) {
+  const [light, target] = useMemo(() => {
+    const s = new SpotLight(color, e.intensity * scale, 0, e.halfAngle, e.penumbra, 2);
+    s.position.set(...e.center);
+    const t = new Object3D();
+    t.position.set(e.center[0] + e.axis[0], e.center[1] + e.axis[1], e.center[2] + e.axis[2]);
+    s.target = t;
+    return [s, t];
+  }, [e, color, scale]);
+  useEffect(() => () => light.dispose(), [light]);
+  return (
+    <>
+      <primitive object={light} />
+      <primitive object={target} />
+    </>
+  );
+}
+
+/**
+ * A scene light as three.js lights, in its own frame (mount it in the light's `AtFrame`): a ring
+ * or a table as rectangular area lights of its radiance, a point or a spot as one. On software
+ * WebGL (`software`) each rectangle becomes a point light of its on-axis intensity `L·A`, which
+ * three.js draws far more cheaply. On the physical layer: the camera previews are lit by them.
+ * `scale` dims them all (the station in a laser frame, `store.ts`).
+ */
+export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec; software: boolean; scale?: number }) {
+  const emitters = useMemo(() => emittersOf(light), [light]);
+  const color = useMemo(() => new Color(...tint(light.color)), [light.color]);
+  useEffect(() => {
+    if (!software) ensureRectAreaLight();
+  }, [software]);
+  return (
+    <>
+      {emitters.map((e) => {
+        const key = `${e.kind}-${e.center.join(",")}`;
+        if (e.kind === "rect") {
+          return software ? (
+            <pointLight
+              key={key}
+              position={e.center}
+              color={color}
+              intensity={e.radiance * e.width * e.height * scale}
+              distance={0}
+              decay={2}
+            />
+          ) : (
+            <rectAreaLight
+              key={key}
+              position={e.center}
+              quaternion={rectQuaternion(e)}
+              args={[color, 1, e.width, e.height]}
+              intensity={e.radiance * scale}
+            />
+          );
+        }
+        if (e.kind === "point") {
+          return (
+            <pointLight
+              key={key}
+              position={e.center}
+              color={color}
+              intensity={e.intensity * scale}
+              distance={0}
+              decay={2}
+            />
+          );
+        }
+        return <SpotEmitterLight key={key} e={e} color={color} scale={scale} />;
+      })}
+    </>
+  );
+}
+
+/**
+ * Light where the scene has none of its own: a uniform ambient on the physical layer that draws
+ * paper at the display level a metered white gets, so a cell without lights still shows its
+ * pattern (and says so in the view).
+ */
+export function UniformAmbient() {
+  // three.js's diffuse response to an ambient of intensity I is ρ·I/π.
+  return <ambientLight intensity={(Math.PI * WHITE_KEY) / PAPER} />;
+}
+
+/**
+ * A faint fill on the gizmo layer, for the 3-D view only (the camera previews never see it):
+ * enough to make out what the cell's own light leaves dark, at about `level` of the display's
+ * white, whatever the exposure.
+ */
+export function ViewerFill({ exposure, level = 0.15 }: { exposure: number; level?: number }) {
+  return (
+    <hemisphereLight
+      ref={(o) => {
+        o?.layers.set(GIZMO_LAYER);
+      }}
+      args={[0xe8edf2, 0x5a5d60]}
+      intensity={(Math.PI * level) / Math.max(exposure, 1e-9)}
+    />
+  );
+}
+
+/**
+ * A neutral matte floor under the cell, at `z` (world), for the 3-D view only (the gizmo layer:
+ * the scene document has no floor, so the camera previews do not see one). It takes the cell's
+ * light and the viewer's fill like everything else, so the cell stands on something.
+ */
+export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
+  return (
+    <mesh
+      position={[0, 0, z - 5e-4]}
+      ref={(o) => {
+        o?.layers.set(GIZMO_LAYER);
+      }}
+      raycast={() => undefined}
+    >
+      <planeGeometry args={[size, size]} />
+      <meshStandardMaterial color={0xc4c7ca} roughness={1} metalness={0} />
+    </mesh>
+  );
+}

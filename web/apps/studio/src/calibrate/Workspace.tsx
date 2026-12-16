@@ -5,9 +5,12 @@
  */
 
 import type { FrameTreeRuntime } from "@vitavision/three";
-import { SegmentedControl, Select } from "@vitavision/ui";
+import { SegmentedControl } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+
+import { useDetections } from "../kernel/detections";
+import { CameraWall } from "../simulate/CameraWall";
 
 import { type Bank, type Project, itemsOf } from "../io/project";
 import { isTauri } from "../io/tauri";
@@ -15,7 +18,6 @@ import type { Baked } from "../kernel/etendue";
 import type { Dataset } from "../kernel/native";
 import type { PoseSource } from "../kernel/posed";
 import { CALIBRATE_FORM, type CalibrateForm, CalibratePanel, noiseOf } from "../panels/CalibratePanel";
-import { CameraView } from "../panels/CameraView";
 import { DatasetPanel, hasRinggrid } from "../panels/DatasetPanel";
 import { DetectionPanel } from "../panels/DetectionPanel";
 import type { CalibrationRunner } from "../state/calibrationRun";
@@ -34,7 +36,7 @@ export interface CalibrateWorkspace {
   panel: ReactNode;
   /** The dataset's detections against its ground truth (the desktop app), on the other side. */
   right: ReactNode;
-  /** One camera's observations or residuals, under the 3-D view. */
+  /** Every camera's image with its observations or residuals, beside the 3-D view. */
   observations: ReactNode;
   /** The last calibration's estimate, to draw in the 3-D view. */
   estimate: ReturnType<typeof estimateDrawing> | null;
@@ -53,7 +55,6 @@ export function useCalibrateWorkspace({
   runtime,
   poses,
   playhead,
-  renderedAt,
 }: {
   /** Whether the workspace shows: what it computes is computed only then. */
   active: boolean;
@@ -69,13 +70,11 @@ export function useCalibrateWorkspace({
   runtime: FrameTreeRuntime | null;
   poses: PoseSource | null;
   playhead: Playhead;
-  renderedAt: (camera: string, k: number) => string | null;
 }): CalibrateWorkspace {
   // What it calibrates from, how much the 3-D view exaggerates the estimate, and the camera whose
   // observations it shows.
   const [form, setForm] = useState<CalibrateForm>(CALIBRATE_FORM);
   const [estimateScale, setEstimateScale] = useState(100);
-  const [observedCamera, setObservedCamera] = useState<string | null>(null);
   const calibrationRun = useCalibrationRun(calibration);
   const datasetRun = useDatasetRun(runner);
   // A calibration's residuals in the camera view: which view was chosen, their magnification,
@@ -97,7 +96,6 @@ export function useCalibrateWorkspace({
     (camera: string, k: number) => (current ? observedIn(observations, current.baked, camera, k) : null),
     [current, observations],
   );
-  const shownCamera = cameras.find((c) => c.id === observedCamera) ?? cameras[0] ?? null;
   // A project opened for writing keeps its datasets and calibration runs (ADR 0009); otherwise a
   // dataset keeps its own runs.
   const projectFolder =
@@ -131,12 +129,17 @@ export function useCalibrateWorkspace({
     return estimateDrawing(calibrated, estimateScale, current.loaded.scene, current.baked, extent);
   }, [active, calibrated, current, estimateScale]);
   const residualsAt = useResiduals(calibrated, current?.baked ?? null, residualScale);
+  // Read again for every run and every new detection of its images.
+  const detections = useDetections(
+    active && dataset?.render ? dataset.output : null,
+    dataset?.run ?? null,
+    datasetRun.detections,
+  );
   const showResiduals = residualsAt !== undefined && layer === "residuals";
   // A view chosen in the residual table: its camera in the camera view, the playhead at its capture.
   const chooseView = (v: ViewChoice) => {
     const k = current?.baked.samples.findIndex((s) => s.capture?.id === v.capture) ?? -1;
     if (k >= 0) playhead.set(k);
-    setObservedCamera(v.camera);
     setResidualView(v);
     setLayer("residuals");
   };
@@ -176,63 +179,45 @@ export function useCalibrateWorkspace({
     </div>
   );
   const trials = calibrationRun.result?.run.reports.length ?? 1;
+  const hint = showResiduals
+    ? `The calibration's residuals${trials > 1 ? " (first trial)" : ""} at each capture: a dot is an observed point (green within the RMS, amber up to twice it, red beyond), a cross its reprojection, the line the residual ×${residualScale}.`
+    : form.source === "detected"
+      ? "The detector's observations are in the dataset's images."
+      : observeError === null
+        ? "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped."
+        : null;
   const observationsPane = (
-    <section
-      className="flex min-h-0 min-w-0 flex-col border-t border-line"
-      aria-label="Observations"
-      data-testid="observations"
-    >
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-2 py-1 text-xs">
-        <span className="font-medium">Observations</span>
-        {cameras.length > 1 && shownCamera && (
-          <Select
-            aria-label="Observed camera"
-            value={shownCamera.id}
-            options={cameras.map((c) => ({ value: c.id, label: c.id }))}
-            onValueChange={setObservedCamera}
-          />
-        )}
-        {residualsAt && (
-          <SegmentedControl
-            aria-label="Camera view shows"
-            value={layer}
-            options={[
-              { value: "residuals", label: "Residuals" },
-              { value: "observations", label: "Observations" },
-            ]}
-            onValueChange={(v) => (v === "residuals" || v === "observations") && setLayer(v)}
-          />
-        )}
-        <span className="text-fg-muted">
-          {showResiduals
-            ? `The calibration's residuals${trials > 1 ? " (first trial)" : ""} at each capture: a dot is an observed point (green within the RMS, amber up to twice it, red beyond), a cross its reprojection, the line the residual ×${residualScale}.`
-            : form.source === "detected"
-              ? "The detector's observations are in the dataset's images."
-              : observeError === null
-                ? "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped."
-                : null}
-        </span>
-      </div>
+    <div className="flex h-full min-h-0 flex-col">
       {observeError !== null && !showResiduals && form.source !== "detected" && (
         <KernelError title="The kernel could not observe the captures" failure={observeError} />
       )}
-      {shownCamera && runtime && (
-        <div className="min-h-0 flex-1">
-          <CameraView
-            session={current.session}
-            runtime={runtime}
-            poses={poses ?? undefined}
-            camera={shownCamera}
-            targets={scene?.targets ?? []}
-            lasers={scene?.lasers ?? []}
-            playhead={playhead}
-            renderedAt={renderedAt}
-            observedAt={showResiduals ? undefined : observedAt}
-            residualsAt={showResiduals ? residualsAt : undefined}
-          />
-        </div>
-      )}
-    </section>
+      <div className="min-h-0 flex-1">
+        <CameraWall
+          current={current}
+          runtime={runtime}
+          poses={poses}
+          playhead={playhead}
+          dataset={dataset}
+          detections={detections}
+          observedAt={showResiduals ? undefined : observedAt}
+          residualsAt={showResiduals ? residualsAt : undefined}
+          hint={hint}
+          controls={
+            residualsAt && (
+              <SegmentedControl
+                aria-label="Camera view shows"
+                value={layer}
+                options={[
+                  { value: "residuals", label: "Residuals" },
+                  { value: "observations", label: "Observations" },
+                ]}
+                onValueChange={(v) => (v === "residuals" || v === "observations") && setLayer(v)}
+              />
+            )
+          }
+        />
+      </div>
+    </div>
   );
   // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
   const right = isTauri() ? (
