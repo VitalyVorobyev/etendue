@@ -4,6 +4,20 @@
  */
 
 /**
+ * What a planar target is housed in: a plate, or the e-paper reader that displays it.
+ *
+ * It is for the studio: the body drawn around the target and the check that the pattern fits
+ * the display. The ground truth, the render and the calibration do not read it. The readers'
+ * dimensions live with the studio (`scene/einkDevices.ts`).
+ */
+export type TargetHousing =
+  | "plate"
+  | "pocketbook_inkpad_lite"
+  | "pocketbook_inkpad4"
+  | "pocketbook_era"
+  | "pocketbook_verse_pro";
+
+/**
  * A scene: every frame, robot, and entity, version 1.
  *
  * All ids — of frames, robots, rigs, cameras, lasers, lights, targets, and
@@ -1018,6 +1032,10 @@ export interface TargetSpec {
          */
         width: number;
       };
+  /**
+   * What the target is housed in (the studio's drawing of it; nothing else reads it).
+   */
+  housing?: TargetHousing | null;
   /**
    * Unique id.
    */

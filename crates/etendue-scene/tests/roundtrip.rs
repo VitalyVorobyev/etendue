@@ -173,7 +173,7 @@ prop_compose! {
                     _ => LightShape::Annulus { inner_radius_m: s[0], outer_radius_m: s[1] },
                 },
             }).collect(),
-            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface }).collect(),
+            targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None }).collect(),
             parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { id, parent, parent_se3_self, mesh }).collect(),
             description,
         }

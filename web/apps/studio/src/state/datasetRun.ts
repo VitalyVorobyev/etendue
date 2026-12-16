@@ -9,11 +9,13 @@ import { toast } from "@vitavision/workbench";
 import { useSyncExternalStore } from "react";
 
 import {
+  type CameraSummary,
   type Dataset,
   type DatasetRequest,
   type Progress,
   type Stage,
   cancelRun,
+  detectDataset,
   generateDataset,
 } from "../kernel/native";
 import type { Studio } from "./studio";
@@ -25,11 +27,27 @@ export interface Run {
   log: string[];
 }
 
+/** One detection of the dataset: the detector and what it found per camera. */
+export interface Detection {
+  detector: string;
+  detection: CameraSummary[];
+}
+
+/** The dataset's last detection with each way of finding a ring grid's centres, to compare. */
+export interface Detections {
+  ellipse: Detection | null;
+  photometric: Detection | null;
+}
+
+const NO_DETECTIONS: Detections = { ellipse: null, photometric: null };
+
 /** A snapshot of the runner. Replaced, never mutated. */
 export interface RunnerState {
   run: Run | null;
   /** Why the last run failed. */
   failure: string | null;
+  /** The detections of the dataset generated last. */
+  detections: Detections;
 }
 
 /** Log lines kept per run. */
@@ -39,7 +57,7 @@ const PUBLISH_MS = 100;
 
 export class DatasetRunner {
   readonly #studio: Studio;
-  #state: RunnerState = { run: null, failure: null };
+  #state: RunnerState = { run: null, failure: null, detections: NO_DETECTIONS };
   readonly #listeners = new Set<() => void>();
   /** The run as last reported, ahead of what is published. */
   #latest: Run | null = null;
@@ -79,9 +97,11 @@ export class DatasetRunner {
     const generation = this.#studio.generation();
     const id = `run-${Date.now()}`;
     this.#latest = { id, step: null, log: [] };
-    this.#publish({ run: this.#latest, failure: null });
+    this.#publish({ run: this.#latest, failure: null, detections: NO_DETECTIONS });
     this.#studio.setDataset(null);
     let failure: string | null = null;
+    let detections = NO_DETECTIONS;
+    const centres = request.ringgridPhotometric ? "photometric" : "ellipse";
     void generateDataset(id, request, (p) => this.#progress(p))
       .then((outcome) => {
         if (outcome.kind === "ok") {
@@ -89,9 +109,16 @@ export class DatasetRunner {
             output: outcome.output,
             gt: outcome.gt,
             render: outcome.render,
+            detector: outcome.detector ?? null,
             detection: outcome.detection,
             run: id,
           };
+          if (outcome.detector) {
+            detections = {
+              ...NO_DETECTIONS,
+              [centres]: { detector: outcome.detector, detection: outcome.detection },
+            };
+          }
           // A scene or scenario opened since the run started is not the one it rendered.
           if (this.#studio.setDatasetFor(generation, dataset)) {
             toast({ title: "Dataset generated", description: dataset.output, tone: "success", duration: 4000 });
@@ -109,7 +136,40 @@ export class DatasetRunner {
       })
       .finally(() => {
         this.#latest = null;
-        this.#publish({ run: null, failure });
+        this.#publish({ run: null, failure, detections });
+      });
+  };
+
+  /** Detect again in the rendered `dataset`, without rendering; ignored while a run is going. */
+  readonly detect = (dataset: Dataset, ringgridPhotometric: boolean): void => {
+    if (this.#latest !== null) return;
+    const generation = this.#studio.generation();
+    const id = `detect-${Date.now()}`;
+    this.#latest = { id, step: null, log: [] };
+    this.#publish({ run: this.#latest, failure: null });
+    let failure: string | null = null;
+    let { detections } = this.#state;
+    void detectDataset(id, { output: dataset.output, ringgridPhotometric }, (p) => this.#progress(p))
+      .then((outcome) => {
+        if (outcome.kind === "ok") {
+          const found = { detector: outcome.detector, detection: outcome.detection };
+          // The images are the same: the dataset keeps its run, and so its images' URLs.
+          if (this.#studio.setDatasetFor(generation, { ...dataset, ...found })) {
+            detections = { ...detections, [ringgridPhotometric ? "photometric" : "ellipse"]: found };
+            toast({ title: "Detected", description: outcome.detector, tone: "success", duration: 3000 });
+          }
+        } else if (outcome.kind === "cancelled") {
+          toast({ title: "Detection cancelled", tone: "info", duration: 2500 });
+        } else {
+          failure = outcome.message;
+        }
+      })
+      .catch((e: unknown) => {
+        failure = e instanceof Error ? e.message : String(e);
+      })
+      .finally(() => {
+        this.#latest = null;
+        this.#publish({ run: null, failure, detections });
       });
   };
 

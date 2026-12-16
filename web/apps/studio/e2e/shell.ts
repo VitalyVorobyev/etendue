@@ -14,6 +14,7 @@ export async function installShell(page: Page): Promise<void> {
     let next = 1;
     const w = window as unknown as Record<string, unknown>;
     w.__requests = [];
+    w.__detects = [];
     w.__calibrations = [];
     // Event listeners the studio registers (`tauri://close-requested`), and whether the window
     // was destroyed: a test fires the event and checks.
@@ -242,15 +243,69 @@ export async function installShell(page: Page): Promise<void> {
                   ambiguous: 0,
                   undecoded: 0,
                   points: 1080,
+                  visible: 1080,
+                  matched: 1080,
                   mislabelled: 0,
                   unmatched: 0,
                   off_board: 0,
+                  bias_x_px: 0.03,
+                  bias_y_px: -0.04,
+                  bias_px: 0.05,
+                  std_px: 0.0071,
+                  median_px: 0.0498,
+                  p95_px: 0.0611,
                   rms_px: 0.0505,
                   max_px: 0.1417,
                 },
               ],
+              detector: "calibration-rs 1.4.0",
             };
           }
+          case "detect_dataset": {
+            (w.__detects as unknown[]).push(args.request);
+            const request = args.request as { output: string; ringgridPhotometric?: boolean };
+            // The photometric centres of this shell are twice as close to the truth.
+            const k = request.ringgridPhotometric ? 0.5 : 1;
+            return {
+              kind: "ok",
+              output: request.output,
+              detector: `calibration-rs 1.4.0 (ring grid, ${request.ringgridPhotometric ? "photometric" : "ellipse"} centres)`,
+              detection: [
+                {
+                  camera: "cam_left",
+                  views: 20,
+                  ok: 20,
+                  no_board: 0,
+                  partial: 0,
+                  ambiguous: 0,
+                  undecoded: 0,
+                  points: 1000,
+                  visible: 1000,
+                  matched: 1000,
+                  mislabelled: 0,
+                  unmatched: 0,
+                  off_board: 0,
+                  bias_x_px: 0.06 * k,
+                  bias_y_px: -0.08 * k,
+                  bias_px: 0.1 * k,
+                  std_px: 0.02 * k,
+                  median_px: 0.1 * k,
+                  p95_px: 0.13 * k,
+                  rms_px: 0.102 * k,
+                  max_px: 0.2 * k,
+                },
+              ],
+            };
+          }
+          case "discover_local_projects":
+            return [
+              {
+                name: "etendue examples",
+                path: "/repo/examples",
+                source: "examples",
+                cells: ["closed_loop_ur5e", "eye_in_hand_ur5e"],
+              },
+            ];
           case "export_motion": {
             const request = args.request as { folder: string; robot: string | null };
             (w.__exports as unknown[]).push(request);

@@ -36,7 +36,10 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Import tool poses…" })).toBeEnabled();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   const panel = page.getByTestId("dataset-panel");
   await expect(panel.getByTestId("blender-status")).toContainText("Blender 5.2.2");
   await expect(panel.getByTestId("blender-status")).not.toContainText("pinned");
@@ -54,9 +57,15 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
   await expect(panel.getByTestId("dataset-log")).toContainText("etendue: rendered exr/cam_left/cap_000.exr");
   await expect(panel.getByRole("button", { name: "Cancel" })).toBeVisible();
   // The run outlives the panel: away and back, it still shows, and cannot start twice.
-  await page.getByRole("radio", { name: "Scene", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Scene", exact: true })
+    .click();
   await page.getByRole("button", { name: "Camera Views" }).click();
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" })).toBeDisabled();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -170,7 +179,10 @@ test("a calibration with noise over trials shows its parameters, residuals per v
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -243,7 +255,10 @@ test("a calibration runs a library procedure, edited, by value", async ({ page }
   }, run);
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -324,7 +339,10 @@ test("a plain browser previews what a calibration observes", async ({ page }) =>
   await page.keyboard.press("Escape");
 
   // No dataset generation or calibration here: the observations of the open scene.
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   const preview = page.getByTestId("observation-preview");
   await expect(preview).toContainText("desktop app");
   await expect(page.getByTestId("dataset-panel")).toHaveCount(0);
@@ -371,7 +389,10 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   expect(saved["/proj/bench/scenario.json"]).toBeDefined();
 
   // A head designed in the Library Head Designer goes into the project's library.
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await page.getByRole("radio", { name: "Head Designer" }).click();
   await page.getByRole("button", { name: "Scheimpflug" }).click();
   await page.getByRole("button", { name: "Save to library" }).click();
@@ -390,7 +411,10 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   };
   expect(rig.rig.layout).toMatchObject({ count: 2, image_x: "common" });
   expect(rig.rig.layout.camera.optics).toBeDefined();
-  await page.getByRole("radio", { name: "Scene", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Scene", exact: true })
+    .click();
 
   // The next session opens the project and its cell.
   await page.goto("/");
@@ -401,7 +425,10 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   await page.keyboard.press("Escape");
 
   // Its datasets go into the project (ADR 0009), as do the calibration runs.
-  await page.getByRole("radio", { name: "Simulate", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
   await expect(page.getByTestId("dataset-panel").getByRole("textbox", { name: "Output folder" })).toHaveValue(
     "/proj/datasets/bench",
   );
@@ -422,7 +449,10 @@ test("the Library workspace: a bank lens used in a project, edited, its copy upd
   const focal = async (path: string) =>
     ((await file(path))?.lens as { focal_length_m?: number } | undefined)?.focal_length_m;
 
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   const list = page.getByTestId("library-list");
   const detail = page.getByTestId("library-detail");
   // The examples are the built-in layer, and read-only.
@@ -521,7 +551,10 @@ test("a Library draft survives another workspace, and another item asks before d
   await installShell(page);
   await page.goto("/?example=eye_in_hand_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   const list = page.getByTestId("library-list");
   const detail = page.getByTestId("library-detail");
   await page.getByRole("button", { name: "New…" }).click();
@@ -532,8 +565,14 @@ test("a Library draft survives another workspace, and another item asks before d
   await focal.fill("35");
 
   // Another workspace and back: the draft is still there.
-  await page.getByRole("radio", { name: "Scene", exact: true }).click();
-  await page.getByRole("radio", { name: "Library", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Scene", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
   await expect(focal).toHaveValue(/^35(\.0+)?$/);
 
   // Another item asks first; Cancel keeps the draft, Discard opens the other item.
@@ -595,4 +634,47 @@ test("a cell built from built-in items copies them into the project, and saves a
     cameras: [{ id: "cam", parent: "rig" }],
   });
   expect(await file("/proj/built/scenario.json")).toMatchObject({ steps: [] });
+});
+
+test("the Projects workspace lists the data root's projects and opens a cell of one", async ({ page }) => {
+  await installShell(page);
+  await page.goto("/?example=closed_loop_ur5e");
+  await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
+  const rail = page.getByRole("navigation", { name: "Workspaces" });
+  await rail.getByRole("button", { name: "Projects", exact: true }).click();
+  const projects = page.getByTestId("projects-workspace");
+  await expect(projects.getByText("/repo/examples", { exact: true })).toBeVisible();
+  await expect(projects.getByRole("button", { name: "Open project" })).toBeVisible();
+});
+
+test("a rendered ring grid is detected again with either kind of centre, and the two compared", async ({ page }) => {
+  await installShell(page);
+  await page.goto("/?example=ringgrid_cover_ur5e");
+  await expect(page.getByRole("treeitem", { name: /^board/ })).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+  const panel = page.getByTestId("dataset-panel");
+  await panel.getByRole("switch", { name: /Photometric ring centres/ }).click();
+  await panel.getByRole("button", { name: "Generate" }).click();
+  await expect(panel.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
+  await expect(panel.getByTestId("dataset-result")).toBeVisible();
+  const requests = await page.evaluate(
+    () => (window as unknown as { __requests: Record<string, unknown>[] }).__requests,
+  );
+  expect(requests[0]).toMatchObject({ ringgridPhotometric: true });
+
+  // The render's detection, then the same images with the ellipses' centres: both are kept.
+  const detection = page.getByTestId("detection-panel");
+  await expect(detection).toContainText("0.0500 px");
+  await expect(detection.getByTestId("detection-compare")).toHaveCount(0);
+  await detection.getByRole("button", { name: "Detect (ellipse centres)" }).click();
+  await expect(detection).toContainText("ellipse centres)");
+  const compare = detection.getByTestId("detection-compare");
+  await expect(compare).toContainText("0.1000 px");
+  await expect(compare).toContainText("0.0500 px");
+  const detects = await page.evaluate(() => (window as unknown as { __detects: Record<string, unknown>[] }).__detects);
+  expect(detects).toEqual([{ output: "/repo/target/studio/ringgrid_cover_ur5e", ringgridPhotometric: false }]);
 });

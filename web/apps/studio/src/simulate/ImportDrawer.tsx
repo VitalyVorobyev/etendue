@@ -14,6 +14,7 @@ const KIND_BADGE: Record<ImportedItem["kind"], string> = {
   dataset: "Dataset",
   calibration_export: "Export",
   scene: "Scene",
+  project: "Project",
 };
 
 export function useImportedList(refreshKey = 0) {
@@ -25,7 +26,8 @@ export function useImportedList(refreshKey = 0) {
     if (!native) return;
     void importedItems()
       .then((list) => {
-        setItems(Array.isArray(list) ? list : []);
+        // An imported project is opened from the Projects workspace, not calibrated from here.
+        setItems(Array.isArray(list) ? list.filter((item) => item.kind !== "project") : []);
         setError(null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));

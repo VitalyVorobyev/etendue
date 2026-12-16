@@ -2,17 +2,20 @@ import { type FrameTreeRuntime, type Iso3, invertIso3 } from "@vitavision/three"
 import { Button, ConfirmDialog, Empty, SegmentedControl } from "@vitavision/ui";
 import {
   AppShell,
+  NavRail,
+  NavRailItem,
   PlaybackBar,
   type PlaybackMarker,
+  StatusBar,
   Toaster,
   createPlayhead,
   usePlaybackClock,
 } from "@vitavision/workbench";
-import { Activity, Box, Camera, Minimize2 } from "lucide-react";
+import { Activity, Blocks, Box, Camera, FolderKanban, Minimize2, PlaySquare } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import library from "virtual:etendue-robots";
 
-import type { LibraryItem } from "@etendue/wasm";
+import type { LibraryItem, TargetSpec } from "@etendue/wasm";
 import type { Cell } from "./io/project";
 import { fileUrl, isTauri } from "./io/tauri";
 import { type Bodies, type PoseOverride, bodyPoses, posed } from "./kernel/posed";
@@ -35,8 +38,10 @@ import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
 import { exportsOf } from "./panels/exports";
 import { type CheckResult, ProjectCheckDialog, exportMotionToFolder, runProjectCheck } from "./panels/NativeTools";
-import { Header, type Mode } from "./panels/Header";
+import { Header, MODES, type Mode } from "./panels/Header";
 import { Viewport } from "./panels/Viewport";
+import { ProjectsWorkspace } from "./projects/ProjectsWorkspace";
+import { deviceSpec } from "./scene/einkDevices";
 import { CalibrationRunner } from "./state/calibrationRun";
 import { RealRunner } from "./state/realRun";
 import { DatasetRunner } from "./state/datasetRun";
@@ -56,10 +61,22 @@ interface Scoped<T> {
 const NO_OVERRIDES: readonly PoseOverride[] = [];
 const NO_CELLS: readonly Cell[] = [];
 
-const MODES: Mode[] = ["library", "scene", "simulate"];
+const MODE_ICONS: Record<Mode, ReactNode> = {
+  projects: <FolderKanban className="size-4" />,
+  library: <Blocks className="size-4" />,
+  scene: <Box className="size-4" />,
+  simulate: <PlaySquare className="size-4" />,
+};
 
 /** The workspaces where Undo, Redo and Save act on the open cell. */
 const SCENE_MODES: readonly Mode[] = ["scene", "simulate"];
+
+/** A target in a few words: its kind, and the reader that shows it if it has one. */
+function targetLabel(target: TargetSpec): string {
+  const g = target.geometry;
+  const kind = g.type === "board" ? g.board.kind : g.type === "printed" ? g.target.kind : "rectangle";
+  return target.housing && target.housing !== "plate" ? `${kind} on ${deviceSpec(target.housing).shortLabel}` : kind;
+}
 
 export function App() {
   countRender("App");
@@ -250,7 +267,9 @@ export function App() {
         void pickAnyImport("Import calibration dataset, export, or scene", false).then((picked) => {
           if (!picked) return;
           setImportRefreshKey((n) => n + 1);
-          if (picked.kind === "scene") {
+          if (picked.kind === "project") {
+            void studio.openProjectAt(picked.path).then(() => setMode("scene"));
+          } else if (picked.kind === "scene") {
             studio.openPaths([picked.path]);
             setMode("scene");
           } else {
@@ -518,16 +537,18 @@ export function App() {
           : null;
 
   const sceneRight = isMotionDock ? motion.right : setup.right;
-  const left = mode === "library" ? libraryLeft : mode === "scene" ? setup.left : simulate.left;
-  const main = mode === "library" ? libraryMain : sceneMain;
+  const left =
+    mode === "projects" ? null : mode === "library" ? libraryLeft : mode === "scene" ? setup.left : simulate.left;
+  const main =
+    mode === "projects" ? (
+      <ProjectsWorkspace studio={studio} state={studioState} onOpened={() => setMode("scene")} />
+    ) : mode === "library" ? (
+      libraryMain
+    ) : (
+      sceneMain
+    );
   const right =
-    mode === "library"
-      ? libraryRight
-      : mode === "scene"
-        ? sceneRight
-        : simulate.source === "real"
-          ? simulate.right
-          : null;
+    mode === "projects" ? null : mode === "library" ? libraryRight : mode === "scene" ? sceneRight : simulate.right;
 
   // A pane that fails to render shows why, and starts again in another workspace or document.
   const guarded = (pane: ReactNode) => (
@@ -542,9 +563,6 @@ export function App() {
         label={current?.loaded.label ?? null}
         description={current?.loaded.scene.description ?? null}
         dirty={dirty}
-        mode={mode}
-        modes={MODES}
-        onMode={setMode}
         undo={sceneShown ? undo : null}
         redo={sceneShown ? redo : null}
         onUndo={studio.undo}
@@ -569,11 +587,10 @@ export function App() {
         onCheckProject={onCheckProject}
       />
     ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `setMode`, `importPoses`, `handleHeaderImport` only depend on stable state/mode
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `importPoses`, `handleHeaderImport` only depend on stable state/mode
     [
       current,
       dirty,
-      mode,
       sceneShown,
       undo,
       redo,
@@ -589,11 +606,40 @@ export function App() {
     ],
   );
 
+  const navRail = (
+    <NavRail value={mode} onValueChange={(v) => setMode(v as Mode)}>
+      {MODES.map((m) => (
+        <NavRailItem key={m.value} value={m.value} label={m.label} icon={MODE_ICONS[m.value]} />
+      ))}
+    </NavRail>
+  );
+  const playbackShown =
+    mode !== "projects" &&
+    mode !== "library" &&
+    viewportCurrent !== null &&
+    (mode === "scene" || simulate.source === "synthetic" || simulate.showViewport);
+  const firstTarget = scene?.targets?.[0];
+  const statusBar = (
+    <StatusBar
+      start={[
+        { label: "Project", value: project?.manifest.name ?? null },
+        { label: "Target", value: firstTarget ? targetLabel(firstTarget) : null },
+        {
+          label: "Cell",
+          value: scene
+            ? `${cameras.length} cameras, ${(scene.lasers ?? []).length} lasers, ${(scene.lights ?? []).length} lights`
+            : null,
+        },
+      ]}
+    />
+  );
+
   return (
     <>
       <AppShell
         storageKey="etendue-studio"
         header={header}
+        rail={navRail}
         left={guarded(left)}
         leftSize={mode === "simulate" ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
         leftLabel={
@@ -622,44 +668,45 @@ export function App() {
         }
         rightSize={{ defaultSize: 380, minSize: 260, maxSize: "50%" }}
         bottom={
-          mode !== "library" &&
-          viewportCurrent &&
-          (mode === "scene" || simulate.source === "synthetic" || simulate.showViewport) && (
-            <div className="flex items-center border-t border-line bg-surface">
-              <div className="min-w-0 flex-1">
-                <PlaybackBar
-                  playhead={playhead}
-                  playing={playing}
-                  onPlayingChange={studio.setPlaying}
-                  speed={speed}
-                  onSpeedChange={setSpeed}
-                  loop={loop}
-                  onLoopChange={setLoop}
-                  markers={markers}
-                />
-              </div>
-              {mode === "scene" && (
-                <div className="flex shrink-0 items-center gap-1 pr-2">
-                  <Button
-                    size="sm"
-                    variant={isImagesDock ? "primary" : "ghost"}
-                    icon={<Camera className="size-3.5" />}
-                    onClick={() => setSceneDock((d) => (d === "images" ? "none" : "images"))}
-                  >
-                    Camera Views
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={isMotionDock ? "primary" : "ghost"}
-                    icon={<Activity className="size-3.5" />}
-                    onClick={() => setSceneDock((d) => (d === "motion" ? "none" : "motion"))}
-                  >
-                    Motion
-                  </Button>
+          <div className="flex flex-col">
+            {playbackShown && (
+              <div className="flex items-center border-t border-line bg-surface">
+                <div className="min-w-0 flex-1">
+                  <PlaybackBar
+                    playhead={playhead}
+                    playing={playing}
+                    onPlayingChange={studio.setPlaying}
+                    speed={speed}
+                    onSpeedChange={setSpeed}
+                    loop={loop}
+                    onLoopChange={setLoop}
+                    markers={markers}
+                  />
                 </div>
-              )}
-            </div>
-          )
+                {mode === "scene" && (
+                  <div className="flex shrink-0 items-center gap-1 pr-2">
+                    <Button
+                      size="sm"
+                      variant={isImagesDock ? "primary" : "ghost"}
+                      icon={<Camera className="size-3.5" />}
+                      onClick={() => setSceneDock((d) => (d === "images" ? "none" : "images"))}
+                    >
+                      Camera Views
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={isMotionDock ? "primary" : "ghost"}
+                      icon={<Activity className="size-3.5" />}
+                      onClick={() => setSceneDock((d) => (d === "motion" ? "none" : "motion"))}
+                    >
+                      Motion
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            {statusBar}
+          </div>
         }
       />
       {libraryPanels.dialogs}

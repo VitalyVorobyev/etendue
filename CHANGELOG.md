@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Projects workspace and a navigation rail in `etendue studio`.** The workspaces (Projects,
+  Library, Scene, Simulate) move from the header to a rail on the left. Projects shows the open
+  project's cells and, in the desktop app, the projects of the data root (`local/projects/*`,
+  the examples) and the imported ones. A status bar names the project, the target and the cell.
+- **A target's housing** (`housing` on a scene target and a library target): a plate, or one of
+  four e-paper readers, drawn around the target in the studio, with a check that the pattern
+  fits the reader's display. The target editor edits ring grids.
+- **Detect again in `etendue studio`.** A rendered ring grid is detected again with the centres
+  of the ellipses or the photometric ones, without rendering, and the two are set side by side.
+  The Calibrate panel chooses the cover model.
 - **Lasers over a covered target.** A laser line on a covered target is modelled on the cover's
   top face: `etendue gt` cuts the stripe there, `etendue render` draws it there (the top face
   scatters with the cover's Fresnel reflectance), and `etendue calibrate` states the cover and

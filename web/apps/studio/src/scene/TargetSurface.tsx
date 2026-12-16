@@ -12,6 +12,8 @@ import {
   SRGBColorSpace,
 } from "three";
 
+import { deviceSpec } from "./einkDevices";
+
 /**
  * Paper and ink, the sRGB colours `@vitavision/three`'s `TargetBoard` prints in (242 and 26 of
  * 255): a physical object, the same in every theme, so not design tokens.
@@ -27,9 +29,9 @@ interface PlanarBounds {
 }
 
 /**
- * Machined E-Ink / calibration target housing (backing plate + mounting flange) and optional
- * translucent cover glass slab, placed on `GIZMO_LAYER` so camera views (`SensorImage`) stay
- * 100% pure optical pattern renders.
+ * What the target is housed in (`TargetSpec.housing`: a machined plate, or an e-paper reader's
+ * body with its display at the pattern) and its cover glass, if it has one. A drawing for the
+ * 3-D view, on `GIZMO_LAYER`: camera views (`SensorImage`) show the pattern alone.
  */
 function TargetHardware({
   bounds,
@@ -42,16 +44,23 @@ function TargetHardware({
 }) {
   const hwRef = useRef<Group>(null);
   const cover = target.surface?.cover ?? null;
+  const dev = deviceSpec(target.housing);
+  const isDevice = dev.id !== "plate";
+
   useEffect(() => {
     if (hwRef.current) setLayer(hwRef.current, GIZMO_LAYER);
   });
 
-  const frameThick = 0.008;
-  const pad = 0.012;
-  const outerW = bounds.w + pad;
-  const outerH = bounds.h + pad;
+  const frameThick = isDevice ? dev.bodyThicknessMm / 1000 : 0.008;
+  const outerW = isDevice ? Math.max(bounds.w + 0.014, dev.bodyWidthMm / 1000) : bounds.w + 0.012;
+  const outerH = isDevice ? Math.max(bounds.h + 0.014, dev.bodyHeightMm / 1000) : bounds.h + 0.012;
+  const bodyX = isDevice ? bounds.cx - dev.activeOffsetMm[0] / 1000 : bounds.cx;
+  const bodyY = isDevice ? bounds.cy - dev.activeOffsetMm[1] / 1000 : bounds.cy;
+  const glassW = isDevice ? dev.activeWidthMm / 1000 : bounds.w + 0.004;
+  const glassH = isDevice ? dev.activeHeightMm / 1000 : bounds.h + 0.004;
   const glassThick = cover ? Math.max(0.0022, cover.thickness_m) : 0;
   const antiGlare = cover?.finish.type === "anti_glare";
+
   const picking = onSelect
     ? {
         onClick: (e: ThreeEvent<MouseEvent>) => {
@@ -63,38 +72,75 @@ function TargetHardware({
 
   return (
     <group ref={hwRef} {...picking}>
-      {/* Solid dark-anodized machined target backing housing behind the z = 0 print plane */}
-      <mesh position={[bounds.cx, bounds.cy, -frameThick / 2 - 0.0005]} castShadow receiveShadow>
+      {/* Main device or calibration plate body behind z = 0 print plane */}
+      <mesh position={[bodyX, bodyY, -frameThick / 2 - 0.0005]} castShadow receiveShadow>
         <boxGeometry args={[outerW, outerH, frameThick]} />
-        <meshStandardMaterial color={0x282d35} metalness={0.55} roughness={0.42} />
+        <meshStandardMaterial
+          color={dev.bodyColor}
+          metalness={isDevice ? 0.18 : 0.55}
+          roughness={isDevice ? 0.55 : 0.42}
+        />
       </mesh>
-      {/* Brushed-aluminum outer bezel rim strips around the 4 edges */}
-      <mesh position={[bounds.cx, bounds.cy + outerH / 2 - 0.0025, -0.001]} receiveShadow>
-        <boxGeometry args={[outerW + 0.002, 0.005, 0.003]} />
-        <meshStandardMaterial color={0x94a3b8} metalness={0.75} roughness={0.3} />
+
+      {/* Active display / board surround bezel frame */}
+      {isDevice ? (
+        <mesh position={[bounds.cx, bounds.cy, -0.0008]} receiveShadow>
+          <boxGeometry args={[glassW + 0.006, glassH + 0.006, 0.0012]} />
+          <meshStandardMaterial color={0xd9dcdf} roughness={0.85} metalness={0.02} />
+        </mesh>
+      ) : null}
+
+      {/* Top/Bottom/Left/Right outer bezel trim strips around active aperture */}
+      <mesh position={[bodyX, bodyY + outerH / 2 - 0.003, -0.0006]} receiveShadow>
+        <boxGeometry args={[outerW + 0.002, 0.006, 0.003]} />
+        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
       </mesh>
-      <mesh position={[bounds.cx, bounds.cy - outerH / 2 + 0.0025, -0.001]} receiveShadow>
-        <boxGeometry args={[outerW + 0.002, 0.005, 0.003]} />
-        <meshStandardMaterial color={0x94a3b8} metalness={0.75} roughness={0.3} />
+      <mesh position={[bodyX, bodyY - outerH / 2 + 0.003, -0.0006]} receiveShadow>
+        <boxGeometry args={[outerW + 0.002, 0.006, 0.003]} />
+        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
       </mesh>
-      <mesh position={[bounds.cx - outerW / 2 + 0.0025, bounds.cy, -0.001]} receiveShadow>
-        <boxGeometry args={[0.005, outerH - 0.008, 0.003]} />
-        <meshStandardMaterial color={0x94a3b8} metalness={0.75} roughness={0.3} />
+      <mesh position={[bodyX - outerW / 2 + 0.003, bodyY, -0.0006]} receiveShadow>
+        <boxGeometry args={[0.006, outerH - 0.01, 0.003]} />
+        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
       </mesh>
-      <mesh position={[bounds.cx + outerW / 2 - 0.0025, bounds.cy, -0.001]} receiveShadow>
-        <boxGeometry args={[0.005, outerH - 0.008, 0.003]} />
-        <meshStandardMaterial color={0x94a3b8} metalness={0.75} roughness={0.3} />
+      <mesh position={[bodyX + outerW / 2 - 0.003, bodyY, -0.0006]} receiveShadow>
+        <boxGeometry args={[0.006, outerH - 0.01, 0.003]} />
+        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
       </mesh>
-      {/* Circular robot wrist mounting boss on the -Z rear face */}
-      <mesh position={[bounds.cx, bounds.cy, -frameThick - 0.006]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.028, 0.032, 0.011, 24]} />
-        <meshStandardMaterial color={0x64748b} metalness={0.72} roughness={0.34} />
+
+      {/* A reader's page-turn buttons, on its side or its chin */}
+      {(dev.buttonLayout === "side_bar" || dev.buttonLayout === "ergo_grip") && (
+        <group position={[bodyX + outerW / 2 - 0.009, bodyY, 0.001]}>
+          {[-0.036, -0.012, 0.012, 0.036].map((dy) => (
+            <mesh key={dy} position={[0, dy, 0]}>
+              <boxGeometry args={[0.0055, 0.016, 0.0018]} />
+              <meshStandardMaterial color={0x1b1e23} metalness={0.35} roughness={0.45} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {dev.buttonLayout === "chin_bar" && (
+        <group position={[bodyX, bodyY - outerH / 2 + 0.009, 0.001]}>
+          {[-0.027, -0.009, 0.009, 0.027].map((dx) => (
+            <mesh key={dx} position={[dx, 0, 0]}>
+              <boxGeometry args={[0.013, 0.0045, 0.0018]} />
+              <meshStandardMaterial color={0x1b1e23} metalness={0.35} roughness={0.45} />
+            </mesh>
+          ))}
+        </group>
+      )}
+
+      {/* A mounting boss on the rear (−Z) face */}
+      <mesh position={[bounds.cx, bounds.cy, -frameThick - 0.0065]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.028, 0.033, 0.012, 24]} />
+        <meshStandardMaterial color={0x64748b} metalness={0.74} roughness={0.32} />
       </mesh>
-      {/* Translucent protective cover glass sheet in front of the +Z print surface */}
+
+      {/* Translucent protective cover glass sheet in front of the +Z E-Ink surface */}
       {cover && (
         <group position={[bounds.cx, bounds.cy, 0.0008 + glassThick / 2]}>
           <mesh>
-            <boxGeometry args={[bounds.w + 0.004, bounds.h + 0.004, glassThick]} />
+            <boxGeometry args={[glassW, glassH, glassThick]} />
             <meshPhysicalMaterial
               color={antiGlare ? 0xe2e8f0 : 0xdbeafe}
               transparent
@@ -106,21 +152,20 @@ function TargetHardware({
               depthWrite={false}
             />
           </mesh>
-          {/* Subtle glass edge chamfer highlights so the cover sheet reads clearly at grazing angles */}
-          <mesh position={[0, (bounds.h + 0.004) / 2, 0]}>
-            <boxGeometry args={[bounds.w + 0.005, 0.0014, glassThick + 0.0004]} />
+          <mesh position={[0, glassH / 2, 0]}>
+            <boxGeometry args={[glassW + 0.001, 0.0014, glassThick + 0.0004]} />
             <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
           </mesh>
-          <mesh position={[0, -(bounds.h + 0.004) / 2, 0]}>
-            <boxGeometry args={[bounds.w + 0.005, 0.0014, glassThick + 0.0004]} />
+          <mesh position={[0, -glassH / 2, 0]}>
+            <boxGeometry args={[glassW + 0.001, 0.0014, glassThick + 0.0004]} />
             <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
           </mesh>
-          <mesh position={[-(bounds.w + 0.004) / 2, 0, 0]}>
-            <boxGeometry args={[0.0014, bounds.h + 0.004, glassThick + 0.0004]} />
+          <mesh position={[-glassW / 2, 0, 0]}>
+            <boxGeometry args={[0.0014, glassH, glassThick + 0.0004]} />
             <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
           </mesh>
-          <mesh position={[(bounds.w + 0.004) / 2, 0, 0]}>
-            <boxGeometry args={[0.0014, bounds.h + 0.004, glassThick + 0.0004]} />
+          <mesh position={[glassW / 2, 0, 0]}>
+            <boxGeometry args={[0.0014, glassH, glassThick + 0.0004]} />
             <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
           </mesh>
         </group>

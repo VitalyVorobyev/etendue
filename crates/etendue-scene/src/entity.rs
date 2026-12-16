@@ -111,6 +111,27 @@ pub struct LaserSpec {
     pub camera: Option<String>,
 }
 
+/// What a planar target is housed in: a plate, or the e-paper reader that displays it.
+///
+/// It is for the studio: the body drawn around the target and the check that the pattern fits
+/// the display. The ground truth, the render and the calibration do not read it. The readers'
+/// dimensions live with the studio (`scene/einkDevices.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TargetHousing {
+    /// A machined plate (as when the field is absent).
+    Plate,
+    /// PocketBook InkPad Lite, 9.7" e-paper.
+    PocketbookInkpadLite,
+    /// PocketBook InkPad 4, 7.8" e-paper.
+    PocketbookInkpad4,
+    /// PocketBook Era, 7.0" e-paper.
+    PocketbookEra,
+    /// PocketBook Verse Pro, 6.0" e-paper.
+    PocketbookVersePro,
+}
+
 /// A target surface.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -133,6 +154,9 @@ pub struct TargetSpec {
     /// and paper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<SurfaceSpec>,
+    /// What the target is housed in (the studio's drawing of it; nothing else reads it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub housing: Option<TargetHousing>,
 }
 
 /// Target geometry, tagged on `type`.

@@ -230,7 +230,7 @@ export function useSimulateWorkspace({
     toolbar,
     left: source === "real" ? realLeft : calibrate.panel,
     main: source === "synthetic" ? calibrate.observations : real.main,
-    right: source === "synthetic" ? null : real.right,
+    right: source === "synthetic" ? calibrate.right : real.right,
     estimate: source === "synthetic" ? calibrate.estimate : null,
     realPreview: source === "real" ? activeRealPreview : null,
     showViewport,

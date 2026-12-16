@@ -138,10 +138,16 @@ function useBreadboardTexture(): THREE.Texture | null {
 }
 
 interface StationMount {
+  id: string;
   x: number;
   y: number;
   z: number;
   outerRadius: number;
+}
+
+interface RobotBase {
+  id: string;
+  pos: [number, number, number];
 }
 
 interface CellLayout {
@@ -153,14 +159,14 @@ interface CellLayout {
   floorZ: number;
   lightZ: number;
   hasRobot: boolean;
-  robotBases: [number, number, number][];
+  robotBases: RobotBase[];
   stationMounts: StationMount[];
 }
 
 function inferCellLayout(scene: SceneSpec): CellLayout {
   const robots = scene.robots ?? [];
   const hasRobot = robots.length > 0;
-  const robotBases: [number, number, number][] = robots.map((r) => [...r.parent_se3_self.translation]);
+  const robotBases: RobotBase[] = robots.map((r) => ({ id: r.id, pos: [...r.parent_se3_self.translation] }));
 
   // Frame the workcell nicely around the robot + cameras/rigs + targets + lights.
   let minX = 0;
@@ -193,7 +199,7 @@ function inferCellLayout(scene: SceneSpec): CellLayout {
       include(l.parent_se3_self.translation);
       if (l.shape.type === "indirect_annular" || l.shape.type === "annulus") {
         const [x, y, z] = l.parent_se3_self.translation;
-        stationMounts.push({ x, y, z, outerRadius: l.shape.outer_radius_m });
+        stationMounts.push({ id: l.id, x, y, z, outerRadius: l.shape.outer_radius_m });
       }
     }
   }
@@ -203,7 +209,7 @@ function inferCellLayout(scene: SceneSpec): CellLayout {
   const sizeX = hasRobot ? Math.max(1.5, maxX - minX + 0.9) : Math.max(1.2, maxX - minX + 0.8);
   const sizeY = hasRobot ? Math.max(1.1, maxY - minY + 0.8) : Math.max(1.0, maxY - minY + 0.8);
   // Keep the optical table cleanly below world-mounted robots and station flanges.
-  const minRobotZ = robotBases.length > 0 ? Math.min(...robotBases.map((b) => b[2])) : 0;
+  const minRobotZ = robotBases.length > 0 ? Math.min(...robotBases.map((b) => b.pos[2])) : 0;
   const tableTopZ = hasRobot ? Math.min(-0.008, minZ - 0.008, minRobotZ - 0.008) : Math.min(-0.14, minZ - 0.14);
   const floorZ = tableTopZ - 0.72;
   const lightZ = Math.max(1.65, maxZ + 1.15);
@@ -366,9 +372,9 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
 
         {/* Robot base mounting plates / pedestals */}
         {layout.robotBases.map((base) => {
-          const pedH = Math.max(0.012, base[2] - layout.tableTopZ);
+          const pedH = Math.max(0.012, base.pos[2] - layout.tableTopZ);
           return (
-            <group key={`pedestal-${base[0]}-${base[1]}-${base[2]}`} position={[base[0], base[1], layout.tableTopZ]}>
+            <group key={`pedestal-${base.id}`} position={[base.pos[0], base.pos[1], layout.tableTopZ]}>
               <mesh position={[0, 0, pedH / 2]} castShadow receiveShadow>
                 <boxGeometry args={[0.24, 0.24, pedH]} />
                 <meshStandardMaterial color={0x3a3f45} metalness={0.4} roughness={0.5} />
@@ -389,7 +395,7 @@ export const WorkcellEnvironment = memo(function WorkcellEnvironment({ scene }: 
           const r = m.outerRadius + 0.016;
           return (
             <mesh
-              key={`station-riser-${m.x}-${m.y}-${m.z}`}
+              key={`station-riser-${m.id}`}
               position={[m.x, m.y, layout.tableTopZ + riserH / 2]}
               rotation={[Math.PI / 2, 0, 0]}
               castShadow

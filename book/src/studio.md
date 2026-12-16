@@ -11,11 +11,14 @@ in a browser, with [some limits](#in-a-browser).
 
 ## The window
 
-- **The header** shows the open cell (a ● after its name marks unsaved changes), the
-  **workspace** switch (**Library**, **Scene**, **Simulate**), **Undo** and **Redo** (⌘Z and ⇧⌘Z;
-  Ctrl+Z and Ctrl+⇧Z on Windows and Linux), a quick desktop **Import…** button beside the **File**
-  menu, and the light/dark theme.
-- **The three workspaces**:
+- **The header** shows the open cell (a ● after its name marks unsaved changes), **Undo** and
+  **Redo** (⌘Z and ⇧⌘Z; Ctrl+Z and Ctrl+⇧Z on Windows and Linux), a quick desktop **Import…**
+  button beside the **File** menu, and the light/dark theme.
+- **The rail** on the left switches the workspace:
+  - **Projects** shows the open project and its cells (a cell opens in **Scene**). The desktop
+    app also lists the projects it finds: the folders of `local/projects/` in its data root that
+    hold an `etendue-project.json`, the examples, and the projects imported before
+    (**Import folder…**). See [Projects and the library](library.md).
   - **Library** organises the reusable components (**Components**), the optical triangulation
     **Head Designer**, the volumetric **Rig Designer**, and **Stations & Robots** presets. See
     [Projects and the library](library.md#in-the-studio).
@@ -27,6 +30,8 @@ in a browser, with [some limits](#in-a-browser).
     Dataset & Replay** (desktop dataset/export/scene import and live 3-D rig preview).
 - **The playback bar** along the bottom plays, pauses, scrubs and loops the scenario at a chosen
   speed. Captures are marked on the timeline.
+- **The status bar** under it names the open project, the first target and the cell's cameras,
+  lasers and lights.
 
 Every edit is applied at once, and the views follow. An edit that would make the scene invalid
 (an item attached to nothing, a start pose outside the joint limits) is refused with the reason,
@@ -192,6 +197,13 @@ hardware definitions:
   component library…** link): camera image size/intrinsics/distortion/optics, laser
   wavelength/fan/waist, target print layout and surface reflectance, and annular geometry
   (`bowl_rise_m`, `side_wall_height_m`, `baffle_height_m`).
+- **A target's device and kind** (in its hardware specs): the **device** is what the target is
+  housed in, a machined plate or an e-paper reader (four PocketBook models), drawn around it in
+  the 3-D view; for a reader, the editor shows its display's size and whether the pattern fits
+  it. Among the kinds, **Coded RingGrid** starts from a grid that fills the device's display (a
+  plate takes the largest reader's), with its lattice, coding, rows, columns, pitch and radii to
+  edit, and four pitches to start again from. The device changes nothing in the ground truth,
+  the render or the calibration.
 - **Lay out cameras**: select a rig and enable **Layout** to parametrise mono, stereo, or ring rigs
   (count, radius, working distance, tilt, phase, image orientation, and **One laser per camera**).
 
@@ -356,6 +368,17 @@ that disagree with the ground truth, and the RMS distance of the detected corner
 pixels. A new run starts from an empty dataset. The files are described in
 [Datasets](datasets.md).
 
+The pane on the right compares the detections with the ground truth: the mean offset of the
+detected points from the truth (the bias), their scatter about it, and per camera the median and
+the 95th percentile of the distance. These measure the detector on these renders; they say
+nothing about a real camera's images.
+
+For a ring grid, **Photometric ring centres** takes each marker's centre from calibration-rs's
+photometric fit and not from the fitted ellipses, its default
+([`etendue detect --ringgrid-centers`](cli.md#detect)). **Detect (ellipse centres)** and **Detect
+(photometric centres)** on the right detect again in the same images, without rendering; once
+both have run, the pane sets them side by side.
+
 ### Calibrate and compare
 
 Under **Active 3D Scene**, step **2. Detect & Calibrate** calibrates the dataset natively, as
@@ -366,6 +389,9 @@ Under **Active 3D Scene**, step **2. Detect & Calibrate** calibrates the dataset
   their σ, dropouts, laser σ, robot rotation and translation σ, a seed and a number of trials),
   or **Detected** (after a render, the detector's corners and stripes).
 - **Cameras**: a rig without lasers can be calibrated as a rig, or one camera alone.
+- **Target cover**: the cover the calibration models over a covered target, as
+  [`--cover-model`](cli.md#calibrate): the dataset's cover with its thickness stated (**Auto**),
+  its thickness estimated, or none.
 - **Procedure**: either the choice by the dataset's shape (`auto`), or a
   [procedure](calibration.md#procedures) from the library: the project's, the bank's or a
   built-in. **Edit stages** opens it in the procedure editor; an edited procedure runs as it

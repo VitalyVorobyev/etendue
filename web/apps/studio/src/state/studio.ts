@@ -657,6 +657,17 @@ export class Studio {
     }
   };
 
+  /** Open the project folder `dir` (the desktop app: one the Projects workspace lists), at `cell` if it has it. */
+  readonly openProjectAt = async (dir: string, cell?: string): Promise<void> => {
+    if (!(await this.mayDiscard("Opening a project"))) return;
+    try {
+      this.#use(await tauriProject(dir), cell);
+    } catch (e) {
+      const description = e instanceof Error ? e.message : String(e);
+      toast({ title: "Could not open the project", description, tone: "error" });
+    }
+  };
+
   /** Allow the remembered browser folder again (a click) and open it. */
   readonly reopenProject = async (): Promise<void> => {
     const handle = this.#remembered;
@@ -674,11 +685,13 @@ export class Studio {
     await createProject(write, name, this.#starter);
   }
 
-  #use(project: Project): void {
+  /** Make `project` the open one, at its cell `cell`, or its first. */
+  #use(project: Project, cell?: string): void {
     this.commit();
     for (const p of project.problems) console.warn(`project: ${p.path}: ${p.message}`);
     this.#set({ project });
-    if (project.cells[0]) this.#openCell(project, project.cells[0].id);
+    const open = project.cells.find((c) => c.id === cell) ?? project.cells[0];
+    if (open) this.#openCell(project, open.id);
     else this.#set({ example: "" });
     toast({ title: `Opened ${project.manifest.name}`, description: project.location, tone: "success", duration: 2500 });
   }

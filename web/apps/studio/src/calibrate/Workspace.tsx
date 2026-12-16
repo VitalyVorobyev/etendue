@@ -16,10 +16,11 @@ import type { Dataset } from "../kernel/native";
 import type { PoseSource } from "../kernel/posed";
 import { CALIBRATE_FORM, type CalibrateForm, CalibratePanel, noiseOf } from "../panels/CalibratePanel";
 import { CameraView } from "../panels/CameraView";
-import { DatasetPanel } from "../panels/DatasetPanel";
+import { DatasetPanel, hasRinggrid } from "../panels/DatasetPanel";
+import { DetectionPanel } from "../panels/DetectionPanel";
 import type { CalibrationRunner } from "../state/calibrationRun";
 import { useCalibrationRun } from "../state/calibrationRun";
-import type { DatasetRunner } from "../state/datasetRun";
+import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import type { Studio } from "../state/studio";
 import { estimateDrawing, observedAt as observedIn } from "./compare";
 import { ObservationPreview } from "./ObservationPreview";
@@ -31,6 +32,8 @@ import { KernelError } from "../panels/KernelError";
 export interface CalibrateWorkspace {
   /** The dataset and the calibration, beside the 3-D view. */
   panel: ReactNode;
+  /** The dataset's detections against its ground truth (the desktop app), on the other side. */
+  right: ReactNode;
   /** One camera's observations or residuals, under the 3-D view. */
   observations: ReactNode;
   /** The last calibration's estimate, to draw in the 3-D view. */
@@ -74,6 +77,7 @@ export function useCalibrateWorkspace({
   const [estimateScale, setEstimateScale] = useState(100);
   const [observedCamera, setObservedCamera] = useState<string | null>(null);
   const calibrationRun = useCalibrationRun(calibration);
+  const datasetRun = useDatasetRun(runner);
   // A calibration's residuals in the camera view: which view was chosen, their magnification,
   // and whether the view shows them or the observations of the form.
   const [residualView, setResidualView] = useState<ViewChoice | null>(null);
@@ -137,7 +141,7 @@ export function useCalibrateWorkspace({
     setLayer("residuals");
   };
 
-  if (!current) return { panel: null, observations: null, estimate: null };
+  if (!current) return { panel: null, right: null, observations: null, estimate: null };
   const lasers = (scene?.lasers ?? []).length > 0;
   const panel = (
     <div className="h-full min-h-0 space-y-4 overflow-auto p-3">
@@ -230,5 +234,16 @@ export function useCalibrateWorkspace({
       )}
     </section>
   );
-  return { panel, observations: observationsPane, estimate };
+  // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
+  const right = isTauri() ? (
+    <DetectionPanel
+      dataset={dataset}
+      detections={datasetRun.detections}
+      running={datasetRun.run !== null}
+      onDetect={
+        dataset?.render && scene && hasRinggrid(scene) ? (photometric) => runner.detect(dataset, photometric) : null
+      }
+    />
+  ) : null;
+  return { panel, right, observations: observationsPane, estimate };
 }
