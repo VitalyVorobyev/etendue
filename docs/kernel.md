@@ -19,6 +19,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
+| `radiometry::mirror` (the mirror-footprint glare criterion) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
@@ -173,6 +174,24 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     with zero widths `annulus_irradiance` bit for bit. Tests: that identity, the area against the
     profile's integral, a two-dimensional quadrature, calib-light's exported power.
   - G24.1, G24.3 and G27.2 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`, `g27_2_soft_table.md`) render them.
+  - `radiometry::mirror` (P27): the mirror-footprint glare criterion of one view. The pupil `C`
+    mirrored in the cover's top face to `C′`; the visible pattern (the image border
+    back-projected onto the plane through `CameraModel`, distortion included, clipped to the
+    pattern's rectangle; `field_on_plane`) mapped through `C′` onto the light's plane,
+    `S = C′ + (P − C′)·h_C′/(h_C′ − h_P)` (`MirrorMap`, clipped to where that map is defined);
+    the footprint's overlap with the light (`EmitterShape`: an annulus's exact disc∩polygon area,
+    or a rectangle by Sutherland–Hodgman; `polygon`), whether a hard edge lies in it, the
+    azimuths it covers. Over an image grid: the mirrored radiance `L_m = R(θ)·L(S)` (`fresnel`:
+    unpolarised Fresnel with `sqrt` only), the print's `L_w`, `L_b` under the light's irradiance
+    (`tapered_annulus_irradiance`, a rectangle by Lambert's polygon formula, on a node lattice
+    interpolated bilinearly), the print under a cover by Saunderson's correction
+    (`PrintTransfer`), the gradient `|∇L_m|·pitch/(L_w + L_m)` and the contrast
+    `(L_w + L_m)/(L_b + L_m)`. Three tiers (`Tiers`); `Glare` carries the footprint, the overlap
+    pieces and, on request, the veil grid. Tests: `2P − C` for a level view, the mirrored axis
+    at `h·tan 2α` for a tilt, Fresnel at 0, 45, 60° and Brewster, the hemispherical means, the
+    contrast at the centre in closed form, power independence, random views against the
+    geometry. Its scene side (lights, prints, pitches, a scenario's views and summary) is
+    `etendue-synth::glare`, run by `etendue glare` and the wasm `mirrorGlare`.
 
 ## The camera equation (`photometry`, P24c)
 

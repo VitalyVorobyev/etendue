@@ -994,6 +994,26 @@ export class EtendueScene {
   ): Float64Array;
 
   /**
+   * The mirror-footprint glare criterion of camera `cameraId` (at its projection frame, as baked)
+   * on target `targetId` under light `lightId` (an annulus or an area light), each at its world
+   * pose: where the camera sees the light mirrored in the target's cover, whether an edge of the
+   * light crosses the pattern, and the contrast the veil leaves. Geometric, on a clear cover; it
+   * ignores interreflections and lens flare.
+   *
+   * @throws {@link EtendueError} `kind: "input"` for an unknown id, another kind of light or a
+   * target that is not planar.
+   */
+  mirrorGlare(
+    cameraId: string,
+    worldSe3Camera: Iso3,
+    targetId: string,
+    worldSe3Target: Iso3,
+    lightId: string,
+    worldSe3Light: Iso3,
+    options?: GlareOptions,
+  ): Glare;
+
+  /**
    * The canonical render camera of camera `cameraId` and its remap LUT (etendue ADR 0004):
    * render the canonical pinhole, then sample it at `lut[pixel]` for each target pixel to get
    * the target camera's image — distortion, skew and Scheimpflug geometry included.
@@ -1005,4 +1025,69 @@ export class EtendueScene {
   /** Release the wasm memory. */
   free(): void;
   [Symbol.dispose](): void;
+}
+
+/** How finely `mirrorGlare` samples, and its tiers' thresholds (each optional). */
+export interface GlareOptions {
+  /** Samples of the image border per side, for the footprint polygon (16). */
+  border_samples?: number;
+  /** Columns of the image grid the veil is sampled on (64). */
+  grid_cols?: number;
+  /** The irradiance every this many grid cells, interpolated between (4). */
+  irradiance_stride?: number;
+  /** Return the sampled veil per grid cell. */
+  keep_grid?: boolean;
+  criteria?: {
+    /** Tier 2: the veil's largest change across one pitch, relative to the veiled white (0.05). */
+    max_gradient?: number;
+    /** Tier 3: the lowest contrast allowed in view (2). */
+    min_contrast?: number;
+  };
+}
+
+/** The tiers a view passes. */
+export interface GlareTiers {
+  /** 1: the light is not mirrored in view. */
+  dark_field: boolean;
+  /** 2: dark field, or a veil with no edge across the pattern. */
+  edge_free: boolean;
+  /** 3: the contrast with the veil is at least the criterion's. */
+  contrast: boolean;
+}
+
+/** The glare criterion of one camera at one pose, on one target under one light. */
+export interface Glare {
+  /** A reflection is possible: the camera sees the cover, its mirrored pupil above the light. */
+  reflects: boolean;
+  /** Area of the pattern in view (m²). */
+  visible_area_m2: number;
+  /** Area of the mirror footprint on the light's plane (m²). */
+  footprint_area_m2: number;
+  /** Tier 1: the footprint's share of its area on the light. */
+  overlap_fraction: number;
+  /** The share of the pattern in view (image area) under the veil. */
+  veiled_fraction: number;
+  /** An annulus: the footprint's nearest and farthest distance from its axis (m). */
+  radius_range_m: [number, number] | null;
+  /** Azimuths of the light the footprint covers (degrees from its +x, counter-clockwise). */
+  azimuth_deg: [number, number] | null;
+  /** Tier 2: a hard edge of the light crosses the footprint. */
+  hard_edge: boolean;
+  /** Tier 2: the veil's largest change across one pitch, relative to the veiled white. */
+  max_gradient: number;
+  /** Tier 3: the lowest contrast `(L_w + L_m)/(L_b + L_m)` in view; `null` with no pattern in view. */
+  contrast_min: number | null;
+  contrast_median: number | null;
+  /** The print's contrast without the veil (the cover's transfer included). */
+  contrast_unveiled: number;
+  tiers: GlareTiers;
+  /** The footprint on the light's plane, world points (m). */
+  footprint: [number, number, number][];
+  /** Its share of the light, as convex pieces, world points (m). */
+  overlap: [number, number, number][][];
+  /**
+   * With `keep_grid`: per image cell, row by row, `255` where the cell does not see the pattern,
+   * else the veil's share of the white `L_m/(L_w + L_m)` in 254ths.
+   */
+  grid?: { cols: number; rows: number; veil: number[] };
 }

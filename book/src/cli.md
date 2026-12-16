@@ -20,6 +20,8 @@ etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] 
 etendue real replay <run> --cell <cell.json> -o <dir> [--samples N] [--cpu] [--cover-model none|stated|estimate]
 etendue real station <run> -o <dir> [--id <id>] [--lasers <planes.json>] [--pixel-pitch-um P --f-number N --focus-distance-m D]
 etendue station import <station.json> -o <dir>
+etendue glare     <scene> <scenario> [-o <report.json>] [--polygons] [--height MIN MAX]
+                  [--max-gradient G] [--min-contrast C] [--grid-cols N]
                   [--robot-poses recorded|corrected]
 etendue real blur <run> --cell <cell.json> -o <dir> [--f-number N] [--render-ratio K] [--fixed-tilt] [--replay <replay>]
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
@@ -765,6 +767,28 @@ document of version 1) into what etendue renders with:
 A station that is more than flat tables emitting upwards (a wall, a cone, a ring of LEDs, crossed
 polarisers) is refused whole: no scene light describes those. The sensor numbers are the
 design's, not measurements of a camera: the report says which the design assumed.
+
+## `glare`
+
+```text
+etendue glare <scene> <scenario> [-o <report.json>] [--polygons] [--height MIN MAX]
+              [--max-gradient 0.05] [--min-contrast 2] [--grid-cols 64]
+```
+
+Where each camera sees the light mirrored in the target's cover, at every capture: the
+[mirror footprint](models/photometry.md#checking-a-cell-the-mirror-footprint) and its three
+tiers (dark field, edge-free veil, contrast). It takes the scene's first annulus or area light and
+its first planar target; the cover, the print's reflectances and the light's taper come from the
+scene. It prints, per camera, the share of views passing each tier, the lowest contrast and the
+inner radius a ring light would need for a dark field at the camera's worst view, then the shares
+over the program and the worst view. `-o` writes the summary and one row per camera and capture
+(the footprint's share on the light, the radii and azimuths it covers, the hard-edge flag, the
+largest gradient, the lowest and median contrast against the unveiled one); `--polygons` adds the
+footprints and their overlap with the light (world points). `--height` keeps the captures whose
+target is that far above the light's plane, in metres: a sensor's working range.
+
+The criterion is geometric, on a clear cover: it ignores the light bouncing inside the cover and
+the lens's flare. A view is counted only if the camera sees the pattern.
 
 ## `scenario from-poses`
 

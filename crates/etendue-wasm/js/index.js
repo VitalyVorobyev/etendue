@@ -154,6 +154,21 @@ export class EtendueScene {
     );
   }
 
+  mirrorGlare(cameraId, worldSe3Camera, targetId, worldSe3Target, lightId, worldSe3Light, options = {}) {
+    const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
+    return JSON.parse(
+      this.#raw.mirrorGlare(
+        cameraId,
+        wire(worldSe3Camera),
+        targetId,
+        wire(worldSe3Target),
+        lightId,
+        wire(worldSe3Light),
+        text(options),
+      ),
+    );
+  }
+
   targetExtent(targetId) {
     const extent = this.#raw.targetExtent(targetId);
     return extent === undefined ? undefined : [extent[0], extent[1]];

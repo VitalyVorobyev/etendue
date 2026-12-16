@@ -16,11 +16,13 @@
 //!
 //! The light table and the target's surface optics (P24) have their closed forms in [`annulus`]
 //! (a Lambertian annulus's radiance and irradiance) and [`lobe`] (Fresnel `F0`, the GGX roughness
-//! of a specular lobe).
+//! of a specular lobe). [`mirror`] is the glare criterion of a covered target over a light: where
+//! a camera sees the light mirrored in the cover, and what the veil does to the print's contrast.
 
 pub mod annulus;
 pub mod annulus_taper;
 pub mod lobe;
+pub mod mirror;
 
 use serde::{Deserialize, Serialize};
 

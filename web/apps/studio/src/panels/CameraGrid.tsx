@@ -7,6 +7,7 @@ import { LayoutGrid, Maximize2 } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import type { PoseSource } from "../kernel/posed";
+import { GlareBadge } from "../simulate/glare/TileGlare";
 import { setWallHover } from "../simulate/wallHover";
 import { WALL_GAP, chromeOf, fitGrid, tileImage, toggleFocus } from "../simulate/wallLayout";
 import { CameraView } from "./CameraView";
@@ -137,6 +138,7 @@ export function CameraGrid({
               ) : (
                 <span className="flex-1 truncate font-mono text-xs">{camera.id}</span>
               )}
+              <GlareBadge camera={camera.id} />
               <span className="font-mono text-[11px] text-fg-muted" data-testid={`image-size-${camera.id}`}>
                 {camera.resolution[0]}×{camera.resolution[1]}
               </span>

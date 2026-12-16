@@ -31,6 +31,7 @@ import {
   importPoses as importPosesInto,
 } from "./scene/place";
 import { useSetupWorkspace } from "./setup/Workspace";
+import { Footprints } from "./simulate/glare/Footprints";
 import { LaserHexagon } from "./simulate/LaserHexagon";
 import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/SimulateSplit";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
@@ -333,7 +334,9 @@ export function App() {
       gizmo={gizmo}
       paths={mode === "scene" && sceneDock === "motion" ? motion.paths : undefined}
       estimate={estimate}
-    />
+    >
+      {mode === "simulate" && <Footprints />}
+    </Viewport>
   ) : null;
 
   const isImagesDock = mode === "scene" && sceneDock === "images";
