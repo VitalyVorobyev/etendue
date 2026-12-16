@@ -15,6 +15,17 @@
       "description": "The exposure the document asked for.",
       "$ref": "#/$defs/Exposure"
     },
+    "laser_frame": {
+      "description": "The laser images' own exposure, when the document gave one (they then keep the scene's\nlight undimmed).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LaserFrame"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "lens_transmission": {
       "description": "The lens's transmission.",
       "type": "number",
@@ -196,6 +207,27 @@
             "max_s"
           ]
         }
+      ]
+    },
+    "LaserFrame": {
+      "description": "A laser image's own exposure: a second, short frame of each camera with its laser on and the\nscene's light as it is (not dimmed).",
+      "type": "object",
+      "properties": {
+        "exposure_s": {
+          "description": "Exposure time, seconds.",
+          "type": "number",
+          "format": "double"
+        },
+        "gain": {
+          "description": "Analogue gain relative to the scene images': the conversion gain (DN per electron) is\nmultiplied by it, so the top code is reached at `1 / gain` of the well (1 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exposure_s"
       ]
     },
     "ResolvedExposure": {

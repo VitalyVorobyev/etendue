@@ -314,20 +314,32 @@ pub fn build_job(
         .map(|t| {
             let print = prints.get(&t.id);
             let margin = paper_margin_m(t, print);
+            // A display shows the pattern on its pixels; a print is drawn exactly.
+            let drawn = |layout: &crate::board::BoardLayout| match &t.display {
+                Some(display) => crate::display::display_mesh(layout, display)
+                    .map_err(|e| Error::InvalidInput(format!("target `{}`: {e}", t.id))),
+                None => Ok(target_mesh(layout)),
+            };
             match print {
                 Some(print) => Ok(JobTarget::from_mesh(
                     &t.id,
                     &t.id,
-                    target_mesh(&print.layout(margin)),
+                    drawn(&print.layout(margin))?,
                 )),
-                None if margin > 0.0 => match crate::board::layout(&t.geometry)? {
-                    Some(layout) => Ok(JobTarget::from_mesh(
-                        &t.id,
-                        &t.id,
-                        target_mesh(&framed(layout, margin)),
-                    )),
-                    None => JobTarget::new(&t.id, &t.id, &t.geometry),
-                },
+                None if margin > 0.0 || t.display.is_some() => {
+                    match crate::board::layout(&t.geometry)? {
+                        Some(layout) => Ok(JobTarget::from_mesh(
+                            &t.id,
+                            &t.id,
+                            drawn(&framed(layout, margin))?,
+                        )),
+                        None if t.display.is_some() => Err(Error::InvalidInput(format!(
+                            "target `{}`: a display needs a pattern to show",
+                            t.id
+                        ))),
+                        None => JobTarget::new(&t.id, &t.id, &t.geometry),
+                    }
+                }
                 None => JobTarget::new(&t.id, &t.id, &t.geometry),
             }
             .and_then(|target| match &t.surface {

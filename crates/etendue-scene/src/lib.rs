@@ -60,7 +60,8 @@ pub use baked::{BakedRobot, BakedSample, BakedScenario, CaptureEvent};
 pub use bank::{BANK_FILE, BANK_VERSION, BankManifest};
 pub use built::{BuiltCamera, BuiltLaser, BuiltRig};
 pub use entity::{
-    CameraSpec, LaserSpec, PartSpec, RigSpec, TargetGeometry, TargetHousing, TargetSpec,
+    CameraSpec, LaserSpec, PartSpec, RigSpec, TargetDisplay, TargetGeometry, TargetHousing,
+    TargetSpec,
 };
 pub use export::{CaptureExport, CaptureRow, ExportError};
 pub use frame::{FrameGraph, FrameRef, FrameSpec, ParsedFrameRef, WORLD, is_valid_id};
@@ -346,6 +347,18 @@ impl SceneSpec {
             }
             if let Some(surface) = &t.surface {
                 surface.check(issues, &format!("targets[{i}].surface"));
+            }
+            if let Some(display) = &t.display {
+                issues.check_positive(
+                    &format!("targets[{i}].display.pixel_pitch_m"),
+                    display.pixel_pitch_m,
+                );
+                if display.resolution_px.contains(&0) {
+                    issues.push(
+                        format!("targets[{i}].display.resolution_px"),
+                        "needs at least one pixel each way",
+                    );
+                }
             }
         }
         for (i, l) in self.lights.iter().enumerate() {

@@ -286,6 +286,7 @@ fn the_photometric_sensor_takes_a_calibrated_camera() {
         noiseless: true,
         optics: Default::default(),
         blur: Default::default(),
+        laser_frame: None,
     };
     let photometry = CameraPhotometry::new(&settings, &optics, &calibrated).unwrap();
     // The camera equation's camera keeps the calibration's tilt and principal point.

@@ -167,6 +167,7 @@ pub fn replay_scene(
         geometry: drawn.geometry.clone(),
         surface: Some(surface.clone()),
         housing: None,
+        display: None,
     });
     scene.lights.push(LightSpec {
         id: TABLE.to_owned(),

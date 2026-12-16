@@ -1881,6 +1881,33 @@
         "black_reflectance"
       ]
     },
+    "TargetDisplay": {
+      "description": "A one-bit pixel display under a planar target's pattern.\n\nThe display's grid is centred on the target frame's origin with its pixels along the frame's\nx and y. A pixel is ink when its centre lies in the pattern's ink, paper otherwise: a ring's\nedge becomes a staircase of the pixel pitch. The ground truth keeps the pattern's own points.",
+      "type": "object",
+      "properties": {
+        "pixel_pitch_m": {
+          "description": "Pixel pitch, metres, `> 0`.",
+          "type": "number",
+          "format": "double"
+        },
+        "resolution_px": {
+          "description": "Pixels along the target frame's x and y; the pattern's ink must lie within them.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pixel_pitch_m",
+        "resolution_px"
+      ]
+    },
     "TargetGeometry": {
       "description": "Target geometry, tagged on `type`.",
       "oneOf": [
@@ -1984,6 +2011,17 @@
       "description": "A target surface.",
       "type": "object",
       "properties": {
+        "display": {
+          "description": "The pixel display that shows the pattern (an e-paper reader): renders then draw the\npattern as the display's pixels show it. Absent, the pattern is drawn exactly, as printed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetDisplay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "geometry": {
           "description": "What the target is.",
           "$ref": "#/$defs/TargetGeometry"

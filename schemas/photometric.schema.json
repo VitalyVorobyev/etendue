@@ -38,6 +38,17 @@
       ],
       "format": "double"
     },
+    "laser_frame": {
+      "description": "The exposure of laser images, when it is not the scene images' (P27). Absent, a laser\nimage is its scene image's exposure with the scene's light dimmed by the render's laser\nambient.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LaserFrame"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "lens_transmission": {
       "description": "The lens's transmission, in `(0, 1]` (1 by default).",
       "type": "number",
@@ -204,6 +215,27 @@
             "type"
           ]
         }
+      ]
+    },
+    "LaserFrame": {
+      "description": "A laser image's own exposure: a second, short frame of each camera with its laser on and the\nscene's light as it is (not dimmed).",
+      "type": "object",
+      "properties": {
+        "exposure_s": {
+          "description": "Exposure time, seconds.",
+          "type": "number",
+          "format": "double"
+        },
+        "gain": {
+          "description": "Analogue gain relative to the scene images': the conversion gain (DN per electron) is\nmultiplied by it, so the top code is reached at `1 / gain` of the well (1 by default).",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exposure_s"
       ]
     },
     "LensOptics": {

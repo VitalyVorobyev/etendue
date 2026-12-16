@@ -157,6 +157,25 @@ pub struct TargetSpec {
     /// What the target is housed in (the studio's drawing of it; nothing else reads it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub housing: Option<TargetHousing>,
+    /// The pixel display that shows the pattern (an e-paper reader): renders then draw the
+    /// pattern as the display's pixels show it. Absent, the pattern is drawn exactly, as printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<TargetDisplay>,
+}
+
+/// A one-bit pixel display under a planar target's pattern.
+///
+/// The display's grid is centred on the target frame's origin with its pixels along the frame's
+/// x and y. A pixel is ink when its centre lies in the pattern's ink, paper otherwise: a ring's
+/// edge becomes a staircase of the pixel pitch. The ground truth keeps the pattern's own points.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct TargetDisplay {
+    /// Pixel pitch, metres, `> 0`.
+    pub pixel_pitch_m: f64,
+    /// Pixels along the target frame's x and y; the pattern's ink must lie within them.
+    pub resolution_px: [u32; 2],
 }
 
 /// Target geometry, tagged on `type`.

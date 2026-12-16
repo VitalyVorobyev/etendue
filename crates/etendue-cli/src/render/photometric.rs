@@ -13,8 +13,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use etendue_scene::{CameraSpec, SensorPart};
 use etendue_synth::images::LinearImage;
 use etendue_synth::photometry::{
-    AUTO_PERCENTILE, BrightTail, CameraPhotometry, Exposure, Photometric, ResolvedExposure,
-    apply_falloff, response, saturated_pixels,
+    AUTO_PERCENTILE, BrightTail, CameraPhotometry, Exposure, LaserFrame, Photometric,
+    ResolvedExposure, apply_falloff, response, saturated_pixels,
 };
 use etendue_synth::sensor::{RawImage, SensorModel};
 use schemars::JsonSchema;
@@ -77,6 +77,8 @@ struct Camera {
     tail: Option<BrightTail>,
     exposure: Option<ResolvedExposure>,
     model: Option<SensorModel>,
+    /// The laser images' own sensor model (the document's `laser_frame`).
+    laser_model: Option<SensorModel>,
     /// Pixels exposed and saturated, in scene images and in laser images.
     counts: [[usize; 2]; 2],
 }
@@ -127,6 +129,7 @@ impl Cameras {
                 .with_context(|| format!("camera `{}`", c.id))?;
             let falloff = photometry.falloff_map(c.resolution, PIXEL_CENTRE);
             let pixels = falloff.len() * n;
+            let laser_model = photometry.laser_sensor_model();
             let mut camera = Camera {
                 id: c.id.clone(),
                 photometry,
@@ -134,6 +137,7 @@ impl Cameras {
                 tail: auto.then(|| BrightTail::new(AUTO_PERCENTILE, pixels)),
                 exposure: None,
                 model: None,
+                laser_model,
                 counts: [[0; 2]; 2],
             };
             if !auto {
@@ -145,6 +149,13 @@ impl Cameras {
             settings: settings.clone(),
             cameras,
         })
+    }
+
+    /// Whether laser images have their own exposure (the document's `laser_frame`): the scene's
+    /// light is then left as it is in them.
+    #[must_use]
+    pub fn has_laser_frame(&self) -> bool {
+        self.settings.laser_frame.is_some()
     }
 
     /// Whether the exposures wait for every image ([`Exposure::Auto`]).
@@ -198,10 +209,16 @@ impl Cameras {
         frame: u64,
     ) -> Result<RawImage> {
         let c = self.camera(camera)?;
-        let model = c
+        let scene_model = c
             .model
             .as_ref()
             .ok_or_else(|| anyhow!("camera `{camera}`: the exposure is not resolved"))?;
+        // A laser image has its own exposure when the document gives one.
+        let model = c
+            .laser_model
+            .as_ref()
+            .filter(|_| laser)
+            .unwrap_or(scene_model);
         if image.rgb.len() != 3 * c.falloff.len() {
             bail!("camera `{camera}`: an image of the wrong size");
         }
@@ -220,6 +237,7 @@ impl Cameras {
             wavelength_nm: self.settings.wavelength_nm,
             lens_transmission: self.settings.lens_transmission,
             exposure: self.settings.exposure,
+            laser_frame: self.settings.laser_frame,
             cameras: self
                 .cameras
                 .iter()
@@ -283,6 +301,10 @@ pub struct PhotometricReport {
     pub lens_transmission: f64,
     /// The exposure the document asked for.
     pub exposure: Exposure,
+    /// The laser images' own exposure, when the document gave one (they then keep the scene's
+    /// light undimmed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_frame: Option<LaserFrame>,
     /// Per rendered camera.
     pub cameras: Vec<CameraReport>,
 }

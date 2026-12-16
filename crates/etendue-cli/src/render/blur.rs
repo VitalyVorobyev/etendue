@@ -13,7 +13,9 @@
 
 use anyhow::{Context, Result, bail};
 use etendue_core::from_scene::camera_optics;
-use etendue_scene::{BakedSample, CameraSpec, SceneSpec};
+use std::collections::BTreeMap;
+
+use etendue_scene::{BakedSample, CameraSpec, OpticsSpec, SceneSpec};
 use etendue_synth::blur::{BlurCamera, BlurOperator, BlurSurface, remap_depth, remap_subpixels};
 use etendue_synth::images::{LinearImage, RenderPasses};
 use etendue_synth::job::flat_half_size_m;
@@ -44,7 +46,8 @@ pub struct Blurs {
 
 impl Blurs {
     /// The blur of every camera in `selected` that `settings` names (a camera of the scene that
-    /// is not rendered is skipped).
+    /// is not rendered is skipped). `scene_optics` are the optics the scene gives its cameras
+    /// (`Loaded::optics`).
     ///
     /// # Errors
     ///
@@ -52,6 +55,7 @@ impl Blurs {
     /// or blur optics of another pixel pitch than its own, or a camera's blur optics are invalid.
     pub fn new(
         scene: &SceneSpec,
+        scene_optics: &BTreeMap<String, OpticsSpec>,
         prints: &TargetPrints,
         selected: &[&CameraSpec],
         settings: &Photometric,
@@ -67,7 +71,8 @@ impl Blurs {
                 continue;
             };
             // The camera's own optics: its scene's, else the photometric document's.
-            let own = spec.optics.as_ref().or_else(|| settings.optics.get(id));
+            // (A loaded scene keeps them apart from its cameras, which hold the derived pinhole.)
+            let own = scene_optics.get(id).or_else(|| settings.optics.get(id));
             let optics_spec = match (&blur.optics, own) {
                 (Some(o), Some(own))
                     if (o.sensor.pixel_pitch_m - own.sensor.pixel_pitch_m).abs()

@@ -49,6 +49,7 @@ fn photometric(exposure: Exposure) -> Photometric {
         noiseless: false,
         optics: Default::default(),
         blur: Default::default(),
+        laser_frame: None,
     }
 }
 
@@ -208,4 +209,65 @@ fn the_bright_tail_is_the_exact_percentile() {
     let mut one = BrightTail::new(0.5, 3);
     one.push([3.0, f32::NAN, 1.0]);
     assert_eq!(one.value(), Some(1.0));
+}
+
+#[test]
+fn a_laser_frame_has_its_own_exposure_and_gain() {
+    use etendue_synth::photometry::LaserFrame;
+    let (optics, params) = imx174_lm25hc();
+    let scene = photometric(Exposure::Fixed { exposure_s: 0.02 });
+    // Without one, laser images take the scene images' model.
+    let cam = CameraPhotometry::new(&scene, &optics, &params).unwrap();
+    assert!(cam.laser_sensor_model().is_none());
+    let p = Photometric {
+        laser_frame: Some(LaserFrame {
+            exposure_s: 90e-6,
+            gain: 4.0,
+        }),
+        ..scene
+    };
+    let cam = CameraPhotometry::new(&p, &optics, &params).unwrap();
+    let target = cam.sensor_model(0.02);
+    let laser = cam.laser_sensor_model().unwrap();
+    // 90 µs of the same rate; four times the DN per electron, so the top code at a quarter of
+    // the well.
+    assert_eq!(
+        laser.electrons_per_unit,
+        cam.electrons_per_radiance_s() * 90e-6
+    );
+    assert_eq!(
+        laser.gain_dn_per_electron,
+        4.0 * target.gain_dn_per_electron
+    );
+    assert!((laser.full_well_electrons - 32_000.0 / 4.0).abs() < 1e-9);
+    assert_eq!(laser.read_noise_electrons, target.read_noise_electrons);
+    // The same radiance reads (90 µs · 4) / 20 ms of its target-frame level: 0.018.
+    let dn = |m: &etendue_synth::sensor::SensorModel| m.electrons_per_unit * m.gain_dn_per_electron;
+    assert!((dn(&laser) / dn(&target) - 0.018).abs() < 1e-12);
+    // A gain below 1 leaves the well as it is.
+    let low = Photometric {
+        laser_frame: Some(LaserFrame {
+            exposure_s: 90e-6,
+            gain: 0.5,
+        }),
+        ..p.clone()
+    };
+    let low = CameraPhotometry::new(&low, &optics, &params).unwrap();
+    assert_eq!(
+        low.laser_sensor_model().unwrap().full_well_electrons,
+        32_000.0
+    );
+    // The document reads with a default gain of 1, and a bad one is refused.
+    let frame: LaserFrame = serde_json::from_value(json!({"exposure_s": 9e-5})).unwrap();
+    assert_eq!(frame.gain, 1.0);
+    for bad in [
+        json!({"exposure_s": 0.0}),
+        json!({"exposure_s": 9e-5, "gain": -1.0}),
+    ] {
+        let bad = Photometric {
+            laser_frame: Some(serde_json::from_value(bad).unwrap()),
+            ..p.clone()
+        };
+        assert!(CameraPhotometry::new(&bad, &optics, &params).is_err());
+    }
 }
