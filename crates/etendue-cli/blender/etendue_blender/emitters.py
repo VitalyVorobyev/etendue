@@ -46,7 +46,11 @@ def annulus(entry):
     emit; neither face reflects. Camera and reflection rays see it, so a glossy target mirrors it.
 
     Cycles takes an Emission shader's strength as radiance, so the EXR reads W/(m²·sr), as the
-    laser compositor reads it (etendue-synth ``laser_render``)."""
+    laser compositor reads it (etendue-synth ``laser_render``).
+
+    With ``shape["edge_taper"]`` the strength is the radiance times the raised-cosine profile of
+    ``shapes.edge_taper`` at the point's radius in the ring's own frame (:func:`_taper`);
+    ``entry["radiance"]`` is then that of the untapered part."""
     shape = entry["shape"]
     verts, faces = shapes.annulus(float(shape["inner_radius_m"]), float(shape["outer_radius_m"]))
     mesh = bpy.data.meshes.new(entry["id"])
@@ -61,6 +65,17 @@ def annulus(entry):
     front = nodes.new("ShaderNodeEmission")
     front.inputs["Color"].default_value = (*map(float, entry["color"]), 1.0)
     front.inputs["Strength"].default_value = float(entry["radiance"])
+    taper = shape.get("edge_taper")
+    if taper:
+        strength = _taper(
+            m.node_tree,
+            float(entry["radiance"]),
+            float(shape["inner_radius_m"]),
+            float(shape["outer_radius_m"]),
+            (float(taper["inner_width_m"]), float(taper["outer_width_m"])),
+        )
+        if strength is not None:
+            links.new(strength, front.inputs["Strength"])
     back = nodes.new("ShaderNodeBsdfDiffuse")
     back.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
     mix = nodes.new("ShaderNodeMixShader")
@@ -75,6 +90,45 @@ def annulus(entry):
     obj = bpy.data.objects.new(entry["id"], mesh)
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+def _taper(tree, radiance, inner, outer, widths):
+    """The output socket of ``radiance · t(r)``, ``t`` the profile of ``shapes.edge_taper`` and
+    ``r`` the shading point's distance from the object's Z axis: for each ramp of width ``w > 0``,
+    ``1/2 − cos(π · clamp(d / w, 0, 1)) / 2`` with ``d`` the distance from its edge. ``None`` when
+    both widths are zero (hard edges, a constant strength)."""
+    nodes, links = tree.nodes, tree.links
+
+    def math_node(operation, a, b=None, clamp=False):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = operation
+        node.use_clamp = clamp
+        for socket, value in zip(node.inputs, (a, b)):
+            if value is None:
+                continue
+            if isinstance(value, (int, float)):
+                socket.default_value = float(value)
+            else:
+                links.new(value, socket)
+        return node.outputs[0]
+
+    coord = nodes.new("ShaderNodeTexCoord")
+    xyz = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(coord.outputs["Object"], xyz.inputs[0])
+    x, y = xyz.outputs["X"], xyz.outputs["Y"]
+    r = math_node("SQRT", math_node("ADD", math_node("MULTIPLY", x, x), math_node("MULTIPLY", y, y)))
+    out = None
+    for width, d in (
+        (widths[0], lambda: math_node("SUBTRACT", r, inner)),
+        (widths[1], lambda: math_node("SUBTRACT", outer, r)),
+    ):
+        if width <= 0.0:
+            continue
+        u = math_node("DIVIDE", d(), width, clamp=True)
+        cos = math_node("COSINE", math_node("MULTIPLY", u, 3.141592653589793))
+        ramp = math_node("SUBTRACT", 0.5, math_node("MULTIPLY", cos, 0.5))
+        out = ramp if out is None else math_node("MULTIPLY", out, ramp)
+    return None if out is None else math_node("MULTIPLY", out, radiance)
 
 
 def indirect_annular(entry):

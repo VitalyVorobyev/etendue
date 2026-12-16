@@ -87,6 +87,27 @@
     "version"
   ],
   "$defs": {
+    "AnnulusTaper": {
+      "description": "Soft edges of an [`LightShape::Annulus`]: over a width at each edge the\nradiance rises from zero at the edge to the ring's full radiance as a raised\ncosine, `t = (1 − cos(π d / w)) / 2` at the distance `d ≤ w` from the edge\n(`calib-light`'s `edge_taper_m`). The two widths together are at most the\nring's own width, so the ramps do not overlap.",
+      "type": "object",
+      "properties": {
+        "inner_width_m": {
+          "description": "Width of the ramp at the inner edge, metres, `≥ 0` (`0` = a hard edge).",
+          "type": "number",
+          "format": "double"
+        },
+        "outer_width_m": {
+          "description": "Width of the ramp at the outer edge, metres, `≥ 0` (`0` = a hard edge).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "inner_width_m",
+        "outer_width_m"
+      ]
+    },
     "CameraParams": {
       "description": "Serializable camera parameters for building a runtime model.",
       "type": "object",
@@ -958,9 +979,20 @@
           ]
         },
         {
-          "description": "A flat ring (a light table) in the local `z = 0` plane, centred on the\norigin, emitting along +Z as an ideal Lambertian emitter of uniform\nradiance. `power_w` is the total emitted radiant power, so its area is\n`A = π (r_out² − r_in²)`, its exitance `M = power_w / A` and its\nradiance `L = M / π`.",
+          "description": "A flat ring (a light table) in the local `z = 0` plane, centred on the\norigin, emitting along +Z as an ideal Lambertian emitter of uniform\nradiance. `power_w` is the total emitted radiant power, so its area is\n`A = π (r_out² − r_in²)`, its exitance `M = power_w / A` and its\nradiance `L = M / π`.\n\nWith an `edge_taper` the radiance is `L · t(r)`, `t` rising from 0 at\neach edge to 1 ([`AnnulusTaper`]); `power_w` is still the total emitted\npower, `π L · 2π ∫ t(r) r dr`.",
           "type": "object",
           "properties": {
+            "edge_taper": {
+              "description": "Soft edges: the radiance rolls off towards each edge. Absent = hard\nedges, a uniform ring.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AnnulusTaper"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "inner_radius_m": {
               "description": "Inner radius `r_in` in metres, `≥ 0` (`0` = a disc).",
               "type": "number",

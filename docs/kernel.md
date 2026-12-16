@@ -18,7 +18,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect}`, `geom` | `etendue-synth::laser`, `laser_render` |
 | `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
-| `radiometry::{annulus, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
+| `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
@@ -165,7 +165,14 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     distribution's half width, not the reflected radiance's, which at normal incidence also
     carries `1/cos 2θ` (3.5 % at the half width of a 30° lobe). Tests: the distribution at half
     its peak at a quarter of the FWHM, `F0(1.5) = 0.04`, narrow lobes linear in their width.
-  - G24.1 and G24.3 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`) render them.
+  - `radiometry::annulus_taper` (P27): the annulus with soft edges, its radiance `L·t(r)` rising
+    over a width from each edge as a raised cosine. `tapered_annulus_area` is `2π ∫ t r dr` in
+    closed form, `tapered_annulus_radiance(P, a, b, [w_in, w_out]) = P / (π · A_eff)`;
+    `tapered_annulus_irradiance` is `disc_irradiance` averaged over the outer ramp less the same
+    over the inner one, weighted by the ramp's slope (Gauss–Legendre, 16 panels of 8 nodes), and
+    with zero widths `annulus_irradiance` bit for bit. Tests: that identity, the area against the
+    profile's integral, a two-dimensional quadrature, calib-light's exported power.
+  - G24.1, G24.3 and G27.2 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`, `g27_2_soft_table.md`) render them.
 
 ## The camera equation (`photometry`, P24c)
 

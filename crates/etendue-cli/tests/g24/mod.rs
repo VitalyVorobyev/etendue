@@ -57,6 +57,7 @@ pub fn table_light(id: &str, inner: f64, outer: f64, power_w: f64) -> JobLight {
         shape: LightShape::Annulus {
             inner_radius_m: inner,
             outer_radius_m: outer,
+            edge_taper: None,
         },
         radiance: Some(annulus_radiance(power_w, inner, outer)),
     }

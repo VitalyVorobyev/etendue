@@ -40,6 +40,21 @@ def annulus(inner, outer, segments=RING_SEGMENTS):
     return ring, faces
 
 
+def edge_taper(inner, outer, widths, r):
+    """Relative radiance in ``[0, 1]`` at radius ``r`` of a ring between ``inner < outer`` whose
+    radiance rises over ``widths = (w_in, w_out)`` from zero at each edge as a raised cosine,
+    ``(1 − cos(π d / w)) / 2`` at the distance ``d ≤ w`` from the edge
+    (``etendue_core::radiometry::annulus_taper::taper_profile``; ``emitters.annulus`` builds the
+    same expression from shader nodes). ``0`` outside the ring."""
+    if not (inner <= r <= outer):
+        return 0.0
+
+    def ramp(d, w):
+        return 1.0 if w <= 0.0 or d >= w else 0.5 - 0.5 * math.cos(math.pi * d / w)
+
+    return ramp(r - inner, widths[0]) * ramp(outer - r, widths[1])
+
+
 def slab(rect, thickness):
     """A plane-parallel slab over ``rect = [x0, y0, x1, y1]`` from ``z = 0`` to ``z = thickness``,
     open at the bottom: its top (``z = thickness``, facing +Z) and its four sides (facing out). A

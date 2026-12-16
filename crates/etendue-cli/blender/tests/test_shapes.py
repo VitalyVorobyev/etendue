@@ -43,6 +43,24 @@ class ShapesTest(unittest.TestCase):
         self.assertTrue(close(z, [0.0, 0.0, -1.0]))
         self.assertIsNot(m, light)
 
+    def test_the_edge_taper_is_a_raised_cosine(self):
+        a, b, w = 0.09, 0.35, (0.1, 0.1)
+        for r, want in [(0.09, 0.0), (0.14, 0.5), (0.19, 1.0), (0.25, 1.0), (0.30, 0.5), (0.35, 0.0)]:
+            self.assertAlmostEqual(s.edge_taper(a, b, w, r), want, delta=1e-12)
+        self.assertAlmostEqual(s.edge_taper(a, b, w, 0.115), 0.5 - 0.5 * math.cos(math.pi / 4), delta=1e-12)
+        self.assertEqual(s.edge_taper(a, b, w, 0.08), 0.0)
+        self.assertEqual(s.edge_taper(a, b, w, 0.36), 0.0)
+        # Hard edges: uniform up to the edge.
+        self.assertEqual(s.edge_taper(a, b, (0.0, 0.0), 0.09), 1.0)
+        self.assertEqual(s.edge_taper(a, b, (0.0, 0.1), 0.09), 1.0)
+        # Its area integral is etendue-core's closed form (annulus_taper::tapered_annulus_area).
+        n = 20000
+        dr = (b - a) / n
+        numeric = sum(2 * math.pi * (a + (i + 0.5) * dr) * s.edge_taper(a, b, w, a + (i + 0.5) * dr) * dr for i in range(n))
+        k = 0.5 - 2.0 / math.pi**2
+        closed = math.pi * (b * b - a * a) - math.pi * w[0] * (a + w[0] * k) - math.pi * w[1] * (b - w[1] * k)
+        self.assertAlmostEqual(numeric / closed, 1.0, delta=1e-8)
+
     def test_a_disc_is_a_fan(self):
         verts, faces = s.annulus(0.0, 0.1, 8)
         self.assertEqual(len(verts), 9)

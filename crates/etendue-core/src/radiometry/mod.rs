@@ -19,6 +19,7 @@
 //! of a specular lobe).
 
 pub mod annulus;
+pub mod annulus_taper;
 pub mod lobe;
 
 use serde::{Deserialize, Serialize};

@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use etendue_scene::{
-    BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent, CoverFinish, CoverSpec,
-    FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint, ManifestLicense,
-    ManifestSource, ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec, ScenarioSpec,
-    SceneSpec, SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
+    AnnulusTaper, BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent, CoverFinish,
+    CoverSpec, FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint,
+    ManifestLicense, ManifestSource, ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec,
+    ScenarioSpec, SceneSpec, SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
 };
 use nalgebra::{Isometry3, Quaternion, Translation3, UnitQuaternion};
 use proptest::collection::vec;
@@ -170,7 +170,10 @@ prop_compose! {
                     0 => LightShape::Point { radius_m: s[0] },
                     1 => LightShape::Spot { cone_angle: s[0], blend: s[1] },
                     2 => LightShape::Area { size_m: s },
-                    _ => LightShape::Annulus { inner_radius_m: s[0], outer_radius_m: s[1] },
+                    _ => LightShape::Annulus {
+                        inner_radius_m: s[0], outer_radius_m: s[1],
+                        edge_taper: (s[0] < s[1]).then_some(AnnulusTaper { inner_width_m: 0.25 * s[0], outer_width_m: 0.5 * s[1] }),
+                    },
                 },
             }).collect(),
             targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None }).collect(),

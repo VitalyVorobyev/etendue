@@ -69,7 +69,7 @@ pub use library::{
     LaserPart, Layer, LensMount, LensPart, LibraryItem, MountPart, RigDesign, SensorPart,
     TargetPart, Versioned,
 };
-pub use light::{LightShape, LightSpec};
+pub use light::{AnnulusTaper, LightShape, LightSpec};
 pub use optics::{Focusing, LensOptics, OpticsSpec, SensorOptics};
 pub use printed::{CharucoLayout, MarkerCircle, Polarity, PrintedTarget};
 pub use procedure::{
@@ -387,7 +387,21 @@ impl SceneSpec {
                 LightShape::Annulus {
                     inner_radius_m,
                     outer_radius_m,
+                    edge_taper,
                 } => {
+                    if let Some(t) = edge_taper {
+                        let ok = |w: f64| w.is_finite() && w >= 0.0;
+                        if !(ok(t.inner_width_m)
+                            && ok(t.outer_width_m)
+                            && t.inner_width_m + t.outer_width_m <= outer_radius_m - inner_radius_m)
+                        {
+                            issues.push(
+                                format!("{path}.shape.edge_taper"),
+                                "needs widths ≥ 0 that together are at most \
+                                 outer_radius_m − inner_radius_m",
+                            );
+                        }
+                    }
                     if !(inner_radius_m.is_finite()
                         && outer_radius_m.is_finite()
                         && 0.0 <= inner_radius_m

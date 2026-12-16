@@ -178,6 +178,7 @@ pub fn replay_scene(
             TableKind::FlatAnnulus => LightShape::Annulus {
                 inner_radius_m: table.inner_radius_m,
                 outer_radius_m: table.outer_radius_m,
+                edge_taper: None,
             },
             TableKind::DirectRing { band_half_width_m } => {
                 let r_mid = 0.5 * (table.inner_radius_m + table.outer_radius_m);
@@ -185,6 +186,7 @@ pub fn replay_scene(
                 LightShape::Annulus {
                     inner_radius_m: (r_mid - hw).max(0.0),
                     outer_radius_m: r_mid + hw,
+                    edge_taper: None,
                 }
             }
             TableKind::IndirectAnnular {
