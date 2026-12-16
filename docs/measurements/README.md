@@ -13,7 +13,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_3_0.md](calibration_rs_1_3_0.md) | R1, T1, G0.1, G2.1, G13.1 and the seven examples' reports on 1.3.0 | current: every number as on 1.2.0, the wasm 1 506 B larger |
+| Dependency bumps | [calibration_rs_1_4_0.md](calibration_rs_1_4_0.md) | R1, T1, G0.1, G2.1, G13.1 and the seven examples' reports on 1.4.0 | current: the examples' reports byte-identical to 1.3.0; R1 and T1 pass with the real runs' numbers moved by calibration-rs's new default corner localizer (the saddle point) |
+| | [calibration_rs_1_3_0.md](calibration_rs_1_3_0.md) | the same on 1.3.0 | superseded by 1.4.0 |
 | | [calibration_rs_1_2_0.md](calibration_rs_1_2_0.md) | the CI gates, G0.1, G2.1, G13.1 and the six examples' reports on 1.2.0 (byte-identical to 1.1.0); R1, T1, P1, G20e and the full checks; G24.4 with the distortion-aware ring-grid pass off and on | superseded by 1.3.0 for the gates it re-ran |
 | | [calibration_rs_1_1_0.md](calibration_rs_1_1_0.md) | the same on 1.1.0 (P24a: R1 found the kept export's image root) | superseded by 1.2.0 |
 | | [calibration_rs_1_0_rc3.md](calibration_rs_1_0_rc3.md) | the same on 1.0.0-rc.3 | superseded by 1.1.0 |
@@ -127,7 +128,7 @@ cargo test --release -p etendue-cli --test g18_plan -- --include-ignored --nocap
 cargo test --release -p etendue-cli --test g22a_plan -- --ignored --nocapture          # G22a(3)
 
 # Real data (local; ids in the git-ignored local/datasets.toml)
-cargo install vision-calibration-cli --version =1.3.0 --locked          # vcal
+cargo install vision-calibration-cli --version =1.4.0 --locked          # vcal
 vcal sample fetch kuka_1 && vcal sample fetch ds8                           # their manifests' paths go in local/datasets.toml
 VCAL=$(which vcal) cargo test --release -p etendue-cli --test r1 -- --ignored --nocapture   # R1
 cargo test --release -p etendue-cli --test t1 -- --ignored --nocapture       # T1, T2

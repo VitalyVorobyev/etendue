@@ -180,7 +180,7 @@ up as calibration-rs sets it up.
 | `saddle_point` | ChESS | chess-corners' saddle-point refiner (a corner the fit rejects keeps its ChESS position) | chessboard, PuzzleBoard |
 | `radon_locator` | ChESS | the nearest Radon corner within 1 px; a corner without one is dropped | ChArUco, marker board, PuzzlePole |
 | `radon` | chess-corners' Radon detector | the same | |
-| `chess` | ChESS | ChESS's centre of mass (calibration-rs's own default) | |
+| `chess` | ChESS | ChESS's centre of mass (calibration-rs's own default for a ChArUco board; for a chessboard and a PuzzleBoard its default is the saddle point since 1.4.0) | |
 
 On etendue's closed-loop renders the saddle point is about five times nearer the truth than the
 Radon locator on every planar kind (0.011–0.013 against 0.058 px RMS). On a PuzzlePole it leaves
@@ -280,7 +280,7 @@ calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its 
 downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
 
 ```bash
-cargo install vision-calibration-cli --version =1.3.0 --locked   # `vcal`
+cargo install vision-calibration-cli --version =1.4.0 --locked   # `vcal`
 vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
 vcal sample fetch ds8         # prints …/ds8/dataset.toml
 ```

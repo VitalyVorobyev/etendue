@@ -179,3 +179,44 @@ fn the_radon_locator_matches_calibration_rs_s() {
         detail.features.len()
     );
 }
+
+/// `chess` is ChESS's centre of mass for a chessboard too, whose calibration-rs default is the
+/// saddle point since 1.4.0: calibration-rs's detection with it reports etendue's ChESS corners,
+/// and not the saddle point's.
+#[test]
+fn chess_is_the_centre_of_mass_on_a_chessboard() {
+    let size = 480;
+    let gray = chessboard_image(size);
+    let image = GrayImageView {
+        width: size,
+        height: size,
+        data: &gray,
+    };
+    let CornerPass::One(config) = CornerPass::new(Corners::Chess).unwrap() else {
+        panic!("one pass");
+    };
+    let key = |p: [f64; 2]| [p[0].to_bits(), p[1].to_bits()];
+    let ours: std::collections::HashSet<_> = detect_corners(&image, &config)
+        .iter()
+        .map(|c| key([f64::from(c.position.x), f64::from(c.position.y)]))
+        .collect();
+    let view = vision_calibration_detect::GrayImageView::new(480, 480, &gray).unwrap();
+    let detect = |corners: Corners| {
+        let detector: DetectorSpec =
+            serde_json::from_value(json!({ "chess_corners": corners.chess_corners() })).unwrap();
+        let detail =
+            detect_target_detail(view, &TargetSpec::chessboard(6, 9, 0.02), Some(&detector))
+                .unwrap();
+        assert_eq!(detail.features.len(), 54, "{:?}", detail.outcome);
+        detail.features
+    };
+    for f in detect(Corners::Chess) {
+        assert!(ours.contains(&key(f.image_xy)), "{:?}", f.image_xy);
+    }
+    assert!(
+        detect(Corners::SaddlePoint)
+            .iter()
+            .any(|f| !ours.contains(&key(f.image_xy))),
+        "the saddle point moves no corner of this image"
+    );
+}
