@@ -915,7 +915,7 @@ every library item, the defaults and the project's robots. See
 
 ```text
 $ etendue project check examples
-project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 4 rigs, 3 sensors, 4 targets, 0 robot(s)
+project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 5 rigs, 3 sensors, 4 targets, 0 robot(s)
 ```
 
 It also notes, for each library rig with lasers, what the lasers draw on a surface square to the
@@ -948,5 +948,5 @@ Works with a user bank (or any folder with `library/` and `robots/`). See
 $ etendue library list --builtin examples
 builtin  cameras/imx174_lm25hc                    IMX174 + Kowa LM25HC, f/4, focused at 0.5 m
 …
-14 item(s) and robot(s), 0 problem(s)
+29 item(s) and robot(s), 0 problem(s)
 ```

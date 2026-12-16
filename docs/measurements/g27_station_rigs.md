@@ -15,12 +15,15 @@ lies, not how well it would be extracted.
 - Measured 2026-12-16 on an Apple M4 Pro, rustc 1.95.0, calibration-rs 1.4.0.
 - etendue branch `station/real-rigs`, commit `9d1d2f8`.
 - Nominal (CI): `cargo test -p etendue-core --test assembly -- --nocapture`.
+- The long-range nominal ring (`ring6_laser_long`): measured 2026-12-16 on the same machine,
+  branch `station/record` on commit `fac88f0` with the rig and its test added.
 - A real rig (local, private data):
   `ETENDUE_STATION_RUN=<run> ETENDUE_STATION_PLANES=<planes.json> cargo test -p etendue-cli --test station -- --ignored --nocapture`.
 
 ## The gate
 
-Over the ring's working range (80 to 190 mm ahead of the entrance pupils):
+Over the ring's working range (80 to 190 mm ahead of the entrance pupils; 175 to 275 mm for
+`ring6_laser_long`):
 
 | Check | Limit |
 |---|---|
@@ -49,6 +52,54 @@ A design is exact, so this checks the layout's construction and the measurement,
 change to either must keep. The test also shows that the measurement sees a fault: a camera with
 its image +X along the radius has its lines at 90°, and one laser displaced by 2 mm and turned 3°
 tilts its own line by more than 1° and spreads the hexagon's sides by more than 5 %.
+
+## Long-range nominal ring (`examples/library/rigs/ring6_laser_long.json`): PASS
+
+A nominal design, invented for this record and not a real device: `ring6_laser`'s architecture
+for 175 to 275 mm ahead of the entrance pupils, best at 250 mm. Every value below is a design
+choice, and the rig's `description` states them.
+
+| Choice | Value | Why |
+|---|---|---|
+| cameras' tilt to the axis | 22.5° (as `ring6_laser`) | the same view of a level surface as the short ring |
+| pupils' ring | 103.6 mm radius (66 mm in `ring6_laser`), 11.7 mm ahead of the rig's origin; the axes meet the rig's axis 250.0 mm ahead of the pupils | the radius that puts the axes' crossing at 250 mm at that tilt; enlarged to keep the triangulation angle |
+| lens | 12 mm, f/8, focused at 250 mm from the image plane (unit focusing, thin lens) | 8 mm × 250/150 = 13.3 mm would see at 250 mm what the short ring sees at 150 mm; 12 mm is the common focal length below it, with a little more field and margin for the stripe |
+| sensor | 720 × 540, 6.9 µm, tilted −10.35° (Scheimpflug, about the image +X) | the tilt that makes each camera's plane of best focus its own laser's plane: the stripe, which the ring measures, is sharp at every height and on any surface |
+| distortion | `ring6_laser`'s Brown–Conrady coefficients (k1 −0.4, k2 0.15), unchanged | in normalised coordinates over this narrower field: −2.4 % at the image corner, against −5.1 % for the short ring |
+| lasers | 405 nm, 38 mm from the axis, leaning 6.24° towards it, each plane through its camera's focus point; 20° fan half-angle, 0.4 m reach | the planes close 336 mm ahead of the pupils, beyond the range; the stripe fills the image's width from a 12° fan on (an 11° fan leaves 2.5 % of it dark); 20° leaves margin for a tilted surface |
+| beam | 0.1 mm waist (`1/e²` radius) 263 mm from the emitter, at the stripe 250 mm ahead of the pupils; Rayleigh range 78 mm, so 0.14 mm at 175 mm and 0.105 mm at 275 mm | |
+| power | 0.04 W | a nominal choice |
+
+With the plane of best focus on the laser's plane, the focus point (250 mm from the image plane,
+on the camera's axis) is where that axis meets the laser's plane, 219 mm ahead of the pupils; the
+rig's axis is off that plane by the hexagon's inradius, and blurred by it.
+
+Optics and geometry (`the_long_ring_s_optics_are_as_designed`; blur from `etendue-optics`'s
+blur budget at 405 nm: σ as calibration-rs's detectors read it, diffraction and the pixel
+included; CoC the defocus circle's diameter):
+
+| Height ahead of the pupils | 175 mm | 250 mm | 275 mm |
+|---|---|---|---|
+| on the rig's axis: CoC, σ | 3.77 px, 1.01 px (at the image's top edge, row 0) | 1.44 px, 0.51 px | 0.93 px, 0.42 px |
+| on the stripe: CoC, σ | 0, 0.356 px (row 149) | 0, 0.356 px (row 330) | 0, 0.356 px (row 369) |
+| triangulation angle (ray to the stripe against the laser's plane) | 19.92° | 14.40° | 13.17° |
+| hexagon inradius | 17.57 mm | 9.37 mm | 6.63 mm |
+
+The short ring at f/4 has a CoC of up to 3.6 px on its axis over its own range. On a level
+surface 250 mm ahead of the pupils the long ring's cameras see 108.1 × 85.8 mm (along the rows ×
+along the columns, through the image's centre); the short ring's see 98.6 × 78.9 mm at 150 mm.
+
+G27.1 (`the_long_ring_passes_the_gate_over_its_range`, every 5 mm from 175 to 275 mm):
+
+| Quantity | Value |
+|---|---|
+| stripe angle, worst | 6.2e-9° |
+| polygon side spread, worst | 6.3e-15 |
+| polygon centre from the axis, worst | 7.5e-18 m |
+| polygon inradius, 175 mm to 275 mm ahead of the pupils | 17.57 mm to 6.63 mm; closed at 335.6 mm |
+| triangulation angle | 13.17° to 19.92° |
+| heights at which every camera sees its stripe (rig frame; the pupils are at 11.7 mm) | 152 to 396 mm |
+| the lit line in the image | over nine tenths of the image's width at every height |
 
 ## A real six-camera six-laser rig (aggregates)
 

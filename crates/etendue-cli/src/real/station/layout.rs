@@ -125,7 +125,7 @@ mod tests {
     /// A layout's own units give the layout back.
     #[test]
     fn the_units_of_a_layout_fit_that_layout() {
-        for name in ["ring6_laser", "ring3", "ring3_laser"] {
+        for name in ["ring6_laser", "ring6_laser_long", "ring3", "ring3_laser"] {
             let design = example(name);
             let (cameras, lasers) = design.expand("rig");
             let cameras: Vec<BuiltCamera> = cameras
@@ -163,7 +163,8 @@ mod tests {
             match (&fitted.lasers, &want.lasers) {
                 (Some(f), Some(w)) => {
                     assert!((f.radius_m - w.radius_m).abs() < 1e-12, "{name}");
-                    assert_eq!(f.fan_length, w.fan_length);
+                    // A mean of six: 0.4 comes back an ulp short.
+                    assert!((f.fan_length - w.fan_length).abs() < 1e-12, "{name}");
                 }
                 (None, None) => {}
                 _ => panic!("{name}: lasers"),

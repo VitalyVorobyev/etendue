@@ -1,0 +1,77 @@
+{
+  "version": 3,
+  "id": "ring6_laser_long",
+  "name": "Inspection ring, long range: six cameras, six line lasers (nominal)",
+  "description": "A nominal design, invented and not a real device: ring6_laser's architecture for a working range of 175 to 275 mm ahead of the entrance pupils, best at 250 mm. Six cameras tilted 22.5° to the rig axis, as in ring6_laser, their pupils on a 103.6 mm ring (66 mm in ring6_laser, enlarged to keep the triangulation angle, between the ray to the stripe and the laser's plane, at 19.9°, 14.4° and 13.2° at 175, 250 and 275 mm) 11.7 mm ahead of the rig's origin, their axes meeting 250 mm ahead of the pupils. 12 mm f/8 lenses focused at 250 mm from the image plane, on 720×540 sensors of 6.9 µm pixels: 13.3 mm (8 mm × 250/150) would see on a level surface at 250 mm what ring6_laser sees at 150 mm; the common 12 mm sees 108 × 86 mm there against 99 × 79 mm. The sensors are tilted −10.35° (Scheimpflug) so that each camera's plane of best focus is its own laser's plane: the stripe is sharp at every height, blurred only by diffraction and the pixel (σ 0.36 px at 405 nm); a point on the rig axis has a circle of confusion of 3.8, 1.4 and 0.9 px at 175, 250 and 275 mm (at 175 mm it is at the image's top edge). Distortion: ring6_laser's coefficients unchanged, −2.4 % at the image corner over this narrower field. Images read from outside the ring. Each camera's 405 nm line laser sits 38 mm from the axis and leans 6.2° towards it, its plane through its camera's focus point; 20° fan half-angle, 0.4 m reach; a 0.1 mm waist 263 mm from the emitter, at the stripe 250 mm ahead of the pupils; 0.04 W, a nominal choice. On a surface across the axis the six lines run along the image rows and close a regular hexagon around the axis, 17.6 mm in inradius at 175 mm, 9.4 mm at 250 mm and 6.6 mm at 275 mm, closed at 336 mm.",
+  "rig": {
+    "layout": {
+      "count": 6,
+      "radius_m": 0.1084,
+      "phase_rad": 0,
+      "working_distance_m": 0.2617,
+      "tilt_rad": 0.39269908169872414,
+      "image_x": "tangential_cw",
+      "camera": {
+        "params": {
+          "projection": {
+            "type": "pinhole"
+          },
+          "distortion": {
+            "type": "brown_conrady5",
+            "k1": -0.4,
+            "k2": 0.15,
+            "k3": 0,
+            "p1": 0,
+            "p2": 0,
+            "iters": 8
+          },
+          "sensor": {
+            "type": "scheimpflug",
+            "tilt_x": -0.18062385801792794,
+            "tilt_y": 0
+          },
+          "intrinsics": {
+            "fx": 1831.7354679389623,
+            "fy": 1831.7354679389623,
+            "cx": 360,
+            "cy": 270
+          }
+        },
+        "resolution": [
+          720,
+          540
+        ],
+        "optics": {
+          "sensor": {
+            "pixel_pitch_m": 0.0000069
+          },
+          "lens": {
+            "focal_length_m": 0.012,
+            "f_number": 8,
+            "principal_gap_m": 0,
+            "entrance_pupil_m": 0,
+            "focusing": {
+              "type": "unit"
+            }
+          },
+          "focus_distance_m": 0.25,
+          "tilt_rad": [
+            -0.1806238580179279,
+            0
+          ]
+        }
+      },
+      "lasers": {
+        "radius_m": 0.038,
+        "azimuth_rad": 0,
+        "aim_radius_m": 0.00936690085769291,
+        "fan_half_angle": 0.3490658503988659,
+        "fan_length": 0.4,
+        "wavelength_nm": 405,
+        "beam_waist_m": 0.0001,
+        "waist_distance_m": 0.263,
+        "power_w": 0.04
+      }
+    }
+  }
+}

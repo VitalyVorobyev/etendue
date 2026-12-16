@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cameras with 8 mm lenses on sensors tilted −5°, pupils on a 66 mm ring, tilted 22.5°; six 405 nm
   line lasers whose lines run along the image rows and close a hexagon around the axis), and
   `ring3` a three-camera ring with 4° of convergence.
+- **`ring6_laser_long` in the example library**: a nominal, invented long-range variant of the
+  inspection ring for 175 to 275 mm ahead of the pupils (12 mm f/8 lenses focused at 250 mm,
+  pupils on a 103.6 mm ring, sensors tilted −10.35° so that each camera's plane of best focus is
+  its laser's plane). Gate G27.1 passes on it in CI.
 - **A Projects workspace and a navigation rail in `etendue studio`.** The workspaces (Projects,
   Library, Scene, Simulate) move from the header to a rail on the left. Projects shows the open
   project's cells and, in the desktop app, the projects of the data root (`local/projects/*`,
