@@ -159,7 +159,7 @@ the rig's +Z axis, all with the same camera.
 | `working_distance_m` | Where the camera axes meet the rig axis (with the default tilt), and where the lasers aim: `(0, 0, working_distance_m)` in the rig frame. |
 | `tilt_rad` | Angle of each camera's axis to the rig axis. By default `atan(radius / working distance)`, so the axes converge on the working point; 0 gives a parallel rig. |
 | `phase_rad` | Azimuth of the first camera about the axis (default 0). |
-| `image_x` | Which way each camera's image +X points: `tangential` (the default: along the ring, counter-clockwise seen from +Z), `radial` (away from the axis), or `common` (the rig's +X as each camera sees it: classical stereo, whose image rows line up for two cameras on the rig's x axis). |
+| `image_x` | Which way each camera's image +X points: `tangential` (the default: along the ring, counter-clockwise seen from +Z), `tangential_cw` (the same turned half a turn about the camera's axis: +X clockwise, +Y away from the rig's axis, as a ring whose images are read from outside), `radial` (away from the axis), or `common` (the rig's +X as each camera sees it: classical stereo, whose image rows line up for two cameras on the rig's x axis). |
 | `camera` | The camera every position gets: `params`, `resolution` and optionally `optics`. |
 | `lasers` | One line laser per camera, if any (below). |
 

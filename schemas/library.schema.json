@@ -154,6 +154,126 @@
     "name"
   ],
   "$defs": {
+    "BuiltCamera": {
+      "description": "One camera of a rig as built.",
+      "type": "object",
+      "properties": {
+        "optics": {
+          "description": "Its physical optics, if it has them; `params` must hold what they derive.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpticsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "params": {
+          "description": "Projection, distortion, sensor and intrinsics.",
+          "$ref": "#/$defs/CameraParams"
+        },
+        "resolution": {
+          "description": "Image size in pixels, `[width, height]`.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "rig_se3_camera": {
+          "description": "The camera's frame in the rig's: its mechanical frame when it has `optics`, else its\nprojection frame (ADR 0008).",
+          "$ref": "#/$defs/Iso3Schema"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rig_se3_camera",
+        "params",
+        "resolution"
+      ]
+    },
+    "BuiltLaser": {
+      "description": "One line laser of a rig as built.",
+      "type": "object",
+      "properties": {
+        "beam_waist_m": {
+          "description": "Beam-waist `1/e²` radius, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "fan_half_angle": {
+          "description": "Fan half-angle, radians, in `(0, π/2)`.",
+          "type": "number",
+          "format": "double"
+        },
+        "fan_length": {
+          "description": "Fan radius, metres.",
+          "type": "number",
+          "format": "double"
+        },
+        "power_w": {
+          "description": "Optical power, watts.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "rig_se3_laser": {
+          "description": "The laser's frame in the rig's (its fan in the laser's `y–z` plane, opening about `+z`).",
+          "$ref": "#/$defs/Iso3Schema"
+        },
+        "waist_distance_m": {
+          "description": "Distance from the laser origin to the waist along each ray, metres.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "wavelength_nm": {
+          "description": "Wavelength, nanometres.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rig_se3_laser",
+        "fan_half_angle",
+        "fan_length",
+        "wavelength_nm",
+        "beam_waist_m"
+      ]
+    },
+    "BuiltRig": {
+      "description": "The units of a rig as built (module docs).",
+      "type": "object",
+      "properties": {
+        "cameras": {
+          "description": "The cameras, in the layout's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuiltCamera"
+          }
+        },
+        "lasers": {
+          "description": "The lasers: none, or one per camera in the cameras' order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuiltLaser"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cameras"
+      ]
+    },
     "CameraChoice": {
       "description": "The camera model of a stage and what of it stays fixed.",
       "type": "object",
@@ -845,6 +965,11 @@
           "description": "Along the ring (counter-clockwise seen from +Z).",
           "type": "string",
           "const": "tangential"
+        },
+        {
+          "description": "Along the ring the other way (clockwise seen from +Z): `tangential` turned half a turn\nabout the camera's axis, so the image +Y points away from the rig axis.",
+          "type": "string",
+          "const": "tangential_cw"
         },
         {
           "description": "Away from the rig axis.",
@@ -1762,11 +1887,22 @@
       ]
     },
     "RigDesign": {
-      "description": "A rig of identical units.",
+      "description": "A rig: the layout it is designed to, and its units as built when a device was calibrated.",
       "type": "object",
       "properties": {
+        "as_built": {
+          "description": "The units of one device as built (version 3): what the rig expands to instead of its\nlayout, which stays as the nominal design.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuiltRig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "layout": {
-          "description": "The layout, its camera (and lasers) included.",
+          "description": "The layout, its camera (and lasers) included: a rig of identical units.",
           "$ref": "#/$defs/RigLayout"
         }
       },

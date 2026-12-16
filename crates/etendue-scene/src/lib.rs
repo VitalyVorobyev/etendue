@@ -34,6 +34,7 @@
 
 pub mod baked;
 pub mod bank;
+pub mod built;
 pub mod entity;
 pub mod export;
 pub mod frame;
@@ -57,6 +58,7 @@ use serde::{Deserialize, Serialize};
 
 pub use baked::{BakedRobot, BakedSample, BakedScenario, CaptureEvent};
 pub use bank::{BANK_FILE, BANK_VERSION, BankManifest};
+pub use built::{BuiltCamera, BuiltLaser, BuiltRig};
 pub use entity::{
     CameraSpec, LaserSpec, PartSpec, RigSpec, TargetGeometry, TargetHousing, TargetSpec,
 };

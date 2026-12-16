@@ -28,6 +28,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | — | calibration-rs 1.3.0 (P26b, 2026-12-13) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.2.0; R1, T1 pass; a run kept with 1.2.0 must be calibrated again ([record](../measurements/calibration_rs_1_3_0.md)) |
 | — | calibration-rs 1.4.0 (2026-12-16) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.3.0; R1, T1 pass; calibration-rs's own default corner localizer for a chessboard and a PuzzleBoard is now the saddle point, which moves a real chessboard run's numbers (R1's two datasets: mean reprojection 0.135 → 0.124 px and 0.258 → 0.202 px); a run kept with 1.3.0 must be calibrated again ([record](../measurements/calibration_rs_1_4_0.md)) |
 | P26b | one detection path: `etendue detect` through calibration-rs's detectors, calib-targets directly only where they do not reach (marker board, PuzzlePole, a ChArUco border other than 1 bit); one calib-targets in the lock; the old corner settings through 1.3.0's refiners; the PuzzleBoard on the saddle point | every kind's corners and calibration as before, bit for bit, or better (the PuzzleBoard, 5× nearer); no gate changed ([record](../measurements/one_detection_path.md)) |
+| P27 step 1 | real rigs as library components: `etendue real station`, a rig's units as built (library version 3), the nominal inspection ring, the laser assembly check (below) | G27.1 pass ([record](../measurements/g27_station_rigs.md)) |
 | P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation and translation restated 2026-12-13, both judged without the reference camera's principal-point turn) pass on `kuka_1`, the six-camera coded dataset and the three-camera rig with the distortion-aware pass on; fail on the three-camera rig with it off (translation, both targets) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
@@ -547,6 +548,53 @@ and distance L (`(f/N) sin θ / L` for a Lambertian surface facing the lens): ab
 the focus distance). It points along the field direction and changes sign across the plane of
 best focus, so on its own it is neither large nor of constant sign for a small-aperture
 close-range camera.
+
+## Now: P27 — The calibration station on the real rigs
+
+**Why.** The station that calibrates the three-camera rig and the six-camera six-laser rig (one
+static light table, a robot presenting an e-paper display under a cover) was studied on invented
+geometry: cameras posed by look-at with arbitrary roll, a flat sensor, a made-up ring grid. The
+real six-camera rig is built so that each laser's line runs along its camera's image rows and the
+six planes close a hexagon around the rig's axis; a station study that does not have that is of
+another device. P27 puts the calibrated rigs, the real targets and a designed light into one
+scene, renders it, and shows it in the studio. calib-light designs the light; etendue renders and
+verifies. The objective is a good calibration with a buildable setup over the required volume
+(a cylinder of radius 150 mm, 50 to 300 mm ahead of the pupils, target tilt up to 24°), with
+degradation tolerated near its border, not formal coverage.
+
+**Steps.**
+1. **Real rigs as library components** (done). `etendue real station` writes a kept real run's
+   rig as a library rig with its units as built, in the rig's symmetric frame, with lasers from
+   calibrated planes; `ring6_laser` and `ring3` are the public nominal twins; the laser assembly
+   is measured by `etendue-core::assembly`. Gate G27.1.
+2. **Light design in calib-light**: the rig components and pose sets imported; static candidates
+   (diffuser table, indirect bowl, direct ring, polarised) judged by predicted detection and
+   ring-centre bias per camera and pose; output a station document and a bill of materials.
+3. **Rendered proof and target choice**: photometric renders of the station at each rig's true
+   resolution, with blur; `detect` and `calibrate` against the truth; a sweep of ring-grid
+   pitches on the display's pixel grid; the twin check against the real images. Record:
+   `docs/measurements/station_design.md`.
+4. **Studio**: a camera wall beside the 3-D scene, the scene's lights as viewport lights, lasers
+   clipped to the working range with the stripes on the target, real ring-grid codewords, an
+   Illuminate view of the imported station.
+
+**Gates.**
+- **G27.1** (step 1; [record](../measurements/g27_station_rigs.md)): on the nominal ring, over its
+  working range, every stripe within 1° of its camera's image rows at the stripe's point nearest
+  the principal point and in the image; the six lines a regular hexagon (sides within 1 %) centred
+  on the axis. CI runs it. A real rig's component is measured the same way locally: its stripe
+  angle is gated at 1°, its polygon is reported (it is as built).
+- Steps 2 to 4 state theirs when they start.
+
+**Open.**
+- The recommended table has soft edges (a radial profile). A scene light is one `LightShape`;
+  a hard-edged annulus stands in. Proposed, not added: a radial profile on `LightShape::Annulus`.
+- A rig as built is placed by the CLI and scripts; the studio's cell builder still expands a
+  library rig's layout only (step 4).
+- With stated optics a calibrated camera's two focal lengths become their geometric mean: a
+  physical camera with square pixels has one. Behind a pupil magnification other than 1 a tilted
+  sensor gives two, but `PhysicalCamera` refuses a compound tilt there, and the calibrated tilts
+  are compound.
 
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 

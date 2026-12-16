@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "laser_rig",
   "name": "Rig with lasers",
   "description": "Cameras, rig, laser planes and hand-eye in one joint solve, seeded from the datasheet focal lengths and tilts.",

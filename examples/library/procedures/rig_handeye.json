@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "id": "rig_handeye",
   "name": "Hand-eye, rig",
   "description": "Each camera's intrinsics, the rig's extrinsics, then the rig's hand-eye with the robot poses refined.",

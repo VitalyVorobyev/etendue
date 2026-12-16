@@ -609,7 +609,7 @@ export interface RigLayout {
   /**
    * Which way each camera's image +X points.
    */
-  image_x?: "tangential" | "radial" | "common";
+  image_x?: "tangential" | "tangential_cw" | "radial" | "common";
   /**
    * One laser per camera, if any.
    */

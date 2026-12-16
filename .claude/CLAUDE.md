@@ -72,7 +72,8 @@ What each part owns, and the invariants that are easy to break:
   stay apart) plus the calibration-rs pinhole (`decompose` into K·H(τ′));
   `from_scene::resolve` turns a scene into projection frames (cameras at their entrance pupils),
   so nothing downstream of the CLI's `load` and the wasm session sees optics. Also lasers,
-  triangulation heads, rig coverage, a deterministic Nelder–Mead.
+  triangulation heads, rig coverage, a rig's laser assembly (`assembly`: stripes against the image
+  rows, the polygon the planes close), a deterministic Nelder–Mead.
 - **`etendue-optics`**: the ecosystem's single home for lens and blur math (ADR 0012):
   `CameraOptics` (thick lens, pupils, focus from the datum S, tilted sensor), the defocus
   footprint (second moments and centroid, exact for an ideal lens, with a `PupilWeighting`), the
@@ -82,7 +83,9 @@ What each part owns, and the invariants that are easy to break:
   small and plain: private modules, everything exported from the root, `#[non_exhaustive]` on
   types that may grow. `etendue-core` re-exports it as `optics::*`.
 - **`etendue-scene`**: versioned JSON documents (scene frame tree, ADR 0002; scenario; baked
-  scenario, ADR 0003; robot manifest; projects, library, procedures). No I/O, no kinematics.
+  scenario, ADR 0003; robot manifest; projects, library, procedures). A library rig is a
+  `RigLayout` (identical units) and optionally its units `as_built` (a calibrated device, from
+  `etendue real station`), which it then expands to. No I/O, no kinematics.
   `schemas/` is committed and checked for drift.
 - **`etendue-kinematics`**: the only home of FK and IK (URDF via `urdf-rs`, DLS IK with
   deterministic restarts, OPW behind `opw`), and scenario compilation (Ruckig PTP/LIN,
@@ -186,6 +189,12 @@ Aim for under 500 lines, tests included. **800 is the limit**, and CI enforces i
   first, in its own commit: `git mv` the file to `<name>/mod.rs`, then move items verbatim into
   modules named for what they do.
 - Never raise an allowance or the limit to make a change fit.
+
+### Delegating to subagents
+
+Choose the cheapest model that is adequate for the task. Fable is for hard, judgment-heavy work
+(design, numerics, a review that must not be anchored). Opus, Sonnet or Haiku do the simpler
+tasks: surveys, mechanical edits, file splits, doc updates, running the checks, watching CI.
 
 ### Coordinate frames
 

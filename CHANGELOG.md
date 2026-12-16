@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue real station`: a real calibration's rig as a library component.** From a kept real
+  run it writes a library rig whose units are the ones as built: every camera with its calibrated
+  model and pose, in the rig's symmetric frame (the pupils' centroid at the origin, the mean
+  viewing direction along +Z, camera 0 on +X); optionally as physical cameras (a thin lens of the
+  calibrated focal length, the pinhole it derives); and its line lasers, from the run's laser
+  planes or a plane file, each emitter placed in its plane beside its camera with a fan that
+  covers what the camera images over the working range. It also writes where the run's views put
+  the target, and the rig in numbers.
+- **A rig as built in the library** (library items of version 3): a rig design may carry
+  `as_built`, its cameras and lasers one by one, which it expands to instead of its layout.
+  Versions 1 and 2 read as before.
+- **`image_x: "tangential_cw"`** on a rig layout: the image +X clockwise along the ring and +Y away
+  from the rig's axis, as an inspection ring read from outside mounts its cameras.
+- **A rig's laser assembly, measured** (`etendue-core::assembly`): on surfaces square to the rig's
+  axis, how far each laser's stripe is from its camera's image rows and how regular the polygon of
+  the lines is. `etendue project check` notes it for every library rig with lasers, and
+  `real station` for the rig it writes.
+- **Two nominal rigs in the example library**: `ring6_laser` is now an inspection ring (six
+  cameras with 8 mm lenses on sensors tilted −5°, pupils on a 66 mm ring, tilted 22.5°; six 405 nm
+  line lasers whose lines run along the image rows and close a hexagon around the axis), and
+  `ring3` a three-camera ring with 4° of convergence.
 - **A Projects workspace and a navigation rail in `etendue studio`.** The workspaces (Projects,
   Library, Scene, Simulate) move from the header to a rail on the left. Projects shows the open
   project's cells and, in the desktop app, the projects of the data root (`local/projects/*`,

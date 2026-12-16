@@ -95,6 +95,10 @@ carry:
   `reference`) and the source's content hash when it was copied (`sha256`). See
   [The bank](#the-bank).
 
+Version 3 adds a rig's units as built (`rig.as_built`, below) and the layout's
+`image_x: "tangential_cw"`. Files of versions 1 and 2 read as before; a version 3 file is refused
+by an older etendue as a newer format.
+
 | Kind | Folder | What it holds |
 |---|---|---|
 | `sensor` | `sensors` | `pixel_pitch_m`, `resolution`; when known, `well_depth_e`, `read_noise_e`, `peak_qe`, `qe_curve` (`[[nm, qe], …]`, wavelengths increasing) and `dark_current_e_per_s`, which the [stripe radiometry](models/radiometry.md) uses |
@@ -103,7 +107,7 @@ carry:
 | `target` | `targets` | `geometry`: a target as a scene holds it ([Targets](scenes.md#targets)); optionally `surface`, its [surface optics](scenes.md#surface-optics), which a target made from it copies |
 | `camera` | `cameras` | a camera design: its model, image size and, when physical, its optics ([Physical cameras](physical_cameras.md)) |
 | `head` | `heads` | a laser-triangulation head: a physical camera, a laser, the laser's pose on the camera's body (`camera_se3_laser`), its fan length, and the window it must work in (`near_m`, `far_m`, `width_m`, `max_blur_px`) |
-| `rig` | `rigs` | a rig layout, its camera and lasers included ([Rig layouts](scenes.md#rig-layouts)) |
+| `rig` | `rigs` | a rig layout, its camera and lasers included ([Rig layouts](scenes.md#rig-layouts)); optionally `as_built`, the units of one device as a calibration found them: `cameras` (each with `rig_se3_camera`, `params`, `resolution` and optional `optics`) and `lasers` (none, or one per camera: `rig_se3_laser` and the fan), which the rig then expands to instead of its layout ([`etendue real station`](cli.md#real-station) writes one) |
 | `mount` | `mounts` | an adapter on a robot's tool flange: the device's pose on the flange (`flange_se3_device`) and, when known, its `mass_kg` |
 
 - **The id is the file name.**
@@ -170,7 +174,7 @@ etendue library list --project my_project --bank ~/Documents/etendue/bank --buil
 ```
 
 - **`import`** checks the item (or loads the robot as the kinematics would) before it writes,
-  and writes items at version 2. It replaces an existing item only with `--force`.
+  and writes items at version 3. It replaces an existing item only with `--force`.
 - **`list`** prints each item once, from the layer it resolves to, and names the layers it hides.
 
 ## In the studio

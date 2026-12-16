@@ -95,6 +95,20 @@ fn item_problems(name: &str, file_stem: &str, folder: &str, item: &LibraryItem) 
             "rig.layout.camera",
         ));
     }
+    for (i, c) in item
+        .rig
+        .iter()
+        .filter_map(|r| r.as_built.as_ref())
+        .flat_map(|b| b.cameras.iter().enumerate())
+    {
+        if let Some(o) = &c.optics {
+            issues.extend(check_derived(
+                o,
+                &c.params,
+                &format!("rig.as_built.cameras[{i}]"),
+            ));
+        }
+    }
     problems.extend(
         issues
             .iter()
