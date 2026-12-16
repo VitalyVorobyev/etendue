@@ -354,6 +354,29 @@ share of views over the program passing each tier, and the worst view, a click o
 timeline there. It follows the playhead and edits of the light. It is a geometric criterion on a
 clear cover: it ignores the cover's inter-reflections and the lens's flare.
 
+### The camera wall: live preview and rendered frames
+
+The camera wall under the 3-D view shows each camera's image. **Live preview** draws it in real
+time from the scene (an approximation, for orientation). **Rendered** (desktop app) shows the
+Blender frame of the cell's dataset at the capture nearest the playhead: the one just generated,
+or the one already in the project's `datasets/<cell>` (**Open the cell's rendered dataset** reads
+it again after an edit). The bar above the tiles names the dataset and the capture, steps from
+capture to capture (◀ ▶), says how far the playhead is from it, and gives the frame's exposure and
+gain (from `photometric_report.json`) and the lights and samples it was rendered with. A tile
+without a frame says why: the dataset has no such capture, its capture is of another pose (another
+program), or that camera was not rendered. **Target frame** and **Laser frame** switch between a
+capture's two images. A click on a camera's name shows it alone; **Actual pixels (1:1)** and
+**Fit the image** zoom its image.
+
+**Detections** draws the detector's output from `features.json` over the frame: the true pixel of
+each point (a cross), the detected one (a dot), the residual between them magnified by the factor
+on the bar (×50 by default), a ring around a true point the detector missed and a red dot for a
+detection with no true point in view. The tile's header gives the points found against those in
+view and their RMS distance from the truth; on a laser frame, the extracted stripe pixels against
+the true stripe, with their RMS. If the dataset has a calibration (`calibration.json`, newer than
+the ground truth), the header adds each camera's reprojection RMS (`cal`). Everything is labelled
+**synthetic render**: the detector's accuracy on renders says nothing of a real camera's images.
+
 ### Generate a dataset
 
 Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell
@@ -527,5 +550,6 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   the noise, and step through the captures. It totals the captures, views, points, outliers and
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
-- **Check _project_…**, **Motion to a folder**, and **Real Dataset & Replay** (persistent dataset
-  import and twinning) are the desktop app's; per-file exports in the File menu work in a browser.
+- **Check _project_…**, **Motion to a folder**, **Real Dataset & Replay** (persistent dataset
+  import and twinning) and the camera wall's **Rendered** frames are the desktop app's; per-file
+  exports in the File menu work in a browser.

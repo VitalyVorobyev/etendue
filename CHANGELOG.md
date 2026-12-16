@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The studio's camera wall shows the Blender renders and their detections.** A **Live preview |
+  Rendered** switch on the Simulate wall: the cell's dataset (the one just generated, or the one
+  already in the project's `datasets/<cell>`) at the capture nearest the playhead, target or laser
+  frame, with the frame's exposure, gain, lights and samples, steps from capture to capture, a
+  stated reason where a camera has no frame for the pose, and 1:1 zoom on a single tile. Over the
+  frame, the detector's output against the truth: the residuals magnified (×N, labelled), missed and
+  stray points marked, found/expected and the RMS in each tile's header, the extracted stripe
+  against the true one on a laser frame, and the calibration's reprojection RMS per camera when the
+  dataset has one. The shell reads a dataset with `dataset_index` and `dataset_capture`
+  (`src-tauri/src/datasets.rs`), caching the ground truth and the detections.
 - **A laser line under a clear cover scatters on the pattern.** A cover says where a laser line
   scatters (`laser_scatter`: `pattern` or `cover_top`); left out, a `clear` cover passes the line
   to the pattern and an `anti_glare` one scatters it on top. On the pattern, the laser's rays

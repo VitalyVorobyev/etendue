@@ -4,7 +4,7 @@ import type { FrameTreeRuntime } from "@vitavision/three";
 import { Button, Empty } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { LayoutGrid, Maximize2 } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { PoseSource } from "../kernel/posed";
 import { GlareBadge } from "../simulate/glare/TileGlare";
@@ -51,7 +51,8 @@ export function CameraGrid({
   showRendered,
   observedAt,
   residualsAt,
-  detectedAt,
+  rendered,
+  badge,
 }: {
   session: EtendueScene;
   runtime: FrameTreeRuntime | null;
@@ -65,11 +66,14 @@ export function CameraGrid({
   /** The camera shown alone, or `null` for all. */
   focus: string | null;
   onFocus: (camera: string | null) => void;
-  overlays?: { truth: boolean; stripe: boolean; detections: boolean } | undefined;
+  overlays?: { truth: boolean; stripe: boolean } | undefined;
   showRendered?: boolean | undefined;
   observedAt?: ((camera: string, k: number) => ObservedView | null) | undefined;
   residualsAt?: ((camera: string, k: number) => { marks: MeasurePrimitive[]; points: number } | null) | undefined;
-  detectedAt?: ((camera: string, k: number) => readonly (readonly [number, number])[] | null) | undefined;
+  /** A wall's rendered source, drawn in every tile (`CameraView`'s `rendered`). */
+  rendered?: ComponentProps<typeof CameraView>["rendered"];
+  /** What a tile's header shows beside the camera's name (its detections, say). */
+  badge?: ((camera: string) => ReactNode) | undefined;
 }) {
   countRender("CameraGrid");
   const [hover, setHover] = useState<string | null>(null);
@@ -129,19 +133,26 @@ export function CameraGrid({
               {cameras.length > 1 ? (
                 <button
                   type="button"
-                  className="flex-1 truncate text-left font-mono text-xs hover:text-signal"
+                  className={`${badge ? "shrink-0" : "flex-1 truncate"} text-left font-mono text-xs hover:text-signal`}
                   title={focus === null ? "Show this camera alone" : "Show every camera"}
                   onClick={() => onFocus(toggleFocus(focus, camera.id))}
                 >
                   {camera.id}
                 </button>
               ) : (
-                <span className="flex-1 truncate font-mono text-xs">{camera.id}</span>
+                <span className={`${badge ? "shrink-0" : "flex-1 truncate"} font-mono text-xs`}>{camera.id}</span>
+              )}
+              {badge && (
+                <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
+                  {badge(camera.id)}
+                </span>
               )}
               <GlareBadge camera={camera.id} />
-              <span className="font-mono text-[11px] text-fg-muted" data-testid={`image-size-${camera.id}`}>
-                {camera.resolution[0]}×{camera.resolution[1]}
-              </span>
+              {!(wall && badge) && (
+                <span className="font-mono text-[11px] text-fg-muted" data-testid={`image-size-${camera.id}`}>
+                  {camera.resolution[0]}×{camera.resolution[1]}
+                </span>
+              )}
               {cameras.length > 1 && (hover === camera.id || focus !== null) && (
                 <Button
                   variant="ghost"
@@ -166,7 +177,7 @@ export function CameraGrid({
                 showRendered={showRendered}
                 observedAt={observedAt}
                 residualsAt={residualsAt}
-                detectedAt={detectedAt}
+                rendered={rendered}
                 compact={shown.length > 2}
               />
             </div>
