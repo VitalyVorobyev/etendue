@@ -30,7 +30,9 @@ mod tests;
 /// which is better on synthetic images, not on real ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corners {
-    /// ChESS alone (its centre of mass), calibration-rs's default.
+    /// ChESS alone (its centre of mass): calibration-rs's default for a ChArUco board, and for a
+    /// chessboard and a PuzzleBoard before 1.4.0 made the saddle point theirs. Stated to
+    /// calibration-rs as `center_of_mass`, so it means the same for every kind.
     Chess,
     /// chess-corners' Radon detector (Duda & Frese) finds and places every corner: several times
     /// slower than ChESS, and less biased on sharp, finely sampled corners. Its threshold,
@@ -77,7 +79,7 @@ impl Corners {
     #[must_use]
     pub(super) fn chess_corners(self) -> Value {
         match self {
-            Self::Chess => json!({ "strategy": "chess" }),
+            Self::Chess => json!({ "strategy": "chess", "refiner": { "center_of_mass": {} } }),
             Self::Radon => json!({ "strategy": "radon" }),
             Self::SaddlePoint => json!({ "refiner": { "saddle_point": {} } }),
             Self::RadonLocator => json!({ "refiner": { "radon_locator": {} } }),
