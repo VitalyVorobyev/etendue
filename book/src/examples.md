@@ -25,7 +25,10 @@ Every example uses a Universal Robots UR5e and cameras of 1280 × 1024 pixels, a
 - camera designs: an IMX174 with a Kowa LM25HC at f/4 focused at 0.5 m (physical), and the
   examples' pinhole camera;
 - targets: 9 × 6 chessboards with 20 mm and 25 mm squares;
-- rigs: the `rig3_laser_ur5e` ring of three cameras with a laser beside each.
+- rigs: `ring3` (three cameras) and `ring3_laser` (with a line laser beside each), the six-camera
+  six-laser inspection rings `ring6_laser` (80 to 190 mm) and `ring6_laser_long` (175 to 275 mm;
+  a nominal, invented design whose description states every choice), and the parallel stereo pair
+  `stereo_80mm_parallel`.
 
 The project's defaults make new cameras the IMX174 with the LM25HC, new lasers the StingRay, and
 new targets the 20 mm chessboard.
@@ -70,5 +73,5 @@ etendue project check examples
 ```
 
 ```text
-project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 2 rigs, 3 sensors, 4 targets, 0 robot(s)
+project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 2 mounts, 6 procedures, 5 rigs, 3 sensors, 4 targets, 0 robot(s)
 ```

@@ -239,6 +239,6 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |
 | `crates/etendue-core/tests/radiometry.rs` | the stripe radiometry against hand calculations, its scaling, the summary's recommendations (G22b) |
 | `crates/etendue-core/tests/photometry.rs` | the camera equation: paraxial `π/(4N_w²)` on the axis, the P22b chain for a patch on the axis, cos⁴ of the image-side angle untilted, the object-space étendue from the back-projection tilted (`m_p = 1`), sensor points on the image-side chief rays |
-| `crates/etendue-core/tests/assembly.rs` | the nominal inspection ring (`examples/library/rigs/ring6_laser.json`): stripes along the image rows, a regular hexagon around the axis, visible over the working range (G27.1) |
+| `crates/etendue-core/tests/assembly.rs` | the nominal inspection rings (`examples/library/rigs/ring6_laser.json` and the long-range `ring6_laser_long.json`): stripes along the image rows, a regular hexagon around the axis, visible over the working range (G27.1); the long ring's plane of best focus on its laser plane, its blur and field |
 | `crates/etendue-core/tests/rig_coverage.rs` | two-view volume against the analytic frusta (G11.2), sharp ranges |
 | `solver::nelder_mead` unit tests | the minimiser on its test functions |
