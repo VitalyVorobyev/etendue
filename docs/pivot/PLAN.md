@@ -29,6 +29,7 @@ Gate results are in [`docs/measurements/`](../measurements/README.md), ADRs in
 | — | calibration-rs 1.4.0 (2026-12-16) | CI gates, G0.1, G2.1 pass; the examples' reports are byte-identical to 1.3.0; R1, T1 pass; calibration-rs's own default corner localizer for a chessboard and a PuzzleBoard is now the saddle point, which moves a real chessboard run's numbers (R1's two datasets: mean reprojection 0.135 → 0.124 px and 0.258 → 0.202 px); a run kept with 1.3.0 must be calibrated again ([record](../measurements/calibration_rs_1_4_0.md)) |
 | P26b | one detection path: `etendue detect` through calibration-rs's detectors, calib-targets directly only where they do not reach (marker board, PuzzlePole, a ChArUco border other than 1 bit); one calib-targets in the lock; the old corner settings through 1.3.0's refiners; the PuzzleBoard on the saddle point | every kind's corners and calibration as before, bit for bit, or better (the PuzzleBoard, 5× nearer); no gate changed ([record](../measurements/one_detection_path.md)) |
 | P27 step 1 | real rigs as library components: `etendue real station`, a rig's units as built (library version 3), the nominal inspection ring, the laser assembly check (below) | G27.1 pass ([record](../measurements/g27_station_rigs.md)) |
+| P27 step 3 | the station rendered: `etendue station import` (calib-light's station document), a soft-edged light table (`edge_taper`), a display's pixels, a laser frame's own exposure, the nominal long-range ring; three sensors under one static light, each in its own working range | G27.2 pass ([record](../measurements/g27_2_soft_table.md)); one station serves all three ([record](../measurements/station_design.md)) |
 | P24a–d | calibration-rs 1.1.0; renders as an absolute photometric simulation: scene photometry, the camera equation, the light table, surfaces and covers; `etendue real replay` (below) | G24.1–G24.3 pass; G24.4 (revised 2026-12-12, rotation and translation restated 2026-12-13, both judged without the reference camera's principal-point turn) pass on `kuka_1`, the six-camera coded dataset and the three-camera rig with the distortion-aware pass on; fail on the three-camera rig with it off (translation, both targets) |
 
 ### P24 — Renders as an absolute photometric simulation of a real cell
@@ -570,10 +571,19 @@ degradation tolerated near its border, not formal coverage.
 2. **Light design in calib-light**: the rig components and pose sets imported; static candidates
    (diffuser table, indirect bowl, direct ring, polarised) judged by predicted detection and
    ring-centre bias per camera and pose; output a station document and a bill of materials.
-3. **Rendered proof and target choice**: photometric renders of the station at each rig's true
-   resolution, with blur; `detect` and `calibrate` against the truth; a sweep of ring-grid
-   pitches on the display's pixel grid; the twin check against the real images. Record:
-   `docs/measurements/station_design.md`.
+3. **Rendered proof and target choice** (done; [record](../measurements/station_design.md)):
+   photometric renders of the station at each rig's true resolution, with blur; `detect` and
+   `calibrate` against the truth; a sweep of ring-grid pitches on the display's pixel grid; the
+   twin check against the real images. For it: `etendue station import`, a target's `display`,
+   a laser frame's own exposure (`laser_frame`), and a third sensor, the nominal long-range
+   ring `ring6_laser_long`.
+   - **Working ranges.** A sensor is judged in its own range, not in the station's whole
+     envelope: the six-camera six-laser sensor from 75 to 175 mm (stated by its owner; counted
+     from the pupils' plane, the housing's front not being recorded), the long-range ring from
+     175 to 275 mm, the three-camera rig where its focus holds (rendered 100 to 300 mm).
+   - **One light for all.** The soft-edged table, static and all on, serves the three sensors;
+     only exposures differ. The six-camera sensor is the weakest (86 % of its whole markers,
+     against 96 and 97 %), limited by its focus and the marker size, not by the light.
 4. **Studio**: a camera wall beside the 3-D scene, the scene's lights as viewport lights, lasers
    clipped to the working range with the stripes on the target, real ring-grid codewords, an
    Illuminate view of the imported station.

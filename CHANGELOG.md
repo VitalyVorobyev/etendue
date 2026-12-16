@@ -46,6 +46,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cameras with 8 mm lenses on sensors tilted −5°, pupils on a 66 mm ring, tilted 22.5°; six 405 nm
   line lasers whose lines run along the image rows and close a hexagon around the axis), and
   `ring3` a three-camera ring with 4° of convergence.
+- **A light table with soft edges**: `edge_taper` on an `annulus` light (raised-cosine ramps at
+  the inner and outer edge), in the analytic irradiance (`radiometry::annulus_taper`) and in the
+  Blender emitter (gate G27.2). Absent, the ring is uniform as before.
+- **`etendue station import`**: a calib-light station document becomes scene lights, a
+  photometric document per rig (sensor, wavelength, lens transmission, exposures) and the
+  design's predicted levels, with a report of where each sensor number comes from.
+- **A target's `display`**: the pattern as a one-bit pixel display shows it (pixel pitch and
+  resolution); renders draw each display pixel as ink or paper.
+- **`laser_frame` in the photometric document**: laser images get their own exposure and gain,
+  with the scene's light left on.
+- **The calibration station, rendered** (`docs/measurements/station_design.md`): three sensors
+  under one static light table, detection and calibration against the truth.
 - **`ring6_laser_long` in the example library**: a nominal, invented long-range variant of the
   inspection ring for 175 to 275 mm ahead of the pupils (12 mm f/8 lenses focused at 250 mm,
   pupils on a 103.6 mm ring, sensors tilted −10.35° so that each camera's plane of best focus is
