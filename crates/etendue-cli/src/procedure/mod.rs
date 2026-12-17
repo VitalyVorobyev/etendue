@@ -17,8 +17,8 @@ use etendue_synth::observe::{ObservationNoise, Observations};
 use serde_json::Value;
 
 use crate::calibrate::{
-    CoverModel, Options, Report, StageRun, StageSummary, Truth, check_observations, robot_poses,
-    with_planes,
+    CoverModel, Options, Report, StageRun, StageSummary, Truth, check_observations, pattern_apexes,
+    robot_poses, with_planes, workflow_cover,
 };
 
 mod builtin;
@@ -203,11 +203,19 @@ fn run_stage(
     let resolve = |cams: &[usize]| -> Result<StageRun> {
         let sch = scheimpflug(cams);
         let seeds = seeds(truth, s, cams, done, sch)?;
+        let target = &truth.gt.target;
+        let cover = workflow_cover(
+            s.problem,
+            target.cover.as_ref(),
+            target.laser_scatter,
+            cover_model,
+        )?;
+        let apexes = pattern_apexes(cover.as_ref(), truth, cams)?;
         let patch = apply_cover(
             patch(s, eye_in_hand, sch),
             s.problem,
-            truth.gt.target.cover.as_ref(),
-            cover_model,
+            cover.as_ref(),
+            apexes.as_deref(),
         )?;
         Ok(StageRun {
             patch,

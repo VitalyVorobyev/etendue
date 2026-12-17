@@ -167,8 +167,8 @@ export function defaultCoverModel(hasCover: boolean): CoverModel {
 export function coverModelRefusal(model: CoverModel, hasCover: boolean | null, topology: string): string | null {
   if (model === "none" || hasCover === null) return null;
   if (!hasCover) return `Cover model ${model} needs a cover in the target's surface.`;
-  if (topology === "single_cam_handeye") {
-    return "calibration-rs's single-camera hand-eye workflow models no cover: replay this run with cover model none.";
+  if (model === "estimate" && topology === "single_cam_handeye") {
+    return "calibration-rs's single-camera hand-eye workflow takes a cover of stated thickness only (one camera does not determine it): replay this run with cover model stated or none.";
   }
   return null;
 }

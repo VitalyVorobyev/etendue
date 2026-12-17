@@ -118,6 +118,9 @@ jobs:
           # Eye-to-hand (native only; the script handles eye-in-hand).
           $etendue gt examples/eye_to_hand_ur5e/scene.json examples/eye_to_hand_ur5e/scenario.json -o target/closed_loop_eth
           $etendue calibrate target/closed_loop_eth
+          # A covered ring grid, one camera: its cover stated to the single-camera hand-eye
+          # (calibration-rs 1.5.0). Its ground truth is the smoke test's.
+          $etendue calibrate target/ringgrid_cover
           # G13.1: the same rows as the wheel's closed loop.
           uv run --locked --project tools/closed-loop tools/closed-loop/parity.py target/closed_loop/report.json target/closed_loop
           uv run --locked --project tools/closed-loop tools/closed-loop/parity.py target/closed_loop/report_left.json target/closed_loop --camera cam_left

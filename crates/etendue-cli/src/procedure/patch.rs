@@ -7,9 +7,11 @@
 use anyhow::Result;
 use etendue_scene::{Loss, Problem, Stage};
 use serde_json::{Value, json};
-use vision_calibration_core::TargetCover;
+use vision_calibration_dataset::TargetCoverSpec;
 
-use crate::calibrate::{CoverModel, handeye_mode, workflow_cover};
+use crate::calibrate::handeye_mode;
+#[cfg(doc)]
+use crate::calibrate::workflow_cover;
 
 fn loss_json(l: Loss) -> Value {
     match l {
@@ -188,26 +190,36 @@ pub(super) fn patch(s: &Stage, eye_in_hand: bool, scheimpflug: bool) -> Value {
     v
 }
 
-/// `v` with the cover its workflow is given for the dataset's `cover` under `model`
-/// ([`workflow_cover`]), where calibration-rs reads it: `target.cover`, or `handeye.target.cover`
-/// in the joint laser workflow.
-///
-/// # Errors
-///
-/// As [`workflow_cover`].
+/// `v` with the cover `spec` its workflow is given ([`workflow_cover`]), where calibration-rs
+/// reads it: `target.cover`, or `handeye.target.cover` in the joint laser workflow; and, for a
+/// laser line read on the pattern under it, each camera's laser apex (`apexes`, in the
+/// workflow's camera order, [`crate::calibrate::pattern_apexes`]): `laser_apex` of the laserline
+/// device, `laserline.laser_apexes_cam` of the joint laser workflow.
 pub(super) fn apply_cover(
     mut v: Value,
     problem: Problem,
-    cover: Option<&TargetCover>,
-    model: Option<CoverModel>,
+    spec: Option<&TargetCoverSpec>,
+    apexes: Option<&[[f64; 3]]>,
 ) -> Result<Value> {
     let path: &[&str] = if problem == Problem::RigHandeyeLaserline {
         &["handeye", "target", "cover"]
     } else {
         &["target", "cover"]
     };
-    let spec = workflow_cover(problem, cover, model)?;
     put(&mut v, path, spec.map(serde_json::to_value).transpose()?);
+    match (problem, apexes) {
+        (Problem::LaserlineDevice, Some(apexes)) => {
+            put(&mut v, &["laser_apex"], apexes.first().map(|a| json!(a)));
+        }
+        (Problem::RigHandeyeLaserline, Some(apexes)) => {
+            put(
+                &mut v,
+                &["laserline", "laser_apexes_cam"],
+                Some(json!(apexes)),
+            );
+        }
+        _ => {}
+    }
     Ok(v)
 }
 
@@ -274,24 +286,39 @@ mod tests {
         }
     }
 
-    /// The cover each workflow is given passes calibration-rs's config check, wherever it goes.
+    /// The cover each workflow is given passes calibration-rs's config check, wherever it goes,
+    /// with the laser apexes of a line read on the pattern under it.
     #[test]
     fn a_workflow_s_cover_is_read_by_calibration_rs() {
-        let cover = TargetCover::new(0.0015, 1.52).unwrap();
+        use crate::calibrate::{CoverModel, workflow_cover};
+        use etendue_scene::LaserScatter;
+        let cover = vision_calibration_core::TargetCover::new(0.0015, 1.52).unwrap();
+        let apexes = [[0.03, -0.01, 0.002]; 3];
         for problem in Problem::ALL {
+            let laser = matches!(
+                problem,
+                Problem::LaserlineDevice | Problem::RigHandeyeLaserline
+            );
             for model in [None, Some(CoverModel::Stated), Some(CoverModel::Estimate)] {
-                let plain = patch(&stage("s", problem), false, false);
-                let Ok(v) = apply_cover(plain.clone(), problem, Some(&cover), model) else {
-                    assert_eq!(problem, Problem::SingleCamHandeye, "{model:?}");
-                    continue;
-                };
-                assert_eq!(
-                    v != plain,
-                    problem != Problem::SingleCamHandeye,
-                    "{model:?} on {problem:?}"
-                );
-                crate::calibrate::check_config(problem, &v)
-                    .unwrap_or_else(|e| panic!("{model:?} on {problem:?}: {e:#} ({v})"));
+                for scatter in [LaserScatter::CoverTop, LaserScatter::Pattern] {
+                    let plain = patch(&stage("s", problem), false, false);
+                    let spec = workflow_cover(problem, Some(&cover), Some(scatter), model)
+                        .unwrap()
+                        .unwrap();
+                    let pattern = laser && scatter == LaserScatter::Pattern;
+                    let v = apply_cover(
+                        plain.clone(),
+                        problem,
+                        Some(&spec),
+                        pattern.then_some(&apexes[..]),
+                    )
+                    .unwrap();
+                    assert_ne!(v, plain, "{model:?} on {problem:?}");
+                    let text = v.to_string();
+                    assert_eq!(text.contains("apex"), pattern, "{problem:?}: {text}");
+                    crate::calibrate::check_config(problem, &v)
+                        .unwrap_or_else(|e| panic!("{model:?} on {problem:?}: {e:#} ({v})"));
+                }
             }
         }
     }

@@ -529,8 +529,16 @@ mod tests {
             let rig = matches!(problem, P::RigExtrinsics | P::RigHandeye);
             assert_eq!(reads(&cover), covered, "target.cover on {problem:?}");
             assert_eq!(reads(&robust), rig, "rig.pose_averaging on {problem:?}");
-            assert_eq!(reads(&apex), problem == P::LaserlineDevice, "laser_apex on {problem:?}");
-            assert_eq!(reads(&apexes), joint, "laserline.laser_apexes_cam on {problem:?}");
+            assert_eq!(
+                reads(&apex),
+                problem == P::LaserlineDevice,
+                "laser_apex on {problem:?}"
+            );
+            assert_eq!(
+                reads(&apexes),
+                joint,
+                "laserline.laser_apexes_cam on {problem:?}"
+            );
             assert_eq!(
                 reads(&hold),
                 !joint,

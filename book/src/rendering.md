@@ -319,9 +319,10 @@ millimetres from the line as a faint halo, and the beam's mirror image in the co
 
 The two differ by a fraction of the cover's thickness on the target, a pixel or more: under a
 1.55 mm cover, a calibration that reads a pattern-scattered line on the top face puts the laser
-plane about 0.1 to 0.25 mm short of the light, seen from the camera. calibration-rs 1.4.0 has
-only the top-face model, so `etendue calibrate` on a `pattern` dataset says so and shows that
-bias ([`--cover-model`](cli.md#calibrate)).
+plane about 0.1 to 0.25 mm short of the light, seen from the camera. `etendue calibrate` tells
+calibration-rs (1.5.0 and later) where the dataset's line scatters, with each laser's apex for a
+line on the pattern, so its planes close on the truth either way
+([`--cover-model`](cli.md#calibrate)).
 
 The power is as the camera responds to it: it counts the same in every colour channel. The stripe
 is as sharp as the pinhole render (no defocus) and has no speckle.

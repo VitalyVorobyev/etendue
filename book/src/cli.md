@@ -242,7 +242,7 @@ the workflow, and the dataset needs a robot (a hand-eye cell).
 | `--procedure <id \| file>` | Calibrate in stages: a built-in (`intrinsics`, `stereo`, `handeye`, `rig_handeye`, `laser_head`, `laser_rig`) or a procedure file. See [Procedures](calibration.md#procedures). The `intrinsics` and `stereo` built-ins need no robot. |
 | `--features <file>` | Calibrate from `etendue detect`'s detections instead of the ground truth. Cannot be combined with `--noise` or `--trials`. |
 | `--laser-features <file>` | The detected laser stripes (default: `laser_features.json` next to `--features`). |
-| `--cover-model <m>` | The cover the calibration models over a covered target (its surface's `cover`). `auto` (default): the dataset's cover, its thickness stated, in every workflow that models one. `stated`: the same, and an error on a dataset without a cover. `estimate`: its thickness estimated from the stated one (the laserline device holds the stated one: one camera does not determine it). `none`: calibrate as a bare target. A laser workflow reads the line on the cover's top face, the one laser scatter calibration-rs 1.4.0 has: on a dataset whose line scatters on the pattern under a clear cover (`laser_scatter = pattern`) the laser planes come out short of the light, about a tenth of the cover's thickness or more, and the command says so. calibration-rs's single-camera hand-eye workflow models no cover: `auto` gives it none, so a single camera's (or a triangulation head's) hand-eye over a cover keeps the glass's displacement. |
+| `--cover-model <m>` | The cover the calibration models over a covered target (its surface's `cover`). `auto` (default): the dataset's cover, its thickness stated, in every workflow. `stated`: the same, and an error on a dataset without a cover. `estimate`: its thickness estimated from the stated one (the single-camera hand-eye workflow and the laserline device hold the stated one: one camera does not determine it). `none`: calibrate as a bare target. A laser workflow reads the line where the dataset's cover scatters it (`laser_scatter`): on the cover's top face (`cover_top`), or on the pattern under a clear cover (`pattern`), seen through the glass, with each laser's apex in its camera's frame from the ground truth (calibration-rs 1.5.0). Calibrated with `none`, a line on the pattern puts the laser planes beyond the light, and the command says so. A triangulation head's hand-eye stage takes the cover too. |
 | `-o`, `--output` | Write the report (JSON). |
 | `--run <folder>` | Keep the run in this folder: `config.json`, `report.json` and `result.json` (calibration-rs's own export), as the studio does. |
 
@@ -293,7 +293,7 @@ calibration-rs's public datasets `kuka_1` and `DS8` are named the same way. Its 
 downloads and verifies them and prints each manifest's path, which goes in `local/datasets.toml`:
 
 ```bash
-cargo install vision-calibration-cli --version =1.4.0 --locked   # `vcal`
+cargo install vision-calibration-cli --version =1.5.0 --locked   # `vcal`
 vcal sample fetch kuka_1      # prints …/kuka_1/dataset.toml
 vcal sample fetch ds8         # prints …/ds8/dataset.toml
 ```
@@ -555,7 +555,7 @@ calibration](replay.md) is the guide: the cell, the report, closure and covers.
   setting is replaced, and the report states both. A run whose calibration models a cover,
   replayed with a cell that draws none, is warned about on the terminal and in the report's
   `notes`: its images lack the cover's refraction and its shift of the focus. calibration-rs's
-  single-camera hand-eye workflow takes no cover. A laser workflow's run is replayed by its target images (rig
+  single-camera hand-eye workflow takes a stated cover only (`estimate` is refused for it). A laser workflow's run is replayed by its target images (rig
   hand-eye) with the `handeye` part of its `--config` changes (the rig hand-eye's configuration:
   hand-eye mode, camera model, reference camera), and the report says so. A run's detector
   settings (its `[detector]` table, such as the distortion-aware ring-grid detection) apply to
