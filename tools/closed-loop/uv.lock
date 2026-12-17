@@ -14,7 +14,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.2" },
-    { name = "vision-calibration", specifier = "==1.4.0" },
+    { name = "vision-calibration", specifier = "==1.5.0" },
 ]
 
 [[package]]
@@ -38,14 +38,14 @@ wheels = [
 
 [[package]]
 name = "vision-calibration"
-version = "1.4.0"
+version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fb/9c/c4eb719c754d05a0a380e96d6044452c8994358dfe3305b30ec77af53456/vision_calibration-1.4.0.tar.gz", hash = "sha256:ce7cee5365154394ed7a07f21b03b1b65f745c3dd05b77f2bcb97307825332b0", size = 2217187, upload-time = "2026-12-14T11:27:49.204Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/cc/73258bf1bfd9a86d929343f52942eafef7a43a0311f31077d4ae124fe1be/vision_calibration-1.5.0.tar.gz", hash = "sha256:d5c7cba20516217f0f248f0518021117071931f189f40ef191f58fe99270e76f", size = 2233677, upload-time = "2026-12-17T01:10:59.966Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/17/9a06f6ed1c26adfc84ddb208197c98b71f6e64a0cf8bc3f08b9877976110/vision_calibration-1.4.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:c651b856259dbaf59c671d0237b37bc0861ef66e565d5cc9537468bb27576ad6", size = 18320456, upload-time = "2026-12-14T11:27:42.22Z" },
-    { url = "https://files.pythonhosted.org/packages/17/95/89f3e28a28e8e26c48fb6c7067c893735df140f79b7edb31641c9c9e2668/vision_calibration-1.4.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a28dcf85fae06811b3acf0bd37a0878e227ddffc8bc5e5277be7bd4e959b8b78", size = 18625798, upload-time = "2026-12-14T11:27:44.845Z" },
-    { url = "https://files.pythonhosted.org/packages/17/59/7e3685d559fb99c492ff7617de462be15ee298131d9ec5cde1a6f0a6586a/vision_calibration-1.4.0-cp310-abi3-win_amd64.whl", hash = "sha256:1495e31821fb126e95c3163fb22cba50ed64c7e3be58e1707b1adef587c90681", size = 17741935, upload-time = "2026-12-14T11:27:47.142Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/d6/40bda085c1db0e4b4fd7a60ba60cbcbaf736bd11d06d7788bc6d6227b290/vision_calibration-1.5.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:b9318db651bb181868dfec7883ec10ccd8226d3d5b263d5aaf8ecdaa4290d8aa", size = 18614668, upload-time = "2026-12-17T01:10:51.348Z" },
+    { url = "https://files.pythonhosted.org/packages/29/c3/4d219d1464a496a2eb12952433bc6f13b1d71c5f57de3f10556ff35ef5fc/vision_calibration-1.5.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:06d840115735f5a3dc32afb8539b68db65faf9ae94f34e51b79243dd18dbdf46", size = 18795127, upload-time = "2026-12-17T01:10:54.236Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/59/d05b1a3ae2c9796f392a9c7258be5b2ced1911e9a937aa9c7ea19b82b0f2/vision_calibration-1.5.0-cp310-abi3-win_amd64.whl", hash = "sha256:53e0c6c36b657c344357ad53162ef910e4cc02743a176e7b5c1f5eb8518469f5", size = 17918484, upload-time = "2026-12-17T01:10:57.577Z" },
 ]
