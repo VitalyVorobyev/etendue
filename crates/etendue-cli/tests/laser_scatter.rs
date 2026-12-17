@@ -6,13 +6,15 @@
 //! truth's stripe pixels and its true cameras and target poses, a plane is fitted to the
 //! points each assumption puts the pixels at:
 //!
-//! - `cover_top`: where the pixel's ray meets the cover's top face (what calibration-rs 1.4.0
-//!   does with a laser pixel over a cover);
+//! - `cover_top`: where the pixel's ray meets the cover's top face (calibration-rs's
+//!   `laser_scatter = cover_top`, its only laser scatter before 1.5.0);
 //! - no cover: where it meets the pattern's plane, unrefracted;
 //! - `pattern`: refracted to the pattern, then back up the laser's own ray to where the light
 //!   entered the cover, a point of the laser's plane.
 //!
-//! Then `etendue calibrate` (calibration-rs 1.4.0) is run on the same observations.
+//! Then `etendue calibrate` is run on the same observations: since calibration-rs 1.5.0 it reads
+//! the line on the pattern (`laser_scatter = pattern`, with the ground truth's laser apexes), and
+//! the planes close on the truth.
 //!
 //! `ETENDUE_LASER_SCATTER_DATASET=<dataset dir> cargo test -p etendue-cli --test laser_scatter
 //! -- --ignored --nocapture` prints the same study of a dataset on disk (its `gt.json`, and
@@ -276,14 +278,14 @@ fn run(gt: &GroundTruth, obs: &Observations, cover_model: Option<CoverModel>) ->
 fn print_calibrated(title: &str, rows: &[(String, Against)]) {
     for (camera, a) in rows {
         println!(
-            "  {title:<28} {camera:<12} {:>+8.1} µm / {:.4}°",
+            "  {title:<28} {camera:<12} {:>+9.3} µm / {:.6}°",
             a.offset_um, a.tilt_deg
         );
     }
 }
 
 /// A rig of three cameras, a laser each, over the clear cover: the three assumptions with the
-/// true poses, then calibration-rs 1.4.0 on the same pixels.
+/// true poses, then `etendue calibrate` on the same pixels.
 #[test]
 fn the_wrong_scatter_surface_biases_a_rig_s_laser_planes() {
     let gt = truth(&covered("rig3_laser_ur5e", None), "rig3_laser_ur5e", "rig3");
@@ -308,24 +310,35 @@ fn the_wrong_scatter_surface_biases_a_rig_s_laser_planes() {
         assert!(bare.offset_um > floor, "{camera}: {}", bare.offset_um);
     }
 
-    // calibration-rs 1.4.0: the cover stated (the line read on its top face), and no cover.
-    assert!(laser_scatter_note(&gt, None).is_some());
+    // The apex the workflow is given is in its camera's frame, as the plane is: on it.
+    for (i, camera) in gt.cameras.iter().enumerate() {
+        let laser = gt
+            .lasers
+            .iter()
+            .find(|l| l.camera.as_deref() == Some(camera.id.as_str()))
+            .unwrap();
+        let plane = &laser.camera_planes[i];
+        let on = Vector3::from(plane.normal).dot(&Vector3::from(laser.camera_apexes[i]))
+            + plane.distance;
+        assert!(on.abs() < 1e-12, "{}: {on}", camera.id);
+    }
+
+    // `etendue calibrate`: the cover stated, the line read on the pattern; then no cover.
+    assert!(laser_scatter_note(&gt, None).is_none());
+    assert!(laser_scatter_note(&gt, Some(CoverModel::None)).is_some());
     let auto = run(&gt, &obs, None);
     print!("{}", auto.table());
     let rows = calibrated(&auto, &placed);
     print_calibrated("calibrate, cover stated", &rows);
     assert!(
-        auto.gated && !auto.pass,
-        "a line read on the wrong surface must show"
+        auto.gated && auto.pass,
+        "the line read where it scatters closes"
     );
-    for ((camera, a), (_, [top, ..])) in rows.iter().zip(&fits) {
-        // The cameras and the target are the truth's (the corners close), so the plane is the
-        // top-face fit's.
+    assert_eq!(rows.len(), 3);
+    for (camera, a) in &rows {
         assert!(
-            (a.offset_um - top.offset_um).abs() < 5.0,
-            "{camera}: {} against {}",
-            a.offset_um,
-            top.offset_um
+            a.offset_um.abs() < 1.0 && a.tilt_deg < 1e-4,
+            "{camera}: {a:?}"
         );
     }
     let none = run(&gt, &obs, Some(CoverModel::None));
@@ -369,7 +382,19 @@ fn the_wrong_scatter_surface_biases_a_head_s_laser_plane() {
         ("calibrate, no cover", Some(CoverModel::None)),
     ] {
         let report = run(&gt, &obs, model);
-        print_calibrated(title, &calibrated(&report, &placed));
+        print!("{}", report.table());
+        let rows = calibrated(&report, &placed);
+        print_calibrated(title, &rows);
+        if model.is_none() {
+            assert!(
+                report.gated && report.pass,
+                "the head closes over the cover"
+            );
+            let [(_, a)] = rows.as_slice() else {
+                panic!("one plane expected");
+            };
+            assert!(a.offset_um.abs() < 1.0 && a.tilt_deg < 1e-4, "{a:?}");
+        }
     }
 }
 

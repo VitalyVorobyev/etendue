@@ -20,7 +20,7 @@ use super::truth::{Truth, distortion_of, tilt_of};
 /// `vision-calibration-*` crates (`cargo xtask check-layering` checks they agree). A real run
 /// records it (`real.calibration_rs` in its report, `crate::real::RealSummary`): its detection
 /// cache is keyed by it.
-pub const CALIBRATION_RS: &str = "1.4.0";
+pub const CALIBRATION_RS: &str = "1.5.0";
 
 /// The detector settings of a manifest (`detector`, calibration-rs's `DetectorSpec`) with
 /// `patch` merged in, every key read by calibration-rs ([`strict`]).
@@ -495,8 +495,8 @@ mod tests {
     use super::*;
     use etendue_scene::Problem;
 
-    /// calibration-rs 1.1.0's opt-in config keys (and 1.2.0's cover on the laserline device),
-    /// which etendue does not set yet, pass [`strict`]
+    /// calibration-rs's opt-in config keys (1.1.0's; the cover on the laserline device, 1.2.0,
+    /// and on the single-camera hand-eye, 1.5.0; 1.5.0's laser apexes) pass [`strict`]
     /// in the workflows that read them and are refused in the others. The joint laser workflow
     /// reads its warm start's rig hand-eye config under `handeye`.
     #[test]
@@ -511,17 +511,34 @@ mod tests {
         }}});
         let hold = json!({"intrinsics_init": {"hold_fixed_k1_k2": true}});
         let typo = json!({"target": {"cover": {"thickness_mm": 1.5}}});
+        let apex = json!({"laser_apex": [0.03, -0.01, 0.002]});
+        let apexes = json!({"laserline": {"laser_apexes_cam": [[0.03, -0.01, 0.002]]}});
         for problem in Problem::ALL {
             let reads = |patch: &Value| check_config(problem, patch).is_ok();
             let joint = problem == P::RigHandeyeLaserline;
-            // 1.2.0: the laserline device takes a stated cover too.
+            // 1.2.0: the laserline device takes a stated cover too; 1.5.0: the single-camera
+            // hand-eye.
             let covered = matches!(
                 problem,
-                P::PlanarIntrinsics | P::RigExtrinsics | P::RigHandeye | P::LaserlineDevice
+                P::PlanarIntrinsics
+                    | P::RigExtrinsics
+                    | P::RigHandeye
+                    | P::LaserlineDevice
+                    | P::SingleCamHandeye
             );
             let rig = matches!(problem, P::RigExtrinsics | P::RigHandeye);
             assert_eq!(reads(&cover), covered, "target.cover on {problem:?}");
             assert_eq!(reads(&robust), rig, "rig.pose_averaging on {problem:?}");
+            assert_eq!(
+                reads(&apex),
+                problem == P::LaserlineDevice,
+                "laser_apex on {problem:?}"
+            );
+            assert_eq!(
+                reads(&apexes),
+                joint,
+                "laserline.laser_apexes_cam on {problem:?}"
+            );
             assert_eq!(
                 reads(&hold),
                 !joint,

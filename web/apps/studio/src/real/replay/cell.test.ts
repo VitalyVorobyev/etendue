@@ -139,7 +139,8 @@ describe("the panel's checks", () => {
     expect(defaultCoverModel(false)).toBe("none");
     expect(coverModelRefusal("none", true, "single_cam_handeye")).toBeNull();
     expect(coverModelRefusal("stated", false, "rig_handeye")).toContain("needs a cover");
-    expect(coverModelRefusal("estimate", true, "single_cam_handeye")).toContain("models no cover");
+    expect(coverModelRefusal("estimate", true, "single_cam_handeye")).toContain("stated thickness only");
+    expect(coverModelRefusal("stated", true, "single_cam_handeye")).toBeNull();
     expect(coverModelRefusal("estimate", true, "rig_handeye")).toBeNull();
     // A surface file not read here: the native side decides.
     expect(coverModelRefusal("stated", null, "single_cam_handeye")).toBeNull();

@@ -1,6 +1,6 @@
-//! `etendue calibrate` on a covered target: the dataset's cover is stated to every workflow that
-//! models one (`--cover-model`, automatic by default), and a laser line is read on the cover's
-//! top face, where the ground truth puts it. Exact observations then recover the truth; without
+//! `etendue calibrate` on a covered target: the dataset's cover is stated to every workflow
+//! (`--cover-model`, automatic by default), and a laser line is read on the cover's top face,
+//! where the ground truth of an anti-glare cover puts it. Exact observations then recover the truth; without
 //! the cover in the calibration they do not.
 
 use std::path::{Path, PathBuf};
@@ -93,14 +93,11 @@ fn row(report: &Report, label: &str) -> f64 {
 }
 
 /// A triangulation head (one camera, its laser) over a covered target: the laserline device
-/// takes the stated cover and recovers the camera and the plane.
-///
-/// Its hand-eye does not close: calibration-rs's single-camera hand-eye workflow models no
-/// cover, so the head's hand-eye stage sees the pattern displaced by the glass (0.7 mm here).
-/// This pins that limit; when calibration-rs gives that workflow a cover, the report passes
-/// and this test says so.
+/// takes the stated cover and recovers the camera and the plane, and the single-camera hand-eye
+/// stage on the same views takes it too (calibration-rs 1.5.0), so the hand-eye closes as well.
+/// Calibrated as a bare target, the plane is off.
 #[test]
-fn a_head_recovers_its_plane_over_a_cover_but_not_its_hand_eye() {
+fn a_head_recovers_its_plane_and_hand_eye_over_a_cover() {
     let mut scene = covered("laser_ur5e");
     scene.cameras.retain(|c| c.id == "cam_left");
     let cam = scene.cameras[0].clone();
@@ -109,18 +106,35 @@ fn a_head_recovers_its_plane_over_a_cover_but_not_its_hand_eye() {
     laser.parent = FrameRef::from(cam.id.as_str());
     laser.camera = Some(cam.id.clone());
     let gt = truth(&scene, "laser_ur5e", "head");
-    let report = run(&gt, None).unwrap();
-    print!("{}", report.table());
-    assert_eq!(report.workflow, Workflow::LaserlineDevice);
-    assert!(row(&report, "mean reprojection px") < 1e-5);
-    assert!(row(&report, "cam_left laser normal deg") < 1e-4);
-    assert!(row(&report, "cam_left laser distance mm") < 1e-4);
-    assert!(report.gated && !report.pass);
-    assert!(row(&report, "hand-eye translation mm") > 0.05);
+    for model in [None, Some(CoverModel::Estimate)] {
+        // `estimate`: one camera holds the stated thickness.
+        let report = run(&gt, model).unwrap();
+        print!("{}", report.table());
+        assert_eq!(report.workflow, Workflow::LaserlineDevice);
+        assert!(row(&report, "mean reprojection px") < 1e-5);
+        assert!(row(&report, "cam_left laser normal deg") < 1e-4);
+        assert!(row(&report, "cam_left laser distance mm") < 1e-4);
+        assert!(row(&report, "hand-eye translation mm") < 1e-3);
+        assert!(report.gated && report.pass, "{model:?}");
+    }
 
-    // Calibrated as a bare target, the plane is off too.
     let bare = run(&gt, Some(CoverModel::None)).unwrap();
     assert!(row(&bare, "cam_left laser distance mm") > 0.05);
+}
+
+/// One camera on the robot over a covered target: the single-camera hand-eye workflow takes the
+/// stated cover (calibration-rs 1.5.0) and recovers the truth; without it, it does not.
+#[test]
+fn a_single_camera_recovers_its_hand_eye_over_a_cover() {
+    let mut scene = covered("eye_in_hand_ur5e");
+    scene.cameras.truncate(1);
+    let gt = truth(&scene, "eye_in_hand_ur5e", "single");
+    let report = run(&gt, None).unwrap();
+    print!("{}", report.table());
+    assert_eq!(report.workflow, Workflow::SingleCamHandeye);
+    assert!(report.gated && report.pass);
+    let bare = run(&gt, Some(CoverModel::None)).unwrap();
+    assert!(bare.gated && !bare.pass, "a cover left out must show");
 }
 
 /// A rig without a laser: the cover is stated to the rig hand-eye workflow, or its thickness

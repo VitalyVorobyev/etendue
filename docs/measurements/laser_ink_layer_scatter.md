@@ -10,7 +10,8 @@ anti-glare one (`cover_top`).
 This record measures the new model against Snell's law derived apart from it, the cost of each
 wrong assumption on synthetic data, and the same cost at a real rig's poses against the real
 study's aggregates. Characterisation: no gate of its own. G5.3's limits are reported where
-`etendue calibrate` runs, and fail there, as they must.
+`etendue calibrate` runs: they failed there on calibration-rs 1.4.0, as they must, and pass on
+1.5.0, which reads the line on the pattern (the dated section below).
 
 ## When and where
 
@@ -131,6 +132,46 @@ calibration-rs 1.4.0 has one laser scatter, `cover_top`, so `--cover-model auto`
 The triangulation row (G5.3c) compares with the stripe's own point where the camera sees it
 directly. For a line under a cover its truth is now the same pixel triangulated with the true
 camera, plane and pose: a head does not model the glass, and the row is about the calibration.
+
+### 2026-12-17: through `etendue calibrate` on calibration-rs 1.5.0
+
+calibration-rs 1.5.0 reads a laser line on the pattern under a cover (`laser_scatter = pattern`),
+given each laser's apex in its camera's frame. `etendue calibrate` now passes the dataset's
+scatter and, for `pattern`, the ground truth's `camera_apexes` (the laser's origin in each
+camera's projection frame, the frame of its `camera_planes`; each apex lies on its plane within
+1e-12 m). The single-camera hand-eye stage of a head takes the stated cover too. The 1.4.0 table
+above stays as measured.
+
+- Measured 2026-12-17 on an Apple M4 Pro, rustc 1.95.0, calibration-rs 1.5.0.
+- etendue branch `deps/calibration-rs-1.5.0` (the bump at `6c562d7`, then the wiring), on `main`
+  at `9410983`. `cargo test -p etendue-cli --test laser_scatter -- --nocapture` (CI).
+
+| Cell | `--cover-model` | Plane offset at the stripes | Tilt | G5.3 |
+|---|---|---|---|---|
+| `rig3_laser_ur5e` | auto (cover stated, `pattern`) | −0.001 to −0.002 µm | under 5e-6° | **PASS**: laser normal ≤ 4.1e-6° (limit 0.01°), distance ≤ 3.8e-5 mm (limit 0.05 mm); triangulated max ≤ 8.0e-5 mm (G5.3c, limit 0.05 mm); hand-eye 2.4e-7°, 2.5e-7 mm |
+| | `none` | −149 to −160 µm | 0.018–0.020° | FAIL (as on 1.4.0: the cover left out) |
+| the head | auto | −0.015 µm | 1e-6° | **PASS**: laser normal 1.5e-6°, distance 2.0e-7 mm, hand-eye 1.4e-6° and 1.4e-6 mm, triangulated max 6.8e-7 mm |
+| | `none` | +30.6 µm | 0.002° | FAIL (cx, hand-eye translation 0.27 mm, triangulated 0.60 mm) |
+
+On 1.4.0 the rig failed G5.3 by the top-face bias (normal 0.011°, distance 0.19 mm, points
+1.0 mm rms off) and the head's hand-eye did not close at all (no cover in its hand-eye stage).
+The note `etendue calibrate` printed on such a dataset is now printed under `--cover-model none`
+only.
+
+**The private six-camera cell** (`station_rig6_real_poses_ink_layer`: 1.55 mm cover of index
+1.52, a laser per camera, the real run's 20 poses; aggregates of six cameras), the same dataset
+calibrated by the 1.4.0 and the 1.5.0 build:
+
+| Observations | calibration-rs | Laser normal error | Laser distance error | Points triangulated, max |
+|---|---|---|---|---|
+| the truth's own pixels (exact) | 1.4.0 (`cover_top`) | 0.084–0.085° | 0.446–0.449 mm | 1.11–1.12 mm (G5.3 FAIL) |
+| | 1.5.0 (`pattern`) | ≤ 9.1e-7° | ≤ 2.6e-6 mm | ≤ 4.6e-6 mm (G5.3 PASS) |
+| `etendue detect`'s, on the Blender render | 1.4.0 | 0.025–0.098° | 0.370–0.395 mm | 1.09–1.13 mm |
+| | 1.5.0 | 0.018–0.065° | 0.056–0.085 mm | 0.046–0.091 mm |
+
+On the detected pixels the rest is the detection's: the target's mean reprojection error is
+0.26 px and the hand-eye 0.029° and 0.29 mm off on both builds, which a plane inherits. No gate
+applies to detected observations.
 
 ## The render
 

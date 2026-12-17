@@ -36,10 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refracted rays leave the glass (`gt.json` version 6: `target.laser_scatter`, each laser's
   `camera_apexes`), `etendue render` draws the line with the brightness of the ink or paper
   under it, with an anti-glare top's own lobe beside it, and the studio's stripe overlay follows.
-  `etendue calibrate` still tells calibration-rs 1.4.0 `cover_top`, its only laser scatter, and
-  says what that costs: the laser planes come out short of the light
-  (`docs/measurements/laser_under_cover.md`). **A scene with a clear cover and a laser changes:**
-  state `"laser_scatter": "cover_top"` to keep the earlier model.
+  `etendue calibrate` reads the line where the dataset has it (calibration-rs 1.5.0, below).
+  **A scene with a clear cover and a laser changes:** state `"laser_scatter": "cover_top"` to
+  keep the earlier model.
 - **A glare check: where each camera sees the light mirrored in the target's cover.** The pupil
   mirrored in the cover's plane maps the pattern a camera sees onto the light's plane; its
   footprint there, against the emitting area, gives three tiers per camera and capture: a dark
@@ -129,6 +128,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **calibration-rs 1.5.0.** `etendue calibrate` tells each laser workflow where the dataset's
+  laser line scatters on a covered target (`laser_scatter`: `cover_top` or `pattern`) and, for a
+  line on the pattern under a clear cover, each laser's apex in its camera's frame from the ground
+  truth (the laserline device's `laser_apex`, the joint rig laser workflow's
+  `laserline.laser_apexes_cam`, a rig laserline device's `laser_apexes_cam`). A `pattern` dataset's
+  laser planes now close on the truth: G5.3 passes on the example rig and head, where 1.4.0's
+  top-face reading left them about 0.1 mm short of the light
+  (`docs/measurements/laser_ink_layer_scatter.md`). The note on such a dataset is now printed only
+  under `--cover-model none`. The single-camera hand-eye workflow takes the dataset's cover
+  (stated; `estimate` holds it), and so does a triangulation head's hand-eye stage, so a head's
+  hand-eye over a cover closes too; `etendue real replay` of a single-camera hand-eye run (and
+  the studio's replay) takes the stated cover. A real run's laser workflow is calibrated from its manifest as before:
+  its `target_cover.laser_scatter` and apexes are the manifest's to state. Detections and the
+  examples' uncovered reports do not move (`docs/measurements/calibration_rs_1_5_0.md`).
 - **calibration-rs 1.4.0**, whose default corner localizer for a chessboard and a PuzzleBoard is
   the saddle point: a real run of such a target detects differently, and a run kept with 1.3.0
   must be calibrated again. `etendue detect --corners chess` stays ChESS's centre of mass.

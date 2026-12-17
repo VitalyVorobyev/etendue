@@ -10,11 +10,12 @@
 use anyhow::Result;
 use etendue_synth::observe::Observations;
 use nalgebra::Isometry3;
+use serde_json::json;
 use vision_calibration_core::{CameraParams, Pt2};
 use vision_calibration_pipeline::common::RigLaserlineView;
 use vision_calibration_pipeline::rig_laserline_device::{
-    RigLaserlineDataset, RigLaserlineDeviceInput, RigLaserlineDeviceProblem,
-    RigUpstreamCalibration, run_calibration,
+    RigLaserlineDataset, RigLaserlineDeviceConfig, RigLaserlineDeviceInput,
+    RigLaserlineDeviceProblem, RigUpstreamCalibration, run_calibration,
 };
 use vision_calibration_pipeline::session::CalibrationSession;
 
@@ -22,9 +23,9 @@ use super::compare::{plane_rows, reprojection_row};
 use super::observations::{correspondences, laser_pixels, used_views};
 use super::report::{Estimate, Plane, Report, Workflow};
 use super::truth::Truth;
-use super::upstream::{camera_of, exported, plane_of, predicted, residuals, sizes};
+use super::upstream::{camera_of, config, exported, plane_of, predicted, residuals, sizes};
 use super::workflows::{Solved, finish};
-use super::{CoverModel, workflow_cover};
+use super::{CoverModel, pattern_apexes, workflow_cover};
 
 /// Calibrate each camera's laser plane on the truth's rig: the views where a camera sees the
 /// target, their laser pixels, and the truth's cameras, `cam_se3_rig` and target poses frozen (in
@@ -77,13 +78,15 @@ pub(crate) fn rig_laser_device(
         cam_se3_ref.clone(),
         ref_se3_target,
     );
-    // The cover as a laserline device takes it: the dataset's, stated, the line on its top face
-    // (calibration-rs 1.4.0's one laser scatter).
+    // The cover as a laserline device takes it: the dataset's, stated, the line where the
+    // dataset has it; with the lasers' apexes for a line on the pattern under it.
     let stage_cover = workflow_cover(
         etendue_scene::Problem::LaserlineDevice,
         gt.target.cover.as_ref(),
+        gt.target.laser_scatter,
         cover_model,
     )?;
+    let apexes = pattern_apexes(stage_cover.as_ref(), truth, &all)?;
     if let (Some(spec), Some(cover)) = (stage_cover, gt.target.cover) {
         upstream = upstream
             .with_target_cover(Some(cover))
@@ -94,6 +97,9 @@ pub(crate) fn rig_laser_device(
         RigLaserlineDataset::new(views, n)?,
         upstream,
     ))?;
+    session.set_config(config::<RigLaserlineDeviceConfig>(
+        &apexes.map_or_else(|| json!({}), |a| json!({ "laser_apexes_cam": a })),
+    )?)?;
     run_calibration(&mut session)?;
     let export = session.export()?;
     let (json, quality) = exported(&export, &sizes(truth, &all))?;

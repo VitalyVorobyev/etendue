@@ -282,9 +282,10 @@ pub fn replay(
     let manifest_cover = match (model, cell_cover) {
         (CoverModel::None, _) => None,
         (_, None) => bail!("`--cover-model {model:?}` needs a cover in the cell's surface"),
-        (_, Some(_)) if workflow == ProblemKind::SingleCamHandeye => bail!(
-            "calibration-rs's single-camera hand-eye workflow models no cover: replay this \
-             run with `--cover-model none`"
+        (CoverModel::Estimate, Some(_)) if workflow == ProblemKind::SingleCamHandeye => bail!(
+            "calibration-rs's single-camera hand-eye workflow takes a cover of stated thickness \
+             only (one camera does not determine it): replay this run with `--cover-model \
+             stated` or `none`"
         ),
         (CoverModel::Stated, Some(c)) => {
             Some(TargetCoverSpec::stated(c.thickness_m).with_refractive_index(c.refractive_index))

@@ -30,10 +30,10 @@
 //! part of the model.
 //!
 //! [`refract_to_pattern`] and [`laser_entry_point`] are calibration-rs's
-//! `cover_refract_to_pattern` and `cover_laser_entry_point`, which its release after 1.4.0
-//! adds with the `pattern` laser scatter; they are stated here until etendue takes that
-//! release. Only `+ − × ÷` and `sqrt` are used, so the values are the same bits natively and
-//! in wasm.
+//! `cover_refract_to_pattern` and `cover_laser_entry_point` (1.5.0, with the `pattern` laser
+//! scatter) in etendue's frames; `etendue calibrate`'s `pattern` closed loop (G5.3) checks
+//! that the two agree. Only `+ − × ÷` and `sqrt` are used, so the values are the same bits
+//! natively and in wasm.
 
 use nalgebra::{Point3, Vector3};
 use vision_calibration_core::TargetCover;

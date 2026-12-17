@@ -176,18 +176,19 @@ test("a replay shows its progress, can be cancelled, and a failed calibration is
   ]);
 });
 
-test("the cover models a single-camera hand-eye refuses are refused before a replay", async ({ page }) => {
+test("a single-camera hand-eye replays under a stated cover, never an estimated one", async ({ page }) => {
   await openReal(page);
   await replayView(page, "demo_cam");
   const panel = page.getByTestId("replay-panel");
   await expect(panel.getByRole("button", { name: "Replay", exact: true })).toBeEnabled();
-  // A cover on the surface: the CLI's default model, stated, is refused for one camera.
+  // A cover on the surface: the CLI's default model, stated, applies to one camera too
+  // (calibration-rs 1.5.0); an estimated thickness is refused.
   await panel.getByRole("switch", { name: /^Cover/ }).click();
-  await expect(panel.getByRole("alert")).toContainText("single-camera hand-eye workflow models no cover");
-  await expect(panel.getByRole("button", { name: "Replay", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Replay", exact: true })).toBeEnabled();
   await panel.getByRole("combobox", { name: "Cover model" }).click();
   await expect(page.getByRole("option", { name: /^estimate/ })).toBeDisabled();
-  await page.getByRole("option", { name: /^none/ }).click();
+  await page.getByRole("option", { name: /^stated/ }).click();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Replay", exact: true })).toBeEnabled();
   await panel.getByRole("button", { name: "Replay", exact: true }).click();
@@ -196,6 +197,6 @@ test("the cover models a single-camera hand-eye refuses are refused before a rep
     () =>
       (window as unknown as { __replays: { coverModel: string; cell: { surface: { cover?: unknown } } }[] }).__replays,
   );
-  expect(asked[0]!.coverModel).toBe("none");
+  expect(asked[0]!.coverModel).toBe("stated");
   expect(asked[0]!.cell.surface.cover).toBeDefined();
 });

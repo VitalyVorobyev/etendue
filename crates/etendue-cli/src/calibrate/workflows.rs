@@ -226,9 +226,9 @@ pub(crate) fn single(
 
 /// One camera carrying its laser: the laserline device workflow (`device`) for intrinsics, tilt
 /// and plane, then the single-camera hand-eye workflow on the same views for the hand-eye, with
-/// the device's camera held. The plane is in that camera's frame; a camera re-estimated for the
-/// hand-eye would settle on another frame, and the plane and the hand-eye would not compose
-/// (`docs/measurements/head_triangulation.md`).
+/// the device's camera and cover held. The plane is in that camera's frame; a camera
+/// re-estimated for the hand-eye would settle on another frame, and the plane and the hand-eye
+/// would not compose (`docs/measurements/head_triangulation.md`).
 pub(crate) fn head(
     truth: &Truth,
     obs: &Observations,
@@ -283,8 +283,14 @@ pub(crate) fn head(
         held["model"] = json!({"sensor": "scheimpflug"});
         held["fix"]["sensor"] = json!(["tilt_x", "tilt_y"]);
     }
+    let mut patch =
+        json!({"handeye_init": {"handeye_mode": handeye_mode(eye_in_hand)}, "camera": held});
+    // The device's cover (stated: one camera does not determine its thickness).
+    if let Some(target) = device_run.patch.get("target") {
+        patch["target"] = target.clone();
+    }
     let handeye_run = StageRun {
-        patch: json!({"handeye_init": {"handeye_mode": handeye_mode(eye_in_hand)}, "camera": held}),
+        patch,
         seeds: SeedValues {
             intrinsics: Some(vec![camera.intrinsics]),
             distortion: Some(vec![Some(camera.distortion)]),

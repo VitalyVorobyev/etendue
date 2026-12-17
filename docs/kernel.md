@@ -234,9 +234,9 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
   `z = 0`, cover to `z = t`). `refract_to_pattern(cover, entry, direction)` is closed form
   (`P = E + t·u∥/√(n² − |u∥|²) − t·ẑ`); `laser_entry_point(cover, apex, pattern)` is
   calibration-rs's exit point with the apex for the camera. `+ − × ÷` and `sqrt` only. They are
-  calibration-rs's `cover_refract_to_pattern` and `cover_laser_entry_point` of its release after
-  1.4.0, stated here until etendue takes it (used by `etendue-synth::laser_cover` and the laser
-  compositor).
+  calibration-rs's `cover_refract_to_pattern` and `cover_laser_entry_point` (1.5.0), in etendue's
+  frames (used by `etendue-synth::laser_cover` and the laser compositor); `etendue calibrate`'s
+  `pattern` closed loop (G5.3) checks the two agree.
 
 ## Tests that guard the models
 

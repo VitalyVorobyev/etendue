@@ -173,8 +173,8 @@ enum Command {
         #[arg(long)]
         laser_features: Option<PathBuf>,
         /// The cover the calibration models over the target: `auto` (the dataset's cover,
-        /// `stated`, in every workflow that has one), `stated`, `estimate` its thickness (the
-        /// laserline device holds the stated one), or `none`.
+        /// `stated`, in every workflow; a laser line read where the cover scatters it),
+        /// `stated`, `estimate` its thickness (one camera holds the stated one), or `none`.
         #[arg(long, value_enum, default_value_t = CoverModelArg::Auto)]
         cover_model: CoverModelArg,
         /// Write the report (JSON) here.
