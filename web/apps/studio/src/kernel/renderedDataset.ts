@@ -73,6 +73,8 @@ export interface CameraRms {
 /** A dataset folder, read (`DatasetIndex`). */
 export interface DatasetIndex {
   output: string;
+  /** When its ground truth was written, ms since the epoch. */
+  writtenMs?: number | null;
   cameras: string[];
   target: string;
   points: number;

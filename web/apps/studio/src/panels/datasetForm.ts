@@ -17,6 +17,11 @@ export interface DatasetForm {
   cpu: boolean;
   /** A ring grid's centres from calibration-rs's photometric fit, not from the ellipses. */
   ringgridPhotometric: boolean;
+  /**
+   * What the images are: a photometric document by name, or `null` for a picture (no photometry);
+   * absent, the cell's document (its own, else the project's for its cameras), else a picture.
+   */
+  photometric?: string | null;
 }
 
 const FRESH: DatasetForm = {

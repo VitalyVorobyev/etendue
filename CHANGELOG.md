@@ -148,6 +148,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A cell's own photometric document.** `<cell>/photometric.json`, when present, is the document
+  the studio renders the cell with (Render this pose, Generate), over the project's
+  `photometric*.json`, which remain the fallback by the cell's cameras: two documents for the
+  same cameras (405 nm and 525 nm) are told apart per cell. `etendue project check` checks it
+  against the cell's cameras. The studio says which document is in use and why. ADR 0009 §6.
+- **The studio's Generate renders photometrically.** With the cell's photometric document, as
+  Render this pose does, the scene's ambient light as the world; a picture (a white world of
+  radiance 1, sRGB or a sensor model) is a choice in the panel's **Images**. Generate no longer
+  replaces a dataset silently: it says what the output folder holds (views, captures, when
+  written) and runs on **Replace**.
+
 - **calibration-rs 1.5.0.** `etendue calibrate` tells each laser workflow where the dataset's
   laser line scatters on a covered target (`laser_scatter`: `cover_top` or `pattern`) and, for a
   line on the pattern under a clear cover, each laser's apex in its camera's frame from the ground
@@ -178,6 +189,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     removes the redundant secondary add toolbar.
 
 ### Fixed
+
+- **The studio's renders find a scene's part meshes.** Writing a scene elsewhere (a dataset,
+  Render this pose, Save, the motion export) rebased its robot manifests but not
+  `parts[].mesh`, so a cell with relative part meshes failed to render. Both are rebased now.
 
 - **The calibration station record detects ring centres as the real runs do**
   (`docs/measurements/station_design.md`). Its renders were detected with `etendue detect`'s

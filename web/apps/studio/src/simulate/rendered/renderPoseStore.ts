@@ -8,7 +8,7 @@ import { createStore, useStore } from "../../state/externalStore";
 import { NO_OVERRIDES, type Overrides, type Quality } from "./preview";
 
 export interface PoseSettings {
-  /** The document chosen by name, or the one that fits the cameras. */
+  /** The document chosen by name, or null for the cell's own, else the project's for its cameras. */
   chosen: string | null;
   overrides: Overrides;
   quality: Quality;

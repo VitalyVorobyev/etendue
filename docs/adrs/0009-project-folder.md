@@ -117,6 +117,20 @@ rule and adds the project's own robots in front of it.
 - **The virtual examples module is replaced** by reading the reference project's
   manifest.
 
+### 6. A cell's photometric document (amendment, 2026-12-18)
+
+A project's photometric documents (`photometric*.json` in the project folder) are matched to a
+cell by the cameras they name. Two documents for the same cameras (one rig under 405 nm and
+525 nm light) cannot be told apart that way. So:
+
+- **`<cell>/photometric.json` is the cell's own document.** When present, the studio renders the
+  cell with it (**Render this pose…**, **Generate**), over the project's documents.
+- **The project's documents remain the fallback,** matched by the cell's cameras.
+- **`etendue project check` checks a cell's own document** against the cell's cameras (their
+  optics and blur), as a render of all of them would.
+- **The studio shows which document is in use and why** (the cell's own, the project's for these
+  cameras, or one chosen by name).
+
 ## Consequences
 
 - **Everything a user makes is a file in one folder.** That folder can be a git

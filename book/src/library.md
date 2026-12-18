@@ -20,6 +20,8 @@ is read-only: open or create a project of your own to save into.
 ├── robots/<id>/robot.json …       robots that come with the project (optional, listed in the manifest)
 ├── <cell>/scene.json              a cell: its scene …
 ├── <cell>/scenario.json           … and usually its scenario
+├── <cell>/photometric.json        … and optionally its own photometric document
+├── photometric*.json              photometric documents of the project's cameras (optional)
 ├── datasets/<cell>/               datasets the studio generates for a cell
 └── runs/<name>/                   calibration runs
 ```
@@ -55,6 +57,22 @@ _project_…** adds the open scene as a new cell. Inside **Library**, the **Head
 
 Paths are relative to the project folder and use `/`. The schema is
 [`project.schema.json`](https://github.com/VitalyVorobyev/etendue/tree/main/schemas/project.schema.json).
+
+## Photometric documents
+
+A photometric document (`etendue render --photometric`, see [Rendering](rendering.md)) gives a
+render its sensor, exposure and blur; [`etendue station import`](cli.md#station-import) writes
+one. The studio's **Render this pose…** and **Generate** render a cell with:
+
+1. the cell's own, `photometric.json` in the cell's folder, if it has one;
+2. else one of the project's `photometric*.json` (in the project folder): the one naming exactly
+   the cell's cameras (in its `blur` and `optics`), else one naming them all, else one naming
+   none.
+
+A cell's own document tells apart cells whose cameras are the same but whose light is not (a
+405 nm and a 525 nm cell of one rig). A sensor named by a file is found relative to the
+document. `etendue project check` reads a cell's own document and checks it against the cell's
+cameras, as a render of all of them would.
 
 ## Datasets and runs
 
@@ -134,7 +152,8 @@ project ok: etendue examples: 7 cell(s), library 3 cameras, 3 lasers, 3 lenses, 
 
 The check covers:
 - the manifest;
-- every cell: the scene with its robots and optics, and the scenario compiled in full;
+- every cell: the scene with its robots and optics, the scenario compiled in full, and its own
+  photometric document, if it has one, against its cameras;
 - every library item: its version, its id against its file name, its kind against its folder,
   and a camera design's model against its optics;
 - the defaults: they name existing items;

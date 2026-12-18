@@ -1,94 +1,20 @@
 /**
  * "Render this pose": one capture at the playhead's joint positions, rendered photometrically
- * with the cell's photometric document and the studio's overrides, into a scratch dataset kept
- * apart from the designed ones (`<project>/datasets/_preview/<cell>`). Here: the documents a
- * project offers, the one-capture program, the request, and whether the playhead is at the
- * rendered pose. The photometry is the pipeline's (`etendue_cli::render`); this only names it.
+ * with the cell's photometric document (`./documents`) and the studio's overrides, into a scratch
+ * dataset kept apart from the designed ones (`<project>/datasets/_preview/<cell>`). Here: the
+ * one-capture program, the request, and whether the playhead is at the rendered pose. The
+ * photometry is the pipeline's (`etendue_cli::render`); this only names it.
  */
 
 import type { ScenarioSpec, SceneSpec } from "@etendue/wasm";
 
-import type { FileSource } from "../../io/source";
 import type { DatasetRequest, PhotometricRequest } from "../../kernel/native";
+import type { PhotometricDoc } from "./documents";
 
 /** The preview capture's id. */
 export const PREVIEW_CAPTURE = "preview";
 /** The scratch datasets' folder under a project's `datasets/`. */
 export const PREVIEW_FOLDER = "_preview";
-
-/** What the studio shows of a photometric document, as it reads (the values are the document's). */
-export interface PhotometricDoc {
-  /** The file name, in the project's folder, and its absolute path. */
-  name: string;
-  path: string;
-  /** A fixed exposure, seconds; null for an automatic one. */
-  exposureS: number | null;
-  /** The conversion gain, DN per electron (null: the full well reaches the top code). */
-  gainDnPerElectron: number | null;
-  bits: number | null;
-  /** The laser frame's own exposure and gain, if the document gives one. */
-  laserFrame: { exposureS: number; gain: number } | null;
-  /** The cameras the document names (its blur and optics). */
-  cameras: string[];
-}
-
-interface RawDoc {
-  exposure?: { type?: string; exposure_s?: number };
-  gain_dn_per_electron?: number;
-  bits?: number;
-  laser_frame?: { exposure_s?: number; gain?: number };
-  blur?: Record<string, unknown>;
-  optics?: Record<string, unknown>;
-}
-
-/** `text` as a photometric document's studio view, or null when it is not one. */
-export function photometricDoc(name: string, path: string, text: string): PhotometricDoc | null {
-  let raw: RawDoc;
-  try {
-    raw = JSON.parse(text) as RawDoc;
-  } catch {
-    return null;
-  }
-  if (typeof raw !== "object" || raw === null || typeof raw.exposure !== "object") return null;
-  const lf = raw.laser_frame;
-  return {
-    name,
-    path,
-    exposureS:
-      raw.exposure.type === "fixed" && typeof raw.exposure.exposure_s === "number" ? raw.exposure.exposure_s : null,
-    gainDnPerElectron: typeof raw.gain_dn_per_electron === "number" ? raw.gain_dn_per_electron : null,
-    bits: typeof raw.bits === "number" ? raw.bits : null,
-    laserFrame: lf && typeof lf.exposure_s === "number" ? { exposureS: lf.exposure_s, gain: lf.gain ?? 1 } : null,
-    cameras: [...new Set([...Object.keys(raw.blur ?? {}), ...Object.keys(raw.optics ?? {})])].sort(),
-  };
-}
-
-/** The photometric documents (`photometric*.json`) in `folder` of `source`, by name. */
-export async function photometricDocs(source: FileSource, folder: string): Promise<PhotometricDoc[]> {
-  const names = ((await source.list?.(folder)) ?? []).filter((n) => /^photometric.*\.json$/.test(n)).sort();
-  const docs = await Promise.all(
-    names.map(async (name) => {
-      const path = folder === "" ? name : `${folder.replace(/\/+$/, "")}/${name}`;
-      const text = await source.readText(path).catch(() => null);
-      return text === null ? null : photometricDoc(name, source.absolute?.(path) ?? path, text);
-    }),
-  );
-  return docs.filter((d): d is PhotometricDoc => d !== null);
-}
-
-/**
- * The document for a cell of `cameras`: the one naming exactly these cameras, else one naming
- * them all, else one naming none (`photometric.json`, say); null when none fits.
- */
-export function documentFor(docs: readonly PhotometricDoc[], cameras: readonly string[]): PhotometricDoc | null {
-  const all = (d: PhotometricDoc) => cameras.every((c) => d.cameras.includes(c));
-  return (
-    docs.find((d) => all(d) && d.cameras.length === cameras.length) ??
-    docs.find(all) ??
-    docs.find((d) => d.cameras.length === 0) ??
-    null
-  );
-}
 
 /** The studio's settings over a document; a null value is the document's. */
 export interface Overrides {

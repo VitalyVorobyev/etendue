@@ -1,11 +1,12 @@
 //! Writing scene documents somewhere else than where they were read.
 //!
-//! A scene names its robot manifests by paths relative to the scene file.
-//! Saved to another folder, those paths must be rewritten, or the scene no
-//! longer finds its robots. [`rebase_manifests`] does that: it resolves each
-//! manifest against the folder the scene came from (or the robot library) and
-//! rewrites it relative to the new folder, or as an absolute path when there
-//! is none (another Windows drive).
+//! A scene names files by paths relative to the scene file: its robots'
+//! manifests (`robots[].manifest`) and its parts' meshes (`parts[].mesh`);
+//! nothing else in a scene is a path. Saved to another folder, those paths
+//! must be rewritten, or the scene no longer finds them. [`rebase_paths`] does
+//! that: it resolves each against the folder the scene came from (a manifest
+//! also in the robot library) and rewrites it relative to the new folder, or
+//! as an absolute path when there is none (another Windows drive).
 
 use std::path::{Component, Path, PathBuf};
 
@@ -54,17 +55,40 @@ fn find_manifest(manifest: &str, from: Option<&Path>, library: Option<&Path>) ->
         .and_then(|candidate| dunce::canonicalize(candidate).ok())
 }
 
-/// Rewrite `scene.robots[].manifest` (a scene document as JSON) for a scene
-/// file saved in the directory `to`. Manifests are found relative to `from`
-/// (where the scene was read, if anywhere), then in `library`.
+/// `found` as a scene in the directory `to` names it: relative to `to`, or
+/// absolute when no relative path exists.
+fn rebased(found: &Path, to: &Path) -> String {
+    relative(found, to).unwrap_or_else(|| found.to_string_lossy().into_owned())
+}
+
+/// Rewrite the paths of a scene document (as JSON) for a scene file saved in
+/// the directory `to`:
+/// - `robots[].manifest`, found relative to `from` (where the scene was read,
+///   if anywhere), then in `library`;
+/// - `parts[].mesh`, found relative to `from`. A mesh found nowhere is left as
+///   written: ground truth goes on without it (it hides nothing), and a render
+///   names it as missing.
 ///
-/// A manifest on another Windows drive than `to` is written as an absolute
-/// path, which the scene loader joins onto the scene's folder unchanged.
+/// A file on another Windows drive than `to` is written as an absolute path,
+/// which the scene loader joins onto the scene's folder unchanged.
 ///
 /// # Errors
 ///
 /// If a manifest is found nowhere, or `to` does not exist.
-pub fn rebase_manifests(
+pub fn rebase_paths(
+    scene: &mut Value,
+    from: Option<&Path>,
+    to: &Path,
+    library: Option<&Path>,
+) -> Result<()> {
+    let to = dunce::canonicalize(to).with_context(|| format!("{}", to.display()))?;
+    rebase_manifests(scene, from, &to, library)?;
+    rebase_meshes(scene, from, &to);
+    Ok(())
+}
+
+/// `scene.robots[].manifest` for [`rebase_paths`]; `to` is canonical.
+fn rebase_manifests(
     scene: &mut Value,
     from: Option<&Path>,
     to: &Path,
@@ -73,7 +97,6 @@ pub fn rebase_manifests(
     let Some(robots) = scene.get_mut("robots").and_then(Value::as_array_mut) else {
         return Ok(());
     };
-    let to = dunce::canonicalize(to).with_context(|| format!("{}", to.display()))?;
     for robot in robots {
         let id = robot
             .get("id")
@@ -85,10 +108,28 @@ pub fn rebase_manifests(
         };
         let found = find_manifest(manifest, from, library)
             .ok_or_else(|| anyhow!("robot `{id}`: manifest {manifest} not found"))?;
-        let rebased = relative(&found, &to).unwrap_or_else(|| found.to_string_lossy().into_owned());
-        robot["manifest"] = Value::String(rebased);
+        robot["manifest"] = Value::String(rebased(&found, to));
     }
     Ok(())
+}
+
+/// `scene.parts[].mesh` for [`rebase_paths`]; `to` is canonical.
+fn rebase_meshes(scene: &mut Value, from: Option<&Path>, to: &Path) {
+    let Some(parts) = scene.get_mut("parts").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for part in parts {
+        let found = part
+            .get("mesh")
+            .and_then(Value::as_str)
+            .zip(from)
+            .map(|(mesh, from)| from.join(mesh))
+            .filter(|p| p.is_file())
+            .and_then(|p| dunce::canonicalize(p).ok());
+        if let Some(found) = found {
+            part["mesh"] = Value::String(rebased(&found, to));
+        }
+    }
 }
 
 /// Write `doc` as pretty JSON (with a final newline) to `path`.
@@ -128,7 +169,7 @@ mod tests {
         // On Windows the temporary folder may be on another drive than the checkout: the
         // manifest is then absolute.
         let out = tempfile::tempdir().unwrap();
-        rebase_manifests(&mut scene, Some(&example), out.path(), Some(&root)).unwrap();
+        rebase_paths(&mut scene, Some(&example), out.path(), Some(&root)).unwrap();
         let manifest = scene["robots"][0]["manifest"].as_str().unwrap();
         let manifest = out.path().join(manifest);
         assert!(
@@ -141,12 +182,44 @@ mod tests {
         let mut dropped: Value = serde_json::json!({
             "robots": [{"id": "ur5e", "manifest": "whatever/ur5e/robot.json"}]
         });
-        rebase_manifests(&mut dropped, None, out.path(), Some(&root)).unwrap();
+        rebase_paths(&mut dropped, None, out.path(), Some(&root)).unwrap();
         let m = dropped["robots"][0]["manifest"].as_str().unwrap();
         assert!(out.path().join(m).is_file(), "{m}");
 
         let mut missing: Value =
             serde_json::json!({"robots": [{"id": "x", "manifest": "nope/robot.json"}]});
-        assert!(rebase_manifests(&mut missing, None, out.path(), Some(&root)).is_err());
+        assert!(rebase_paths(&mut missing, None, out.path(), Some(&root)).is_err());
+    }
+
+    #[test]
+    fn part_meshes_follow_the_scene_to_its_new_folder() {
+        // A cell whose part mesh sits in the project's `meshes/`, beside the cell's folder.
+        let project = tempfile::tempdir().unwrap();
+        let cell = project.path().join("cell");
+        std::fs::create_dir_all(cell.join("local")).unwrap();
+        std::fs::create_dir_all(project.path().join("meshes")).unwrap();
+        std::fs::write(project.path().join("meshes/block.glb"), b"glTF").unwrap();
+        std::fs::write(cell.join("local/fixture.glb"), b"glTF").unwrap();
+        let mut scene = serde_json::json!({"parts": [
+            {"id": "block", "mesh": "../meshes/block.glb"},
+            {"id": "fixture", "mesh": "local/fixture.glb"},
+            {"id": "gone", "mesh": "../meshes/gone.glb"}
+        ]});
+        // Written two folders further down, as a preview dataset is (`datasets/_preview/<cell>`).
+        let out = project.path().join("datasets/_preview/cell");
+        std::fs::create_dir_all(&out).unwrap();
+        rebase_paths(&mut scene, Some(&cell), &out, None).unwrap();
+        assert_eq!(scene["parts"][0]["mesh"], "../../../meshes/block.glb");
+        assert_eq!(scene["parts"][1]["mesh"], "../../../cell/local/fixture.glb");
+        for i in 0..2 {
+            let mesh = out.join(scene["parts"][i]["mesh"].as_str().unwrap());
+            assert!(mesh.is_file(), "{}", mesh.display());
+        }
+        // A mesh found nowhere is left as written, and so is every mesh of a scene from nowhere.
+        assert_eq!(scene["parts"][2]["mesh"], "../meshes/gone.glb");
+        let mut dropped =
+            serde_json::json!({"parts": [{"id": "block", "mesh": "../meshes/block.glb"}]});
+        rebase_paths(&mut dropped, None, &out, None).unwrap();
+        assert_eq!(dropped["parts"][0]["mesh"], "../meshes/block.glb");
     }
 }

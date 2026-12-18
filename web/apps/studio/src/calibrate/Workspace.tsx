@@ -103,11 +103,16 @@ export function useCalibrateWorkspace({
   // dataset keeps its own runs.
   const projectFolder =
     project?.write && project.source.absolute ? project.source.absolute(project.root).replace(/[\\/]+$/, "") : null;
-  const cellName = project?.cells.some((c) => c.id === example) ? example.split("/").at(-1) : undefined;
+  const isCell = project?.cells.some((c) => c.id === example) ?? false;
+  const cellName = isCell ? example.split("/").at(-1) : undefined;
   const projectDatasets = projectFolder && cellName ? `${projectFolder}/datasets/${cellName}` : null;
   // "Render this pose" writes apart from the designed datasets.
   const previewOutput = projectFolder && cellName ? `${projectFolder}/datasets/${PREVIEW_FOLDER}/${cellName}` : null;
-  const photometricFolder = useMemo(() => (project ? { source: project.source, root: project.root } : null), [project]);
+  // The cell's photometric documents: its own (in its folder), and the project's.
+  const documents = useMemo(
+    () => (project ? { source: project.source, root: project.root, cell: isCell ? example : null } : null),
+    [project, isCell, example],
+  );
   // The calibration procedures the project sees (its own, the bank's, the built-ins), and where an
   // edited one can be kept.
   const procedures = useMemo(() => new Map(project ? itemsOf(project, "procedure") : []), [project]);
@@ -230,14 +235,20 @@ export function useCalibrateWorkspace({
             current={current}
             playhead={playhead}
             runner={runner}
-            project={photometricFolder}
+            project={documents}
             output={previewOutput}
           />
         )
       }
       datasetSection={
         native ? (
-          <DatasetPanel current={current} dataset={dataset} runner={runner} projectFolder={projectDatasets} />
+          <DatasetPanel
+            current={current}
+            dataset={dataset}
+            runner={runner}
+            projectFolder={projectDatasets}
+            documents={documents}
+          />
         ) : (
           <ObservationPreview form={form} onForm={setForm} lasers={lasers} observations={observations} />
         )

@@ -128,6 +128,8 @@ pub(crate) struct CameraRms {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DatasetIndex {
     pub(crate) output: PathBuf,
+    /// When the ground truth (`gt.json`) was written, ms since the Unix epoch.
+    pub(crate) written_ms: Option<f64>,
     /// Cameras, target points, captures, views and visible points of the ground truth.
     pub(crate) cameras: Vec<String>,
     pub(crate) target: String,
@@ -384,8 +386,12 @@ pub(crate) fn index(cache: &DatasetCache, dir: &Path) -> Result<DatasetIndex> {
     } else {
         calibration_rms(&calibration_path, &mut problems)
     };
+    let written_ms = parsed.stamps[0]
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs_f64() * 1e3);
     Ok(DatasetIndex {
         output: dir.to_owned(),
+        written_ms,
         images: images(dir, &cameras),
         cameras,
         target: gt.target.id.clone(),
