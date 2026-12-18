@@ -186,3 +186,72 @@ fn g14_2_a_project_of_bank_copies_passes_without_the_bank() {
         s.notes
     );
 }
+
+/// A project of one cell (the white cell example, its robot found in the repository) whose own
+/// photometric document is `document`, checked.
+fn with_cell_document(name: &str, document: serde_json::Value) -> anyhow::Result<()> {
+    let dir = root().join("target/project_check").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cell")).unwrap();
+    let example = root().join("examples/white_cell_ur5e");
+    let mut scene: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(example.join("scene.json")).unwrap())
+            .unwrap();
+    let manifest = root().join("assets/robots/ur5e/robot.json");
+    scene["robots"][0]["manifest"] = serde_json::json!(manifest);
+    std::fs::write(dir.join("cell/scene.json"), scene.to_string()).unwrap();
+    std::fs::write(
+        dir.join("etendue-project.json"),
+        serde_json::json!({"version": 1, "name": name, "cells": ["cell"]}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(dir.join("cell/photometric.json"), document.to_string()).unwrap();
+    check(&dir, None).map(|_| ())
+}
+
+/// A photometric document for the white cell's camera; `optics`: with the camera's optics.
+fn cell_document(optics: bool, blur: &[&str]) -> serde_json::Value {
+    let pitch = 5.86e-6;
+    let mut doc = serde_json::json!({
+        "sensor": {
+            "pixel_pitch_m": pitch, "resolution": [1280, 1024], "well_depth_e": 30000.0,
+            "read_noise_e": 5.0, "peak_qe": 0.6
+        },
+        "wavelength_nm": 525.0,
+        "exposure": {"type": "fixed", "exposure_s": 0.01}
+    });
+    if optics {
+        doc["optics"] = serde_json::json!({"cam": {
+            "sensor": {"pixel_pitch_m": pitch},
+            "lens": {"focal_length_m": 2318.8 * pitch, "f_number": 4.0},
+            "focus_distance_m": 0.5
+        }});
+    }
+    for id in blur {
+        doc["blur"][*id] = serde_json::json!({});
+    }
+    doc
+}
+
+#[test]
+fn a_cells_own_photometric_document_is_checked_against_its_cameras() {
+    with_cell_document("cell_document", cell_document(true, &["cam"])).unwrap();
+
+    let err = format!(
+        "{:#}",
+        with_cell_document("cell_document_no_optics", cell_document(false, &[])).unwrap_err()
+    );
+    assert!(
+        err.contains("cell/photometric.json: camera `cam` has no optics"),
+        "{err}"
+    );
+
+    let err = format!(
+        "{:#}",
+        with_cell_document("cell_document_blur", cell_document(true, &["nope"])).unwrap_err()
+    );
+    assert!(
+        err.contains("cell/photometric.json: the photometric document blurs camera `nope`"),
+        "{err}"
+    );
+}

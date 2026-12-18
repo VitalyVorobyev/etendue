@@ -911,8 +911,9 @@ $ etendue scenario plan examples/closed_loop_ur5e/scene.json \
 etendue project check <dir>
 ```
 
-Checks a project folder: its manifest, every cell (the scene, and the scenario compiled in full),
-every library item, the defaults and the project's robots. See
+Checks a project folder: its manifest, every cell (the scene, the scenario compiled in full, and
+the cell's own `photometric.json` against its cameras), every library item, the defaults and the
+project's robots. See
 [Projects and the library](library.md#checking-a-project).
 
 ```text

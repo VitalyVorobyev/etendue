@@ -23,11 +23,13 @@ use crate::photometric::PhotometricRequest;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DatasetRequest {
     /// The scene, as edited in the studio. It is written to the output
-    /// folder as `scene.json` (its robot manifests rebased), and the run
-    /// reads it from there, so a dataset carries the scene it came from.
+    /// folder as `scene.json` (its robot manifests and part meshes rebased),
+    /// and the run reads it from there, so a dataset carries the scene it
+    /// came from.
     pub scene: serde_json::Value,
-    /// The scene file it was read from, if any: its manifests resolve
-    /// relative to it, else in the robot library (the data root).
+    /// The scene file it was read from, if any: its manifests and meshes
+    /// resolve relative to it, a manifest else in the robot library (the data
+    /// root).
     pub origin: Option<PathBuf>,
     /// The scenario, as loaded in the studio (it may not exist as a file).
     pub scenario: ScenarioSpec,
@@ -174,7 +176,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
     let out = &request.output;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let mut scene = request.scene.clone();
-    docs::rebase_manifests(
+    docs::rebase_paths(
         &mut scene,
         request.origin.as_deref().and_then(Path::parent),
         out,
@@ -424,6 +426,67 @@ mod tests {
             done: 1,
             total: 1
         }));
+    }
+
+    /// A GLB of one triangle (positions only), as `etendue-synth`'s occluders read it.
+    fn triangle_glb() -> Vec<u8> {
+        let mut bin: Vec<u8> = [[0.0f32, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 0.1, 0.0]]
+            .iter()
+            .flatten()
+            .flat_map(|c| c.to_le_bytes())
+            .collect();
+        let json = serde_json::json!({
+            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                           "min": [0.0, 0.0, 0.0], "max": [0.1, 0.1, 0.0]}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+            "buffers": [{"byteLength": 36}]
+        });
+        let mut text = serde_json::to_vec(&json).unwrap();
+        while !text.len().is_multiple_of(4) {
+            text.push(b' ');
+        }
+        let mut out = Vec::new();
+        out.extend(0x4654_6C67u32.to_le_bytes()); // "glTF"
+        out.extend(2u32.to_le_bytes());
+        out.extend(((12 + 8 + text.len() + 8 + bin.len()) as u32).to_le_bytes());
+        out.extend((text.len() as u32).to_le_bytes());
+        out.extend(0x4E4F_534Au32.to_le_bytes()); // "JSON"
+        out.append(&mut text);
+        out.extend((bin.len() as u32).to_le_bytes());
+        out.extend(0x004E_4942u32.to_le_bytes()); // "BIN\0"
+        out.append(&mut bin);
+        out
+    }
+
+    #[test]
+    fn a_cells_part_meshes_are_found_from_its_preview_folder() {
+        // A project cell whose part mesh is in the project's `meshes/`, beside the cell's folder,
+        // rendered into `datasets/_preview/<cell>`, as "Render this pose" does.
+        let project = tempfile::tempdir().unwrap();
+        let cell = project.path().join("bench");
+        std::fs::create_dir_all(&cell).unwrap();
+        std::fs::create_dir_all(project.path().join("meshes")).unwrap();
+        std::fs::write(project.path().join("meshes/block.glb"), triangle_glb()).unwrap();
+        let mut r = request(project.path().join("datasets/_preview/bench"));
+        r.scene["parts"] = serde_json::json!([{
+            "id": "block", "parent": "world", "mesh": "../meshes/block.glb",
+            "parent_se3_self": {"rotation": [0.0, 0.0, 0.0, 1.0], "translation": [2.0, 0.0, 0.0]}
+        }]);
+        r.origin = Some(cell.join("scene.json"));
+        r.pin_dir = Some(repo());
+        let Outcome::Ok(d) = generate(&r, &Control::new(&|_| {}, None)) else {
+            panic!("the run failed")
+        };
+        assert!(
+            !d.gt.missing_meshes.contains(&"block".to_owned()),
+            "{:?}",
+            d.gt.missing_meshes
+        );
+        let written: serde_json::Value = read_json(&r.output.join("scene.json"), "scene").unwrap();
+        assert_eq!(written["parts"][0]["mesh"], "../../../meshes/block.glb");
     }
 
     #[test]

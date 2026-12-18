@@ -9,23 +9,14 @@
 import { Button, Callout, InfoHint, ProgressBar, SegmentedControl, Select, StatusDot, Switch } from "@vitavision/ui";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
 import { Camera, Square } from "lucide-react";
-import { useEffect, useState } from "react";
 
-import type { FileSource } from "../../io/source";
 import type { Baked } from "../../kernel/etendue";
 import { exposureFor } from "../../lighting/exposure";
 import { lighting } from "../../lighting/store";
 import { STAGES } from "../../panels/DatasetPanel";
 import { type DatasetRunner, useDatasetRun } from "../../state/datasetRun";
-import {
-  type Overrides,
-  type PhotometricDoc,
-  QUALITY_SAMPLES,
-  documentFor,
-  photometricDocs,
-  previewRequest,
-  sameJoints,
-} from "./preview";
+import { DOC_WHY, type DocPlace, docOptions, resolveDocument, useCellDocs } from "./documents";
+import { type Overrides, QUALITY_SAMPLES, previewRequest, sameJoints } from "./preview";
 import { useBlenderStatus } from "../panel/useBlenderStatus";
 import { OverrideMark, Setting, SettingRows } from "./PoseSetting";
 import { usePoseSettings } from "./renderPoseStore";
@@ -54,8 +45,8 @@ export function RenderPose({
   current: Baked;
   playhead: Playhead;
   runner: DatasetRunner;
-  /** Where the photometric documents are: the open project's folder. */
-  project: { source: FileSource; root: string } | null;
+  /** Where the photometric documents are: the open project's folder, and the cell's in it. */
+  project: DocPlace | null;
   /** The scratch dataset's folder, or null when nothing can be written. */
   output: string | null;
 }) {
@@ -66,26 +57,16 @@ export function RenderPose({
   const k = usePlayhead(playhead);
   const joints = current.baked.samples[k]?.joint_positions ?? [];
   const { run, purpose, previewFailure, preview } = useDatasetRun(runner);
-  const [docs, setDocs] = useState<{ project: object; docs: PhotometricDoc[] } | null>(null);
   const [{ chosen, overrides, quality }, setSettings] = usePoseSettings(origin ?? `label:${label}`);
   const setChosen = (chosen: string | null) => setSettings({ chosen });
   const setOverrides = (o: Overrides | ((o: Overrides) => Overrides)) =>
     setSettings((s) => ({ overrides: typeof o === "function" ? o(s.overrides) : o }));
   const blender = useBlenderStatus(origin);
 
-  useEffect(() => {
-    if (!project) return;
-    let live = true;
-    void photometricDocs(project.source, project.root).then((found) => {
-      if (live) setDocs({ project, docs: found });
-    });
-    return () => {
-      live = false;
-    };
-  }, [project]);
-
-  const found = docs !== null && docs.project === project ? docs.docs : null;
-  const doc = found?.find((d) => d.name === chosen) ?? (found ? documentFor(found, cameras) : null);
+  const found = useCellDocs(project);
+  const choice = found ? resolveDocument(found, cameras, chosen) : null;
+  const doc = choice?.doc ?? null;
+  const options = found ? docOptions(found) : [];
   const running = run !== null;
   const mine = purpose === "preview";
   const set = (patch: Partial<Overrides>) => setOverrides((o) => ({ ...o, ...patch }));
@@ -111,8 +92,8 @@ export function RenderPose({
   const blocked =
     output === null
       ? "Rendering a pose needs a project opened for writing: it goes to the project's datasets/_preview."
-      : found !== null && found.length === 0
-        ? "The project has no photometric document (photometric*.json, which etendue station import writes)."
+      : found !== null && options.length === 0
+        ? "The project has no photometric document (photometric*.json, or the cell's photometric.json; etendue station import writes one)."
         : blender !== null && !blender.found
           ? `Blender was not found${blender.message ? `: ${blender.message}` : ""}.`
           : null;
@@ -142,14 +123,18 @@ export function RenderPose({
         aria-label="Photometric document"
         value={doc?.name ?? ""}
         onValueChange={(v) => setChosen(v === "" ? null : v)}
-        options={(found ?? []).map((d) => ({ value: d.name, label: d.name }))}
-        disabled={running || !found || found.length === 0}
+        options={options}
+        disabled={running || options.length === 0}
         className="text-xs [&>span:first-child]:truncate"
       />
-      {doc && (
-        <span className="min-w-0 truncate" data-testid="render-pose-doc">
-          {doc.cameras.length > 0 ? `blur of ${doc.cameras.length} cameras` : "no camera blur"}
-          {doc.bits !== null ? ` · ${doc.bits} bit` : ""}
+      {choice && (
+        <span className="min-w-0 truncate" title={choice.doc.path}>
+          <span data-testid="render-pose-doc-why">{DOC_WHY[choice.why]}</span>
+          {" · "}
+          <span data-testid="render-pose-doc">
+            {choice.doc.cameras.length > 0 ? `blur of ${choice.doc.cameras.length} cameras` : "no camera blur"}
+            {choice.doc.bits !== null ? ` · ${choice.doc.bits} bit` : ""}
+          </span>
         </span>
       )}
       {doc && (

@@ -240,9 +240,10 @@ fn bank_manifest(dir: &Path) -> Result<etendue_scene::BankManifest, String> {
 }
 
 /// Save a scene (and its scenario) to `scene_path` (and `scenario_path`),
-/// both in writable folders. The scene's robot manifest paths are rewritten
-/// relative to its new folder: they are found relative to `from` (the folder
-/// it was read from), else in the robot library. Returns the scene as written.
+/// both in writable folders. The scene's paths (robot manifests, part meshes)
+/// are rewritten relative to its new folder: they are found relative to `from`
+/// (the folder it was read from), a manifest else in the robot library.
+/// Returns the scene as written.
 #[tauri::command]
 fn save_scene(
     scene_path: PathBuf,
@@ -263,8 +264,7 @@ fn save_scene(
         .parent()
         .ok_or_else(|| format!("{}: no folder", scene_path.display()))?;
     let library = root.inner().as_ref().map(|r| r.root.as_path());
-    docs::rebase_manifests(&mut scene, from.as_deref(), dir, library)
-        .map_err(|e| format!("{e:#}"))?;
+    docs::rebase_paths(&mut scene, from.as_deref(), dir, library).map_err(|e| format!("{e:#}"))?;
     docs::write_json(&scene_path, &scene).map_err(|e| format!("{e:#}"))?;
     if let Some((path, doc)) = scenario {
         docs::write_json(&path, &doc).map_err(|e| format!("{e:#}"))?;

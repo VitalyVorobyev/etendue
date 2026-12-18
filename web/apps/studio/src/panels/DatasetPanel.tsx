@@ -1,4 +1,4 @@
-import { Button, Callout, NumberInput, ProgressBar, Table, ToggleChip } from "@vitavision/ui";
+import { Button, Callout, NumberInput, ProgressBar, Select, Table, ToggleChip } from "@vitavision/ui";
 import { FileJson, FolderOpen, Play, Square, X } from "lucide-react";
 import type { SceneSpec } from "@etendue/wasm";
 import { useEffect, useState } from "react";
@@ -20,8 +20,10 @@ import {
 import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import { px } from "../units";
 import { PathInput, RowHint, SwitchLine } from "../simulate/panel/controls";
+import { DOC_WHY, type DocPlace, docOptions, resolveDocument, useCellDocs } from "../simulate/rendered/documents";
 import { RowLabel, Rows } from "./controls/Fold";
 import { useDatasetForm } from "./datasetForm";
+import { type Existing, ReplaceDataset, existingDataset } from "./DatasetReplace";
 
 export const STAGES: Record<Stage, string> = {
   ground_truth: "Ground truth",
@@ -33,6 +35,9 @@ export const STAGES: Record<Stage, string> = {
 
 /** Lines of the run log kept on screen. */
 const LOG_LINES = 8;
+
+/** The Images choice of a picture (no photometric document). */
+const PICTURE = "picture";
 
 /** Where a scene's dataset goes by default: `<datasets>/<example>` for the built-in examples
  * (never into `examples/`, which may be read-only) and for scenes that are not files (dropped,
@@ -113,12 +118,15 @@ export function DatasetPanel({
   dataset,
   runner,
   projectFolder = null,
+  documents = null,
 }: {
   current: Baked;
   dataset: Dataset | null;
   runner: DatasetRunner;
   /** A project's dataset folder for this scene (ADR 0009 `datasets/<cell>`), which wins over the defaults. */
   projectFolder?: string | null;
+  /** Where the cell's photometric documents are (`simulate/rendered/documents`). */
+  documents?: DocPlace | null;
 }) {
   const { origin, scenario, scene, label } = current.loaded;
   const defaults = useDefaults(origin, label);
@@ -126,6 +134,9 @@ export function DatasetPanel({
   const ringgrid = hasRinggrid(scene);
   const [form, set] = useDatasetForm(origin ?? `label:${label}`);
   const { run, failure } = useDatasetRun(runner);
+  const found = useCellDocs(documents);
+  // A dataset already in the output folder, which Generate asks about before replacing it.
+  const [existing, setExisting] = useState<Existing | null>(null);
 
   if (scenario === null) {
     return (
@@ -140,8 +151,14 @@ export function DatasetPanel({
   const cameras = form.cameras ?? allCameras;
   const blender = defaults?.blender ?? null;
   const running = run !== null;
+  // The images: the cell's photometric document (with the scene's ambient light), or a picture.
+  const choice =
+    form.photometric === null || found === null ? null : resolveDocument(found, allCameras, form.photometric ?? null);
+  const docsPending = documents !== null && found === null;
+  const asking = existing !== null && existing.output === output ? existing : null;
 
-  const start = () =>
+  const start = () => {
+    setExisting(null);
     runner.start({
       scene,
       origin,
@@ -150,13 +167,17 @@ export function DatasetPanel({
       render: form.render,
       samples: form.samples,
       supersample: form.supersample,
-      sensor,
+      sensor: choice ? null : sensor,
       cameras: cameras.length === allCameras.length ? [] : cameras,
       cpu: form.cpu,
       blender: null,
       allowBlenderVersion: false,
       ringgridPhotometric: form.ringgridPhotometric,
+      ...(form.render && choice ? { photometric: { document: choice.doc.path } } : {}),
     });
+  };
+  // Never over a dataset without asking.
+  const generate = () => void existingDataset(output).then((there) => (there === null ? start() : setExisting(there)));
 
   const step = run?.step ?? null;
 
@@ -220,33 +241,63 @@ export function DatasetPanel({
                 pixel (along each axis, at the image centre), then averages them.
               </RowHint>
             </span>
-            <RowLabel title="Sensor model">Sensor</RowLabel>
+            <RowLabel title="Photometric document or picture">Images</RowLabel>
             <span className="flex min-w-0 items-center gap-1">
-              <PathInput aria-label="Sensor model" value={sensor ?? ""} placeholder="none (sRGB)" readOnly />
-              <Button
-                variant="ghost"
-                className="size-6 px-0"
-                icon={<FileJson className="size-3.5" />}
-                aria-label="Choose a sensor model…"
-                title="Choose a sensor model…"
-                onClick={() =>
-                  void pickJsonFiles("Sensor model", false).then(([p]) => p !== undefined && set({ sensor: p }))
-                }
-                disabled={running}
+              <Select
+                aria-label="Images"
+                value={choice?.doc.name ?? PICTURE}
+                onValueChange={(v) => set({ photometric: v === PICTURE ? null : v })}
+                options={[...(found ? docOptions(found) : []), { value: PICTURE, label: "Picture (no photometry)" }]}
+                disabled={running || docsPending}
+                className="min-w-0 flex-1 text-xs [&>span:first-child]:truncate"
               />
-              <Button
-                variant="ghost"
-                className="size-6 px-0"
-                icon={<X className="size-3.5" />}
-                aria-label="No sensor model"
-                title="No sensor model: sRGB images"
-                onClick={() => set({ sensor: null })}
-                disabled={running || sensor === null}
-              />
-              <RowHint label="About the sensor model">
-                None: sRGB images. A sensor gives linear raw images, best for calibration.
+              <RowHint label="About the images">
+                A photometric document renders the camera equation (sensor, exposure, blur), lit by the scene&apos;s
+                lights and its ambient light; the cell&apos;s own photometric.json, else the project&apos;s naming its
+                cameras. A picture is lit by the scene&apos;s lights and a white world of radiance 1 (the scene&apos;s
+                ambient is not used), in sRGB or through a sensor model.
               </RowHint>
             </span>
+            {choice && (
+              <>
+                <span />
+                <span className="min-w-0 truncate text-[11px] text-fg-muted" title={choice.doc.path}>
+                  <span data-testid="dataset-doc-why">{DOC_WHY[choice.why]}</span> · its exposure, the scene&apos;s
+                  ambient
+                </span>
+              </>
+            )}
+            {!choice && (
+              <>
+                <RowLabel title="Sensor model">Sensor</RowLabel>
+                <span className="flex min-w-0 items-center gap-1">
+                  <PathInput aria-label="Sensor model" value={sensor ?? ""} placeholder="none (sRGB)" readOnly />
+                  <Button
+                    variant="ghost"
+                    className="size-6 px-0"
+                    icon={<FileJson className="size-3.5" />}
+                    aria-label="Choose a sensor model…"
+                    title="Choose a sensor model…"
+                    onClick={() =>
+                      void pickJsonFiles("Sensor model", false).then(([p]) => p !== undefined && set({ sensor: p }))
+                    }
+                    disabled={running}
+                  />
+                  <Button
+                    variant="ghost"
+                    className="size-6 px-0"
+                    icon={<X className="size-3.5" />}
+                    aria-label="No sensor model"
+                    title="No sensor model: sRGB images"
+                    onClick={() => set({ sensor: null })}
+                    disabled={running || sensor === null}
+                  />
+                  <RowHint label="About the sensor model">
+                    None: sRGB images. A sensor gives linear raw images, best for calibration.
+                  </RowHint>
+                </span>
+              </>
+            )}
             <RowLabel>Cameras</RowLabel>
             <span className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Cameras">
               {allCameras.map((id) => (
@@ -307,8 +358,14 @@ export function DatasetPanel({
           variant="primary"
           icon={<Play className="size-3.5" />}
           loading={running}
-          disabled={running || output === "" || (form.render && (cameras.length === 0 || blender?.found === false))}
-          onClick={start}
+          disabled={
+            running ||
+            asking !== null ||
+            docsPending ||
+            output === "" ||
+            (form.render && (cameras.length === 0 || blender?.found === false))
+          }
+          onClick={generate}
         >
           Generate
         </Button>
@@ -324,6 +381,7 @@ export function DatasetPanel({
           </span>
         )}
       </div>
+      {asking && !running && <ReplaceDataset existing={asking} onReplace={start} onKeep={() => setExisting(null)} />}
       {running && (
         <ProgressBar
           fraction={step && step.total > 0 ? step.done / step.total : 0}

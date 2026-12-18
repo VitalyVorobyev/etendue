@@ -52,6 +52,29 @@ pub fn read(path: &Path) -> Result<Photometric> {
     doc.try_map_sensor(|source| sensor_of(source, dir))
 }
 
+/// Whether `settings` fit the cameras of `loaded` as a render of every one of them would find:
+/// each camera's optics (its scene's, else the document's), and the blur of every camera the
+/// document names (`etendue project check` checks a cell's own document with it).
+///
+/// # Errors
+///
+/// What the render would fail on: a camera without optics, optics the document must not name,
+/// the blur of a camera the scene does not have, or blur optics that do not fit their camera.
+pub fn check(loaded: &Loaded, settings: &Photometric) -> Result<()> {
+    let cameras: Vec<&CameraSpec> = loaded.scene.cameras.iter().collect();
+    Cameras::new(loaded, &cameras, &vec![1; cameras.len()], settings)?;
+    if !settings.blur.is_empty() {
+        super::blur::Blurs::new(
+            &loaded.scene,
+            &loaded.optics,
+            &loaded.prints,
+            &cameras,
+            settings,
+        )?;
+    }
+    Ok(())
+}
+
 /// The sensor `source` names, a library file read relative to `dir`.
 ///
 /// # Errors

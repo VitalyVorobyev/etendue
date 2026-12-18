@@ -11,6 +11,11 @@ use etendue_scene::{
 
 use crate::library;
 use crate::load::{load, read_json};
+use crate::render::photometric;
+
+/// A cell's own photometric document, in the cell's folder: the studio renders the cell with it
+/// (over the project's `photometric*.json`), and [`check`] checks it against the cell's cameras.
+pub const CELL_PHOTOMETRIC: &str = "photometric.json";
 
 /// What a project holds, as checked.
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -31,7 +36,8 @@ pub struct ProjectSummary {
 
 /// Check the project folder `dir`:
 /// - its manifest;
-/// - every cell (the scene with its robots and optics, and the scenario compiled in full);
+/// - every cell (the scene with its robots and optics, the scenario compiled in full, and its
+///   own photometric document, [`CELL_PHOTOMETRIC`], against its cameras);
 /// - every library item (its version, its id against its file name, its kind against its
 ///   folder, a camera design's params against its optics);
 /// - the defaults (they name existing items of the right kind);
@@ -93,6 +99,13 @@ pub fn inspect(dir: &Path, bank: Option<&Path>) -> Result<(ProjectSummary, Vec<S
             if let Err(e) = checked {
                 problems.push(format!("{cell}/scenario.json: {e:#}"));
             }
+        }
+        let document = dir.join(cell).join(CELL_PHOTOMETRIC);
+        if document.is_file()
+            && let Err(e) =
+                photometric::read(&document).and_then(|d| photometric::check(&loaded, &d))
+        {
+            problems.push(format!("{cell}/{CELL_PHOTOMETRIC}: {e:#}"));
         }
         summary.cells += 1;
     }

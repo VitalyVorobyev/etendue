@@ -89,9 +89,12 @@ export async function installShell(page: Page): Promise<void> {
             if (text === undefined) throw new Error(`${args.dir as string}: no etendue-project.json`);
             return JSON.parse(text) as unknown;
           }
-          case "path_exists":
+          case "path_exists": {
             if (inProject(args.path as string)) return (args.path as string) in disk();
-            return (await fetch(args.path as string, { method: "HEAD" })).ok;
+            // The preview server answers a missing file with the app's page: no file is HTML.
+            const res = await fetch(args.path as string, { method: "HEAD" });
+            return res.ok && !(res.headers.get("content-type") ?? "").includes("text/html");
+          }
           case "read_text": {
             const kept = (w.__files as Record<string, string>)[args.path as string];
             if (kept !== undefined) return kept;

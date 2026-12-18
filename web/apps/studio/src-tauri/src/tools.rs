@@ -41,7 +41,7 @@ pub struct ExportRequest {
 
 /// Export `request` into its folder; one line per file written (the CLI's).
 /// `library` is the robot library (the data root). The scene is loaded from a
-/// scratch folder, its manifests rebased there, which is removed afterwards:
+/// scratch folder, its paths rebased there, which is removed afterwards:
 /// nothing but the export lands in the chosen folder.
 ///
 /// # Errors
@@ -51,7 +51,7 @@ pub struct ExportRequest {
 pub fn export_motion(request: &ExportRequest, library: Option<&Path>) -> Result<Vec<String>> {
     let scratch = Scratch::new()?;
     let mut scene = request.scene.clone();
-    docs::rebase_manifests(
+    docs::rebase_paths(
         &mut scene,
         request.origin.as_deref().and_then(Path::parent),
         &scratch.0,

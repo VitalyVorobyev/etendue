@@ -379,9 +379,12 @@ the ground truth), the header adds each camera's reprojection RMS (`cal`). Every
 
 **Render this pose…** (desktop app) renders the playhead's pose with Blender, for every camera:
 the target frame, and on a cell with lasers each camera's laser frame with its own laser only,
-then detects in them. It uses the project's photometric document (`photometric*.json`, which
-[`etendue station import`](cli.md#station-import) writes; the one naming the cell's cameras by default) and the
-scene's lights. Exposure and gain of both frames, and each light's power or whether it is on,
+then detects in them. It uses the cell's photometric document: the cell's own
+(`photometric.json` in its folder) if it has one, else the project's (`photometric*.json`, which
+[`etendue station import`](cli.md#station-import) writes) naming the cell's cameras; another can
+be chosen by name, and the line under the picker says which is in use and why (see
+[Projects](library.md#photometric-documents)). It also uses the scene's lights and its ambient
+light. Exposure and gain of both frames, and each light's power or whether it is on,
 show the document's and the scene's values; a value changed here is marked **override** and
 goes back to the document's with ↺. The live preview's exposure follows the target frame's
 overrides (their ratio to the document). **Quick** renders 32 samples per pixel, **Final** 256
@@ -401,7 +404,8 @@ Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of th
 | Render with Blender | Off: the ground truth only (`dataset.json`, `gt.json`). |
 | Samples | Render samples per pixel of Blender's render. |
 | Supersampling | Blender's render pixels per camera pixel, along each axis; 4 gives converged corner positions. |
-| Sensor model | A sensor model file gives linear raw images with noise and quantisation; none gives sRGB images. The examples that have one select it. See [Rendering](rendering.md#sensor-model). |
+| Images | The cell's photometric document, as **Render this pose…** finds it (the line under it says which): the camera equation with the document's sensor, exposure and blur, lit by the scene's lights and its ambient light. Or **Picture (no photometry)**: the scene's lights and a white world of radiance 1 (the scene's ambient is not used). Without a document, a picture. |
+| Sensor model | For a picture: a sensor model file gives linear raw images with noise and quantisation; none gives sRGB images. The examples that have one select it. See [Rendering](rendering.md#sensor-model). |
 | Cameras | Which cameras to render. |
 | Render on the CPU | Bit-identical images between runs, and slower. |
 
@@ -410,7 +414,9 @@ The top of the panel shows whether Blender was found and whether its version mat
 every capture (with progress and Blender's log; **Cancel** stops it), and detects the target in
 every image. A table then summarises the detection per camera: views kept, corners found, labels
 that disagree with the ground truth, and the RMS distance of the detected corners from their true
-pixels. A new run starts from an empty dataset. The files are described in
+pixels. A new run starts from an empty dataset: when the output folder already holds one,
+**Generate** first says what is there (its views and captures, and when it was written) and runs
+only on **Replace**; **Keep it**, or another output folder, keeps it. The files are described in
 [Datasets](datasets.md).
 
 The pane on the right compares the detections with the ground truth: the mean offset of the

@@ -124,6 +124,12 @@ fn a_rendered_dataset_reads_with_its_detections_render_and_calibration() {
     let index = index(&cache, dir).unwrap();
     assert!(index.problems.is_empty(), "{:?}", index.problems);
     assert_eq!(index.cameras, ["cam_left", "cam_right"]);
+    // When the ground truth was written (Generate says so before it replaces the dataset).
+    assert!(
+        index.written_ms.is_some_and(|ms| ms > 1.7e12),
+        "{:?}",
+        index.written_ms
+    );
     assert_eq!(index.captures.len(), 24);
     assert_eq!(index.captures[0].id, a);
     let mut both = vec![a.clone(), b.clone()];

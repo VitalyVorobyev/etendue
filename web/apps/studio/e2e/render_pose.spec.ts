@@ -28,8 +28,8 @@ const DOCUMENT = {
 
 type W = Record<string, unknown>;
 
-/** A project with the ring-grid cell saved as `cover`, a photometric document beside it, reopened. */
-async function openCell(page: Page): Promise<void> {
+/** A project with the ring-grid cell saved as `cover`, a photometric document beside it (and `files`), reopened. */
+async function openCell(page: Page, files: Record<string, string> = {}): Promise<void> {
   await page.goto("/?example=ringgrid_cover_ur5e");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "File" }).click();
@@ -40,11 +40,14 @@ async function openCell(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Cell" }).fill("cover");
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved as cover")).toBeVisible();
-  await page.evaluate((doc) => {
-    const files = JSON.parse(sessionStorage.getItem("fake-disk") ?? "{}") as Record<string, string>;
-    files["/proj/photometric_cover.json"] = JSON.stringify(doc);
-    sessionStorage.setItem("fake-disk", JSON.stringify(files));
-  }, DOCUMENT);
+  await page.evaluate(
+    ([doc, more]) => {
+      const disk = JSON.parse(sessionStorage.getItem("fake-disk") ?? "{}") as Record<string, string>;
+      disk["/proj/photometric_cover.json"] = JSON.stringify(doc);
+      sessionStorage.setItem("fake-disk", JSON.stringify({ ...disk, ...more }));
+    },
+    [DOCUMENT, files] as const,
+  );
   await page.goto("/");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
   await page
@@ -201,6 +204,106 @@ test("a light turned off leaves the render's scene, and a failed render says why
     (w.__finishRun as () => void)();
   });
   await expect(strip.getByTestId("render-pose-failure")).toHaveText("Blender 4.2.0 found; etendue.toml pins 5.2");
+});
+
+test("a cell's own photometric document wins, in Render this pose and in Generate", async ({ page }) => {
+  test.slow();
+  await installShell(page);
+  // The cell's own document: green light, the same camera as the project's.
+  await openCell(page, {
+    "/proj/cover/photometric.json": JSON.stringify({ ...DOCUMENT, wavelength_nm: 525, bits: 10 }),
+  });
+  const panel = page.getByTestId("simulate-panel");
+  await panel.getByText("This pose", { exact: true }).click();
+  const strip = page.getByTestId("render-pose");
+  const picker = strip.getByRole("combobox", { name: "Photometric document" });
+  await expect(picker).toContainText("photometric.json (the cell's)");
+  await expect(strip.getByTestId("render-pose-doc-why")).toHaveText("the cell's own");
+  await expect(strip.getByTestId("render-pose-doc")).toHaveText("blur of 1 cameras · 10 bit");
+  await strip.getByTestId("render-pose-start").click();
+  const pose = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
+  expect(pose).toMatchObject({ photometric: { document: "/proj/cover/photometric.json" } });
+  await page.evaluate(() => {
+    const w = window as unknown as W;
+    w.__runOutcome = { kind: "cancelled" };
+    (w.__finishRun as () => void)();
+  });
+  // The project's, chosen by name instead.
+  await picker.click();
+  await page.getByRole("option", { name: "photometric_cover.json" }).click();
+  await expect(strip.getByTestId("render-pose-doc-why")).toHaveText("chosen here");
+
+  // Generate renders with the cell's document too, and says so; a picture is a choice.
+  const dataset = page.getByTestId("dataset-panel");
+  const images = dataset.getByRole("combobox", { name: "Images" });
+  await expect(images).toContainText("photometric.json (the cell's)");
+  await expect(dataset.getByTestId("dataset-doc-why")).toHaveText("the cell's own");
+  await expect(dataset.getByRole("textbox", { name: /Sensor model/ })).toHaveCount(0);
+  await dataset.getByRole("button", { name: "Generate" }).click();
+  await expect(dataset.getByRole("button", { name: "Cancel" })).toBeVisible();
+  const generated = await page.evaluate(() =>
+    ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1),
+  );
+  expect(generated).toMatchObject({
+    output: "/proj/datasets/cover",
+    sensor: null,
+    photometric: { document: "/proj/cover/photometric.json" },
+  });
+  await page.evaluate(() => ((window as unknown as W).__finishRun as () => void)());
+  await images.click();
+  await page.getByRole("option", { name: "Picture (no photometry)" }).click();
+  await expect(dataset.getByTestId("dataset-doc-why")).toHaveCount(0);
+  await expect(dataset.getByRole("textbox", { name: /Sensor model/ })).toBeVisible();
+});
+
+test("Generate asks before it replaces a dataset, and says what is there", async ({ page }) => {
+  test.slow();
+  await installShell(page);
+  await openCell(page, { "/proj/datasets/cover/gt.json": "{}" });
+  const written = Date.UTC(2026, 11, 18, 17, 55);
+  await page.evaluate((writtenMs) => {
+    (window as unknown as W).__datasetIndexes = {
+      "/proj/datasets/cover": {
+        output: "/proj/datasets/cover",
+        writtenMs,
+        cameras: ["cam"],
+        target: "board",
+        points: 3,
+        views: 40,
+        visible: 120,
+        captures: Array.from({ length: 20 }, (_, i) => ({
+          id: `c${i}`,
+          sample: i,
+          t: i,
+          worldSe3Target: { rotation: [0, 0, 0, 1], translation: [0, 0, 0] },
+        })),
+        images: [],
+        detector: null,
+        detection: [],
+        stripeMethod: null,
+        photometric: null,
+        render: null,
+        calibration: [],
+        problems: [],
+      },
+    };
+  }, written);
+  const dataset = page.getByTestId("dataset-panel");
+  const requests = () => page.evaluate(() => ((window as unknown as W).__requests as unknown[]).length);
+  await dataset.getByRole("button", { name: "Generate" }).click();
+  const ask = dataset.getByTestId("dataset-replace");
+  await expect(ask).toContainText("Replace the dataset in cover?");
+  await expect(ask.getByTestId("dataset-replace-what")).toContainText("It holds 40 views of 20 captures, written");
+  await expect(dataset.getByRole("button", { name: "Generate" })).toBeDisabled();
+  // Kept: nothing ran.
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(await requests()).toBe(0);
+  // Replaced on request.
+  await dataset.getByRole("button", { name: "Generate" }).click();
+  await dataset.getByTestId("dataset-replace").getByRole("button", { name: "Replace" }).click();
+  await expect(dataset.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(await requests()).toBe(1);
 });
 
 test("in a browser, rendering a pose is the desktop app's", async ({ page }) => {
