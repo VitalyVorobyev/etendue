@@ -1,4 +1,4 @@
-import type { LightSpec } from "@etendue/wasm";
+import type { AmbientSpec, LightSpec } from "@etendue/wasm";
 import { GIZMO_LAYER } from "@vitavision/three";
 import { useEffect, useMemo } from "react";
 import { Color, Matrix4, Object3D, Quaternion, SpotLight, Vector3 } from "three";
@@ -102,12 +102,17 @@ export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec
 }
 
 /**
- * Light where the scene has none of its own: a uniform ambient on the physical layer that draws
- * paper at the display level a metered white gets, so a cell without lights still shows its
- * pattern (and says so in the view).
+ * The scene's uniform ambient light on the physical layer (`ambient`, radiance in W/(m²·sr)). A
+ * cell with neither lights nor an ambient light gets one that draws paper at the display level a
+ * metered white gets, so it still shows its pattern (and says so in the view).
  */
-export function UniformAmbient() {
-  // three.js's diffuse response to an ambient of intensity I is ρ·I/π.
+export function UniformAmbient({ ambient }: { ambient?: AmbientSpec | null | undefined }) {
+  // three.js's diffuse response to an ambient of intensity I is ρ·I/π. The scene's ambient light
+  // of radiance L (W/(m²·sr)) gives a surface ρ·L, as an area light's radiance does, so its
+  // intensity is π·L: it brightens with the lights, under the same exposure.
+  const radiance = ambient?.radiance ?? 0;
+  const color = useMemo(() => new Color(...tint(ambient?.color ?? [1, 1, 1])), [ambient?.color]);
+  if (radiance > 0) return <ambientLight color={color} intensity={Math.PI * radiance} />;
   return <ambientLight intensity={(Math.PI * WHITE_KEY) / PAPER} />;
 }
 

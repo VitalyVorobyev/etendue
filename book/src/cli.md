@@ -136,7 +136,7 @@ the render job to `job.json`. See [Rendering](rendering.md).
 | `--supersample` | 1 | Blender's render pixels per camera pixel, along each axis, at the image centre. 4 gives converged corner positions. |
 | `--sensor <file>` | — | A [sensor model](rendering.md#sensor-model): raw mono PNGs with exposure, noise and quantisation. Without it, sRGB PNGs. |
 | `--exposure` | 1 | Linear scale before sRGB encoding (without `--sensor`). |
-| `--ambient` | 1 | Radiance of a uniform white environment; 0 lights the scene with its own lights only. |
+| `--ambient` | the scene's | Radiance of a uniform white environment; 0 lights the scene with its own lights only. Without it a photometric render (`--photometric`) takes the scene's `ambient` (none: 0), and a picture render 1. |
 | `--laser-ambient` | 0.1 | In laser images, the fraction of the scene's light left on with the laser. Not applied when the photometric document has a `laser_frame`. |
 | `--camera <id>` | all | Render only this camera (repeatable). |
 | `--cpu` | GPU | Render on the CPU: bit-identical images between runs. |

@@ -54,7 +54,7 @@ fn g24_2_camera_equation_on_blender_renders() {
         cpu: true,
         supersample: 2.0,
         exposure: 1.0,
-        ambient: AMBIENT,
+        ambient: Some(AMBIENT),
         cameras: Vec::new(),
         sensor: None,
         photometric: Some(settings.clone()),

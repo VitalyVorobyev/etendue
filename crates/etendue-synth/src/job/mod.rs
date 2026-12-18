@@ -66,6 +66,10 @@ pub struct RenderSettings {
     /// Radiance of a uniform white environment. A scene without lights needs
     /// some; `0` turns it off.
     pub ambient: f64,
+    /// The colour of that environment (linear RGB, each in `[0, 1]`); white unless the scene's
+    /// ambient light has one ([`RenderSettings::lit_by`]).
+    #[serde(default = "white", skip_serializing_if = "is_white")]
+    pub ambient_color: [f64; 3],
     /// Near and far clip distances in metres.
     pub clip: [f64; 2],
     /// An absolute photometric render (P24d): the script renders it with its photometric
@@ -76,6 +80,46 @@ pub struct RenderSettings {
     pub photometric: bool,
 }
 
+const WHITE: [f64; 3] = [1.0, 1.0, 1.0];
+
+fn white() -> [f64; 3] {
+    WHITE
+}
+
+fn is_white(c: &[f64; 3]) -> bool {
+    *c == WHITE
+}
+
+impl RenderSettings {
+    /// The environment of a render of `scene`: the single place that says which ambient wins.
+    ///
+    /// 1. An `explicit` radiance (the CLI's `--ambient`, a replay cell's `ambient_radiance`)
+    ///    wins, in white.
+    /// 2. Otherwise a photometric render ([`RenderSettings::photometric`]) takes the scene's
+    ///    [`ambient`](SceneSpec::ambient) (radiance, colour), or none (0) when the scene has none.
+    /// 3. Otherwise (a picture render, whose brightness is arbitrary) the default of the
+    ///    settings, white 1, as before the scene had an ambient: the scene's is not read.
+    #[must_use]
+    pub fn lit_by(mut self, scene: &SceneSpec, explicit: Option<f64>) -> Self {
+        match (explicit, &scene.ambient) {
+            (Some(radiance), _) => {
+                self.ambient = radiance;
+                self.ambient_color = WHITE;
+            }
+            (None, Some(a)) if self.photometric => {
+                self.ambient = a.radiance;
+                self.ambient_color = a.color;
+            }
+            (None, None) if self.photometric => {
+                self.ambient = 0.0;
+                self.ambient_color = WHITE;
+            }
+            _ => {}
+        }
+        self
+    }
+}
+
 impl Default for RenderSettings {
     fn default() -> Self {
         Self {
@@ -83,6 +127,7 @@ impl Default for RenderSettings {
             seed: 0,
             device: Device::Gpu,
             ambient: 1.0,
+            ambient_color: WHITE,
             clip: [0.01, 50.0],
             photometric: false,
         }
@@ -501,6 +546,67 @@ pub fn add_laser_views(
 mod tests {
     use super::*;
     use nalgebra::{Translation3, UnitQuaternion, Vector3};
+
+    fn example_scene() -> SceneSpec {
+        let text = include_str!("../../../../examples/eye_in_hand_ur5e/scene.json");
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn a_scene_without_ambient_renders_the_job_it_did_before() {
+        let scene = example_scene();
+        assert!(scene.ambient.is_none());
+        // The CLI's default: no `--ambient`, a picture render. The job's `render` block is the
+        // one written before the scene had an ambient light: no `ambient_color`.
+        let picture = RenderSettings::default().lit_by(&scene, None);
+        assert_eq!(picture, RenderSettings::default());
+        assert_eq!(
+            serde_json::to_value(picture).unwrap(),
+            serde_json::json!({
+                "samples": 64, "seed": 0, "device": "gpu", "ambient": 1.0,
+                "clip": [0.01, 50.0]
+            })
+        );
+        // The gates' flags: `--photometric … --ambient 0`.
+        let photometric = RenderSettings {
+            photometric: true,
+            ..RenderSettings::default()
+        };
+        let gate = photometric.clone().lit_by(&scene, Some(0.0));
+        assert_eq!(
+            serde_json::to_value(gate).unwrap(),
+            serde_json::json!({
+                "samples": 64, "seed": 0, "device": "gpu", "ambient": 0.0,
+                "clip": [0.01, 50.0], "photometric": true
+            })
+        );
+    }
+
+    #[test]
+    fn the_scenes_ambient_lights_a_photometric_render_unless_overridden() {
+        let mut scene = example_scene();
+        scene.ambient = Some(etendue_scene::AmbientSpec {
+            radiance: 0.25,
+            color: [1.0, 0.5, 0.0],
+        });
+        let photometric = RenderSettings {
+            photometric: true,
+            ..RenderSettings::default()
+        };
+        let own = photometric.clone().lit_by(&scene, None);
+        assert_eq!((own.ambient, own.ambient_color), (0.25, [1.0, 0.5, 0.0]));
+        let json = serde_json::to_value(&own).unwrap();
+        assert_eq!(json["ambient_color"], serde_json::json!([1.0, 0.5, 0.0]));
+        // An explicit radiance wins, white.
+        let explicit = photometric.clone().lit_by(&scene, Some(2.0));
+        assert_eq!((explicit.ambient, explicit.ambient_color), (2.0, [1.0; 3]));
+        // A photometric scene without one is dark; a picture render ignores the scene's.
+        let mut bare = example_scene();
+        bare.ambient = None;
+        assert_eq!(photometric.lit_by(&bare, None).ambient, 0.0);
+        let picture = RenderSettings::default().lit_by(&scene, None);
+        assert_eq!((picture.ambient, picture.ambient_color), (1.0, [1.0; 3]));
+    }
 
     #[test]
     fn only_a_photometric_render_says_so_in_its_job() {

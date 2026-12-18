@@ -68,7 +68,7 @@ fn measure(example: &str, tally: &mut Tally) {
             cpu: false,
             supersample: 1.0,
             exposure: DEFAULT_EXPOSURE,
-            ambient: DEFAULT_AMBIENT,
+            ambient: Some(DEFAULT_AMBIENT),
             cameras: Vec::new(),
             sensor: None,
             photometric: None,

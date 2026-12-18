@@ -134,7 +134,7 @@ fn a_camera_without_optics_or_a_second_sensor_is_refused() {
         cpu: true,
         supersample: 1.0,
         exposure: 1.0,
-        ambient: 1.0,
+        ambient: Some(1.0),
         cameras: Vec::new(),
         sensor: Some(serde_json::from_value(json!({
             "electrons_per_unit": 1, "full_well_electrons": 10, "gain_dn_per_electron": 1, "bits": 8

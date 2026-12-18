@@ -74,6 +74,7 @@ fn g24_3_ii_one_air_glass_interface() {
             seed: 0,
             device: Device::Gpu,
             ambient: 0.0,
+            ambient_color: [1.0; 3],
             clip: [0.001, 10.0],
             photometric: false,
         },
@@ -329,6 +330,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             device: Device::Gpu,
             // A uniform white environment lights the paper through the cover.
             ambient: 1.0,
+            ambient_color: [1.0; 3],
             clip: [0.001, 100.0],
             photometric: false,
         },

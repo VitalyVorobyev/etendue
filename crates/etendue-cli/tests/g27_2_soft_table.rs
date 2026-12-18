@@ -120,6 +120,7 @@ fn g27_2_the_soft_edged_tables_irradiance() {
             seed: 0,
             device: Device::Gpu,
             ambient: 0.0,
+            ambient_color: [1.0; 3],
             clip: [0.001, 10.0],
             photometric: false,
         },

@@ -99,6 +99,40 @@ mod tests {
     }
 
     #[test]
+    fn the_scenes_ambient_light_veils_the_cover() {
+        let session_with = |ambient: Option<f64>| {
+            let s = session();
+            let mut doc = serde_json::to_value(s.scene()).unwrap();
+            if let Some(radiance) = ambient {
+                doc["ambient"] = serde_json::json!({"radiance": radiance});
+            }
+            let robots = format!(
+                r#"[{{"id": "ur5e", "manifest": {MANIFEST}, "urdf": {}}}]"#,
+                serde_json::to_string(URDF).unwrap()
+            );
+            Session::load(&doc.to_string(), &robots).unwrap()
+        };
+        let contrast = |s: &Session| {
+            let camera = s.scene().cameras[0].id.clone();
+            let target = s.scene().targets[0].id.clone();
+            let tgt = iso3_from_wire(&[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2]).unwrap();
+            s.mirror_glare(
+                (&camera, Isometry3::identity()),
+                (&target, tgt),
+                ("table", Isometry3::identity()),
+                &Options::default(),
+            )
+            .unwrap()
+            .contrast_min
+            .unwrap()
+        };
+        let none = session_with(None);
+        let lit = session_with(Some(0.5));
+        assert!(lit.scene().ambient.is_some() && none.scene().ambient.is_none());
+        assert!(contrast(&lit) != contrast(&none));
+    }
+
+    #[test]
     fn the_session_answers_as_the_synth_crate() {
         let s = session();
         let camera = s.scene().cameras[0].id.clone();

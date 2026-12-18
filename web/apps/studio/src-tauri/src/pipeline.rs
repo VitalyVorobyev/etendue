@@ -252,7 +252,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             cpu: request.cpu,
             supersample: request.supersample,
             exposure: render::DEFAULT_EXPOSURE,
-            ambient: render::DEFAULT_AMBIENT,
+            ambient: None,
             cameras: request.cameras.clone(),
             sensor,
             photometric,

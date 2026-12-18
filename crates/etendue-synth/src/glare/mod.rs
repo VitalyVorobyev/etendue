@@ -131,6 +131,19 @@ pub fn pattern(geometry: &TargetGeometry, world_se3_target: Isometry3<f64>) -> O
     })
 }
 
+/// The ambient radiance the criterion takes for `scene`: the options' own when it is set
+/// (above 0), else the scene's `ambient`, its colour weighted to a luminance (Rec. 709), else 0.
+#[must_use]
+pub fn ambient_radiance(scene: &SceneSpec, options: &Options) -> f64 {
+    if options.ambient_radiance > 0.0 {
+        return options.ambient_radiance;
+    }
+    scene.ambient.map_or(0.0, |a| {
+        let [r, g, b] = a.rgb_radiance();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    })
+}
+
 /// The criterion of scene camera `camera` (`models[camera]`, at its projection frame
 /// `world_se3_camera`) on target `target` under light `light`, each at its world pose.
 ///
@@ -174,12 +187,16 @@ pub fn view(
         resolution: scene.cameras[index].resolution,
         world_se3_camera,
     };
+    let options = Options {
+        ambient_radiance: ambient_radiance(scene, options),
+        ..*options
+    };
     Ok(evaluate(
         &view,
         &pattern,
         &print(t.surface.as_ref()),
         &emitter,
-        options,
+        &options,
     ))
 }
 

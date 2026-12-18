@@ -61,6 +61,9 @@ export const mW = (w: number, digits = 0): string => withUnit(w * 1e3, digits, "
 /** A share (0–1), shown in %. */
 export const percent = (share: number, digits = 0): string => withUnit(share * 100, digits, "%");
 
+/** A radiance in W/(m²·sr). */
+export const radiance = (v: number, digits = 2): string => withUnit(v, digits, "W/(m²·sr)");
+
 /** A residual (px) without its unit: `digits` decimals, or exponent form below a thousandth. */
 export function residual(v: number, digits = 4): string {
   if (!Number.isFinite(v)) return "—";

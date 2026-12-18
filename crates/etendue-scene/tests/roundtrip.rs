@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use etendue_scene::{
-    AnnulusTaper, BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent, CoverFinish,
-    CoverSpec, FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint,
+    AmbientSpec, AnnulusTaper, BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent,
+    CoverFinish, CoverSpec, FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint,
     ManifestLicense, ManifestSource, ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec,
     ScenarioSpec, SceneSpec, SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
 };
@@ -178,6 +178,7 @@ prop_compose! {
             }).collect(),
             targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None, display: None }).collect(),
             parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { id, parent, parent_se3_self, mesh }).collect(),
+            ambient: description.as_ref().map(|d| AmbientSpec { radiance: d.len() as f64 * 0.5, color: [0.25, 1.0, 0.5] }),
             description,
         }
     }

@@ -50,8 +50,9 @@ ideal pinhole. They have lens falloff only with a photometric sensor. Inside the
 - **Linear images for calibration.** Detectors are more accurate on linear intensities than on
   sRGB-encoded ones: use a sensor model, even a noise-free one, for images meant for calibration.
 - **`--cpu`** gives bit-identical images between runs; GPU renders can differ in the last bits.
-- **`--ambient`** lights the scene with a uniform white environment of that radiance (1 by
-  default). Set it to 0 to light the scene with its own lights only.
+- **`--ambient`** lights the scene with a uniform white environment of that radiance. Without
+  it, a photometric render (`--photometric`) takes the scene's own `ambient` light (none: 0),
+  and a picture render uses 1. Set it to 0 to light the scene with its own lights only.
 - **`--camera`** renders only the cameras you name.
 
 In the studio the same settings are **Samples**, **Supersampling**, **Sensor model**,
@@ -99,8 +100,8 @@ electrons per second per unit radiance on the axis, the darkest falloff, the sen
 Its JSON Schema is `schemas/photometric_report.schema.json`; the document's is
 `schemas/photometric.schema.json`.
 
-The render's radiance is absolute when the scene's lights are: with `--ambient A` and no other
-lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
+The render's radiance is absolute when the scene's lights are: with `--ambient A` (or a scene
+`ambient` of `A`) and no other lights, a camera that sees only the environment images the radiance `A` W/(m²·sr).
 
 ### Blur
 
@@ -231,7 +232,7 @@ quantum efficiency when known):
 2. **`gain_dn_per_electron`**: to put the full well at the top of the ADC range, take
    `(2^bits − 1) / full_well_electrons`. A higher gain clips before the full well, as a camera's
    analogue gain does.
-3. **`electrons_per_unit`** sets the exposure. With the default `--ambient 1` and no other
+3. **`electrons_per_unit`** sets the exposure. With `--ambient 1` and no other
    lights, a light target square (albedo 0.85) that sees the whole environment renders at a
    linear value of about 0.85. To put it at a fraction `f` of the full well, take
    `electrons_per_unit ≈ f × full_well_electrons / 0.85`. Around `f = 0.7` leaves headroom for

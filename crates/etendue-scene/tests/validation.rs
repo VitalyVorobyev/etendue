@@ -167,6 +167,37 @@ fn an_annulus_taper_fits_the_ring_and_is_optional() {
 }
 
 #[test]
+fn an_ambient_light_is_optional_and_checked() {
+    let mut v = eye_in_hand();
+    let none = scene(v.clone());
+    assert!(none.ambient.is_none());
+    assert!(
+        serde_json::to_value(&none)
+            .unwrap()
+            .get("ambient")
+            .is_none()
+    );
+    v["ambient"] = json!({"radiance": 0.5});
+    let white = scene(v.clone());
+    white.validate().expect("a white ambient is valid");
+    assert_eq!(white.ambient.unwrap().color, [1.0, 1.0, 1.0]);
+    assert_eq!(white.ambient.unwrap().rgb_radiance(), [0.5, 0.5, 0.5]);
+    for (bad, path) in [
+        (json!({"radiance": -1.0}), "ambient.radiance"),
+        (
+            json!({"radiance": 1.0, "color": [1.0, 1.2, 0.0]}),
+            "ambient.color",
+        ),
+    ] {
+        v["ambient"] = bad;
+        let err = scene(v.clone()).validate().unwrap_err();
+        assert_eq!(err.issues[0].path, path, "{err}");
+    }
+    v["ambient"] = json!({"radiance": 1.0, "glow": 2});
+    assert!(serde_json::from_value::<SceneSpec>(v).is_err());
+}
+
+#[test]
 fn a_target_surface_is_checked_under_its_path() {
     let mut v = eye_in_hand();
     v["targets"][0]["surface"] = json!({"white_reflectance": 0.2, "black_reflectance": 0.025,

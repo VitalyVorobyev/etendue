@@ -85,7 +85,7 @@ function tablePlane(scene: SceneSpec): number | null {
 function useMeter(current: Baked) {
   const { scene } = current.loaded;
   const metered = useMemo(
-    () => meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked),
+    () => meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked, scene.ambient?.radiance ?? 0),
     [scene, current.baked],
   );
   const stripe = useMemo(
@@ -447,7 +447,8 @@ export function Viewport({
     () => (mode === "physical" ? physicalCanvasProps(exposure) : mode === "presentation" ? studioCanvasProps() : {}),
     [mode, exposure],
   );
-  const hasLights = (scene.lights ?? []).some((l) => l.power_w > 0);
+  const hasAmbient = (scene.ambient?.radiance ?? 0) > 0;
+  const hasLights = (scene.lights ?? []).some((l) => l.power_w > 0) || hasAmbient;
   const hasLasers = (scene.lasers ?? []).length > 0;
 
   return (
@@ -484,7 +485,7 @@ export function Viewport({
         {mode === "presentation" && <WorkcellEnvironment scene={scene} />}
         {mode === "physical" && <ViewerFill exposure={exposure} />}
         {mode === "physical" && <PhysicalFloor z={table ?? 0} />}
-        {mode === "physical" && !hasLights && <UniformAmbient />}
+        {mode === "physical" && (!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
           <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />
           <SceneEntities

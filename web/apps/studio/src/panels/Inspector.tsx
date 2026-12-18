@@ -19,6 +19,7 @@ import {
   SliderRow,
   poseSummary,
 } from "./controls/SliderRow";
+import { AmbientRow } from "./AmbientRow";
 import { LightDetails } from "./LightDetails";
 import { RigBuilder } from "./RigBuilder";
 import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
@@ -635,6 +636,7 @@ export function Inspector({
           <ReadoutStrip
             items={[{ label: "duration", value: `${seconds((baked.samples.length - 1) * baked.dt, 2)}` }]}
           />
+          <AmbientRow scene={scene} live={live} />
           {(onRunSimulation || onOpenCameras || onOpenMotion || onImport) && (
             <div className="space-y-1.5 border-t border-line pt-3">
               <div className="text-xs font-medium text-fg-muted">Workflow</div>
