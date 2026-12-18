@@ -22,11 +22,11 @@ export type SimulateSource = "synthetic" | "real";
 export interface SimulateWorkspace {
   /** Top guided bar (Source switch + Quick Import + 3D preview toggle). */
   toolbar: ReactNode;
-  /** Left panel for real datasets + imports (when source === "real"). */
+  /** Left panel for real datasets + imports (when source === "real"); none on the open cell. */
   left: ReactNode;
   /** Primary content area (`calibrate.observations` or `real.main`). */
   main: ReactNode;
-  /** Right inspector / parameter / calibration panel (`calibrate.panel` or `real.right`). */
+  /** Right panel: the one controls panel on the open cell (`calibrate.panel`), or `real.right`. */
   right: ReactNode;
   /** Estimate drawing over the active 3D scene in synthetic calibration mode. */
   estimate: ReturnType<typeof useCalibrateWorkspace>["estimate"];
@@ -169,7 +169,7 @@ export function useSimulateWorkspace({
               </span>
             </Badge>
           ) : (
-            <span>Simulate active workcell · generate datasets &amp; run solver on the left</span>
+            <span>Simulate active workcell · generate datasets &amp; run solver in the controls panel</span>
           )}
         </div>
       ) : (
@@ -232,9 +232,9 @@ export function useSimulateWorkspace({
 
   return {
     toolbar,
-    left: source === "real" ? realLeft : calibrate.panel,
+    left: source === "real" ? realLeft : null,
     main: source === "synthetic" ? calibrate.observations : real.main,
-    right: source === "synthetic" ? calibrate.right : real.right,
+    right: source === "synthetic" ? calibrate.panel : real.right,
     estimate: source === "synthetic" ? calibrate.estimate : null,
     realPreview: source === "real" ? activeRealPreview : null,
     showViewport,

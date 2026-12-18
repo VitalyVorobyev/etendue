@@ -1,7 +1,8 @@
 /**
  * The Calibrate workspace: the dataset (generated in the desktop app, previewed in a browser), its
  * calibration against the truth, and what a calibration observes in each camera, or the residuals
- * of the last one. The 3-D view between them is the studio's; this draws the estimate in it.
+ * of the last one: the camera wall beside the studio's 3-D view (this draws the estimate in it),
+ * and the one controls panel (`SimulatePanel`) that sets them.
  */
 
 import type { FrameTreeRuntime } from "@vitavision/three";
@@ -13,6 +14,7 @@ import { CameraWall } from "../simulate/CameraWall";
 import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
 import { RenderPose } from "../simulate/rendered/RenderPose";
 import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
+import { SimulatePanel } from "../simulate/SimulatePanel";
 
 import { type Bank, type Project, itemsOf } from "../io/project";
 import { isTauri } from "../io/tauri";
@@ -34,10 +36,8 @@ import { useResiduals } from "./useResiduals";
 import { KernelError } from "../panels/KernelError";
 
 export interface CalibrateWorkspace {
-  /** The dataset and the calibration, beside the 3-D view. */
+  /** The controls panel: the view, the pose render, the dataset, its detections, the calibration. */
   panel: ReactNode;
-  /** The dataset's detections against its ground truth (the desktop app), on the other side. */
-  right: ReactNode;
   /** Every camera's image with its observations or residuals, beside the 3-D view. */
   observations: ReactNode;
   /** The last calibration's estimate, to draw in the 3-D view. */
@@ -152,39 +152,30 @@ export function useCalibrateWorkspace({
     setLayer("residuals");
   };
 
-  if (!current) return { panel: null, right: null, observations: null, estimate: null };
+  if (!current) return { panel: null, observations: null, estimate: null };
   const lasers = (scene?.lasers ?? []).length > 0;
-  const panel = (
-    <div className="h-full min-h-0 space-y-4 overflow-auto p-3">
-      {isTauri() ? (
-        <DatasetPanel current={current} dataset={dataset} runner={runner} projectFolder={projectDatasets} />
-      ) : (
-        <ObservationPreview form={form} onForm={setForm} lasers={lasers} observations={observations} />
-      )}
-      {dataset && (
-        <section className="mt-4 border-t border-line pt-4" aria-label="Calibrate">
-          <h2 className="mb-3 text-sm font-medium">Calibrate and compare</h2>
-          <CalibratePanel
-            dataset={dataset}
-            cameras={cameras.map((c) => c.id)}
-            lasers={lasers}
-            runner={calibration}
-            form={form}
-            onForm={setForm}
-            scale={estimateScale}
-            onScale={setEstimateScale}
-            runsFolder={projectFolder ? `${projectFolder}/runs` : `${dataset.output}/runs`}
-            view={residualView}
-            onView={chooseView}
-            residualScale={residualScale}
-            onResidualScale={setResidualScale}
-            procedures={procedures}
-            tilted={cameras.some((c) => c.params.sensor.type === "scheimpflug")}
-            saveProcedure={saveProcedure}
-          />
-        </section>
-      )}
-    </div>
+  const native = isTauri();
+  const calibratePanel = dataset && (
+    <section aria-label="Calibrate">
+      <CalibratePanel
+        dataset={dataset}
+        cameras={cameras.map((c) => c.id)}
+        lasers={lasers}
+        runner={calibration}
+        form={form}
+        onForm={setForm}
+        scale={estimateScale}
+        onScale={setEstimateScale}
+        runsFolder={projectFolder ? `${projectFolder}/runs` : `${dataset.output}/runs`}
+        view={residualView}
+        onView={chooseView}
+        residualScale={residualScale}
+        onResidualScale={setResidualScale}
+        procedures={procedures}
+        tilted={cameras.some((c) => c.params.sensor.type === "scheimpflug")}
+        saveProcedure={saveProcedure}
+      />
+    </section>
   );
   const trials = calibrationRun.result?.run.reports.length ?? 1;
   const hint = showResiduals
@@ -195,59 +186,78 @@ export function useCalibrateWorkspace({
         ? "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped."
         : null;
   const observationsPane = (
-    <div className="flex h-full min-h-0 flex-col">
-      {observeError !== null && !showResiduals && form.source !== "detected" && (
-        <KernelError title="The kernel could not observe the captures" failure={observeError} />
-      )}
-      <div className="min-h-0 flex-1">
-        <CameraWall
-          current={current}
-          runtime={runtime}
-          poses={poses}
-          playhead={playhead}
-          dataset={dataset}
-          onOpenDataset={disk.open}
-          datasetFailure={disk.failure}
-          preview={datasetRun.preview?.generation === studio.generation() ? datasetRun.preview : null}
-          renderPose={
-            <RenderPose
-              current={current}
-              playhead={playhead}
-              runner={runner}
-              project={photometricFolder}
-              output={previewOutput}
-            />
-          }
-          observedAt={showResiduals ? undefined : observedAt}
-          residualsAt={showResiduals ? residualsAt : undefined}
-          hint={hint}
-          controls={
-            residualsAt && (
-              <SegmentedControl
-                aria-label="Camera view shows"
-                value={layer}
-                options={[
-                  { value: "residuals", label: "Residuals" },
-                  { value: "observations", label: "Observations" },
-                ]}
-                onValueChange={(v) => (v === "residuals" || v === "observations") && setLayer(v)}
-              />
-            )
-          }
-        />
-      </div>
-    </div>
-  );
-  // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
-  const right = isTauri() ? (
-    <DetectionPanel
+    <CameraWall
+      current={current}
+      runtime={runtime}
+      poses={poses}
+      playhead={playhead}
       dataset={dataset}
-      detections={datasetRun.detections}
-      running={datasetRun.run !== null}
-      onDetect={
-        dataset?.render && scene && hasRinggrid(scene) ? (photometric) => runner.detect(dataset, photometric) : null
-      }
+      datasetFailure={disk.failure}
+      preview={datasetRun.preview?.generation === studio.generation() ? datasetRun.preview : null}
+      observedAt={showResiduals ? undefined : observedAt}
+      residualsAt={showResiduals ? residualsAt : undefined}
     />
-  ) : null;
-  return { panel, right, observations: observationsPane, estimate };
+  );
+  const panel = (
+    <SimulatePanel
+      current={current}
+      playhead={playhead}
+      dataset={dataset}
+      generating={datasetRun.run !== null && datasetRun.purpose === "dataset"}
+      view={{
+        onOpenDataset: disk.open,
+        hint,
+        residuals: showResiduals,
+        error: observeError !== null && !showResiduals && form.source !== "detected" && (
+          <KernelError title="The kernel could not observe the captures" failure={observeError} />
+        ),
+        controls: residualsAt && (
+          <SegmentedControl
+            aria-label="Camera view shows"
+            value={layer}
+            options={[
+              { value: "residuals", label: "Residuals" },
+              { value: "observations", label: "Observations" },
+            ]}
+            onValueChange={(v) => (v === "residuals" || v === "observations") && setLayer(v)}
+          />
+        ),
+      }}
+      pose={
+        native && (
+          <RenderPose
+            current={current}
+            playhead={playhead}
+            runner={runner}
+            project={photometricFolder}
+            output={previewOutput}
+          />
+        )
+      }
+      datasetSection={
+        native ? (
+          <DatasetPanel current={current} dataset={dataset} runner={runner} projectFolder={projectDatasets} />
+        ) : (
+          <ObservationPreview form={form} onForm={setForm} lasers={lasers} observations={observations} />
+        )
+      }
+      // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
+      results={
+        native ? (
+          <DetectionPanel
+            dataset={dataset}
+            detections={datasetRun.detections}
+            running={datasetRun.run !== null}
+            onDetect={
+              dataset?.render && scene && hasRinggrid(scene)
+                ? (photometric) => runner.detect(dataset, photometric)
+                : null
+            }
+          />
+        ) : null
+      }
+      calibrate={calibratePanel}
+    />
+  );
+  return { panel, observations: observationsPane, estimate };
 }

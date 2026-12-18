@@ -8,9 +8,11 @@ test("Reflections shows where the light mirrors in the cover, and the worst capt
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
   const wall = page.getByTestId("observations");
-  await expect(wall.getByTestId("glare-strip")).toHaveCount(0);
-  await wall.getByText("Reflections", { exact: true }).click();
-  const strip = wall.getByTestId("glare-strip");
+  // The chip is in the controls panel's View fold, the summary in its Results fold.
+  const panel = page.getByTestId("simulate-panel");
+  await expect(panel.getByTestId("glare-strip")).toHaveCount(0);
+  await panel.getByText("Reflections", { exact: true }).click();
+  const strip = panel.getByTestId("glare-strip");
   await expect(strip).toContainText("ignores inter-reflections and lens flare");
   // Over every capture: the shares of views passing each tier, and the worst view.
   await expect(strip.getByTestId("glare-contrast")).toContainText("%", { timeout: 30_000 });
@@ -25,7 +27,7 @@ test("Reflections shows where the light mirrors in the cover, and the worst capt
   await expect(position).not.toHaveText(before!);
   await expect(wall.getByTestId(`glare-badge-${camera}`)).toContainText(contrast!);
   // Off again: nothing of it is left on the wall.
-  await wall.getByText("Reflections", { exact: true }).first().click();
-  await expect(wall.getByTestId("glare-strip")).toHaveCount(0);
+  await panel.getByText("Reflections", { exact: true }).first().click();
+  await expect(panel.getByTestId("glare-strip")).toHaveCount(0);
   await expect(wall.getByTestId(`glare-badge-${camera}`)).toHaveCount(0);
 });

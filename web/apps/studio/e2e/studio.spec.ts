@@ -359,6 +359,28 @@ test("the rig builder lays out a six-camera ring with a laser per camera", async
   await expect(page.getByRole("button", { name: "Undo set rig count, radius m" })).toBeEnabled();
 });
 
+test("Simulate gives six cameras large images beside the 3D view and one controls panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loaded(page);
+  await page.getByRole("treeitem", { name: /^rig/ }).click();
+  await page.getByTestId("hardware-specs").locator("summary").first().click();
+  await page.getByRole("button", { name: "Lay out cameras" }).click();
+  await page.getByRole("radio", { name: "6" }).click();
+  await expect(page.getByRole("treeitem", { name: /rig_cam5/ })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: "Simulate", exact: true })
+    .click();
+  // Three areas: the 3-D view and the wall, and the one panel; no settings column on the left.
+  await expect(page.getByRole("complementary")).toHaveCount(1);
+  await expect(page.getByRole("complementary", { name: "Controls" }).getByTestId("simulate-panel")).toBeVisible();
+  const wall = page.getByTestId("observations");
+  await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(6);
+  const image = wall.getByRole("img", { name: "rig_cam0 rendered image" });
+  await expect(image).toBeVisible();
+  await expect.poll(async () => (await image.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(240);
+});
+
 test("a target becomes a PuzzlePole, drawn and seen as a cylinder", async ({ page }) => {
   await loaded(page);
   await page.getByRole("treeitem", { name: /^board/ }).click();
@@ -494,20 +516,27 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   // The kernel's numbers (etendue-core::assembly, as G27.1 measures them).
   await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("inradius");
   await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("side spread 0.0 %");
-  // The lasers fire one at a time: the others' stripes are only a diagnostic, off.
-  await expect(wall.getByText("Other lasers (not captured)")).toBeVisible();
+  // The lasers fire one at a time: the others' stripes are only a diagnostic, off (in the controls panel).
+  const panel = page.getByTestId("simulate-panel");
+  await expect(panel.getByText("Other lasers (not captured)")).toBeVisible();
   // A click on a camera's name shows it alone, another shows them all.
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(1);
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
-  // Stacked; the settings panel, folded away in a browser, opens and folds again.
+  // Stacked; the controls panel folds away and opens again; the wall alone, then the 3-D view back.
   await page.getByRole("button", { name: "Place the cameras under the 3D view" }).click();
   await expect(split).toHaveAttribute("data-orientation", "vertical");
-  await page.getByRole("button", { name: "Show the settings panel" }).click();
-  await expect(page.getByRole("button", { name: "Hide the settings panel" })).toBeVisible();
-  await page.getByRole("button", { name: "Hide the settings panel" }).click();
+  await page.getByRole("button", { name: "Hide the controls panel" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "Show the controls panel" }).click();
+  await expect(panel).toBeVisible();
   await page.getByRole("button", { name: "Place the cameras beside the 3D view" }).click();
+  await page.getByRole("button", { name: "Hide the 3D view" }).click();
+  await expect(split.getByTestId("viewport")).toHaveCount(0);
+  await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
+  await page.getByRole("button", { name: "Show the 3D view" }).click();
+  await expect(split.getByTestId("viewport")).toBeVisible();
   // Physical light by default: a cell without lights says so.
   await expect(page.getByRole("radio", { name: "Physical" })).toBeChecked();
   await expect(page.getByTestId("no-lights")).toBeVisible();

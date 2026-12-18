@@ -32,8 +32,8 @@ import {
 } from "./scene/place";
 import { useSetupWorkspace } from "./setup/Workspace";
 import { Footprints } from "./simulate/glare/Footprints";
-import { LaserHexagon } from "./simulate/LaserHexagon";
 import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/SimulateSplit";
+import { PANEL_SIZE } from "./simulate/SimulatePanel";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
 import { useCellBuilder } from "./cell/CellBuilder";
 import { CameraGrid } from "./panels/CameraGrid";
@@ -349,22 +349,12 @@ export function App() {
         simulate.source === "synthetic" ? (
           <SimulateSplit
             layout={simLayout}
-            view={
-              <div
-                className="relative h-full min-h-0 min-w-0"
-                data-testid="viewport"
-                data-estimate={estimate ? estimate.cameras.length : undefined}
-              >
-                {viewport}
-                {loading && <div className="absolute top-2 left-2 text-xs text-fg-muted">Loading…</div>}
-                <LaserHexagon
-                  scene={current.loaded.scene}
-                  session={current.session}
-                  poses={poses}
-                  playhead={playhead}
-                />
-              </div>
-            }
+            viewport={viewport}
+            current={current}
+            poses={poses}
+            playhead={playhead}
+            estimate={estimate}
+            loading={loading}
             wall={simulate.main}
           />
         ) : simulate.showViewport && viewport ? (
@@ -654,10 +644,10 @@ export function App() {
   return (
     <>
       <AppShell
-        storageKey="etendue-studio"
+        storageKey={simulating ? "etendue-studio:simulate" : "etendue-studio"}
         header={header}
         rail={navRail}
-        left={simulating && !simLayout.left ? null : guarded(left)}
+        left={simulating ? null : guarded(left)}
         leftSize={mode === "simulate" ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
         leftLabel={
           mode === "library"
@@ -671,7 +661,7 @@ export function App() {
               : "Scene frames"
         }
         main={guarded(main)}
-        right={simulating && (!simLayout.right || right === null) ? null : guarded(right)}
+        right={simulating && (!simLayout.panel || right === null) ? null : guarded(right)}
         rightLabel={
           mode === "library"
             ? libraryTab === "components"
@@ -680,10 +670,12 @@ export function App() {
             : isMotionDock
               ? "Program"
               : mode === "simulate"
-                ? "Results"
+                ? simulating
+                  ? "Controls"
+                  : "Results"
                 : "Inspector"
         }
-        rightSize={{ defaultSize: 380, minSize: 260, maxSize: "50%" }}
+        rightSize={simulating ? PANEL_SIZE : { defaultSize: 380, minSize: 260, maxSize: "50%" }}
         bottom={
           <div className="flex flex-col">
             {playbackShown && (
