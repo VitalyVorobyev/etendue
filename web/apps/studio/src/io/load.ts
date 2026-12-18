@@ -32,6 +32,11 @@ export interface LoadedScene {
   /** The scenario file's absolute path, as `origin`. */
   scenarioOrigin: string | null;
   robots: LoadedRobot[];
+  /**
+   * The URL of a file the scene names relative to itself (a part's mesh); absent for a scene
+   * that is not read from a source (a new one, say).
+   */
+  assetUrl?: ((path: string) => string) | undefined;
 }
 
 /**
@@ -125,6 +130,7 @@ export async function loadScene(
     robots,
     origin: source.absolute?.(scenePath) ?? null,
     scenarioOrigin: scenarioPath === null ? null : (source.absolute?.(scenarioPath) ?? null),
+    assetUrl: (path) => source.url(join(dirname(scenePath), path)),
   };
 }
 

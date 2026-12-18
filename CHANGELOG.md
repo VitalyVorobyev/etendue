@@ -190,6 +190,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The studio draws a scene's parts from their meshes.** The 3-D view (Scene, Simulate) drew a
+  part only as its frame's axes; it now loads its glTF mesh, relative to the scene, in a plain
+  matte grey of its `reflectance`. A mesh that does not load leaves the axes, without an error.
+  After Save as, part meshes and robot manifests follow the scene to its new folder. Example
+  `white_cell_ur5e` has a part (a fixture stand).
+
 - **The studio's renders find a scene's part meshes.** Writing a scene elsewhere (a dataset,
   Render this pose, Save, the motion export) rebased its robot manifests but not
   `parts[].mesh`, so a cell with relative part meshes failed to render. Both are rebased now.

@@ -181,7 +181,9 @@ lasers, lights, targets and parts.
 - The bin removes the selected item and everything attached to it.
 
 **Viewport** (centre): the cell in 3-D, with textured robot links, lab table, camera frusta, laser
-fans, lights and targets. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
+fans, lights, enclosure walls and targets. A part is drawn from its mesh in a plain matte grey of
+its `reflectance` (the renderer's grey without one); a part whose mesh does not load (not found, or
+a scene that is not a file) is drawn as its frame's axes. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
 larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. Two bottom
 dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
 beside the 3-D view or robot trajectory tools without leaving **Scene**.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "A white cell (P28): the UR5e in a 1 m matte cell (wall reflectance 0.9), lit by four LED strips in a cove under the ceiling, holds a camera over a covered grey card on the floor.",
+  "description": "A white cell (P28): the UR5e in a 1 m matte cell (wall reflectance 0.9), lit by four LED strips in a cove under the ceiling, holds a camera over a covered grey card on the floor, beside a grey fixture stand (a part: meshes/stand.glb).",
   "robots": [
     {
       "id": "ur5e",
@@ -249,6 +249,27 @@
           }
         }
       }
+    }
+  ],
+  "parts": [
+    {
+      "id": "stand",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.62,
+          -0.22,
+          0.0
+        ]
+      },
+      "mesh": "meshes/stand.glb",
+      "reflectance": 0.5
     }
   ],
   "enclosures": [

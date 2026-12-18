@@ -21,6 +21,7 @@ import {
   withLayers,
 } from "../io/project";
 import { canOpenFolders, folderSource, pickFolder, regrant, rememberedFolder } from "../io/folder";
+import { rebasePaths, sceneAssetUrl } from "../io/rebase";
 import type { FileSource } from "../io/source";
 import { absolute, isTauri, normalize, parentDir } from "../io/tauri";
 import { type Baked, bakeScene, describeFailure, initKernel, rebake } from "../kernel/etendue";
@@ -529,29 +530,25 @@ export class Studio {
   };
 
   /**
-   * After a save: the scene as written (its robot manifest paths relative to its new folder) is
-   * the current one, and the history follows, so an undo does not bring back paths relative to
-   * the old folder.
+   * After a save: the scene as written (manifest and mesh paths relative to its new folder) is the
+   * current one, and the history follows, so an undo does not bring back the old folder's paths.
    */
   #rebased(written: SceneSpec, target: SavePaths): void {
     const current = this.#state.current;
     if (!current) return;
-    const manifests = new Map((written.robots ?? []).map((r) => [r.id, r.manifest]));
-    const rebase = (scene: SceneSpec): SceneSpec =>
-      scene.robots?.some((r) => manifests.has(r.id) && manifests.get(r.id) !== r.manifest)
-        ? { ...scene, robots: scene.robots.map((r) => ({ ...r, manifest: manifests.get(r.id) ?? r.manifest })) }
-        : scene;
-    const scene = rebase(current.loaded.scene);
+    const scene = rebasePaths(current.loaded.scene, written);
     const loaded = {
       ...current.loaded,
       scene,
       origin: target.scene,
       scenarioOrigin: current.loaded.scenario ? target.scenario : current.loaded.scenarioOrigin,
       label: parentDir(target.scene).split("/").at(-1) ?? current.loaded.label,
+      assetUrl: sceneAssetUrl(target.scene),
     };
-    // Only manifest strings changed: the session needs no update.
+    // Only path strings changed: the session needs no update.
     const next: Baked = { ...current, loaded };
-    for (const step of [...this.#undo, ...this.#redo]) step.doc = { ...step.doc, scene: rebase(step.doc.scene) };
+    for (const step of [...this.#undo, ...this.#redo])
+      step.doc = { ...step.doc, scene: rebasePaths(step.doc.scene, written) };
     this.#saved = docOf(next);
     this.#set({ current: next, saveTo: target, example: "" });
     this.#publishHistory();
