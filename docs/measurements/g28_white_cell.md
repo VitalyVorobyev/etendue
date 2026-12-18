@@ -16,8 +16,8 @@ veil's share of the white level is 0.38 against 0.01. The premise does not hold:
 uniform surround the covered target's contrast is capped near 2.4:1 at 405 nm by Fresnel's 4 %
 alone, and the housing in the middle of the target's mirror view makes the edge.
 
-- **Measured:** 2026-12-18 on branch `p28/white-cell-study`, base commit `912ef8b` (P28 step 2)
-  plus this record and its radiosity harness. Blender 5.2.2 LTS, Cycles on the GPU (Metal),
+- **Measured:** 2026-12-18 on branch `p28/white-cell-study`, base commit `912ef8b` (P28 step 2,
+  on main as `6ae0f19`, #136) plus this record and its radiosity harness. Blender 5.2.2 LTS, Cycles on the GPU (Metal),
   `etendue` built `--release` from the same tree.
 - **Commands:** the pipeline is the station record's (`etendue gt`, `render --photometric`,
   `detect --ringgrid-centers photometric`, `calibrate --cover-model auto`); the cell's empty
@@ -421,6 +421,13 @@ What would change it: a cell is worth having for other reasons (a closed station
 light, safety): then put a **dark disc on the floor around the sensor**, sized to the target's
 mirror cone (about r 250 mm at 175 mm and 24°), so the cover mirrors black, and keep the rest
 white — that is the table's geometry again, and its power (not rendered).
+
+**The white kit is the variant that is not settled** (arm C). Its edge is larger than the
+table's at the median view (0.43 against 0.16) but bounded: 0.48 at the 90th percentile and
+0.55 at the worst view, against the table's 0.42 and 0.92, and it finds the most markers of the
+405 nm arms (82.2 %) at 14.8 W. If the table's worst views are what hurts on real images, a
+white surround with a white housing trades them for a contrast of 2.3:1 everywhere. Renders
+do not decide this; the experiment below does.
 
 **The smallest real experiment**: one pose, two pages, three surrounds. Put the reader level at
 100 mm over the six-camera sensor and show a full black page and a full white page (the
