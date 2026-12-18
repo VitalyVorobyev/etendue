@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 
 use etendue_scene::{
     AmbientSpec, AnnulusTaper, BakedRobot, BakedSample, BakedScenario, CameraSpec, CaptureEvent,
-    CoverFinish, CoverSpec, FrameRef, FrameSpec, LaserSpec, LightShape, LightSpec, ManifestJoint,
-    ManifestLicense, ManifestSource, ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec,
-    ScenarioSpec, SceneSpec, SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
+    CoverFinish, CoverSpec, EnclosureFace, EnclosureFaces, EnclosureSpec, FrameRef, FrameSpec,
+    LaserSpec, LightShape, LightSpec, ManifestJoint, ManifestLicense, ManifestSource,
+    ManifestVisual, PartSpec, RigSpec, RobotManifest, RobotSpec, ScenarioSpec, SceneSpec,
+    SpecularSpec, Step, SurfaceSpec, TargetGeometry, TargetSpec,
 };
 use nalgebra::{Isometry3, Quaternion, Translation3, UnitQuaternion};
 use proptest::collection::vec;
@@ -149,12 +150,13 @@ prop_compose! {
             (num(), num()).prop_map(|(width, height)| TargetGeometry::Rectangle { width, height }),
         ], proptest::option::of(surface())), 0..3),
         parts in vec((ident(), frame_ref(), pose(), ".{0,12}"), 0..3),
+        enclosures in vec((ident(), frame_ref(), pose(), [num(), num(), num()], num(), 0..3u8), 0..2),
         description in proptest::option::of(".{0,20}"),
     ) -> SceneSpec {
         SceneSpec {
             version: 1,
             frames: frames.into_iter().map(|(id, parent, parent_se3_self)| FrameSpec { id, parent, parent_se3_self }).collect(),
-            robots: robots.into_iter().map(|(id, parent, parent_se3_self, manifest, initial_q)| RobotSpec { id, parent, parent_se3_self, manifest, initial_q }).collect(),
+            robots: robots.into_iter().map(|(id, parent, parent_se3_self, manifest, initial_q)| RobotSpec { reflectance: initial_q.as_ref().map(|q| 0.125 * q.len() as f64), id, parent, parent_se3_self, manifest, initial_q }).collect(),
             rigs: rigs.into_iter().map(|(id, parent, parent_se3_self)| RigSpec { id, parent, parent_se3_self, layout: None }).collect(),
             cameras: cameras.into_iter().map(|(id, parent, parent_se3_self, params, resolution)| CameraSpec { id, parent, parent_se3_self, params, resolution, optics: None }).collect(),
             lasers: lasers.into_iter().map(|(id, parent, parent_se3_self, p)| LaserSpec {
@@ -177,7 +179,15 @@ prop_compose! {
                 },
             }).collect(),
             targets: targets.into_iter().map(|(id, parent, parent_se3_self, geometry, surface)| TargetSpec { id, parent, parent_se3_self, geometry, surface, housing: None, display: None }).collect(),
-            parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { id, parent, parent_se3_self, mesh }).collect(),
+            parts: parts.into_iter().map(|(id, parent, parent_se3_self, mesh)| PartSpec { reflectance: (mesh.len() > 6).then_some(0.25), id, parent, parent_se3_self, mesh }).collect(),
+            enclosures: enclosures.into_iter().map(|(id, parent, parent_se3_self, size_m, reflectance, face)| EnclosureSpec {
+                id, parent, parent_se3_self, size_m, reflectance,
+                faces: EnclosureFaces {
+                    floor: (face > 0).then_some(EnclosureFace::Matte { reflectance: 0.5 * reflectance }),
+                    y_min: (face > 1).then_some(EnclosureFace::Open),
+                    ..EnclosureFaces::default()
+                },
+            }).collect(),
             ambient: description.as_ref().map(|d| AmbientSpec { radiance: d.len() as f64 * 0.5, color: [0.25, 1.0, 0.5] }),
             description,
         }

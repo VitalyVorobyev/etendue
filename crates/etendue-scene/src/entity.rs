@@ -317,6 +317,10 @@ pub struct PartSpec {
     /// Mesh file (glTF binary), path relative to the scene file. Vertices
     /// are in the part frame, metres.
     pub mesh: String,
+    /// Diffuse reflectance of its surface, in `[0, 1)`: the part renders as a Lambertian
+    /// surface of it. Absent, the renderer's grey mesh material (as before the field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflectance: Option<f64>,
 }
 
 #[cfg(test)]

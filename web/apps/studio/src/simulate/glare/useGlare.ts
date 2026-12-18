@@ -67,6 +67,9 @@ export function useGlare(current: Baked, poses: PoseSource | null, playhead: Pla
     };
   }, [on, subject, poses, session, scene, baked]);
 
+  const enclosure = (scene.enclosures ?? []).length > 0;
+  useEffect(() => glareStore.set({ enclosure }), [enclosure]);
+
   useEffect(() => () => glareStore.set({ views: [], summary: null, light: null }), []);
   return subject !== null;
 }

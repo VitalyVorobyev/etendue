@@ -21,9 +21,14 @@ use crate::ringgrid::TargetPrints;
 use crate::target_mesh::target_mesh;
 use crate::{Error, Result};
 
+mod enclosure;
 mod paper;
 mod target;
 
+pub use enclosure::{
+    BOUNCE_RESIDUAL, JobEnclosure, MAX_DIFFUSE_BOUNCES, MIN_DIFFUSE_BOUNCES, bounce_residual,
+    diffuse_bounces, job_enclosures, scene_diffuse_bounces,
+};
 pub use paper::{flat_half_size_m, framed, paper_margin_m};
 pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
 
@@ -34,7 +39,9 @@ pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
 /// Diffuse Color passes laser images are composited from. Version 5 (P24) adds
 /// a target's surface optics ([`JobSurface`]: reflectances, a specular
 /// interface, a transparent cover) and the annular light table, an emissive
-/// mesh of radiance [`JobLight::radiance`].
+/// mesh of radiance [`JobLight::radiance`]. An enclosure ([`JobEnclosure`], P28), a mesh's
+/// reflectance and the diffuse bounces are optional additions to version 5: a job without them
+/// is written as before.
 pub const JOB_VERSION: u32 = 5;
 
 /// Object-index pass value of targets (ADR 0006 occlusion: `IndexOB == this`
@@ -78,6 +85,10 @@ pub struct RenderSettings {
     /// content renders as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub photometric: bool,
+    /// The diffuse bounces a path may take, in place of the script's 8, for a scene with an
+    /// enclosure ([`scene_diffuse_bounces`], set by [`build_job`]); absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diffuse_bounces: Option<u32>,
 }
 
 const WHITE: [f64; 3] = [1.0, 1.0, 1.0];
@@ -130,6 +141,7 @@ impl Default for RenderSettings {
             ambient_color: WHITE,
             clip: [0.01, 50.0],
             photometric: false,
+            diffuse_bounces: None,
         }
     }
 }
@@ -146,6 +158,10 @@ pub struct JobMesh {
     pub path: String,
     /// Object-index pass value.
     pub pass_index: u32,
+    /// Its diffuse reflectance, when the scene states one (a robot's, a part's): a Lambertian
+    /// surface of it. Absent, the script's grey mesh material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflectance: Option<f64>,
 }
 
 /// A light (etendue `LightSpec`; directional lights emit along local +Z).
@@ -263,6 +279,9 @@ pub struct RenderJob {
     pub targets: Vec<JobTarget>,
     /// Lights.
     pub lights: Vec<JobLight>,
+    /// Enclosures: matte walls (P28). A job with one is rendered photometrically.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enclosures: Vec<JobEnclosure>,
     /// Emissive probe spheres (fixed in the world).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spheres: Vec<JobSphere>,
@@ -395,6 +414,11 @@ pub fn build_job(
         })
         .collect::<Result<Vec<_>>>()?;
     let lights = job_lights(scene);
+    let enclosures = job_enclosures(scene);
+    let render = RenderSettings {
+        diffuse_bounces: scene_diffuse_bounces(scene),
+        ..render
+    };
     let job_cameras = cameras
         .iter()
         .map(|(id, canonical)| {
@@ -417,6 +441,7 @@ pub fn build_job(
         .map(|m| m.frame.as_str())
         .chain(targets.iter().map(|b| b.frame.as_str()))
         .chain(lights.iter().map(|l| l.frame.as_str()))
+        .chain(enclosures.iter().map(|e| e.frame.as_str()))
         .chain(job_cameras.iter().map(|c| c.frame.as_str()))
         .collect();
     let index: BTreeMap<&str, usize> = baked
@@ -468,6 +493,7 @@ pub fn build_job(
         meshes,
         targets,
         lights,
+        enclosures,
         spheres: Vec::new(),
         cameras: job_cameras,
         shots,

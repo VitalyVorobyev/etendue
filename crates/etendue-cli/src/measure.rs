@@ -168,10 +168,12 @@ pub fn g4_1(args: &ProbeArgs) -> Result<()> {
                     ambient_color: [1.0; 3],
                     clip: [0.01, 10.0],
                     photometric: false,
+                    diffuse_bounces: None,
                 },
                 meshes: vec![],
                 targets: vec![],
                 lights: vec![],
+                enclosures: vec![],
                 spheres: centres
                     .iter()
                     .enumerate()

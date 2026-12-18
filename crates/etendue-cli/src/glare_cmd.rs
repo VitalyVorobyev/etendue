@@ -10,7 +10,9 @@ use clap::Args;
 use etendue_cli::{bake_file, load};
 use etendue_core::radiometry::mirror::{Criteria, Options};
 use etendue_kinematics::BakeOptions;
-use etendue_synth::glare::{GlareReport, Summary, TierShares, scenario, summarise};
+use etendue_synth::glare::{
+    ENCLOSURE_NOTE, GlareReport, NOTE, Summary, TierShares, scenario, summarise,
+};
 
 /// `etendue glare`'s arguments.
 #[derive(Args)]
@@ -130,11 +132,13 @@ pub fn run(args: &GlareArgs) -> Result<()> {
         print_summary(&report.summary, &report.criteria);
     }
     println!(
-        "{} ({} views in {:.0} ms)",
-        report.note,
+        "{NOTE} ({} views in {:.0} ms)",
         report.rows.len(),
         elapsed.as_secs_f64() * 1e3
     );
+    if !loaded.scene.enclosures.is_empty() {
+        println!("warning: {ENCLOSURE_NOTE}");
+    }
     if let Some(out) = &args.output {
         write(out, &report)?;
         println!("report → {}", out.display());

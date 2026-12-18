@@ -20,6 +20,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `radiometry::mirror` (the mirror-footprint glare criterion) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
+| `radiometry::radiosity` (a matte box lit by strips: wall radiance, irradiance inside, what a ray sees) | `etendue-synth::cell` (a scene's enclosure and its `area` lights), gate G28.2, the white-cell study (P28) |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
@@ -197,6 +198,23 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     and the black, `R(θ)·L_a` more veil, tier 1 and the gradient untouched; `tests_ambient`). Its
     scene side (lights, prints, pitches, the scene's ambient, a scenario's views and summary) is
     `etendue-synth::glare`, run by `etendue glare` and the wasm `mirrorGlare`.
+  - `radiometry::radiosity` (P28): the light of a scene's enclosure (`EnclosureSpec`: a box with
+    its origin at the centre of the floor, six named faces, each matte of a reflectance below 1
+    or open). `BoxCavity` and `RectEmitter`s (one-sided Lambertian rectangles: the strips) in
+    the box's frame; each face cut into equal rectangles (`grid`); view factors between them in
+    closed form (`form_factor`: the fourth difference of a primitive for parallel and for
+    perpendicular rectangles; a cube's 0.199825 and 0.200044, unit row sums to 1e-12,
+    reciprocity to 1e-15); the direct light exact at a point (`polygon`: Lambert's formula with
+    the polygon cut at the element's horizon) and averaged over a patch by a quadrature refined
+    towards the strip (`direct`); `B ← ρ(E + F B)` by Jacobi sweeps, stopped at the bound
+    `ρ/(1 − ρ)·‖ΔB‖∞ ≤ 1e-10·‖B‖∞`. `Radiosity` gives a patch's radiance, the irradiance of an
+    element inside (direct and from the walls), the wall's radiance at a point by a final
+    gather, and what a ray meets (a wall patch, a strip's front, an opening). Exact for any
+    arrangement in a closed box of one reflectance: the area-weighted mean radiance
+    `Φρ/(πA(1 − ρ))`. No occluders, piecewise-constant walls. Its scene side is
+    `etendue-synth::cell` (`solve_cell`: the enclosure and the `area` lights at their poses;
+    other lights are named as left out). G28.2 (`g28_2_enclosure.md`) renders it. The glare
+    criterion does not take an enclosure: `etendue glare` and the studio's Reflections say so.
 
 ## The camera equation (`photometry`, P24c)
 

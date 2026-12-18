@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "dt": 0.01,
+  "description": "Three views of the card from the flange.",
+  "steps": [
+    {
+      "type": "ptp_pose",
+      "robot": "ur5e",
+      "base_se3_tool": {
+        "rotation": [
+          0.8112421851755609,
+          -0.584710284663765,
+          0.0,
+          -0.0
+        ],
+        "translation": [
+          0.45,
+          0.15,
+          0.44999999999999996
+        ]
+      },
+      "speed_scale": 0.5
+    },
+    {
+      "type": "capture"
+    },
+    {
+      "type": "ptp_pose",
+      "robot": "ur5e",
+      "base_se3_tool": {
+        "rotation": [
+          0.8029904014196654,
+          -0.5646223007562476,
+          -0.15608552246257526,
+          0.10975145736704932
+        ],
+        "translation": [
+          0.6185729670371605,
+          0.15,
+          0.41723273455505433
+        ]
+      },
+      "speed_scale": 0.5
+    },
+    {
+      "type": "capture"
+    },
+    {
+      "type": "ptp_pose",
+      "robot": "ur5e",
+      "base_se3_tool": {
+        "rotation": [
+          0.7899752437118778,
+          -0.5826929222204034,
+          0.11326403035356257,
+          0.1535556320838593
+        ],
+        "translation": [
+          0.45,
+          0.3185729670371604,
+          0.41723273455505433
+        ]
+      },
+      "speed_scale": 0.5
+    },
+    {
+      "type": "capture"
+    }
+  ]
+}

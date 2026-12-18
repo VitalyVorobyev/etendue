@@ -181,6 +181,14 @@ When either is present, the render traces refractive caustics, keeps glossy refl
 follows up to 32 bounces, does not clamp bright paths and takes every sample asked for (no
 adaptive sampling), so the radiance is unbiased and its noise falls with `--samples`.
 
+A scene with an **enclosure** (a matte cell, [Scenes](scenes.md)) is rendered the same way, and
+with more diffuse bounces: in a cell of wall reflectance ρ a path cut after N diffuse bounces
+loses ρ^(N+1) of the walls' light (63 % at ρ = 0.95 with the usual 8), so the render follows the
+N that leaves 1e-4: 15 at 0.56, 87 at 0.9, 179 at 0.95. Cycles stops at 1024, enough up to
+ρ ≈ 0.99. The walls are thin and matte on both sides; they shade and are lit by everything. An
+`area` light emits its `power_w` in radiant watts from its +Z side, as a Lambertian surface; a
+camera does not see it directly, but a cover mirrors it.
+
 Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
 when a sampled ray happens to hit the light. A covered target is therefore much noisier than a
 bare one at the same samples. Over a 125–350 mm light table, 175 mm away, white paper at 1024

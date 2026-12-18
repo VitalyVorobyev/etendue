@@ -18,11 +18,14 @@
 //! (a Lambertian annulus's radiance and irradiance) and [`lobe`] (Fresnel `F0`, the GGX roughness
 //! of a specular lobe). [`mirror`] is the glare criterion of a covered target over a light: where
 //! a camera sees the light mirrored in the cover, and what the veil does to the print's contrast.
+//! [`radiosity`] (P28) is the light of a matte box lit by strips: wall radiance, the irradiance of
+//! a surface element inside, what a ray sees.
 
 pub mod annulus;
 pub mod annulus_taper;
 pub mod lobe;
 pub mod mirror;
+pub mod radiosity;
 
 use serde::{Deserialize, Serialize};
 

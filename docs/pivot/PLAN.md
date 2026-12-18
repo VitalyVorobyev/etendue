@@ -636,9 +636,20 @@ cell's size is also less than the light table's ring.
    take it instead of 1; the glare criterion adds `π·L` to the target's irradiance and
    `R(θ)·L` to the cover's veil (tier 3 only; a uniform veil has no edge); the studio draws it
    with the lights and has one row for it.
-2. **An enclosure as a scene entity** (walls, ceiling, a floor, a reflectance each; strips as
-   emitters), rendered with enough diffuse bounces, and checked against a radiosity solve of
-   the same box (gate G28.2).
+2. **An enclosure as a scene entity** (done). `SceneSpec::enclosures` (`EnclosureSpec`: the
+   interior `size_m`, the origin at the centre of the floor, a matte `reflectance` below 1,
+   `faces` to change or open single ones; optional, no version bump); the strips are `area`
+   lights, which emit their `power_w` as radiant watts, one-sided and Lambertian (measured). A
+   robot and a part take an optional `reflectance`. The render builds the walls and follows the
+   diffuse bounces they need (`render.diffuse_bounces`, for 1e-4 of the walls' light: 179 at
+   ρ = 0.95, where the 8 of other photometric renders lose 63 %). The reference is
+   `etendue_core::radiometry::radiosity` (closed-form view factors, exact direct light, a
+   bounded Jacobi solve), on a scene through `etendue_synth::cell`. The studio draws the cell.
+   The glare criterion (`radiometry::mirror`) was **not** extended to a cell: it is built on
+   flat emitters' footprints, and a cell's veil is the walls' radiance along each mirror ray,
+   which the radiosity gives directly (`Radiosity::seen`, `irradiance`); `etendue glare` and the
+   studio's Reflections state that an enclosure is not judged. Step 3 works from the radiosity
+   and the renders.
 3. **The study** (`docs/measurements/g28_white_cell.md`, a characterisation): uniformity of the
    target's irradiance over the working volume with the robot inside, the veil the cover shows,
    the LED power for a wall material at 405 and 525 nm, against the table's.
@@ -649,8 +660,10 @@ cell's size is also less than the light table's ring.
   (n 1.52), near normal incidence, the veil on a black patch is Fresnel's R·L within 2 %
   (the cover is a slab open below, so one interface and no inter-reflection: the expected value
   is the single face's). Status: see the record.
-- **G28.2** (step 2): a rendered cell against a radiosity solve: the walls' radiance and the
-  target's irradiance within 3 % at a wall reflectance of 0.56, 0.90 and 0.95.
+- **G28.2** (step 2; [record](../measurements/g28_2_enclosure.md)): a rendered cell against a
+  radiosity solve: the walls' radiance and the target's irradiance within 3 % at a wall
+  reflectance of 0.56, 0.90 and 0.95 (an empty closed 1 m cell, four cove strips; the centre of
+  each face and two small cards). Status: see the record.
 
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 

@@ -1,5 +1,5 @@
-"""Meshes the Blender backend builds itself (job version 5): the light table's ring and a
-target's cover slab.
+"""Meshes the Blender backend builds itself (job version 5): the light table's ring, a
+target's cover slab and an enclosure's walls.
 
 Pure Python (no ``bpy``), unit-tested outside Blender. Vertices are ``(x, y, z)`` tuples in the
 object's own frame, metres; faces are vertex-index lists, wound counter-clockwise seen from the
@@ -76,6 +76,35 @@ def slab(rect, thickness):
         [3, 0, 4, 7],  # −X
     ]
     return verts, faces
+
+
+# An enclosure's faces, in the job's order.
+ENCLOSURE_FACES = ("x_min", "x_max", "y_min", "y_max", "floor", "ceiling")
+
+
+def enclosure(size, present):
+    """The inner surfaces of an enclosure (``EnclosureSpec``) of interior ``size = (sx, sy, sz)``:
+    a box over ``|x| ≤ sx/2``, ``|y| ≤ sy/2``, ``0 ≤ z ≤ sz`` (the origin at the centre of the
+    floor), each face of ``present`` (six booleans in :data:`ENCLOSURE_FACES`' order) one quad
+    facing **inwards**. Returns the vertices and, per quad, the face's place in that order."""
+    sx, sy, sz = map(float, size)
+    if not (sx > 0.0 and sy > 0.0 and sz > 0.0):
+        raise ValueError(f"an enclosure needs a positive size, got {size}")
+    hx, hy = 0.5 * sx, 0.5 * sy
+    verts = [
+        (-hx, -hy, 0.0), (hx, -hy, 0.0), (hx, hy, 0.0), (-hx, hy, 0.0),
+        (-hx, -hy, sz), (hx, -hy, sz), (hx, hy, sz), (-hx, hy, sz),
+    ]
+    quads = [
+        [0, 3, 7, 4],  # x_min, facing +X
+        [1, 5, 6, 2],  # x_max, facing −X
+        [0, 4, 5, 1],  # y_min, facing +Y
+        [3, 2, 6, 7],  # y_max, facing −Y
+        [0, 1, 2, 3],  # floor, facing +Z
+        [4, 7, 6, 5],  # ceiling, facing −Z
+    ]
+    kept = [k for k in range(6) if present[k]]
+    return verts, [quads[k] for k in kept], kept
 
 
 def normal(verts, face):

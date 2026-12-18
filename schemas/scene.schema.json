@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SceneSpec",
-  "description": "A scene: every frame, robot, and entity, version 1.\n\nAll ids — of frames, robots, rigs, cameras, lasers, lights, targets, and\nparts — share one namespace.",
+  "description": "A scene: every frame, robot, and entity, version 1.\n\nAll ids — of frames, robots, rigs, cameras, lasers, lights, targets, parts, and\nenclosures — share one namespace.",
   "type": "object",
   "properties": {
     "ambient": {
@@ -29,6 +29,13 @@
         "string",
         "null"
       ]
+    },
+    "enclosures": {
+      "description": "Enclosures: cells with matte walls (none by default). Needs no version bump: a document\nwithout one reads, and is written, as before.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EnclosureSpec"
+      }
     },
     "frames": {
       "description": "Named auxiliary frames (fixtures, mounting plates, tool offsets).",
@@ -623,6 +630,163 @@
             "iters"
           ]
         }
+      ]
+    },
+    "EnclosureFace": {
+      "description": "One face of an enclosure, tagged on `type`.",
+      "oneOf": [
+        {
+          "description": "No surface: the face is absent, and light leaves through it.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "open"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A matte surface of its own reflectance.",
+          "type": "object",
+          "properties": {
+            "reflectance": {
+              "description": "Diffuse reflectance, in `[0, 1)`.",
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "matte"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "reflectance"
+          ]
+        }
+      ]
+    },
+    "EnclosureFaces": {
+      "description": "What is said of single faces of an enclosure; an absent face is a matte wall of the\nenclosure's reflectance.",
+      "type": "object",
+      "properties": {
+        "ceiling": {
+          "description": "The ceiling, `z = size_m[2]`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "floor": {
+          "description": "The floor, `z = 0`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x_max": {
+          "description": "The wall at `x = +size_m[0]/2`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x_min": {
+          "description": "The wall at `x = −size_m[0]/2`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y_max": {
+          "description": "The wall at `y = +size_m[1]/2`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "y_min": {
+          "description": "The wall at `y = −size_m[1]/2`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnclosureFace"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "EnclosureSpec": {
+      "description": "A rectangular cell with matte inner surfaces.",
+      "type": "object",
+      "properties": {
+        "faces": {
+          "description": "Faces that differ: another reflectance, or open.",
+          "$ref": "#/$defs/EnclosureFaces"
+        },
+        "id": {
+          "description": "Unique id.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Parent frame.",
+          "$ref": "#/$defs/FrameRef"
+        },
+        "parent_se3_self": {
+          "description": "Pose of the enclosure in its parent (maps enclosure → parent). Its origin is the centre\nof the floor's inner surface, its +Z points to the ceiling.",
+          "$ref": "#/$defs/Iso3Schema"
+        },
+        "reflectance": {
+          "description": "Diffuse (Lambertian) reflectance of every inner surface at the working wavelength, in\n`[0, 1)` (white paint: about 0.56 at 405 nm and 0.9 at 525 nm; PTFE or BaSO₄: 0.95 and\nmore).",
+          "type": "number",
+          "format": "double"
+        },
+        "size_m": {
+          "description": "Interior extent `[x, y, z]` in metres.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "parent",
+        "parent_se3_self",
+        "size_m",
+        "reflectance"
       ]
     },
     "Focusing": {
@@ -1273,6 +1437,14 @@
         "parent_se3_self": {
           "description": "Pose of the part in its parent (maps part → parent).",
           "$ref": "#/$defs/Iso3Schema"
+        },
+        "reflectance": {
+          "description": "Diffuse reflectance of its surface, in `[0, 1)`: the part renders as a Lambertian\nsurface of it. Absent, the renderer's grey mesh material (as before the field).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false,
@@ -1780,6 +1952,14 @@
         "parent_se3_self": {
           "description": "Pose of the robot base link in its parent (`parent_se3_base`).",
           "$ref": "#/$defs/Iso3Schema"
+        },
+        "reflectance": {
+          "description": "Diffuse reflectance of its links, in `[0, 1)`: the robot renders as a Lambertian surface\nof it. Absent, the renderer's grey mesh material (as before the field).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false,

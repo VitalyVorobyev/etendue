@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An enclosure in the scene (P28 step 2).** `SceneSpec::enclosures`: a rectangular cell with
+  matte walls (`size_m`, a `reflectance` below 1, per-face overrides or `open` faces named
+  `x_min` … `ceiling`; its origin at the centre of the floor), optional, the scene version stays 1.
+  A render builds its walls, is photometric, and follows the diffuse bounces the walls need (the
+  job's `render.diffuse_bounces`: 15 at 0.56, 87 at 0.9, 179 at 0.95, for 1e-4 of the walls'
+  light; the 8 of other photometric renders would lose 63 % at 0.95). A robot and a part take
+  an optional `reflectance` (a matte surface instead of the renderer's grey). `area` lights are
+  confirmed to emit their `power_w` as radiant watts, one-sided and Lambertian. New
+  `etendue_core::radiometry::radiosity`: the light of a matte box lit by strips (closed-form view
+  factors, exact direct light), with `etendue_synth::cell` for a scene. The studio draws the
+  walls, seen from inside only. The glare criterion does not judge an enclosure, and `etendue
+  glare` and the studio's Reflections say so. Example `white_cell_ur5e`. Gate G28.2.
 - **The scene has an ambient light (P28 step 1).** `SceneSpec::ambient` (`radiance` in W/(m²·sr),
   uniform over the sphere, optional linear RGB `color`; absent, none; the scene version stays 1).
   A photometric render takes it as the world, in its colour; `--ambient` and a replay cell's

@@ -103,6 +103,21 @@ pub struct GlareReport {
 /// What every report says of itself.
 pub const NOTE: &str = "geometric criterion; clear cover; ignores inter-reflections and lens flare";
 
+/// What a report of a scene with an enclosure adds: the criterion takes each flat light alone, in
+/// the open.
+pub const ENCLOSURE_NOTE: &str = "the enclosure is not judged: the light its walls return to the \
+     target and the veil they mirror in the cover are left out (see radiometry::radiosity)";
+
+/// The note of a report on `scene`: [`NOTE`], and [`ENCLOSURE_NOTE`] when it has an enclosure.
+#[must_use]
+pub fn note(scene: &SceneSpec) -> String {
+    if scene.enclosures.is_empty() {
+        NOTE.to_owned()
+    } else {
+        format!("{NOTE}; {ENCLOSURE_NOTE}")
+    }
+}
+
 fn shares(rows: &[&GlareRow]) -> TierShares {
     let n = rows.len().max(1) as f64;
     let count = |f: fn(&GlareRow) -> bool| rows.iter().filter(|r| f(r)).count() as f64 / n;
@@ -238,7 +253,7 @@ pub fn scenario(
     }
     Ok(GlareReport {
         criteria: options.criteria,
-        note: NOTE.to_owned(),
+        note: note(scene),
         summary: summarise(&rows),
         rows,
     })

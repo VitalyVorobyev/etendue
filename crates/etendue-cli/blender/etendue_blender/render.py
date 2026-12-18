@@ -14,8 +14,8 @@ calibrated camera, exposure, noise, quantisation and the laser stripes all
 happen in Rust.
 
 Job version 5 adds photometric content: a target's surface optics (its own
-materials, and a glass cover over the pattern) and the annular light table, an
-emissive mesh. A job with any of it, or whose ``render.photometric`` is set (an
+materials, and a glass cover over the pattern), the annular light table, an
+emissive mesh, and an enclosure's matte walls. A job with any of it, or whose ``render.photometric`` is set (an
 absolute photometric render of any scene), renders with the settings of
 ``photometric_settings`` (caustics, no glossy blur, no clamping, deeper
 bounces, every sample taken); a job without renders exactly as version 4 did.
@@ -103,21 +103,22 @@ def setup_render(job, out_dir):
     bg.inputs["Strength"].default_value = float(r.get("ambient", 0.0))
     sc.world = world
     if is_photometric(job):
-        photometric_settings(sc.cycles)
+        photometric_settings(sc.cycles, r.get("diffuse_bounces"))
     return sc
 
 
 def is_photometric(job):
     """Whether the job is a photometric render (``render.photometric``), or has version-5
-    content: a target with a surface, or an emissive light."""
+    content: a target with a surface, an emissive light, or an enclosure."""
     return (
         bool(job["render"].get("photometric"))
+        or bool(job.get("enclosures"))
         or any(t.get("surface") for t in job.get("targets", []))
         or any(l.get("radiance") is not None for l in job.get("lights", []))
     )
 
 
-def photometric_settings(cycles):
+def photometric_settings(cycles, diffuse_bounces=None):
     """Light paths an absolute photometric render needs. A covered pattern is lit, and seen,
     only through glass: a diffuse bounce under a specular refraction is a caustic path, which
     Cycles traces only with refractive caustics on; next-event estimation cannot see a light
@@ -125,7 +126,14 @@ def photometric_settings(cycles):
     limits leave room for the light's internal reflections in the cover. Adaptive sampling (on
     by default) stops a pixel once its noise estimate falls below a threshold, so the samples
     asked for would be a maximum and the noise would stop falling with them: off, every pixel
-    takes them all."""
+    takes them all.
+
+    ``diffuse_bounces`` (the job's ``render.diffuse_bounces``, set for a scene with an enclosure)
+    replaces the 8 diffuse bounces: in a cell of wall reflectance ρ a path cut after N diffuse
+    bounces loses the share ρ^(N+1) of the walls' light (63 % at ρ = 0.95 and N = 8, measured:
+    G28.2), so the job asks for the N that leaves 1e-4. The total limit follows it. Cycles ends
+    long paths before the limit by Russian roulette (``min_light_bounces`` 0, its default), which
+    is unbiased: the limit is the only truncation."""
     cycles.use_adaptive_sampling = False
     cycles.caustics_refractive = True
     cycles.caustics_reflective = True
@@ -137,6 +145,28 @@ def photometric_settings(cycles):
     cycles.glossy_bounces = 16
     cycles.transmission_bounces = 32
     cycles.transparent_max_bounces = 8
+    if diffuse_bounces is not None:
+        cycles.diffuse_bounces = min(int(diffuse_bounces), 1024)
+        cycles.max_bounces = min(int(diffuse_bounces) + 32, 1024)
+
+
+def enclosure(entry):
+    """The walls of an enclosure (``job["enclosures"]``), in its frame: one inward-facing quad per
+    face that is not open (``shapes.enclosure``), each a Lambertian surface of its reflectance
+    (``materials.principled`` without a specular layer). The walls have no thickness and are
+    equally matte seen from outside; they shade, and are lit by, everything."""
+    rho = entry["reflectance"]
+    verts, faces, kept = shapes.enclosure(entry["size_m"], [r is not None for r in rho])
+    mesh = bpy.data.meshes.new(entry["id"])
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    for k in kept:
+        mesh.materials.append(principled(f"{entry['id']}/{shapes.ENCLOSURE_FACES[k]}", rho[k]))
+    for i, poly in enumerate(mesh.polygons):
+        poly.material_index = i
+    obj = bpy.data.objects.new(entry["id"], mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
 
 def import_mesh(entry, robot_material):
@@ -146,13 +176,16 @@ def import_mesh(entry, robot_material):
     undo = mat(convert.GLTF_IMPORT_UNDO)
     root = bpy.data.objects.new(entry["id"], None)
     bpy.context.scene.collection.objects.link(root)
+    # A mesh with a stated reflectance is a Lambertian surface of it.
+    rho = entry.get("reflectance")
+    mesh_material = robot_material if rho is None else principled(entry["id"], rho)
     for o in new:
         if o.type == "MESH":
             # Bake the importer's object transform, then undo its Y-up rotation.
             o.data.transform(undo @ o.matrix_world)
             o.matrix_world = Matrix.Identity(4)
             o.data.materials.clear()
-            o.data.materials.append(robot_material)
+            o.data.materials.append(mesh_material)
             o.pass_index = int(entry.get("pass_index", 0))
             o.parent = root
         else:
@@ -258,6 +291,8 @@ def main():
         posed.append((target(t, *target_materials(t, light_mat, dark_mat)), t["frame"], None))
         if t.get("surface", {}).get("cover"):
             posed.append((cover(t), t["frame"], None))
+    for e in job.get("enclosures", []):
+        posed.append((enclosure(e), e["frame"], None))
     for l in job.get("lights", []):
         obj, to_matrix = light(l)
         posed.append((obj, l["frame"], to_matrix))
