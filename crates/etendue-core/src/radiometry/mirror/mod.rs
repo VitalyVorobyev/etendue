@@ -38,6 +38,19 @@
 //!    contrast without it. Both radiances scale with the light's power: the ratio does not
 //!    depend on it.
 //!
+//! # Ambient light
+//!
+//! [`Options::ambient_radiance`] `L_a` is a uniform radiance over the sphere (the scene's
+//! `ambient`). It adds the irradiance `π L_a` to the target, so the print's white and black each
+//! gain `ρ·L_a`, through the cover's transfer as the light's do, and the cover's top face mirrors
+//! it uniformly, `R(θ)·L_a`, into the veil of tier 3: `(L_w + Lₘ + …)/(L_b + Lₘ + …)`. A uniform
+//! veil has no edge: tier 2's gradient is the emitter's alone, and the ambient light enters it
+//! only through the denominator `L_w + Lₘ`. Tier 1 (dark field) is about the flat emitters and
+//! does not change. The ambient light is mirrored wherever the pattern is seen, also when the
+//! emitter is not (the mirrored pupil below its plane). A bare print (no interface) mirrors
+//! nothing and its contrast is the ratio of its reflectances, ambient or not. With
+//! `L_a = 0` every result is bit-identical to a criterion without it.
+//!
 //! A geometric criterion on a clear cover: it ignores the light the cover's interreflections and
 //! the lens's flare add, an anti-glare finish's spread (it reports the finish), the rig or the
 //! target shading the light, the refraction that moves the pattern under the cover (about
@@ -180,6 +193,9 @@ pub struct Options {
     /// The tiers' thresholds.
     #[serde(default)]
     pub criteria: Criteria,
+    /// A uniform ambient light, W/(m²·sr) (0: none; the scene's `ambient`). See the module docs.
+    #[serde(default)]
+    pub ambient_radiance: f64,
 }
 
 fn default_border() -> u32 {
@@ -202,6 +218,7 @@ impl Default for Options {
             irradiance_stride: default_stride(),
             keep_grid: false,
             criteria: Criteria::default(),
+            ambient_radiance: 0.0,
         }
     }
 }
@@ -351,12 +368,37 @@ pub fn evaluate(
         Vec::new()
     };
     let visible_area = area(&visible).abs();
+    let ambient = if matches!(print.interface, Interface::None) {
+        0.0
+    } else {
+        options.ambient_radiance.max(0.0)
+    };
     let Some(map) = map.filter(|_| visible_area > 0.0) else {
         let mut none = Glare::none(contrast_unveiled, criteria);
         none.visible_area_m2 = visible_area;
         if visible_area > 0.0 {
             none.contrast_min = Some(contrast_unveiled);
             none.contrast_median = Some(contrast_unveiled);
+            if ambient > 0.0 {
+                // The emitter is not mirrored, but the ambient light is, wherever the pattern
+                // is seen.
+                let sampled = sample::sample(&sample::Setup {
+                    view,
+                    pattern,
+                    map: None,
+                    plane: &plane,
+                    ambient,
+                    emitter,
+                    index,
+                    print,
+                    transfer: &transfer,
+                    options,
+                });
+                none.contrast_min = sampled.contrast_min.or(none.contrast_min);
+                none.contrast_median = sampled.contrast_median.or(none.contrast_median);
+                none.tiers.contrast =
+                    none.contrast_min.unwrap_or(contrast_unveiled) >= criteria.min_contrast;
+            }
         }
         return none;
     };
@@ -388,7 +430,9 @@ pub fn evaluate(
     let sampled = sample::sample(&sample::Setup {
         view,
         pattern,
-        map: &map,
+        map: Some(&map),
+        plane: &plane,
+        ambient,
         emitter,
         index,
         print,
@@ -429,3 +473,5 @@ pub fn evaluate(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ambient;

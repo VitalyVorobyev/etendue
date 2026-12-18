@@ -114,3 +114,56 @@ pub struct AnnulusTaper {
     /// Width of the ramp at the outer edge, metres, `≥ 0` (`0` = a hard edge).
     pub outer_width_m: f64,
 }
+
+/// A uniform ambient light: the scene sits in an environment of this radiance in every direction
+/// (the sky of a world, or the diffuse light of an unmodelled bright room). It is not a light
+/// source with a place; it lights every surface that sees the sphere, and it is mirrored by every
+/// glossy one.
+///
+/// An absent `ambient` in a scene is no ambient light (radiance 0).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AmbientSpec {
+    /// Radiance in W/(m²·sr), uniform over the sphere, `≥ 0` (a surface that sees all of it is
+    /// irradiated by `π` times this).
+    pub radiance: f64,
+    /// Linear RGB colour, each channel in `[0, 1]` (default white).
+    #[serde(default = "AmbientSpec::white")]
+    pub color: [f64; 3],
+}
+
+impl AmbientSpec {
+    /// White: `[1, 1, 1]`.
+    #[must_use]
+    pub const fn white() -> [f64; 3] {
+        [1.0, 1.0, 1.0]
+    }
+
+    /// A white ambient light of `radiance` W/(m²·sr).
+    #[must_use]
+    pub const fn white_of(radiance: f64) -> Self {
+        Self {
+            radiance,
+            color: Self::white(),
+        }
+    }
+
+    /// The radiance of each channel: `radiance × color`.
+    #[must_use]
+    pub fn rgb_radiance(&self) -> [f64; 3] {
+        self.color.map(|c| c * self.radiance)
+    }
+
+    /// Report what is wrong with the radiance and the colour, under `path`.
+    pub(crate) fn check(&self, issues: &mut crate::validate::Issues, path: &str) {
+        issues.check_non_negative(&format!("{path}.radiance"), self.radiance);
+        if !self
+            .color
+            .iter()
+            .all(|c| c.is_finite() && (0.0..=1.0).contains(c))
+        {
+            issues.push(format!("{path}.color"), "channels must be in [0, 1]");
+        }
+    }
+}

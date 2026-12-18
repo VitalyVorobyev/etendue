@@ -165,6 +165,7 @@ pub fn g4_1(args: &ProbeArgs) -> Result<()> {
                     seed: 0,
                     device: Device::Gpu,
                     ambient: 0.0,
+                    ambient_color: [1.0; 3],
                     clip: [0.01, 10.0],
                     photometric: false,
                 },

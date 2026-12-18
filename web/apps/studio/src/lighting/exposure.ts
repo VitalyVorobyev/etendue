@@ -87,17 +87,22 @@ export function irradianceAt(emitters: readonly Emitter[], pose: Iso3Schema, poi
   return e;
 }
 
-/** The radiance of a target's white at `targetPose` under `lights` (each with its world pose). */
+/**
+ * The radiance of a target's white at `targetPose` under `lights` (each with its world pose) and
+ * a uniform ambient light of radiance `ambient` (W/(m²·sr); it irradiates a surface by π times
+ * that, so the white gains `white · ambient`).
+ */
 export function whiteRadiance(
   lights: readonly { emitters: readonly Emitter[]; pose: Iso3Schema }[],
   targetPose: Iso3Schema,
   white: number,
+  ambient = 0,
 ): number {
   const point = targetPose.translation;
   const normal = rotate(targetPose.rotation, [0, 0, 1]);
   let e = 0;
   for (const l of lights) e += irradianceAt(l.emitters, l.pose, point, normal);
-  return (white * e) / Math.PI;
+  return (white * e) / Math.PI + white * ambient;
 }
 
 function median(values: number[]): number {
@@ -109,17 +114,19 @@ function median(values: number[]): number {
 /**
  * The radiance of the brightest target's white, metered at every capture of `baked` (or its
  * first sample when it has none), as the median over them; `null` when no light reaches a
- * target, or the scene has no light or no target.
+ * target, or the scene has no light (and no `ambient` radiance, W/(m²·sr)) or no target.
  */
 export function meterWhite(
   lights: readonly LightSpec[],
   targets: readonly TargetSpec[],
   baked: BakedScenario,
+  ambient = 0,
 ): number | null {
-  if (lights.length === 0 || targets.length === 0 || baked.samples.length === 0) return null;
+  const hasAmbient = ambient > 0;
+  if ((lights.length === 0 && !hasAmbient) || targets.length === 0 || baked.samples.length === 0) return null;
   const index = new Map(baked.frames.map((f, i) => [f, i]));
   const lit = lights.map((l) => ({ id: l.id, emitters: emittersOf(l) })).filter((l) => l.emitters.length > 0);
-  if (lit.length === 0) return null;
+  if (lit.length === 0 && !hasAmbient) return null;
   const captured = baked.samples.filter((s) => s.capture);
   const samples = captured.length > 0 ? captured : [baked.samples[0]!];
   const levels: number[] = [];
@@ -134,7 +141,7 @@ export function meterWhite(
       const i = index.get(t.id);
       const pose = i === undefined ? undefined : s.world_se3_frame[i];
       if (!pose) continue;
-      best = Math.max(best, whiteRadiance(placed, pose, targetOptics(t.surface).white));
+      best = Math.max(best, whiteRadiance(placed, pose, targetOptics(t.surface).white, ambient));
     }
     levels.push(best);
   }

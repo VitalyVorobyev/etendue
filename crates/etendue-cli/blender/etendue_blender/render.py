@@ -93,11 +93,13 @@ def setup_render(job, out_dir):
     if job.get("laser_passes"):
         layer.use_pass_normal = True
         layer.use_pass_diffuse_color = True
-    # World: the job's ambient radiance (uniform white environment), 0 for none.
+    # World: the job's ambient radiance (a uniform environment, white unless the job gives
+    # ``ambient_color``), 0 for none.
     world = bpy.data.worlds.new("etendue")
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    red, green, blue = r.get("ambient_color", (1.0, 1.0, 1.0))
+    bg.inputs["Color"].default_value = (float(red), float(green), float(blue), 1.0)
     bg.inputs["Strength"].default_value = float(r.get("ambient", 0.0))
     sc.world = world
     if is_photometric(job):

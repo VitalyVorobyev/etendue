@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The scene has an ambient light (P28 step 1).** `SceneSpec::ambient` (`radiance` in W/(m²·sr),
+  uniform over the sphere, optional linear RGB `color`; absent, none; the scene version stays 1).
+  A photometric render takes it as the world, in its colour; `--ambient` and a replay cell's
+  `ambient_radiance` override it, and a picture render keeps 1. The studio's photometric renders
+  (Generate, Render this pose) take the scene's ambient instead of a fixed 1, which was more than
+  half the light of a 2 W light table at 200 mm. The glare criterion adds the ambient's `ρ·L` to
+  the print and its `R(θ)·L` to the cover's veil; the studio draws it with the lights, meters it
+  and has one row for it in the scene overview. Gate G28.1.
 - **Render this pose, in the studio.** From the Simulate camera wall: the playhead's pose
   rendered with Blender for every camera (the target frame, and each camera's laser frame with its
   own laser only) with the project's photometric document, then detected, into

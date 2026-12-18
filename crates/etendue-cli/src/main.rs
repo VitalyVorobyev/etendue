@@ -231,9 +231,10 @@ enum Command {
         /// Linear scale before sRGB encoding (without `--sensor`).
         #[arg(long, default_value_t = render::DEFAULT_EXPOSURE)]
         exposure: f32,
-        /// Radiance of a uniform white environment (0 = scene lights only).
-        #[arg(long, default_value_t = render::DEFAULT_AMBIENT)]
-        ambient: f64,
+        /// Radiance of a uniform white environment (0 = scene lights only). Without it a
+        /// photometric render takes the scene's `ambient` (none = 0) and a picture render 1.
+        #[arg(long)]
+        ambient: Option<f64>,
         /// Laser images: the fraction of the scene's light left on with the laser.
         #[arg(long, default_value_t = render::DEFAULT_LASER_AMBIENT)]
         laser_ambient: f32,

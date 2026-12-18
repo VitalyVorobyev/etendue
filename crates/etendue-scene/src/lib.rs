@@ -70,7 +70,7 @@ pub use library::{
     LaserPart, Layer, LensMount, LensPart, LibraryItem, MountPart, RigDesign, SensorPart,
     TargetPart, Versioned,
 };
-pub use light::{AnnulusTaper, LightShape, LightSpec};
+pub use light::{AmbientSpec, AnnulusTaper, LightShape, LightSpec};
 pub use optics::{Focusing, LensOptics, OpticsSpec, SensorOptics};
 pub use printed::{CharucoLayout, MarkerCircle, Polarity, PrintedTarget};
 pub use procedure::{
@@ -125,6 +125,10 @@ pub struct SceneSpec {
     /// Light sources.
     #[serde(default)]
     pub lights: Vec<LightSpec>,
+    /// A uniform ambient light (absent: none). Needs no version bump: a document without it
+    /// reads as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient: Option<AmbientSpec>,
     /// Targets (calibration boards, plain planes).
     #[serde(default)]
     pub targets: Vec<TargetSpec>,
@@ -171,6 +175,7 @@ impl SceneSpec {
             cameras: Vec::new(),
             lasers: Vec::new(),
             lights: Vec::new(),
+            ambient: None,
             targets: Vec::new(),
             parts: Vec::new(),
             description: None,
@@ -360,6 +365,9 @@ impl SceneSpec {
                     );
                 }
             }
+        }
+        if let Some(a) = &self.ambient {
+            a.check(issues, "ambient");
         }
         for (i, l) in self.lights.iter().enumerate() {
             let path = format!("lights[{i}]");

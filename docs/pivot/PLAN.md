@@ -615,6 +615,43 @@ degradation tolerated near its border, not formal coverage.
   sensor gives two, but `PhysicalCamera` refuses a compound tilt there, and the calibrated tilts
   are compound.
 
+## P28 — Ambient light and the white cell
+
+**Why.** The light table mirrors in a clear cover: a camera sees the ring's image on the black
+ink, which the glare criterion (`radiometry::mirror`, P27) measures and the soft edges only
+soften. The light of the world is not only the table's, either: until now a uniform ambient was
+a render setting (`--ambient`, the studio's `DEFAULT_AMBIENT`), not part of a scene. A candidate
+that removes the mirror image instead of managing it is a matte white 1 × 1 × 1 m cell, the
+robot inside, lit indirectly by LED strips on all its surfaces, so that the light reaches the
+target from everywhere at once (a uniform veil, with no edge for a detector to find). It is
+studied at 405 nm (the lasers and cameras; white paint reflects only about 0.56 there, PTFE or
+BaSO₄ 0.9 and more) and at 525 nm, comparing wall materials without tuning to either. The
+cell's size is also less than the light table's ring.
+
+**Steps.**
+1. **Ambient in the scene** (this change). `SceneSpec::ambient` (radiance in W/(m²·sr), uniform
+   over the sphere, a colour; absent, none; no version bump, the field is optional as the
+   taper was). A photometric render takes it as the world (`--ambient` and a replay cell's
+   `ambient_radiance` override it; a picture render keeps its 1); the studio's photometric renders
+   take it instead of 1; the glare criterion adds `π·L` to the target's irradiance and
+   `R(θ)·L` to the cover's veil (tier 3 only; a uniform veil has no edge); the studio draws it
+   with the lights and has one row for it.
+2. **An enclosure as a scene entity** (walls, ceiling, a floor, a reflectance each; strips as
+   emitters), rendered with enough diffuse bounces, and checked against a radiosity solve of
+   the same box (gate G28.2).
+3. **The study** (`docs/measurements/g28_white_cell.md`, a characterisation): uniformity of the
+   target's irradiance over the working volume with the robot inside, the veil the cover shows,
+   the LED power for a wall material at 405 and 525 nm, against the table's.
+
+**Gates.**
+- **G28.1** (step 1; [record](../measurements/g28_1_ambient.md)): (a) a Lambertian target of
+  reflectance ρ under ambient only renders at ρ·L within 2 %; (b) under a clear cover
+  (n 1.52), near normal incidence, the veil on a black patch is Fresnel's R·L within 2 %
+  (the cover is a slab open below, so one interface and no inter-reflection: the expected value
+  is the single face's). Status: see the record.
+- **G28.2** (step 2): a rendered cell against a radiosity solve: the walls' radiance and the
+  target's irradiance within 3 % at a wall reflectance of 0.56, 0.90 and 0.95.
+
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
 **Where etendue stands.** calibration-rs 1.0 owns the real-calibration workflow: projects, run

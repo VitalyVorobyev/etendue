@@ -193,7 +193,9 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     pieces and, on request, the veil grid. Tests: `2P − C` for a level view, the mirrored axis
     at `h·tan 2α` for a tilt, Fresnel at 0, 45, 60° and Brewster, the hemispherical means, the
     contrast at the centre in closed form, power independence, random views against the
-    geometry. Its scene side (lights, prints, pitches, a scenario's views and summary) is
+    geometry; with a uniform ambient (`Options::ambient_radiance`, P28: `ρ·L_a` more on the white
+    and the black, `R(θ)·L_a` more veil, tier 1 and the gradient untouched; `tests_ambient`). Its
+    scene side (lights, prints, pitches, the scene's ambient, a scenario's views and summary) is
     `etendue-synth::glare`, run by `etendue glare` and the wasm `mirrorGlare`.
 
 ## The camera equation (`photometry`, P24c)

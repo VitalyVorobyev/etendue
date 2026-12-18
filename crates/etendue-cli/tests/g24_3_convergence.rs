@@ -174,6 +174,7 @@ fn render(spp: u32, seed: u32, print: &RingPrint) -> (std::path::PathBuf, Vec<(S
             seed,
             device: Device::Gpu,
             ambient: 0.0,
+            ambient_color: [1.0; 3],
             clip: [0.001, 10.0],
             photometric: false,
         },

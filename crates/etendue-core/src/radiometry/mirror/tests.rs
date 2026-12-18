@@ -11,7 +11,7 @@ use super::super::annulus::disc_irradiance;
 use super::fresnel::PrintTransfer;
 use super::*;
 
-fn pinhole() -> CameraModel {
+pub(super) fn pinhole() -> CameraModel {
     CameraParams::new(
         ProjectionParams::Pinhole,
         DistortionParams::None,
@@ -28,7 +28,7 @@ fn pinhole() -> CameraModel {
 }
 
 /// A camera at `at` looking along world +Z.
-fn up(at: [f64; 3]) -> Isometry3<f64> {
+pub(super) fn up(at: [f64; 3]) -> Isometry3<f64> {
     Isometry3::from_parts(
         Translation3::new(at[0], at[1], at[2]),
         UnitQuaternion::identity(),
@@ -36,7 +36,7 @@ fn up(at: [f64; 3]) -> Isometry3<f64> {
 }
 
 /// A 200 × 160 mm pattern at `height`, facing down, tilted `alpha` about world x.
-fn pattern(height: f64, alpha: f64) -> Pattern {
+pub(super) fn pattern(height: f64, alpha: f64) -> Pattern {
     Pattern {
         world_se3_target: Isometry3::from_parts(
             Translation3::new(0.0, 0.0, height),
@@ -48,7 +48,7 @@ fn pattern(height: f64, alpha: f64) -> Pattern {
     }
 }
 
-const COVER: Print = Print {
+pub(super) const COVER: Print = Print {
     white: 0.2,
     black: 0.025,
     interface: Interface::Cover {
@@ -58,7 +58,7 @@ const COVER: Print = Print {
     },
 };
 
-fn ring(inner: f64, outer: f64, taper: [f64; 2]) -> Emitter {
+pub(super) fn ring(inner: f64, outer: f64, taper: [f64; 2]) -> Emitter {
     Emitter {
         world_se3_light: Isometry3::identity(),
         radiance: 3.0,
@@ -70,7 +70,13 @@ fn ring(inner: f64, outer: f64, taper: [f64; 2]) -> Emitter {
     }
 }
 
-fn run(camera: [f64; 3], p: &Pattern, print: &Print, e: &Emitter, options: &Options) -> Glare {
+pub(super) fn run(
+    camera: [f64; 3],
+    p: &Pattern,
+    print: &Print,
+    e: &Emitter,
+    options: &Options,
+) -> Glare {
     let model = pinhole();
     let view = View {
         model: &model,

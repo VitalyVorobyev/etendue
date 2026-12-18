@@ -56,8 +56,10 @@ pub struct RenderOptions {
     pub supersample: f64,
     /// Linear scale before sRGB encoding (without a sensor model).
     pub exposure: f32,
-    /// Radiance of a uniform white environment (0 = scene lights only).
-    pub ambient: f64,
+    /// Radiance of a uniform white environment (0 = scene lights only), overriding the scene's
+    /// ambient light. `None`: a photometric render takes the scene's (none = 0), a picture
+    /// render [`DEFAULT_AMBIENT`] (`RenderSettings::lit_by`).
+    pub ambient: Option<f64>,
     /// Render only these cameras (all if empty).
     pub cameras: Vec<String>,
     /// Sensor model: images become raw mono PNGs at its bit depth. Without
@@ -81,7 +83,7 @@ pub const DEFAULT_SEED: u32 = 0;
 pub const DEFAULT_SUPERSAMPLE: f64 = 1.0;
 /// Default linear scale before sRGB encoding.
 pub const DEFAULT_EXPOSURE: f32 = 1.0;
-/// Default radiance of the uniform white environment.
+/// Default radiance of the uniform white environment of a picture (non-photometric) render.
 pub const DEFAULT_AMBIENT: f64 = 1.0;
 /// Default fraction of the scene's light in laser images.
 pub const DEFAULT_LASER_AMBIENT: f32 = 0.1;
@@ -224,10 +226,10 @@ pub fn run(
             samples: args.samples,
             seed: args.seed,
             device: if args.cpu { Device::Cpu } else { Device::Gpu },
-            ambient: args.ambient,
             photometric: args.photometric.is_some(),
             ..RenderSettings::default()
-        },
+        }
+        .lit_by(scene, args.ambient),
     )?;
 
     // Laser images: every laser a rendered camera images, seen from its apex

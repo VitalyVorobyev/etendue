@@ -4,6 +4,17 @@
   "description": "A scene: every frame, robot, and entity, version 1.\n\nAll ids — of frames, robots, rigs, cameras, lasers, lights, targets, and\nparts — share one namespace.",
   "type": "object",
   "properties": {
+    "ambient": {
+      "description": "A uniform ambient light (absent: none). Needs no version bump: a document without it\nreads as before.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AmbientSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "cameras": {
       "description": "Cameras.",
       "type": "array",
@@ -87,6 +98,36 @@
     "version"
   ],
   "$defs": {
+    "AmbientSpec": {
+      "description": "A uniform ambient light: the scene sits in an environment of this radiance in every direction\n(the sky of a world, or the diffuse light of an unmodelled bright room). It is not a light\nsource with a place; it lights every surface that sees the sphere, and it is mirrored by every\nglossy one.\n\nAn absent `ambient` in a scene is no ambient light (radiance 0).",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Linear RGB colour, each channel in `[0, 1]` (default white).",
+          "type": "array",
+          "default": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "radiance": {
+          "description": "Radiance in W/(m²·sr), uniform over the sphere, `≥ 0` (a surface that sees all of it is\nirradiated by `π` times this).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "radiance"
+      ]
+    },
     "AnnulusTaper": {
       "description": "Soft edges of an [`LightShape::Annulus`]: over a width at each edge the\nradiance rises from zero at the edge to the ring's full radiance as a raised\ncosine, `t = (1 − cos(π d / w)) / 2` at the distance `d ≤ w` from the edge\n(`calib-light`'s `edge_taper_m`). The two widths together are at most the\nring's own width, so the ramps do not overlap.",
       "type": "object",

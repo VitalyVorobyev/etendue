@@ -6,7 +6,7 @@ use core::f64::consts::PI;
 
 use nalgebra::{Point3, Vector3};
 
-use super::footprint::{MirrorMap, pixel_ray};
+use super::footprint::{MirrorMap, Plane, pixel_ray};
 use super::fresnel::{PrintTransfer, reflectance};
 use super::{Emitter, Options, Pattern, Print, VeilGrid, View};
 
@@ -14,7 +14,13 @@ use super::{Emitter, Options, Pattern, Print, VeilGrid, View};
 pub(super) struct Setup<'a> {
     pub view: &'a View<'a>,
     pub pattern: &'a Pattern,
-    pub map: &'a MirrorMap,
+    /// The mirror of the emitter in the specular plane; `None` when the emitter cannot be seen
+    /// mirrored there (only the ambient veil is left).
+    pub map: Option<&'a MirrorMap>,
+    /// The specular plane.
+    pub plane: &'a Plane,
+    /// The uniform ambient radiance, W/(m²·sr) (0: none).
+    pub ambient: f64,
     pub emitter: &'a Emitter,
     /// The interface's refractive index.
     pub index: f64,
@@ -46,7 +52,7 @@ impl Setup<'_> {
 
     /// The radiance of the light mirrored at the specular plane's point `p`: `R(θ)·L·t(S)`.
     fn mirrored(&self, p: &Point3<f64>) -> f64 {
-        let Some(uv) = self.map.map_point(p) else {
+        let Some(uv) = self.map.and_then(|m| m.map_point(p)) else {
             return 0.0;
         };
         let t = self.emitter.shape.relative_radiance(uv);
@@ -56,29 +62,45 @@ impl Setup<'_> {
         reflectance(self.cos_view(p), self.index) * self.emitter.radiance * t
     }
 
+    /// The radiance of the ambient light mirrored at `p`: `R(θ)·L_amb`, uniform but for the
+    /// Fresnel factor.
+    fn mirrored_ambient(&self, p: &Point3<f64>) -> f64 {
+        if self.ambient > 0.0 {
+            reflectance(self.cos_view(p), self.index) * self.ambient
+        } else {
+            0.0
+        }
+    }
+
     /// The cosine of the view's incidence at `p`.
     fn cos_view(&self, p: &Point3<f64>) -> f64 {
         let d = p - self.eye();
-        (d.dot(&self.map.target().normal()) / d.norm()).abs()
+        (d.dot(&self.plane.normal()) / d.norm()).abs()
     }
 
     /// The light's irradiance at `p` on the target's plane.
     fn irradiance(&self, p: &Point3<f64>) -> f64 {
         let inv = self.emitter.world_se3_light.inverse();
-        let normal: Vector3<f64> = inv.rotation * self.map.target().normal();
+        let normal: Vector3<f64> = inv.rotation * self.plane.normal();
         self.emitter
             .shape
             .irradiance(self.emitter.radiance, &(inv * p), &normal)
     }
 
-    /// The print's white and black radiance at `p` under irradiance `e`.
+    /// The print's white and black radiance at `p` under the emitter's irradiance `e`, and the
+    /// ambient light's (`E = π·L_amb`, so `ρ·L_amb` more, through the same transfer).
     fn print_radiance(&self, p: &Point3<f64>, e: f64) -> [f64; 2] {
         let cos = self.cos_view(p);
         let (w, b) = (self.print.white, self.print.black);
-        [
-            w * e / PI * self.transfer.factor(w, cos),
-            b * e / PI * self.transfer.factor(b, cos),
-        ]
+        let (fw, fb) = (self.transfer.factor(w, cos), self.transfer.factor(b, cos));
+        if self.ambient > 0.0 {
+            [
+                w * e / PI * fw + w * self.ambient * fw,
+                b * e / PI * fb + b * self.ambient * fb,
+            ]
+        } else {
+            [w * e / PI * fw, b * e / PI * fb]
+        }
     }
 }
 
@@ -122,7 +144,7 @@ impl<'a> Irradiance<'a> {
         );
         let s = self.setup;
         let dir = pixel_ray(s.view.model, &s.view.world_se3_camera, pixel(i, j));
-        let e = s.map.target().hit(&s.eye(), &dir).map(|p| s.irradiance(&p));
+        let e = s.plane.hit(&s.eye(), &dir).map(|p| s.irradiance(&p));
         self.nodes[at] = Some(e);
         e
     }
@@ -188,7 +210,7 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
         ]
     };
     let eye = s.eye();
-    let plane = s.map.target();
+    let plane = s.plane;
     let target_inv = s.pattern.world_se3_target.inverse();
     let [x0, y0, x1, y1] = s.pattern.rect_m;
     let hits: Vec<Option<Hit>> = (0..rows)
@@ -222,14 +244,15 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
         let (i, j) = (cell % cols, cell / cols);
         let p = hit.point;
         seen += 1;
-        let lm = s.mirrored(&p);
+        let lm_emitter = s.mirrored(&p);
+        let lm_ambient = s.mirrored_ambient(&p);
         let around = [
             s.mirrored(&(p + half * ex)),
             s.mirrored(&(p - half * ex)),
             s.mirrored(&(p + half * ey)),
             s.mirrored(&(p - half * ey)),
         ];
-        if lm <= 0.0 && around.iter().all(|&l| l <= 0.0) {
+        if lm_emitter <= 0.0 && lm_ambient <= 0.0 && around.iter().all(|&l| l <= 0.0) {
             contrasts.push(unveiled);
             if let Some(g) = grid.as_mut() {
                 g[cell] = 0;
@@ -238,9 +261,12 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
         }
         let e = irradiance.at(i, j, &p, &pixel);
         let [lw, lb] = s.print_radiance(&p, e);
-        if lm > 0.0 {
+        if lm_emitter > 0.0 {
             veiled += 1;
         }
+        // The ambient veil is uniform: it has no edge (the gradient is the emitter's) and it
+        // enters the white's radiance and the contrast.
+        let lm = lm_emitter + lm_ambient;
         let bright = lw + lm;
         if bright > 0.0 {
             let (dx, dy) = (around[0] - around[1], around[2] - around[3]);

@@ -447,7 +447,7 @@ pub fn replay(
             supersample: blur_section
                 .map_or(render::DEFAULT_SUPERSAMPLE, |b| f64::from(b.supersample)),
             exposure: render::DEFAULT_EXPOSURE,
-            ambient: cell.ambient_radiance,
+            ambient: Some(cell.ambient_radiance),
             cameras: Vec::new(),
             sensor: None,
             photometric: Some(photometric),

@@ -30,6 +30,11 @@ export type LaserScatter = "cover_top" | "pattern";
  */
 export interface SceneSpec {
   /**
+   * A uniform ambient light (absent: none). Needs no version bump: a document without it
+   * reads as before.
+   */
+  ambient?: AmbientSpec | null;
+  /**
    * Cameras.
    */
   cameras?: CameraSpec[];
@@ -69,6 +74,28 @@ export interface SceneSpec {
    * Format version; must be [`SCENE_VERSION`].
    */
   version: number;
+}
+/**
+ * A uniform ambient light: the scene sits in an environment of this radiance in every direction
+ * (the sky of a world, or the diffuse light of an unmodelled bright room). It is not a light
+ * source with a place; it lights every surface that sees the sphere, and it is mirrored by every
+ * glossy one.
+ *
+ * An absent `ambient` in a scene is no ambient light (radiance 0).
+ */
+export interface AmbientSpec {
+  /**
+   * Linear RGB colour, each channel in `[0, 1]` (default white).
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  color?: [number, number, number];
+  /**
+   * Radiance in W/(m²·sr), uniform over the sphere, `≥ 0` (a surface that sees all of it is
+   * irradiated by `π` times this).
+   */
+  radiance: number;
 }
 /**
  * A camera. Its projection model is a calibration-rs [`CameraParams`] —
