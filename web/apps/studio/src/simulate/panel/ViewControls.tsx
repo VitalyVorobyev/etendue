@@ -1,10 +1,11 @@
 /**
  * The View fold of the Simulate controls panel: what the camera wall shows. The image source
- * (live preview or the rendered frames), the frame kind, the overlays, and what the views show of
- * a calibration; with what the rendered frames were made with, and what the overlays mean.
+ * (live preview or the rendered frames), the frame kind, what the views show of a calibration, and
+ * the overlays, each a row; with what the rendered frames were made with, and what the marks mean
+ * behind a hint.
  */
 
-import { Button, SegmentedControl, ToggleChip } from "@vitavision/ui";
+import { Button, InfoHint, SegmentedControl, ToggleChip } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import type { ReactNode } from "react";
 
@@ -44,13 +45,14 @@ export function ViewControls({
   const { rendering, readable, detector } = facts;
   const reflections = useGlareState().on;
   const native = isTauri();
+  const hint = extras.hint && (truth || extras.residuals) ? extras.hint : null;
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-xs">
+    <div className="flex min-w-0 flex-col gap-1.5 text-xs">
       {extras.error}
       <Rows>
         <RowLabel>Images</RowLabel>
         <span
-          className="flex min-w-0 flex-wrap items-center gap-1"
+          className="flex min-w-0 items-center"
           data-testid="camera-wall-images"
           title={
             !native
@@ -87,20 +89,26 @@ export function ViewControls({
             </span>
           </>
         )}
+        {extras.controls && (
+          <>
+            <RowLabel title="What the views show of the calibration">Marks</RowLabel>
+            <span className="min-w-0">{extras.controls}</span>
+          </>
+        )}
       </Rows>
       {!facts.hasSource && extras.onOpenDataset && (
-        <Button size="sm" variant="ghost" onClick={extras.onOpenDataset}>
+        <Button size="sm" variant="ghost" className="self-start" onClick={extras.onOpenDataset}>
           Open the cell's rendered dataset
         </Button>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         {laserFrame && !rendering && (
           <ToggleChip
             checked={others}
             onCheckedChange={(v) => lighting.set({ others: v })}
-            title="The lasers fire one at a time: each camera records only its own laser's stripe. This draws the others' too, which no camera captures."
+            title="Not captured: the lasers fire one at a time, so each camera records only its own laser's stripe. This draws the others' too, which no camera captures."
           >
-            Other lasers (not captured)
+            Other lasers
           </ToggleChip>
         )}
         <ToggleChip
@@ -116,7 +124,7 @@ export function ViewControls({
             onCheckedChange={(stripe) => wallStore.set({ stripe })}
             title="Each laser's stripe as the kernel projects it"
           >
-            Stripe overlay
+            Stripe
           </ToggleChip>
         )}
         {rendering && detector && (
@@ -139,13 +147,18 @@ export function ViewControls({
         >
           Reflections
         </ToggleChip>
+        {hint && (
+          <span className="ml-auto flex items-center">
+            <InfoHint label="What the marks mean">{hint}</InfoHint>
+          </span>
+        )}
       </div>
-      {extras.controls}
       {rendering && <RenderedFacts index={facts.index} pose={facts.pose} playhead={playhead} laser={laserFrame} />}
-      {extras.hint && (truth || extras.residuals) && (
-        <p className="text-xs text-fg-muted" data-testid="camera-wall-hint">
-          {extras.hint}
-        </p>
+      {/* The legend is the hint's; read here too, where it is not hovered. */}
+      {hint && (
+        <span className="sr-only" data-testid="camera-wall-hint">
+          {hint}
+        </span>
       )}
     </div>
   );

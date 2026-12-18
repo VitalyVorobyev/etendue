@@ -6,15 +6,13 @@
  * and a changed one is marked as an override. The render is the pipeline's (`etendue_cli`).
  */
 
-import { Badge, Button, Callout, NumberInput, ProgressBar, SegmentedControl, Select, Switch } from "@vitavision/ui";
+import { Button, Callout, InfoHint, ProgressBar, SegmentedControl, Select, StatusDot, Switch } from "@vitavision/ui";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
-import { Camera, RotateCcw, Square } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Camera, Square } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { FileSource } from "../../io/source";
-import { parentDir } from "../../io/tauri";
 import type { Baked } from "../../kernel/etendue";
-import { type BlenderStatus, blenderStatus } from "../../kernel/native";
 import { exposureFor } from "../../lighting/exposure";
 import { lighting } from "../../lighting/store";
 import { STAGES } from "../../panels/DatasetPanel";
@@ -28,65 +26,9 @@ import {
   previewRequest,
   sameJoints,
 } from "./preview";
+import { useBlenderStatus } from "../panel/useBlenderStatus";
+import { OverrideMark, Setting, SettingRows } from "./PoseSetting";
 import { usePoseSettings } from "./renderPoseStore";
-
-/** One value: the document's, or an override marked as such with a way back. */
-function Setting({
-  label,
-  unit,
-  scale,
-  document,
-  value,
-  min,
-  onValue,
-  disabled,
-  width = "w-24",
-}: {
-  label: string;
-  unit: string;
-  /** Display units per SI unit. */
-  scale: number;
-  document: number | null;
-  value: number | null;
-  min: number;
-  onValue: (v: number | null) => void;
-  disabled: boolean;
-  /** The field's width class. */
-  width?: string;
-}) {
-  const shown = value ?? document;
-  return (
-    <span className="flex items-center gap-1" data-testid={`setting-${label}`}>
-      <span>{label}</span>
-      <span className={width}>
-        <NumberInput
-          aria-label={label}
-          value={shown === null ? null : Number((shown * scale).toPrecision(4))}
-          min={min}
-          unit={unit}
-          onValueChange={(v) => onValue(v / scale)}
-          disabled={disabled}
-          className="h-6 text-[11px]"
-        />
-      </span>
-      {value === null ? (
-        <span className="text-fg-subtle">{document === null ? "not set" : "document"}</span>
-      ) : (
-        <>
-          <Badge tone="info">override</Badge>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<RotateCcw className="size-3" />}
-            aria-label={`${label}: the document's`}
-            onClick={() => onValue(null)}
-            disabled={disabled}
-          />
-        </>
-      )}
-    </span>
-  );
-}
 
 /**
  * The live preview's exposure, following the target frame's: its metered exposure (taken as the
@@ -100,15 +42,6 @@ function followInPreview(ratio: number): void {
   const { metered } = lighting.get();
   const base = metered !== null && metered > 0 ? exposureFor(metered) : 1;
   lighting.set({ auto: false, ev: Math.log2(base * ratio) });
-}
-
-function Row({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="w-20 shrink-0 font-medium text-fg">{title}</span>
-      {children}
-    </div>
-  );
 }
 
 export function RenderPose({
@@ -138,7 +71,7 @@ export function RenderPose({
   const setChosen = (chosen: string | null) => setSettings({ chosen });
   const setOverrides = (o: Overrides | ((o: Overrides) => Overrides)) =>
     setSettings((s) => ({ overrides: typeof o === "function" ? o(s.overrides) : o }));
-  const [blender, setBlender] = useState<BlenderStatus | null>(null);
+  const blender = useBlenderStatus(origin);
 
   useEffect(() => {
     if (!project) return;
@@ -150,15 +83,6 @@ export function RenderPose({
       live = false;
     };
   }, [project]);
-  useEffect(() => {
-    let live = true;
-    void blenderStatus(origin === null ? null : parentDir(origin))
-      .catch(() => null)
-      .then((s) => live && setBlender(s));
-    return () => {
-      live = false;
-    };
-  }, [origin]);
 
   const found = docs !== null && docs.project === project ? docs.docs : null;
   const doc = found?.find((d) => d.name === chosen) ?? (found ? documentFor(found, cameras) : null);
@@ -214,64 +138,54 @@ export function RenderPose({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 text-[11px] text-fg-muted" data-testid="render-pose">
-      <Row title="Document">
-        <span className="w-56 max-w-full">
-          <Select
-            aria-label="Photometric document"
-            value={doc?.name ?? ""}
-            onValueChange={(v) => setChosen(v === "" ? null : v)}
-            options={(found ?? []).map((d) => ({ value: d.name, label: d.name }))}
-            disabled={running || !found || found.length === 0}
-            className="h-6 text-[11px]"
-          />
-        </span>
-        {doc && (
-          <span data-testid="render-pose-doc">
-            {doc.cameras.length > 0 ? `blur of ${doc.cameras.length} cameras` : "no camera blur"}
-            {doc.bits !== null ? ` · ${doc.bits} bit` : ""}
-          </span>
-        )}
-        {blender?.found && (
-          <span className={blender.message ? "text-warn" : undefined} title={blender.message ?? blender.exe}>
-            Blender {blender.version}
-            {blender.message ? ` (pinned ${blender.pin ?? "?"})` : ""}
-          </span>
-        )}
-      </Row>
+      <Select
+        aria-label="Photometric document"
+        value={doc?.name ?? ""}
+        onValueChange={(v) => setChosen(v === "" ? null : v)}
+        options={(found ?? []).map((d) => ({ value: d.name, label: d.name }))}
+        disabled={running || !found || found.length === 0}
+        className="text-xs [&>span:first-child]:truncate"
+      />
       {doc && (
-        <>
-          <Row title="Target frame">
-            <Setting
-              label="exposure"
-              unit="ms"
-              scale={1e3}
-              document={doc.exposureS}
-              value={overrides.exposureS}
-              min={0.001}
-              onValue={(exposureS) => setTarget({ exposureS })}
-              disabled={running}
-            />
-            <Setting
-              label="gain"
-              unit="DN/e⁻"
-              scale={1}
-              document={doc.gainDnPerElectron}
-              value={overrides.gainDnPerElectron}
-              min={1e-6}
-              onValue={(gainDnPerElectron) => setTarget({ gainDnPerElectron })}
-              disabled={running}
-              width="w-32"
-            />
-            {ratio !== 1 && (
-              <span title="The live preview's exposure is locked at its metered one times this ratio to the document">
-                live preview ×{ratio.toPrecision(3)}
-              </span>
-            )}
-          </Row>
+        <span className="min-w-0 truncate" data-testid="render-pose-doc">
+          {doc.cameras.length > 0 ? `blur of ${doc.cameras.length} cameras` : "no camera blur"}
+          {doc.bits !== null ? ` · ${doc.bits} bit` : ""}
+        </span>
+      )}
+      {doc && (
+        <SettingRows>
+          <Setting
+            name="exposure"
+            unit="ms"
+            scale={1e3}
+            document={doc.exposureS}
+            value={overrides.exposureS}
+            min={0.001}
+            onValue={(exposureS) => setTarget({ exposureS })}
+            disabled={running}
+          />
+          <Setting
+            name="gain"
+            unit="DN/e⁻"
+            scale={1}
+            document={doc.gainDnPerElectron}
+            value={overrides.gainDnPerElectron}
+            min={1e-6}
+            onValue={(gainDnPerElectron) => setTarget({ gainDnPerElectron })}
+            disabled={running}
+          />
           {hasLasers && (
-            <Row title="Laser frame">
+            <>
               <Setting
-                label="laser exposure"
+                name="laser exposure"
+                label={
+                  <span className="inline-flex items-center gap-1">
+                    laser exposure
+                    <InfoHint label="About the laser frame">
+                      The laser frame: each camera with its own laser only.
+                    </InfoHint>
+                  </span>
+                }
                 unit="µs"
                 scale={1e6}
                 document={doc.laserFrame?.exposureS ?? null}
@@ -281,7 +195,7 @@ export function RenderPose({
                 disabled={running}
               />
               <Setting
-                label="laser gain"
+                name="laser gain"
                 unit="×"
                 scale={1}
                 document={doc.laserFrame?.gain ?? null}
@@ -290,41 +204,55 @@ export function RenderPose({
                 onValue={(laserGain) => set({ laserGain })}
                 disabled={running}
               />
-              <span>each camera with its own laser only</span>
-            </Row>
+            </>
           )}
-          <Row title="Lights">
-            {lights.length === 0 && <span>the scene has none</span>}
-            {lights.map((l) => {
-              const over = overrides.lights[l.id];
-              return (
-                <span key={l.id} className="flex items-center gap-1" data-testid={`light-${l.id}`}>
-                  <Switch
-                    checked={over !== "off"}
-                    onCheckedChange={(on) => setLight(l.id, on ? null : "off")}
-                    label={l.id}
+          {lights.map((l) => {
+            const over = overrides.lights[l.id];
+            const toggle = (
+              <Switch
+                checked={over !== "off"}
+                onCheckedChange={(on) => setLight(l.id, on ? null : "off")}
+                label={<span className="text-[11px] text-fg-muted">{l.id}</span>}
+                className="items-center gap-1.5"
+                disabled={running}
+              />
+            );
+            return (
+              <div key={l.id} className="contents" data-testid={`light-${l.id}`}>
+                {over === "off" ? (
+                  <>
+                    <span className="min-w-0 truncate">{toggle}</span>
+                    <span className="px-2.5 text-xs text-fg-subtle">off</span>
+                    <span className="flex items-center justify-end gap-1">
+                      <OverrideMark text="override: off" />
+                      <span className="size-6" aria-hidden />
+                    </span>
+                  </>
+                ) : (
+                  <Setting
+                    name={`${l.id} power`}
+                    label={toggle}
+                    unit="W"
+                    scale={1}
+                    document={l.power_w}
+                    value={typeof over === "number" ? over : null}
+                    min={0}
+                    onValue={(v) => setLight(l.id, v)}
                     disabled={running}
                   />
-                  {over !== "off" && (
-                    <Setting
-                      label={`${l.id} power`}
-                      unit="W"
-                      scale={1}
-                      document={l.power_w}
-                      value={typeof over === "number" ? over : null}
-                      min={0}
-                      onValue={(v) => setLight(l.id, v)}
-                      disabled={running}
-                    />
-                  )}
-                  {over === "off" && <Badge tone="info">override: off</Badge>}
-                </span>
-              );
-            })}
-          </Row>
-        </>
+                )}
+              </div>
+            );
+          })}
+        </SettingRows>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {doc && lights.length === 0 && <span>The scene has no lights.</span>}
+      {doc && ratio !== 1 && (
+        <span title="The live preview's exposure is locked at its metered one times this ratio to the document">
+          live preview ×{ratio.toPrecision(3)}
+        </span>
+      )}
+      <div className="flex min-w-0 items-center gap-2">
         <SegmentedControl
           aria-label="Render quality"
           value={quality}
@@ -336,47 +264,50 @@ export function RenderPose({
           disabled={running}
         />
         {mine ? (
-          <Button size="sm" icon={<Square className="size-3.5" />} onClick={runner.cancel}>
+          <Button className="ml-auto" icon={<Square className="size-3.5" />} onClick={runner.cancel}>
             Cancel
           </Button>
         ) : (
           <Button
-            size="sm"
             variant="primary"
+            className="ml-auto"
             icon={<Camera className="size-3.5" />}
             onClick={start}
             disabled={running || blocked !== null || !doc}
-            title={running ? "A dataset run is going" : (blocked ?? undefined)}
+            aria-label="Render this pose"
+            title={running ? "A dataset run is going" : (blocked ?? "Render this pose")}
             data-testid="render-pose-start"
           >
-            Render this pose
+            Render
           </Button>
         )}
-        {mine && (
-          <span className="w-64 max-w-full">
-            <ProgressBar
-              fraction={step && step.total > 0 ? step.done / step.total : 0}
-              label={step ? `${STAGES[step.stage]}: ${step.done} of ${step.total}` : "Starting…"}
-              aria-label="Render this pose"
-            />
-          </span>
-        )}
-        {!running && preview && (
-          <span data-testid="render-pose-status">
-            {shownAt === k
-              ? "The wall shows this pose's render."
-              : shownAt >= 0
-                ? "The render is of another sample."
-                : "The render is of a pose the program no longer has."}
-            {shownAt >= 0 && shownAt !== k && (
-              <Button size="sm" variant="ghost" onClick={() => playhead.set(shownAt)}>
-                Go to it
-              </Button>
-            )}
-          </span>
-        )}
-        {blocked !== null && <span className="text-warn">{blocked}</span>}
       </div>
+      {mine && (
+        <ProgressBar
+          fraction={step && step.total > 0 ? step.done / step.total : 0}
+          label={step ? `${STAGES[step.stage]}: ${step.done} of ${step.total}` : "Starting…"}
+          aria-label="Render this pose"
+        />
+      )}
+      {!running && preview && (
+        <span className="flex min-w-0 items-center gap-2">
+          <StatusDot tone={shownAt === k ? "normal" : "neutral"} className="min-w-0 text-[11px]">
+            <span className="truncate" data-testid="render-pose-status">
+              {shownAt === k
+                ? "The wall shows this pose's render."
+                : shownAt >= 0
+                  ? "The render is of another sample."
+                  : "The render is of a pose the program no longer has."}
+            </span>
+          </StatusDot>
+          {shownAt >= 0 && shownAt !== k && (
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => playhead.set(shownAt)}>
+              Go to it
+            </Button>
+          )}
+        </span>
+      )}
+      {blocked !== null && <span className="text-warn">{blocked}</span>}
       {mine && run && run.log.length > 0 && (
         <pre className="max-h-16 overflow-hidden font-mono text-[10px] whitespace-pre-wrap text-fg-subtle">
           {run.log.slice(-3).join("\n")}

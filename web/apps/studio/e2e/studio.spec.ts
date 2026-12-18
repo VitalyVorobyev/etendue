@@ -518,7 +518,11 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("side spread 0.0 %");
   // The lasers fire one at a time: the others' stripes are only a diagnostic, off (in the controls panel).
   const panel = page.getByTestId("simulate-panel");
-  await expect(panel.getByText("Other lasers (not captured)")).toBeVisible();
+  // (The chip says "Other lasers"; that no camera captures them is its tooltip, so the chips keep to one line.)
+  const others = panel.getByRole("switch", { name: "Other lasers" });
+  await expect(others).toBeVisible();
+  await expect(others).toHaveAttribute("title", /^Not captured: .*no camera captures/);
+  await expect(others).toHaveAttribute("aria-checked", "false");
   // A click on a camera's name shows it alone, another shows them all.
   await wall.getByRole("button", { name: "rig_cam1" }).first().click();
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(1);

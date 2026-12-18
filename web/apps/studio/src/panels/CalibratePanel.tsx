@@ -5,31 +5,13 @@
  */
 
 import { Histogram } from "@vitavision/charts";
-import {
-  Badge,
-  Button,
-  Callout,
-  Field,
-  NumberInput,
-  ProgressBar,
-  SegmentedControl,
-  Select,
-  Table,
-  Tabs,
-} from "@vitavision/ui";
+import { Badge, Button, Callout, InfoHint, ProgressBar, SegmentedControl, Select, Table, Tabs } from "@vitavision/ui";
 import { Play, Square } from "lucide-react";
 import { useState } from "react";
 
 import type { LibraryItem } from "@etendue/wasm";
 
-import type {
-  CalibrateOptions,
-  CalibrationReport,
-  CalibrationRow,
-  Dataset,
-  ObservationNoise,
-  RowStats,
-} from "../kernel/native";
+import type { CalibrateOptions, CalibrationReport, CalibrationRow, Dataset, RowStats } from "../kernel/native";
 import { KeptRuns } from "../calibrate/KeptRuns";
 import {
   AUTO_PROCEDURE,
@@ -42,91 +24,18 @@ import { ParamStatsView } from "../calibrate/ParamStatsView";
 import { ResidualViews, type ViewChoice } from "../calibrate/ResidualViews";
 import { runName } from "../calibrate/runs";
 import { SolverView, VerdictBadge, WORKFLOW } from "../calibrate/SolverView";
+import { type CalibrateForm, NoiseFields, SourceControl, noiseOf, type Source } from "../calibrate/observationForm";
 import { type CalibrationRunner, useCalibrationRun } from "../state/calibrationRun";
-import { DEG, residualPx } from "../units";
-
-export type Source = "exact" | "noisy" | "detected";
+import { RowLabel, Rows } from "./controls/Fold";
+import { residualPx } from "../units";
 
 /** The result's tabs. */
 type ResultTab = "errors" | "views" | "parameters" | "solver";
 
-/** The noise form, in display units (degrees and millimetres for the robot). */
-export interface NoiseForm {
-  pixel: number;
-  outliers: number;
-  outlierSigma: number;
-  dropouts: number;
-  laser: number;
-  robotDeg: number;
-  robotMm: number;
-  seed: number;
-  trials: number;
-}
-
-/** What the panel calibrates from; the studio keeps it so the views can preview it. */
-export interface CalibrateForm {
-  source: Source;
-  noise: NoiseForm;
-}
-
-const NOISE: NoiseForm = {
-  pixel: 0.5,
-  outliers: 0,
-  outlierSigma: 20,
-  dropouts: 0,
-  laser: 0.2,
-  robotDeg: 0,
-  robotMm: 0,
-  seed: 1,
-  trials: 1,
-};
-
-export const CALIBRATE_FORM: CalibrateForm = { source: "exact", noise: NOISE };
-
 /** How much the 3-D view exaggerates the estimate's offsets from the truth. */
 export const ESTIMATE_SCALES = [1, 10, 100, 1000] as const;
 
-export function noiseOf(f: NoiseForm): ObservationNoise {
-  return {
-    pixel_sigma_px: f.pixel,
-    outlier_fraction: f.outliers / 100,
-    outlier_sigma_px: f.outlierSigma,
-    dropout_fraction: f.dropouts / 100,
-    laser_sigma_px: f.laser,
-    robot_rot_sigma_rad: f.robotDeg / DEG,
-    robot_trans_sigma_m: f.robotMm / 1000,
-    seed: f.seed,
-  };
-}
-
 const sci = (v: number) => (Number.isFinite(v) ? v.toExponential(3) : "—");
-
-/** Where the observations come from: exact, with noise, or (after a render) the detector's. */
-export function SourceControl({
-  value,
-  onChange,
-  detected,
-}: {
-  value: Source;
-  onChange: (source: Source) => void;
-  /** Offer the detector's observations. */
-  detected: boolean;
-}) {
-  return (
-    <Field label="Observations">
-      <SegmentedControl
-        aria-label="Observations"
-        value={value}
-        options={[
-          { value: "exact", label: "Exact" },
-          { value: "noisy", label: "With noise" },
-          ...(detected ? [{ value: "detected", label: "Detected" }] : []),
-        ]}
-        onValueChange={(v) => (v === "exact" || v === "noisy" || v === "detected") && onChange(v)}
-      />
-    </Field>
-  );
-}
 
 /** The cover a calibration models over the target (`etendue calibrate --cover-model`). */
 type CoverChoice = "auto" | NonNullable<CalibrateOptions["coverModel"]>;
@@ -137,41 +46,6 @@ const COVER_CHOICES: { value: CoverChoice; label: string }[] = [
   { value: "estimate", label: "Estimate the thickness" },
   { value: "none", label: "No cover" },
 ];
-
-/** The noise form; `trials` adds the number of trials. */
-export function NoiseFields({
-  noise,
-  onChange,
-  lasers,
-  trials,
-  disabled = false,
-}: {
-  noise: NoiseForm;
-  onChange: (noise: NoiseForm) => void;
-  lasers: boolean;
-  trials: boolean;
-  disabled?: boolean;
-}) {
-  const set = (patch: Partial<NoiseForm>) => onChange({ ...noise, ...patch });
-  const num = (label: string, value: number, change: (v: number) => void, unit: string, step = 0.1, min = 0) => (
-    <Field label={label} annotation={unit}>
-      <NumberInput value={value} min={min} step={step} onValueChange={change} disabled={disabled} />
-    </Field>
-  );
-  return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3" data-testid="noise-form">
-      {num("Pixel σ", noise.pixel, (v) => set({ pixel: v }), "px")}
-      {num("Outliers", noise.outliers, (v) => set({ outliers: Math.min(100, v) }), "%", 1)}
-      {num("Outlier σ", noise.outlierSigma, (v) => set({ outlierSigma: v }), "px", 1)}
-      {num("Dropouts", noise.dropouts, (v) => set({ dropouts: Math.min(100, v) }), "%", 1)}
-      {lasers && num("Laser σ", noise.laser, (v) => set({ laser: v }), "px")}
-      {num("Robot rotation σ", noise.robotDeg, (v) => set({ robotDeg: v }), "°", 0.01)}
-      {num("Robot translation σ", noise.robotMm, (v) => set({ robotMm: v }), "mm", 0.01)}
-      {num("Seed", noise.seed, (v) => set({ seed: Math.round(v) }), "", 1)}
-      {trials && num("Trials", noise.trials, (v) => set({ trials: Math.max(1, Math.round(v)) }), "", 1, 1)}
-    </div>
-  );
-}
 
 function verdict(row: CalibrationRow, gated: boolean): { text: string; tone: "normal" | "defect" | "warning" } | null {
   if (row.limit == null) return null;
@@ -324,10 +198,11 @@ export function CalibratePanel({
 
   return (
     <div className="@container flex min-w-0 flex-col gap-3" data-testid="calibrate-panel">
-      <div className="flex flex-wrap items-end gap-3">
+      <Rows>
         <SourceControl value={source} onChange={setSource} detected={detectedAvailable} />
         {!lasers && cameras.length > 1 && (
-          <Field label="Cameras">
+          <>
+            <RowLabel>Cameras</RowLabel>
             <Select
               aria-label="Calibrate cameras"
               value={camera === "" ? "__rig" : camera}
@@ -336,38 +211,22 @@ export function CalibratePanel({
                 ...cameras.map((c) => ({ value: c, label: `${c} alone` })),
               ]}
               onValueChange={(v) => setCamera(v === "__rig" ? "" : v)}
+              className="h-6 text-xs [&>span:first-child]:truncate"
             />
-          </Field>
+          </>
         )}
-        <Field label="Target cover">
-          <Select
-            aria-label="Target cover model"
-            value={coverModel}
-            options={COVER_CHOICES}
-            onValueChange={(v) => {
-              const choice = COVER_CHOICES.find((c) => c.value === v);
-              if (choice) setCoverModel(choice.value);
-            }}
-          />
-        </Field>
-        {running ? (
-          <Button icon={<Square className="size-4" />} variant="ghost" onClick={runner.cancel}>
-            Cancel
-          </Button>
-        ) : (
-          <Button
-            icon={<Play className="size-4" />}
-            disabled={procedureBlocked !== null}
-            title={procedureBlocked ?? undefined}
-            onClick={() => {
-              const o = options();
-              runner.start(dataset.output, o, runsFolder, runName(dataset.output, o, new Date()));
-            }}
-          >
-            Calibrate
-          </Button>
-        )}
-      </div>
+        <RowLabel title="Target cover">Cover</RowLabel>
+        <Select
+          aria-label="Target cover model"
+          value={coverModel}
+          options={COVER_CHOICES}
+          onValueChange={(v) => {
+            const choice = COVER_CHOICES.find((c) => c.value === v);
+            if (choice) setCoverModel(choice.value);
+          }}
+          className="h-6 text-xs [&>span:first-child]:truncate"
+        />
+      </Rows>
       <ProcedureChoice
         state={procedure}
         onChange={setProcedure}
@@ -387,6 +246,31 @@ export function CalibratePanel({
           disabled={running !== null}
         />
       )}
+      <div className="flex items-center gap-2">
+        {running ? (
+          <Button icon={<Square className="size-3.5" />} variant="ghost" onClick={runner.cancel}>
+            Cancel
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            icon={<Play className="size-3.5" />}
+            disabled={procedureBlocked !== null}
+            title={procedureBlocked ?? undefined}
+            onClick={() => {
+              const o = options();
+              runner.start(dataset.output, o, runsFolder, runName(dataset.output, o, new Date()));
+            }}
+          >
+            Calibrate
+          </Button>
+        )}
+        <InfoHint label="About the calibration">
+          Calibrates this dataset with calibration-rs, natively, and compares every intrinsic, rig transform, hand-eye
+          and laser plane with the ground truth. On exact observations this is the closed-loop check: every quantity
+          must match the truth within its tolerance.
+        </InfoHint>
+      </div>
       {running && (
         <ProgressBar
           fraction={running.total > 0 ? running.done / running.total : 0}
@@ -401,7 +285,7 @@ export function CalibratePanel({
       )}
       {first && shown && (
         <div className="flex flex-col gap-3" data-testid="calibration-result">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-medium">{WORKFLOW[first.workflow]}</span>
             <span className="text-fg-muted">
               {first.cameras.join(", ")} · {first.views} views · {first.points} points
@@ -415,14 +299,17 @@ export function CalibratePanel({
             )}
             {first.quality && <VerdictBadge verdict={first.quality.verdict} />}
           </div>
-          <p className="font-mono text-xs text-fg-muted" data-testid="calibration-residuals">
+          <p className="font-mono text-[11px] text-fg-muted" data-testid="calibration-residuals">
             reprojection: mean {residualPx(first.residuals.mean_px)} · rms per axis{" "}
             {residualPx(first.residuals.rms_axis_px)} · max {residualPx(first.residuals.max_px)} over{" "}
             {first.residuals.count} points
           </p>
           {first.estimate.offsets && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted" data-testid="estimate-scale">
-              <span>The 3-D view draws the estimate over the truth in the warning colour, its errors times</span>
+            <div className="flex items-center gap-2 text-[11px] text-fg-muted" data-testid="estimate-scale">
+              <span>3-D errors</span>
+              <InfoHint label="About the 3-D estimate">
+                The 3-D view draws the estimate over the truth in the warning colour, its errors times this factor.
+              </InfoHint>
               <SegmentedControl
                 aria-label="Exaggeration"
                 value={String(scale)}
@@ -455,7 +342,7 @@ export function CalibratePanel({
                   unit="px"
                   yLabel="points"
                   variant="fluid"
-                  height={220}
+                  height={180}
                   footer={`${shown.reports.length > 1 ? "First trial. " : ""}Mean per camera: ${first.residuals.per_camera_mean_px
                     .map((m, i) => `${first.cameras[i] ?? i} ${residualPx(m)}`)
                     .join(", ")}`}
@@ -476,13 +363,6 @@ export function CalibratePanel({
             {active === "solver" && <SolverView reports={shown.reports} />}
           </div>
         </div>
-      )}
-      {!first && !running && !failure && (
-        <p className="text-xs text-fg-muted">
-          Calibrates this dataset with calibration-rs, natively, and compares every intrinsic, rig transform, hand-eye
-          and laser plane with the ground truth. On exact observations this is the closed-loop check: every quantity
-          must match the truth within its tolerance.
-        </p>
       )}
       <KeptRuns
         folder={runsFolder}
