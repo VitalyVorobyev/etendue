@@ -40,6 +40,7 @@ import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
 import { EnclosureWalls } from "../scene/EnclosureWalls";
+import { PartMeshes } from "../scene/PartMeshes";
 import { isSoftwareWebGL, studioCanvasProps, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
 import { countRender } from "../state/renders";
 
@@ -369,6 +370,7 @@ const SceneEntities = memo(function SceneEntities({
         </AtFrame>
       ))}
       <EnclosureWalls enclosures={scene.enclosures ?? []} />
+      <PartMeshes parts={scene.parts ?? []} meshUrl={loaded.assetUrl ?? null} axes={!(showFrames || !studioStyle)} />
       {(scene.targets ?? []).map((t) => (
         <AtFrame key={t.id} name={t.id}>
           <TargetSurface session={session} target={t} studioStyle={studioStyle} onSelect={() => onSelect(t.id)} />

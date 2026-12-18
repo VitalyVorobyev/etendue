@@ -78,6 +78,8 @@ describe("loadScene", () => {
     expect(loaded.scenario).toEqual({ version: 1, dt: 0.01, steps: [] });
     expect(loaded.robots[0]!.urdf).toBe("<robot/>");
     expect(loaded.robots[0]!.meshUrl("meshes/a.glb")).toBe("repo:assets/robots/r/meshes/a.glb");
+    // A part's mesh, against the scene.
+    expect(loaded.assetUrl?.("../meshes/stand.glb")).toBe("repo:examples/meshes/stand.glb");
   });
 
   it("falls back to the robot library for loose scenes", async () => {
