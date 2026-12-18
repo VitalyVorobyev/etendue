@@ -39,6 +39,7 @@ import { frameVolume, lightObstacles, measuredFrames } from "../scene/framing";
 import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
+import { EnclosureWalls } from "../scene/EnclosureWalls";
 import { isSoftwareWebGL, studioCanvasProps, WorkcellEnvironment } from "../scene/WorkcellEnvironment";
 import { countRender } from "../state/renders";
 
@@ -367,6 +368,7 @@ const SceneEntities = memo(function SceneEntities({
           )}
         </AtFrame>
       ))}
+      <EnclosureWalls enclosures={scene.enclosures ?? []} />
       {(scene.targets ?? []).map((t) => (
         <AtFrame key={t.id} name={t.id}>
           <TargetSurface session={session} target={t} studioStyle={studioStyle} onSelect={() => onSelect(t.id)} />

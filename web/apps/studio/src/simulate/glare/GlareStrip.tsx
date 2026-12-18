@@ -6,13 +6,14 @@
 
 import type { Playhead } from "@vitavision/workbench";
 
+import { ENCLOSURE_NOTE } from "../../scene/enclosure";
 import { GLARE_NOTE } from "./glare";
 import { useGlareState } from "./store";
 
 const percent = (x: number) => `${Math.round(100 * x)} %`;
 
 export function GlareStrip({ playhead, light }: { playhead: Playhead; light: boolean }) {
-  const { summary } = useGlareState();
+  const { summary, enclosure } = useGlareState();
   return (
     <div
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-2 py-1 text-xs"
@@ -51,7 +52,9 @@ export function GlareStrip({ playhead, light }: { playhead: Playhead; light: boo
           )}
         </>
       )}
-      <span className="ml-auto text-[11px] text-fg-muted">{GLARE_NOTE}</span>
+      <span className="ml-auto text-[11px] text-fg-muted">
+        {enclosure ? `${GLARE_NOTE}; ${ENCLOSURE_NOTE}` : GLARE_NOTE}
+      </span>
     </div>
   );
 }

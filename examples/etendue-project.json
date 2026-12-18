@@ -8,7 +8,8 @@
     "laser_scheimpflug_ur5e",
     "laser_ur5e",
     "rig3_laser_ur5e",
-    "ringgrid_cover_ur5e"
+    "ringgrid_cover_ur5e",
+    "white_cell_ur5e"
   ],
   "defaults": {
     "camera": "cameras/imx174_lm25hc",

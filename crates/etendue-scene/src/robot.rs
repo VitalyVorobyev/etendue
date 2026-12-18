@@ -35,6 +35,10 @@ pub struct RobotSpec {
     /// Defaults to all zeros.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_q: Option<Vec<f64>>,
+    /// Diffuse reflectance of its links, in `[0, 1)`: the robot renders as a Lambertian surface
+    /// of it. Absent, the renderer's grey mesh material (as before the field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflectance: Option<f64>,
 }
 
 /// A robot asset manifest (`robot.json`), version 1.

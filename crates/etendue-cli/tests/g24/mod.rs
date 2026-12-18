@@ -95,6 +95,7 @@ pub fn job(
         meshes: vec![],
         targets,
         lights,
+        enclosures: vec![],
         spheres: vec![],
         cameras,
         shots,

@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "description": "A white cell (P28): the UR5e in a 1 m matte cell (wall reflectance 0.9), lit by four LED strips in a cove under the ceiling, holds a camera over a covered grey card on the floor.",
+  "robots": [
+    {
+      "id": "ur5e",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "manifest": "../../assets/robots/ur5e/robot.json",
+      "initial_q": [
+        0.0,
+        -1.5707963267948966,
+        1.5707963267948966,
+        -1.5707963267948966,
+        -1.5707963267948966,
+        0.0
+      ]
+    }
+  ],
+  "rigs": [
+    {
+      "id": "rig",
+      "parent": "ur5e/tool0",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.03
+        ]
+      }
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam",
+      "parent": "rig",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "params": {
+        "projection": {
+          "type": "pinhole"
+        },
+        "distortion": {
+          "type": "brown_conrady5",
+          "k1": -0.08,
+          "k2": 0.02,
+          "k3": 0.0,
+          "p1": 0.0,
+          "p2": 0.0,
+          "iters": 8
+        },
+        "sensor": {
+          "type": "identity"
+        },
+        "intrinsics": {
+          "fx": 2318.8,
+          "fy": 2318.8,
+          "cx": 640.0,
+          "cy": 512.0
+        }
+      },
+      "resolution": [
+        1280,
+        1024
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "id": "strip_x_min",
+      "parent": "cell",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          -0.47,
+          0.0,
+          0.9
+        ]
+      },
+      "power_w": 1.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "area",
+        "size_m": [
+          0.01,
+          0.8
+        ]
+      }
+    },
+    {
+      "id": "strip_x_max",
+      "parent": "cell",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.47,
+          0.0,
+          0.9
+        ]
+      },
+      "power_w": 1.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "area",
+        "size_m": [
+          0.01,
+          0.8
+        ]
+      }
+    },
+    {
+      "id": "strip_y_min",
+      "parent": "cell",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          -0.47,
+          0.9
+        ]
+      },
+      "power_w": 1.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "area",
+        "size_m": [
+          0.8,
+          0.01
+        ]
+      }
+    },
+    {
+      "id": "strip_y_max",
+      "parent": "cell",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.47,
+          0.9
+        ]
+      },
+      "power_w": 1.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "area",
+        "size_m": [
+          0.8,
+          0.01
+        ]
+      }
+    }
+  ],
+  "targets": [
+    {
+      "id": "card",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.45,
+          0.15,
+          0.0
+        ]
+      },
+      "geometry": {
+        "type": "rectangle",
+        "width": 0.2,
+        "height": 0.15
+      },
+      "surface": {
+        "white_reflectance": 0.8,
+        "black_reflectance": 0.05,
+        "cover": {
+          "thickness_m": 0.00155,
+          "refractive_index": 1.52,
+          "finish": {
+            "type": "clear"
+          }
+        }
+      }
+    }
+  ],
+  "enclosures": [
+    {
+      "id": "cell",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.3,
+          0.1,
+          0.0
+        ]
+      },
+      "size_m": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "reflectance": 0.9,
+      "faces": {
+        "floor": {
+          "type": "matte",
+          "reflectance": 0.2
+        }
+      }
+    }
+  ]
+}

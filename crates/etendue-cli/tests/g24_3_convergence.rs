@@ -177,6 +177,7 @@ fn render(spp: u32, seed: u32, print: &RingPrint) -> (std::path::PathBuf, Vec<(S
             ambient_color: [1.0; 3],
             clip: [0.001, 10.0],
             photometric: false,
+            diffuse_bounces: None,
         },
         targets,
         vec![table_light("table", TABLE.0, TABLE.1, power)],

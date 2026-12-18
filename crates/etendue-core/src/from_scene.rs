@@ -255,6 +255,9 @@ pub fn resolve(scene: &SceneSpec) -> Result<ResolvedScene, ValidationError> {
     for p in &mut out.parts {
         reexpress(p.parent.as_str(), &mut p.parent_se3_self);
     }
+    for e in &mut out.enclosures {
+        reexpress(e.parent.as_str(), &mut e.parent_se3_self);
+    }
     Ok(ResolvedScene {
         scene: out,
         mech_se3_projection: offsets,

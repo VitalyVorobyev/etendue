@@ -515,6 +515,7 @@ pub fn g4_2(args: &ProbeArgs) -> Result<()> {
                 ambient_color: [1.0; 3],
                 clip: [0.01, 10.0],
                 photometric: false,
+                diffuse_bounces: None,
             },
             meshes: vec![],
             targets: vec![JobTarget::from_mesh(
@@ -523,6 +524,7 @@ pub fn g4_2(args: &ProbeArgs) -> Result<()> {
                 etendue_synth::target_mesh::target_mesh(&board),
             )],
             lights: vec![],
+            enclosures: vec![],
             spheres: vec![],
             cameras: vec![JobCamera {
                 id: "cam".into(),

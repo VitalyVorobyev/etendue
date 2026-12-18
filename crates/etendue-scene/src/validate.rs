@@ -129,6 +129,14 @@ impl Issues {
         }
     }
 
+    /// A diffuse reflectance of a matte surface: in `[0, 1)` (a surface that absorbs nothing
+    /// has no steady light in a closed cell).
+    pub(crate) fn check_reflectance(&mut self, path: &str, value: f64) {
+        if !(value.is_finite() && (0.0..1.0).contains(&value)) {
+            self.push(path, format!("must be in [0, 1), got {value}"));
+        }
+    }
+
     pub(crate) fn check_non_negative(&mut self, path: &str, value: f64) {
         if !(value.is_finite() && value >= 0.0) {
             self.push(path, format!("must be finite and ≥ 0, got {value}"));

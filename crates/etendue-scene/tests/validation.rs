@@ -198,6 +198,83 @@ fn an_ambient_light_is_optional_and_checked() {
 }
 
 #[test]
+fn an_enclosure_is_optional_checked_and_a_frame() {
+    let mut v = eye_in_hand();
+    let none = scene(v.clone());
+    assert!(none.enclosures.is_empty());
+    // A scene without one is written as before the field.
+    assert!(
+        serde_json::to_value(&none)
+            .unwrap()
+            .get("enclosures")
+            .is_none()
+    );
+    v["enclosures"] = json!([{
+        "id": "cell", "parent": "world", "parent_se3_self": iso([0.3, 0.0, 0.0]),
+        "size_m": [1.0, 1.2, 0.9], "reflectance": 0.9,
+        "faces": {"floor": {"type": "matte", "reflectance": 0.1}, "y_max": {"type": "open"}}
+    }]);
+    // Something can stand in the cell: it is a frame like any entity.
+    v["frames"][0]["parent"] = json!("cell");
+    let with = scene(v.clone());
+    with.validate().expect("a valid enclosure");
+    let cell = &with.enclosures[0];
+    assert_eq!(
+        cell.face_reflectances(),
+        [Some(0.9), Some(0.9), Some(0.9), None, Some(0.1), Some(0.9)]
+    );
+    assert_eq!(cell.max_reflectance(), 0.9);
+    assert_eq!(
+        serde_json::to_value(&with).unwrap()["enclosures"],
+        v["enclosures"]
+    );
+    let graph = FrameGraph::build(&with, &[vec!["tool0".to_owned()]]).unwrap();
+    let poses = graph.resolve(|_robot, _link| Isometry3::identity());
+    let table = graph.index_of("table").unwrap();
+    assert_relative_eq!(poses[table].translation.vector.x, 0.9, epsilon = 1e-12);
+
+    for (key, bad, path) in [
+        ("size_m", json!([1.0, 0.0, 1.0]), "enclosures[0].size_m[1]"),
+        ("reflectance", json!(1.0), "enclosures[0].reflectance"),
+        (
+            "faces",
+            json!({"ceiling": {"type": "matte", "reflectance": -0.1}}),
+            "enclosures[0].faces.ceiling.reflectance",
+        ),
+    ] {
+        let mut w = v.clone();
+        w["enclosures"][0][key] = bad;
+        let err = scene(w).validate().unwrap_err();
+        assert_eq!(err.issues[0].path, path, "{err}");
+    }
+    let mut w = v.clone();
+    w["enclosures"][0]["faces"] = json!({"roof": {"type": "open"}});
+    assert!(serde_json::from_value::<SceneSpec>(w).is_err());
+    // Its id shares the scene's namespace.
+    v["enclosures"][0]["id"] = json!("board");
+    assert!(messages(&scene(v).validate().unwrap_err()).contains("duplicate id `board`"));
+}
+
+#[test]
+fn a_mesh_reflectance_is_optional_and_checked() {
+    let mut v = eye_in_hand();
+    v["parts"] = json!([{"id": "jig", "parent": "world", "parent_se3_self": iso([0.0; 3]), "mesh": "jig.glb"}]);
+    let plain = scene(v.clone());
+    assert!(plain.parts[0].reflectance.is_none() && plain.robots[0].reflectance.is_none());
+    let written = serde_json::to_value(&plain).unwrap();
+    assert!(written["parts"][0].get("reflectance").is_none());
+    assert!(written["robots"][0].get("reflectance").is_none());
+    v["parts"][0]["reflectance"] = json!(0.05);
+    v["robots"][0]["reflectance"] = json!(0.6);
+    scene(v.clone()).validate().expect("valid reflectances");
+    v["parts"][0]["reflectance"] = json!(1.5);
+    v["robots"][0]["reflectance"] = json!(-0.1);
+    let err = scene(v).validate().unwrap_err();
+    let paths: Vec<_> = err.issues.iter().map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["robots[0].reflectance", "parts[0].reflectance"]);
+}
+
+#[test]
 fn a_target_surface_is_checked_under_its_path() {
     let mut v = eye_in_hand();
     v["targets"][0]["surface"] = json!({"white_reflectance": 0.2, "black_reflectance": 0.025,

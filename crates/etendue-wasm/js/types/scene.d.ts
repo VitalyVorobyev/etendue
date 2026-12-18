@@ -4,6 +4,20 @@
  */
 
 /**
+ * One face of an enclosure, tagged on `type`.
+ */
+export type EnclosureFace =
+  | {
+      type: "open";
+    }
+  | {
+      /**
+       * Diffuse reflectance, in `[0, 1)`.
+       */
+      reflectance: number;
+      type: "matte";
+    };
+/**
  * What a planar target is housed in: a plate, or the e-paper reader that displays it.
  *
  * It is for the studio: the body drawn around the target and the check that the pattern fits
@@ -25,8 +39,8 @@ export type LaserScatter = "cover_top" | "pattern";
 /**
  * A scene: every frame, robot, and entity, version 1.
  *
- * All ids — of frames, robots, rigs, cameras, lasers, lights, targets, and
- * parts — share one namespace.
+ * All ids — of frames, robots, rigs, cameras, lasers, lights, targets, parts, and
+ * enclosures — share one namespace.
  */
 export interface SceneSpec {
   /**
@@ -42,6 +56,11 @@ export interface SceneSpec {
    * Free-text description.
    */
   description?: string | null;
+  /**
+   * Enclosures: cells with matte walls (none by default). Needs no version bump: a document
+   * without one reads, and is written, as before.
+   */
+  enclosures?: EnclosureSpec[];
   /**
    * Named auxiliary frames (fixtures, mounting plates, tool offsets).
    */
@@ -423,6 +442,63 @@ export interface Iso3Schema {
   translation: [number, number, number];
 }
 /**
+ * A rectangular cell with matte inner surfaces.
+ */
+export interface EnclosureSpec {
+  faces?: EnclosureFaces;
+  /**
+   * Unique id.
+   */
+  id: string;
+  /**
+   * Parent frame.
+   */
+  parent: string;
+  parent_se3_self: Iso3Schema;
+  /**
+   * Diffuse (Lambertian) reflectance of every inner surface at the working wavelength, in
+   * `[0, 1)` (white paint: about 0.56 at 405 nm and 0.9 at 525 nm; PTFE or BaSO₄: 0.95 and
+   * more).
+   */
+  reflectance: number;
+  /**
+   * Interior extent `[x, y, z]` in metres.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  size_m: [number, number, number];
+}
+/**
+ * Faces that differ: another reflectance, or open.
+ */
+export interface EnclosureFaces {
+  /**
+   * The ceiling, `z = size_m[2]`.
+   */
+  ceiling?: EnclosureFace | null;
+  /**
+   * The floor, `z = 0`.
+   */
+  floor?: EnclosureFace | null;
+  /**
+   * The wall at `x = +size_m[0]/2`.
+   */
+  x_max?: EnclosureFace | null;
+  /**
+   * The wall at `x = −size_m[0]/2`.
+   */
+  x_min?: EnclosureFace | null;
+  /**
+   * The wall at `y = +size_m[1]/2`.
+   */
+  y_max?: EnclosureFace | null;
+  /**
+   * The wall at `y = −size_m[1]/2`.
+   */
+  y_min?: EnclosureFace | null;
+}
+/**
  * A named auxiliary frame — a fixture, a mounting plate, a TCP offset.
  */
 export interface FrameSpec {
@@ -628,6 +704,11 @@ export interface PartSpec {
    */
   parent: string;
   parent_se3_self: Iso3Schema;
+  /**
+   * Diffuse reflectance of its surface, in `[0, 1)`: the part renders as a Lambertian
+   * surface of it. Absent, the renderer's grey mesh material (as before the field).
+   */
+  reflectance?: number | null;
 }
 /**
  * A rigid mount that groups cameras (and optionally lasers). Cameras attach
@@ -782,6 +863,11 @@ export interface RobotSpec {
    */
   parent: string;
   parent_se3_self: Iso3Schema;
+  /**
+   * Diffuse reflectance of its links, in `[0, 1)`: the robot renders as a Lambertian surface
+   * of it. Absent, the renderer's grey mesh material (as before the field).
+   */
+  reflectance?: number | null;
 }
 /**
  * A target surface.

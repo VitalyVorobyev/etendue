@@ -4,7 +4,7 @@
 //! packages (via JSON Schema), and the Blender backend:
 //!
 //! - [`SceneSpec`] — a frame tree of robots, rigs, cameras, lasers, lights,
-//!   targets, and parts ([ADR 0002]).
+//!   targets, parts, and enclosures ([ADR 0002]).
 //! - [`ScenarioSpec`] — a robot motion program with stop-and-shoot captures.
 //! - [`BakedScenario`] — the scenario sampled by `etendue-kinematics`:
 //!   `world_se3_frame` for every frame per sample ([ADR 0003]).
@@ -35,6 +35,7 @@
 pub mod baked;
 pub mod bank;
 pub mod built;
+pub mod enclosure;
 pub mod entity;
 pub mod export;
 pub mod frame;
@@ -59,6 +60,7 @@ use serde::{Deserialize, Serialize};
 pub use baked::{BakedRobot, BakedSample, BakedScenario, CaptureEvent};
 pub use bank::{BANK_FILE, BANK_VERSION, BankManifest};
 pub use built::{BuiltCamera, BuiltLaser, BuiltRig};
+pub use enclosure::{ENCLOSURE_FACES, EnclosureFace, EnclosureFaces, EnclosureSpec};
 pub use entity::{
     CameraSpec, LaserSpec, PartSpec, RigSpec, TargetDisplay, TargetGeometry, TargetHousing,
     TargetSpec,
@@ -99,8 +101,8 @@ pub const SCENE_VERSION: u32 = 1;
 
 /// A scene: every frame, robot, and entity, version 1.
 ///
-/// All ids — of frames, robots, rigs, cameras, lasers, lights, targets, and
-/// parts — share one namespace.
+/// All ids — of frames, robots, rigs, cameras, lasers, lights, targets, parts, and
+/// enclosures — share one namespace.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -135,6 +137,10 @@ pub struct SceneSpec {
     /// Passive mesh parts.
     #[serde(default)]
     pub parts: Vec<PartSpec>,
+    /// Enclosures: cells with matte walls (none by default). Needs no version bump: a document
+    /// without one reads, and is written, as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enclosures: Vec<EnclosureSpec>,
     /// Free-text description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -178,12 +184,13 @@ impl SceneSpec {
             ambient: None,
             targets: Vec::new(),
             parts: Vec::new(),
+            enclosures: Vec::new(),
             description: None,
         }
     }
 
     /// Every placed item, in declaration order: frames, robots, rigs,
-    /// cameras, lasers, lights, targets, parts.
+    /// cameras, lasers, lights, targets, parts, enclosures.
     pub fn mounted(&self) -> impl Iterator<Item = Mount<'_>> {
         macro_rules! mounts {
             ($field:ident) => {
@@ -204,6 +211,7 @@ impl SceneSpec {
             .chain(mounts!(lights))
             .chain(mounts!(targets))
             .chain(mounts!(parts))
+            .chain(mounts!(enclosures))
     }
 
     /// Structural validation that needs no robot model.
@@ -286,6 +294,9 @@ impl SceneSpec {
                     format!("robots[{i}].initial_q"),
                     "joint positions must be finite",
                 );
+            }
+            if let Some(rho) = r.reflectance {
+                issues.check_reflectance(&format!("robots[{i}].reflectance"), rho);
             }
         }
         for (i, c) in self.cameras.iter().enumerate() {
@@ -501,6 +512,12 @@ impl SceneSpec {
             if p.mesh.is_empty() {
                 issues.push(format!("parts[{i}].mesh"), "must not be empty");
             }
+            if let Some(rho) = p.reflectance {
+                issues.check_reflectance(&format!("parts[{i}].reflectance"), rho);
+            }
+        }
+        for (i, e) in self.enclosures.iter().enumerate() {
+            e.check(issues, &format!("enclosures[{i}]"));
         }
     }
 }

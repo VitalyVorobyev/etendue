@@ -5,7 +5,8 @@
 mod scenario;
 
 pub use scenario::{
-    CameraSummary, GlareReport, GlareRow, NOTE, Summary, TierShares, Worst, scenario, summarise,
+    CameraSummary, ENCLOSURE_NOTE, GlareReport, GlareRow, NOTE, Summary, TierShares, Worst, note,
+    scenario, summarise,
 };
 
 use etendue_core::radiometry::annulus::annulus_radiance;

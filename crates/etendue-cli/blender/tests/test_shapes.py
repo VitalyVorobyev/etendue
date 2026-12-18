@@ -82,6 +82,30 @@ class ShapesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.slab(rect, 0.0)
 
+    def test_the_enclosure_stands_on_its_floor_and_faces_inwards(self):
+        size = (1.0, 0.8, 1.2)
+        verts, faces, kept = s.enclosure(size, [True] * 6)
+        self.assertEqual(kept, list(range(6)))
+        self.assertAlmostEqual(s.area(verts, faces), 2.0 * (0.8 + 0.96 + 1.2), delta=1e-12)
+        centre = (0.0, 0.0, 0.6)
+        inward = {
+            "x_min": [1.0, 0.0, 0.0], "x_max": [-1.0, 0.0, 0.0], "y_min": [0.0, 1.0, 0.0],
+            "y_max": [0.0, -1.0, 0.0], "floor": [0.0, 0.0, 1.0], "ceiling": [0.0, 0.0, -1.0],
+        }  # fmt: skip
+        for k, f in zip(kept, faces):
+            n = unit(s.normal(verts, f))
+            self.assertTrue(close(n, inward[s.ENCLOSURE_FACES[k]]))
+            # The face lies half the size from the centre, on the side its normal points from.
+            d = sum((centre[i] - verts[f[0]][i]) * n[i] for i in range(3))
+            self.assertAlmostEqual(d, 0.5 * size[k // 2], delta=1e-12)
+        self.assertEqual(min(v[2] for v in verts), 0.0)
+        # An open face is not built.
+        _, faces, kept = s.enclosure(size, [True, True, False, True, True, False])
+        self.assertEqual(kept, [0, 1, 3, 4])
+        self.assertEqual(len(faces), 4)
+        with self.assertRaises(ValueError):
+            s.enclosure((1.0, 0.0, 1.0), [True] * 6)
+
     def test_indirect_annular_bowl_normals_and_led_area(self):
         r_in, r_out, rise, wall, baffle = 0.157, 0.295, 0.075, 0.039, 0.071
         (r_verts, r_faces), (b_verts, b_faces), sectors = s.indirect_annular_bowl(

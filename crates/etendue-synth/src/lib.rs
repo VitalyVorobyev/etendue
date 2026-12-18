@@ -46,6 +46,9 @@
 //!   baked scenario: where each camera sees a light mirrored in a target's
 //!   cover, and the veil's contrast (P27).
 //!
+//! - [`cell`] — a scene's enclosure and its `area` lights as the radiosity model of a matte
+//!   box: the walls' radiance, the irradiance inside (P28).
+//!
 //! - [`twin`] — the ground truth of a real calibration's twin: its result as
 //!   the truth, its robot poses, and the points its detector found (P20b).
 //!
@@ -57,6 +60,7 @@
 #[cfg(feature = "images")]
 pub mod blur;
 pub mod board;
+pub mod cell;
 pub mod dataset;
 pub mod display;
 #[doc(hidden)]

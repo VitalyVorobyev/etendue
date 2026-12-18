@@ -112,6 +112,7 @@ pub fn meshes(loaded: &Loaded) -> Result<Vec<JobMesh>> {
                 frame: format!("{}/{}", robot.id, v.link),
                 path: path.canonicalize()?.display().to_string(),
                 pass_index: ROBOT_PASS_INDEX,
+                reflectance: robot.reflectance,
             });
         }
     }
@@ -129,6 +130,7 @@ pub fn meshes(loaded: &Loaded) -> Result<Vec<JobMesh>> {
             frame: part.id.clone(),
             path: path.canonicalize()?.display().to_string(),
             pass_index: ROBOT_PASS_INDEX + 1 + i as u32,
+            reflectance: part.reflectance,
         });
     }
     Ok(out)
