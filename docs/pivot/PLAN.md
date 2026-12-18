@@ -650,9 +650,18 @@ cell's size is also less than the light table's ring.
    which the radiosity gives directly (`Radiosity::seen`, `irradiance`); `etendue glare` and the
    studio's Reflections state that an enclosure is not judged. Step 3 works from the radiosity
    and the renders.
-3. **The study** (`docs/measurements/g28_white_cell.md`, a characterisation): uniformity of the
-   target's irradiance over the working volume with the robot inside, the veil the cover shows,
-   the LED power for a wall material at 405 and 525 nm, against the table's.
+3. **The study** (done; [record](../measurements/g28_white_cell.md), a characterisation):
+   uniformity of the target's irradiance over the working volume with the robot inside, the
+   veil the cover shows, the LED power for a wall material at 405 and 525 nm, against the
+   table's. **Finding: the premise does not hold.** The covered target reflects 4 % of a bright
+   surround everywhere (veil 0.38 of the white level, contrast 2.2:1 at 405 nm), and it
+   mirrors the sensor's housing against the bright floor, an edge five times the table's; on
+   renders the cell detects and calibrates as the table does (six-camera sensor 80.3 % against
+   80.4 % of whole markers), for 2.6× (PTFE) to 4.4× (BaSO₄) the table's power at 405 nm (48×
+   with TiO₂ paint). Recommendation: keep the soft table; a closed cell, if wanted for other
+   reasons, needs a dark floor round the sensor where the target's mirror looks. The cell's
+   frames are rendered in a uniform-world surrogate (the full cell's path-traced noise is 20×
+   the sensor's at 256 samples), checked against the full cell.
 
 **Gates.**
 - **G28.1** (step 1; [record](../measurements/g28_1_ambient.md)): (a) a Lambertian target of
