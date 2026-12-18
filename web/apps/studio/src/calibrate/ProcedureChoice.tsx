@@ -10,6 +10,7 @@ import { Pencil, Save } from "lucide-react";
 import { useState } from "react";
 
 import { LIBRARY_VERSION, idProblem } from "../io/project";
+import { RowLabel, Rows } from "../panels/controls/Fold";
 import { ProcedureEditor } from "./ProcedureEditor";
 import { addStage, problemForDataset, procedureIssues } from "./procedure";
 
@@ -72,40 +73,51 @@ export function ProcedureChoice({
   const issues = state.draft ? procedureIssues(state.draft, validateLibraryItem) : [];
 
   return (
-    <div className="flex flex-col gap-3" data-testid="procedure-choice">
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Procedure">
-          <Select
-            aria-label="Procedure"
-            value={state.ref ?? "__auto"}
-            options={[
-              { value: "__auto", label: "By the dataset's shape" },
-              ...[...procedures].map(([ref, p]) => ({ value: ref, label: p.name })),
-            ]}
-            onValueChange={(v) => onChange({ ref: v === "__auto" ? null : v, draft: null })}
-            disabled={disabled}
-          />
-        </Field>
-        {state.draft ? (
-          <>
-            <Badge tone="warning">edited</Badge>
-            <Button size="sm" variant="ghost" onClick={() => onChange({ ...state, draft: null })} disabled={disabled}>
-              Discard edits
-            </Button>
-          </>
-        ) : (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Pencil className="size-3.5" />}
-            onClick={startEditing}
-            disabled={disabled}
-          >
-            Edit stages
-          </Button>
-        )}
-      </div>
-      {item?.description && !state.draft && <p className="text-xs text-fg-muted">{item.description}</p>}
+    <div className="flex flex-col gap-2" data-testid="procedure-choice">
+      <Rows>
+        <RowLabel title="Procedure">Procedure</RowLabel>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0 flex-1">
+            <Select
+              aria-label="Procedure"
+              value={state.ref ?? "__auto"}
+              options={[
+                { value: "__auto", label: "By the dataset's shape" },
+                ...[...procedures].map(([ref, p]) => ({ value: ref, label: p.name })),
+              ]}
+              onValueChange={(v) => onChange({ ref: v === "__auto" ? null : v, draft: null })}
+              disabled={disabled}
+              className="h-6 text-xs [&>span:first-child]:truncate"
+            />
+          </span>
+          {state.draft ? (
+            <>
+              <Badge tone="warning">edited</Badge>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-1.5"
+                onClick={() => onChange({ ...state, draft: null })}
+                disabled={disabled}
+              >
+                Discard edits
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="size-6 px-0"
+              icon={<Pencil className="size-3.5" />}
+              aria-label="Edit stages"
+              title="Edit stages"
+              onClick={startEditing}
+              disabled={disabled}
+            />
+          )}
+        </span>
+      </Rows>
+      {item?.description && !state.draft && <p className="text-[11px] text-fg-muted">{item.description}</p>}
       {state.draft && (
         <>
           <ProcedureEditor

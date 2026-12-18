@@ -1,16 +1,5 @@
-import {
-  Button,
-  Callout,
-  Checkbox,
-  Field,
-  Input,
-  NumberInput,
-  ProgressBar,
-  StatusDot,
-  Switch,
-  Table,
-} from "@vitavision/ui";
-import { FolderOpen, Play, Square } from "lucide-react";
+import { Button, Callout, NumberInput, ProgressBar, Table, ToggleChip } from "@vitavision/ui";
+import { FileJson, FolderOpen, Play, Square, X } from "lucide-react";
 import type { SceneSpec } from "@etendue/wasm";
 import { useEffect, useState } from "react";
 
@@ -30,6 +19,8 @@ import {
 } from "../kernel/native";
 import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import { px } from "../units";
+import { PathInput, RowHint, SwitchLine } from "../simulate/panel/controls";
+import { RowLabel, Rows } from "./controls/Fold";
 import { useDatasetForm } from "./datasetForm";
 
 export const STAGES: Record<Stage, string> = {
@@ -93,9 +84,9 @@ function useDefaults(origin: string | null, label: string): Defaults | null {
   return found !== null && found.key === key ? found.value : null;
 }
 
+/** What the render's detection found against the truth, per camera (the views and the bias are the Results fold's). */
 const COLUMNS = [
   { key: "camera", header: "Camera", cell: (r: CameraSummary) => r.camera },
-  { key: "ok", header: "Views ok", numeric: true, cell: (r: CameraSummary) => `${r.ok}/${r.views}` },
   { key: "points", header: "Corners", numeric: true, cell: (r: CameraSummary) => r.points },
   {
     key: "wrong",
@@ -169,174 +160,209 @@ export function DatasetPanel({
 
   const step = run?.step ?? null;
 
+  const many = allCameras.length > 4;
   return (
-    <div className="flex h-full min-h-0 flex-wrap gap-4 overflow-auto" data-testid="dataset-panel">
-      <div className="flex w-96 max-w-full shrink-0 flex-col gap-3">
-        <div className="flex items-center gap-2 text-xs" data-testid="blender-status">
-          {blender === null ? (
-            <StatusDot tone="neutral">Looking for Blender…</StatusDot>
-          ) : blender.found ? (
-            <StatusDot tone={blender.message === null ? "normal" : "warning"}>
-              Blender {blender.version}
-              {/* The shell matches the version to its pin (a series such as "5.2" takes 5.2.x) and reports a mismatch in `message`. */}
-              {blender.pin !== null && blender.message !== null ? ` (pinned ${blender.pin})` : ""}
-            </StatusDot>
-          ) : (
-            <StatusDot tone="defect">Blender not found</StatusDot>
-          )}
-          {blender?.message && (
-            <span className="truncate text-fg-muted" title={blender.message}>
-              {blender.message}
-            </span>
-          )}
-        </div>
-        <Field label="Output folder">
-          <div className="flex gap-2">
-            <Input value={output} onChange={(e) => set({ output: e.target.value })} className="font-mono text-xs" />
-            <Button
-              icon={<FolderOpen className="size-4" />}
-              onClick={() => void pickDirectory("Dataset folder").then((d) => d !== null && set({ output: d }))}
-              disabled={running}
-            >
-              Choose…
-            </Button>
-          </div>
-        </Field>
-        <Switch
-          checked={form.render}
-          onCheckedChange={(render) => set({ render })}
-          label="Render with Blender"
-          description="Off: the analytic ground truth only (dataset.json, gt.json)."
-          disabled={running}
-        />
-        {form.render && (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Samples" annotation="per canonical pixel">
+    <div className="flex min-w-0 flex-col gap-2" data-testid="dataset-panel">
+      <Rows>
+        <RowLabel title="Output folder">Output</RowLabel>
+        <span className="flex min-w-0 items-center gap-1">
+          <PathInput aria-label="Output folder" value={output} onChange={(e) => set({ output: e.target.value })} />
+          <Button
+            variant="ghost"
+            className="size-6 px-0"
+            icon={<FolderOpen className="size-3.5" />}
+            aria-label="Choose the output folder…"
+            title="Choose the output folder…"
+            onClick={() => void pickDirectory("Dataset folder").then((d) => d !== null && set({ output: d }))}
+            disabled={running}
+          />
+          {/* The hints' column, which this row has no need of: its button lines up with the sensor's. */}
+          <span className="w-[18px] shrink-0" aria-hidden />
+        </span>
+      </Rows>
+      <SwitchLine
+        checked={form.render}
+        onCheckedChange={(render) => set({ render })}
+        label="Render with Blender"
+        hint="Off: the analytic ground truth only (dataset.json, gt.json)."
+        disabled={running}
+      />
+      {form.render && (
+        <>
+          <Rows>
+            <RowLabel title="Samples per canonical pixel">Samples</RowLabel>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="w-14 shrink-0">
                 <NumberInput
+                  aria-label="Samples"
                   value={form.samples}
                   min={1}
                   step={1}
                   onValueChange={(v) => set({ samples: Math.round(v) })}
                   disabled={running}
+                  className="h-6 text-xs"
                 />
-              </Field>
-              <Field label="Supersampling" annotation="s">
+              </span>
+              <span className="text-[11px] text-fg-muted">Supersampling</span>
+              <span className="w-12 shrink-0">
                 <NumberInput
+                  aria-label="Supersampling"
                   value={form.supersample}
                   min={1}
                   step={1}
                   onValueChange={(supersample) => set({ supersample })}
                   disabled={running}
+                  className="h-6 text-xs"
                 />
-              </Field>
-            </div>
-            <Field
-              label="Sensor model"
-              description="None: sRGB images. A sensor gives linear raw images, best for calibration."
-            >
-              <div className="flex gap-2">
-                <Input value={sensor ?? ""} placeholder="none (sRGB)" readOnly className="font-mono text-xs" />
-                <Button
-                  onClick={() =>
-                    void pickJsonFiles("Sensor model", false).then(([p]) => p !== undefined && set({ sensor: p }))
-                  }
-                  disabled={running}
-                >
-                  Choose…
-                </Button>
-                <Button variant="ghost" onClick={() => set({ sensor: null })} disabled={running || sensor === null}>
-                  Clear
-                </Button>
-              </div>
-            </Field>
-            <Field label="Cameras" as="group">
-              <div className="flex flex-wrap gap-3">
-                {allCameras.map((id) => (
-                  <Checkbox
-                    key={id}
-                    label={id}
-                    checked={cameras.includes(id)}
-                    onCheckedChange={(on) => set({ cameras: on ? [...cameras, id] : cameras.filter((c) => c !== id) })}
-                    disabled={running}
-                  />
-                ))}
-              </div>
-            </Field>
-            <Switch
-              checked={form.cpu}
-              onCheckedChange={(cpu) => set({ cpu })}
-              label="Render on the CPU"
-              description="Bit-exact between runs, and slower."
-              disabled={running}
-            />
-            {ringgrid && (
-              <Switch
-                checked={form.ringgridPhotometric}
-                onCheckedChange={(ringgridPhotometric) => set({ ringgridPhotometric })}
-                label="Photometric ring centres"
-                description="calibration-rs's fit of each marker's image. Off: the centres of the fitted ellipses, its default."
+              </span>
+              <RowHint label="About samples and supersampling">
+                Samples: Cycles samples per canonical pixel. Supersampling s: Blender renders s × s pixels per camera
+                pixel (along each axis, at the image centre), then averages them.
+              </RowHint>
+            </span>
+            <RowLabel title="Sensor model">Sensor</RowLabel>
+            <span className="flex min-w-0 items-center gap-1">
+              <PathInput aria-label="Sensor model" value={sensor ?? ""} placeholder="none (sRGB)" readOnly />
+              <Button
+                variant="ghost"
+                className="size-6 px-0"
+                icon={<FileJson className="size-3.5" />}
+                aria-label="Choose a sensor model…"
+                title="Choose a sensor model…"
+                onClick={() =>
+                  void pickJsonFiles("Sensor model", false).then(([p]) => p !== undefined && set({ sensor: p }))
+                }
                 disabled={running}
               />
-            )}
-          </>
-        )}
-        <div className="flex gap-2">
-          <Button
-            variant="primary"
-            icon={<Play className="size-4" />}
-            loading={running}
-            disabled={running || output === "" || (form.render && (cameras.length === 0 || blender?.found === false))}
-            onClick={start}
-          >
-            Generate
+              <Button
+                variant="ghost"
+                className="size-6 px-0"
+                icon={<X className="size-3.5" />}
+                aria-label="No sensor model"
+                title="No sensor model: sRGB images"
+                onClick={() => set({ sensor: null })}
+                disabled={running || sensor === null}
+              />
+              <RowHint label="About the sensor model">
+                None: sRGB images. A sensor gives linear raw images, best for calibration.
+              </RowHint>
+            </span>
+            <RowLabel>Cameras</RowLabel>
+            <span className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Cameras">
+              {allCameras.map((id) => (
+                <ToggleChip
+                  key={id}
+                  checked={cameras.includes(id)}
+                  onCheckedChange={(on) => set({ cameras: on ? [...cameras, id] : cameras.filter((c) => c !== id) })}
+                  disabled={running}
+                  className="px-1.5 py-0.5 font-mono text-[11px]"
+                >
+                  {id}
+                </ToggleChip>
+              ))}
+              {many && (
+                <span className="ml-auto flex items-center gap-0.5">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    onClick={() => set({ cameras: allCameras })}
+                    disabled={running || cameras.length === allCameras.length}
+                  >
+                    all
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-1.5 text-[11px]"
+                    onClick={() => set({ cameras: [] })}
+                    disabled={running || cameras.length === 0}
+                  >
+                    none
+                  </Button>
+                </span>
+              )}
+            </span>
+          </Rows>
+          <SwitchLine
+            checked={form.cpu}
+            onCheckedChange={(cpu) => set({ cpu })}
+            label="Render on the CPU"
+            hint="Bit-exact between runs, and slower."
+            disabled={running}
+          />
+          {ringgrid && (
+            <SwitchLine
+              checked={form.ringgridPhotometric}
+              onCheckedChange={(ringgridPhotometric) => set({ ringgridPhotometric })}
+              label="Photometric ring centres"
+              hint="calibration-rs's fit of each marker's image. Off: the centres of the fitted ellipses, its default."
+              disabled={running}
+            />
+          )}
+        </>
+      )}
+      <div className="flex items-center gap-2">
+        <Button
+          variant="primary"
+          icon={<Play className="size-3.5" />}
+          loading={running}
+          disabled={running || output === "" || (form.render && (cameras.length === 0 || blender?.found === false))}
+          onClick={start}
+        >
+          Generate
+        </Button>
+        {running && (
+          <Button variant="danger" icon={<Square className="size-3.5" />} onClick={runner.cancel}>
+            Cancel
           </Button>
-          {running && (
-            <Button variant="danger" icon={<Square className="size-4" />} onClick={runner.cancel}>
-              Cancel
-            </Button>
+        )}
+        {form.render && blender?.found === false && <span className="text-[11px] text-defect">Blender not found</span>}
+        {blender?.message && (
+          <span className="min-w-0 truncate text-[11px] text-warn" title={blender.message}>
+            {blender.message}
+          </span>
+        )}
+      </div>
+      {running && (
+        <ProgressBar
+          fraction={step && step.total > 0 ? step.done / step.total : 0}
+          label={step ? `${STAGES[step.stage]}: ${step.done} of ${step.total}` : "Starting…"}
+          aria-label="Dataset generation"
+        />
+      )}
+      {run && run.log.length > 0 && (
+        <pre
+          className="max-h-28 overflow-auto rounded border border-line bg-canvas p-1.5 font-mono text-[10px] text-fg-muted"
+          data-testid="dataset-log"
+        >
+          {run.log.slice(-LOG_LINES).join("\n")}
+        </pre>
+      )}
+      {failure && (
+        <Callout tone="error" title="Dataset generation failed">
+          <span className="whitespace-pre-wrap font-mono text-xs">{failure}</span>
+        </Callout>
+      )}
+      {dataset && !running && (
+        <div className="flex min-w-0 flex-col gap-1" data-testid="dataset-result">
+          <div className="text-[11px] text-fg-muted">
+            <span className="block truncate font-mono text-fg" title={dataset.output}>
+              {dataset.output.split(/[\\/]/).at(-1)}
+            </span>
+            {dataset.gt.captures} captures, {dataset.gt.views} views, {dataset.gt.visible} visible points
+            {dataset.render && ` · ${dataset.render.images} images`}
+          </div>
+          {dataset.detection.length > 0 && (
+            <Table
+              columns={COLUMNS}
+              rows={dataset.detection}
+              rowKey={(r) => r.camera}
+              caption="Detection against the ground truth"
+            />
           )}
         </div>
-      </div>
-      <div className="flex min-w-72 flex-1 flex-col gap-3">
-        {running && (
-          <ProgressBar
-            fraction={step && step.total > 0 ? step.done / step.total : 0}
-            label={step ? `${STAGES[step.stage]}: ${step.done} of ${step.total}` : "Starting…"}
-            aria-label="Dataset generation"
-          />
-        )}
-        {run && run.log.length > 0 && (
-          <pre
-            className="max-h-40 overflow-auto rounded border border-line bg-canvas p-2 font-mono text-[11px] text-fg-muted"
-            data-testid="dataset-log"
-          >
-            {run.log.slice(-LOG_LINES).join("\n")}
-          </pre>
-        )}
-        {failure && (
-          <Callout tone="error" title="Dataset generation failed">
-            <span className="whitespace-pre-wrap font-mono text-xs">{failure}</span>
-          </Callout>
-        )}
-        {dataset && !running && (
-          <div className="flex flex-col gap-2" data-testid="dataset-result">
-            <div className="text-xs text-fg-muted">
-              <span className="font-mono text-fg">{dataset.output}</span> · {dataset.gt.captures} captures,{" "}
-              {dataset.gt.views} views, {dataset.gt.visible} visible points
-              {dataset.render && ` · ${dataset.render.images} images`}
-            </div>
-            {dataset.detection.length > 0 && (
-              <Table
-                columns={COLUMNS}
-                rows={dataset.detection}
-                rowKey={(r) => r.camera}
-                caption="Detection against the ground truth"
-              />
-            )}
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

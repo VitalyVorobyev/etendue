@@ -41,8 +41,10 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
   const panel = page.getByTestId("dataset-panel");
-  await expect(panel.getByTestId("blender-status")).toContainText("Blender 5.2.2");
-  await expect(panel.getByTestId("blender-status")).not.toContainText("pinned");
+  // The Blender found is a dot and its version in the Dataset fold's header line.
+  const blender = page.getByTestId("simulate-fold-dataset").getByTestId("blender-status");
+  await expect(blender).toContainText("Blender 5.2.2");
+  await expect(blender).not.toContainText("pinned");
   // Examples of the checkout write into target/, never into examples/.
   await expect(panel.getByRole("textbox", { name: "Output folder" })).toHaveValue(
     "/repo/target/studio/closed_loop_ur5e",
