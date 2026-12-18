@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CameraSummary } from "../kernel/native";
-import { pooled } from "./DetectionPanel";
+import { detectorName, pooled } from "./DetectionPanel";
 
 function camera(patch: Partial<CameraSummary>): CameraSummary {
   return {
@@ -47,5 +47,19 @@ describe("pooled", () => {
 
   it("is zero without a matched point", () => {
     expect(pooled([camera({ visible: 5 })])).toEqual({ matched: 0, visible: 5, bias: 0, scatter: 0, rms: 0 });
+  });
+});
+
+describe("detectorName", () => {
+  it("keeps the detector and its release, not the details", () => {
+    expect(
+      detectorName(
+        "vision-calibration-detect 1.5.0 (the dataset runner's detector), [detector] {}, matched by marker id",
+      ),
+    ).toBe("vision-calibration-detect 1.5.0");
+    expect(detectorName("calib-targets 0.18.0 marker board detector, corners chess, matched by grid label")).toBe(
+      "calib-targets 0.18.0 marker board detector",
+    );
+    expect(detectorName("calibration-rs 1.4.0")).toBe("calibration-rs 1.4.0");
   });
 });

@@ -23,16 +23,30 @@ export function RenderedFacts({
 }) {
   const k = usePlayhead(playhead);
   const shown = pose !== null && pose.at(k) ? pose.index : index;
+  const exposure = shown && exposureText(shown.photometric, laser);
+  const lights = shown && lightsText(shown);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-fg-muted" data-testid="rendered-facts">
-      <Badge tone="warning">synthetic render</Badge>
-      {shown && <span data-testid="rendered-exposure">{exposureText(shown.photometric, laser)}</span>}
-      {shown && <span data-testid="rendered-lights">{lightsText(shown)}</span>}
-      {shown && shown.problems.length > 0 && (
-        <span className="text-warn" title={shown.problems.join("\n")}>
-          {shown.problems.length} file(s) did not read
+    <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-fg-muted" data-testid="rendered-facts">
+      {exposure && (
+        <span className="truncate" title={exposure} data-testid="rendered-exposure">
+          {exposure}
         </span>
       )}
+      <span className="flex min-w-0 items-center gap-2">
+        {lights && (
+          <span className="min-w-0 truncate" title={lights} data-testid="rendered-lights">
+            {lights}
+          </span>
+        )}
+        {shown && shown.problems.length > 0 && (
+          <span className="shrink-0 text-warn" title={shown.problems.join("\n")}>
+            {shown.problems.length} file(s) did not read
+          </span>
+        )}
+        <span className="ml-auto shrink-0">
+          <Badge tone="warning">synthetic render</Badge>
+        </span>
+      </span>
     </div>
   );
 }

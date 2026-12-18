@@ -1,13 +1,14 @@
 /**
- * The Simulate workflow panel in browser mode: live analytical observations of the active
- * workcell (exact or with sensor noise, outliers and dropout), with per-camera coverage stats
- * and a clear note on desktop Blender Cycles rendering + solver calibration.
+ * The Simulate panel's Dataset fold in a browser: live analytical observations of the open cell
+ * (exact, or with sensor noise, outliers and dropouts) and their totals; rendering and the
+ * calibration are the desktop app's.
  */
 
 import type { Observations } from "@etendue/wasm";
-import { ReadoutStrip } from "@vitavision/ui";
+import { InfoHint } from "@vitavision/ui";
 
-import { type CalibrateForm, NoiseFields, SourceControl } from "../panels/CalibratePanel";
+import { Rows } from "../panels/controls/Fold";
+import { type CalibrateForm, NoiseFields, SourceControl } from "./observationForm";
 
 /** Totals over every capture and camera. */
 function totals(o: Observations) {
@@ -39,18 +40,14 @@ export function ObservationPreview({
 }) {
   const t = observations ? totals(observations) : null;
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-testid="observation-preview">
-      <div className="space-y-1">
-        <div className="text-xs font-semibold uppercase tracking-wide text-signal">1. Observations</div>
-        <p className="text-xs text-fg-muted">
-          Inspect what each camera observes across the trajectory (exact truth or with sensor noise &amp; outliers).
-        </p>
-      </div>
-      <SourceControl
-        value={form.source === "detected" ? "exact" : form.source}
-        onChange={(source) => onForm({ ...form, source })}
-        detected={false}
-      />
+    <div className="flex min-w-0 flex-col gap-2" data-testid="observation-preview">
+      <Rows>
+        <SourceControl
+          value={form.source === "detected" ? "exact" : form.source}
+          onChange={(source) => onForm({ ...form, source })}
+          detected={false}
+        />
+      </Rows>
       {form.source === "noisy" && (
         <NoiseFields
           noise={form.noise}
@@ -60,30 +57,20 @@ export function ObservationPreview({
         />
       )}
       {t && (
-        <div className="space-y-2">
-          <ReadoutStrip
-            items={[
-              { label: "captures", value: t.captures },
-              { label: "views", value: t.views },
-              { label: "points", value: t.points },
-            ]}
-          />
-          <p className="font-mono text-xs text-fg-muted" data-testid="observation-totals">
-            {t.captures} captures · {t.views} views · {t.points} points
-            {t.outliers > 0 ? ` (${t.outliers} outliers)` : ""}
-            {t.stripe > 0 ? ` · ${t.stripe} stripe pixels` : ""}
-          </p>
-        </div>
-      )}
-      <div className="space-y-1 border-t border-line pt-3">
-        <div className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-          2. Photometric Render &amp; Solve
-        </div>
-        <p className="text-xs text-fg-muted">
-          Blender Cycles photometric rendering, optical target detection, and full calibration-rs solver runs execute
-          natively in the desktop app.
+        <p className="font-mono text-[11px] text-fg-muted tabular-nums" data-testid="observation-totals">
+          {t.captures} captures · {t.views} views · {t.points} points
+          {t.outliers > 0 ? ` (${t.outliers} outliers)` : ""}
+          {t.stripe > 0 ? ` · ${t.stripe} stripe pixels` : ""}
         </p>
-      </div>
+      )}
+      <p className="flex items-center gap-1.5 text-[11px] text-fg-muted">
+        Rendering and calibration run in the desktop app.
+        <InfoHint label="About the desktop app">
+          The wall shows what each camera observes across the trajectory, exact or with sensor noise and outliers.
+          Blender Cycles photometric rendering, target detection and calibration-rs's solver run natively in the desktop
+          app.
+        </InfoHint>
+      </p>
     </div>
   );
 }

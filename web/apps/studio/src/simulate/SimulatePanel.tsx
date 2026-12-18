@@ -8,9 +8,13 @@
  *
  * In a browser the desktop app's parts are absent: no pose render, the observations' preview for
  * the dataset, no detections.
+ *
+ * The panel is a permanent tool surface: its primitives take the compact density, and each fold
+ * keeps one row per setting, its explanations behind hints.
  */
 
 import type { Playhead } from "@vitavision/workbench";
+import { DensityProvider } from "@vitavision/ui";
 import { type ReactNode, useState } from "react";
 
 import { isTauri } from "../io/tauri";
@@ -19,7 +23,9 @@ import type { Dataset } from "../kernel/native";
 import { Fold } from "../panels/controls/Fold";
 import { GlareStrip } from "./glare/GlareStrip";
 import { useGlareState } from "./glare/store";
+import { DatasetSummary } from "./panel/DatasetSummary";
 import { type FoldId, useFold } from "./panel/folds";
+import { useBlenderStatus } from "./panel/useBlenderStatus";
 import { type ViewExtras, ViewControls } from "./panel/ViewControls";
 import { useWallFacts } from "./wallStore";
 
@@ -84,41 +90,44 @@ export function SimulatePanel({
   const [generated, setGenerated] = useState(false);
   if (generating && !generated) setGenerated(true);
   const native = isTauri();
+  const blender = useBlenderStatus(current.loaded.origin, native);
   return (
-    <div className="flex min-w-0 flex-col pb-3" data-testid="simulate-panel">
-      <Section id="view" title="View" fallback summary={rendering ? "rendered" : "live"}>
-        <ViewControls hasLasers={hasLasers} playhead={playhead} extras={view} />
-      </Section>
-      <Section id="pose" title="This pose" fallback={false}>
-        {native ? (
-          pose
-        ) : (
-          <p className="text-xs text-fg-muted" data-testid="render-pose-browser">
-            Rendering is the desktop app's: it runs Blender.
-          </p>
+    <DensityProvider value="compact">
+      <div className="flex min-w-0 flex-col pb-3" data-testid="simulate-panel">
+        <Section id="view" title="View" fallback summary={rendering ? "rendered" : "live"}>
+          <ViewControls hasLasers={hasLasers} playhead={playhead} extras={view} />
+        </Section>
+        <Section id="pose" title="This pose" fallback={false}>
+          {native ? (
+            pose
+          ) : (
+            <p className="text-xs text-fg-muted" data-testid="render-pose-browser">
+              Rendering is the desktop app's: it runs Blender.
+            </p>
+          )}
+        </Section>
+        <Section
+          id="dataset"
+          title="Dataset"
+          fallback={dataset === null || generated}
+          summary={<DatasetSummary blender={blender} native={native} captures={dataset?.gt.captures ?? null} />}
+        >
+          {datasetSection}
+        </Section>
+        {(results !== null || reflections) && (
+          <Section id="results" title="Results" fallback>
+            <div className="flex min-w-0 flex-col gap-3">
+              {reflections && <GlareStrip playhead={playhead} light={glareLight} />}
+              {results !== null && <div className="min-w-0 overflow-x-auto">{results}</div>}
+            </div>
+          </Section>
         )}
-      </Section>
-      <Section
-        id="dataset"
-        title="Dataset"
-        fallback={dataset === null || generated}
-        summary={dataset ? `${dataset.gt.captures} captures` : "none"}
-      >
-        {datasetSection}
-      </Section>
-      {(results !== null || reflections) && (
-        <Section id="results" title="Results" fallback>
-          <div className="flex min-w-0 flex-col gap-3">
-            {reflections && <GlareStrip playhead={playhead} light={glareLight} />}
-            {results !== null && <div className="min-w-0 overflow-x-auto">{results}</div>}
-          </div>
-        </Section>
-      )}
-      {calibrate !== null && (
-        <Section id="calibrate" title="Calibrate" fallback keepMounted>
-          {calibrate}
-        </Section>
-      )}
-    </div>
+        {calibrate !== null && (
+          <Section id="calibrate" title="Calibrate" fallback keepMounted>
+            {calibrate}
+          </Section>
+        )}
+      </div>
+    </DensityProvider>
   );
 }
