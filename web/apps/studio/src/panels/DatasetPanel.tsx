@@ -30,6 +30,7 @@ import {
 } from "../kernel/native";
 import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import { px } from "../units";
+import { useDatasetForm } from "./datasetForm";
 
 export const STAGES: Record<Stage, string> = {
   ground_truth: "Ground truth",
@@ -92,19 +93,6 @@ function useDefaults(origin: string | null, label: string): Defaults | null {
   return found !== null && found.key === key ? found.value : null;
 }
 
-/** Everything the form edits, all optional until the user touches it (defaults fill in). */
-interface Form {
-  output?: string;
-  sensor?: string | null;
-  render: boolean;
-  samples: number;
-  supersample: number;
-  cameras: string[] | null;
-  cpu: boolean;
-  /** A ring grid's centres from calibration-rs's photometric fit, not from the ellipses. */
-  ringgridPhotometric: boolean;
-}
-
 const COLUMNS = [
   { key: "camera", header: "Camera", cell: (r: CameraSummary) => r.camera },
   { key: "ok", header: "Views ok", numeric: true, cell: (r: CameraSummary) => `${r.ok}/${r.views}` },
@@ -145,14 +133,7 @@ export function DatasetPanel({
   const defaults = useDefaults(origin, label);
   const allCameras = (scene.cameras ?? []).map((c) => c.id);
   const ringgrid = hasRinggrid(scene);
-  const [form, setForm] = useState<Form>({
-    render: true,
-    samples: 16,
-    supersample: 4,
-    cameras: null,
-    cpu: false,
-    ringgridPhotometric: false,
-  });
+  const [form, set] = useDatasetForm(origin ?? `label:${label}`);
   const { run, failure } = useDatasetRun(runner);
 
   if (scenario === null) {
@@ -187,7 +168,6 @@ export function DatasetPanel({
     });
 
   const step = run?.step ?? null;
-  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
 
   return (
     <div className="flex h-full min-h-0 flex-wrap gap-4 overflow-auto" data-testid="dataset-panel">

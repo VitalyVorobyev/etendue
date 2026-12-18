@@ -114,13 +114,16 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   );
   await generate(page);
 
-  const wall = page.getByTestId("observations");
-  await expect(wall.getByRole("radio", { name: "Rendered" })).toBeChecked();
-  const bar = page.getByTestId("rendered-bar");
-  await expect(bar).toContainText("synthetic render");
+  // What the wall shows is set in the controls panel, which also says what the frames were made with.
+  const panel = page.getByTestId("simulate-panel");
+  await expect(panel.getByRole("radio", { name: "Rendered" })).toBeChecked();
+  const facts = panel.getByTestId("rendered-facts");
+  await expect(facts).toContainText("synthetic render");
+  await expect(facts.getByTestId("rendered-exposure")).toHaveText("exposure 20.0 ms · 0.0775 DN/e⁻ · 8 bit");
+  await expect(facts.getByTestId("rendered-lights")).toHaveText("ring 2.50 W · 256 spp");
+  // The wall's one line: the capture, the dataset, the source.
+  const bar = page.getByTestId("observations").getByTestId("rendered-bar");
   await expect(bar.getByTestId("rendered-dataset")).toHaveText("closed_loop_ur5e");
-  await expect(bar.getByTestId("rendered-exposure")).toHaveText("exposure 20.0 ms · 0.0775 DN/e⁻ · 8 bit");
-  await expect(bar.getByTestId("rendered-lights")).toHaveText("ring 2.50 W · 256 spp");
   await expect(page.getByTestId("camera-wall-source")).toHaveText("Blender render (synthetic)");
 
   // The playhead starts before the first capture: its frame, labelled with the distance.
@@ -154,11 +157,12 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   });
 
   // Detections off, then the live preview: no frame, no bar.
-  await wall.getByText("Detections", { exact: true }).click();
+  await panel.getByText("Detections", { exact: true }).click();
   await expect(page.getByTestId("detections-cam_left")).toHaveCount(0);
-  await wall.getByRole("radio", { name: "Live preview" }).click();
+  await panel.getByRole("radio", { name: "Live preview" }).click();
   await expect(frame).toHaveCount(0);
   await expect(bar).toHaveCount(0);
+  await expect(facts).toHaveCount(0);
   await expect(page.getByTestId("camera-wall-source")).toHaveText("Live preview · real-time approximation");
 });
 

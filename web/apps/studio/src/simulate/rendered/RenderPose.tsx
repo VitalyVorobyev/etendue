@@ -1,5 +1,5 @@
 /**
- * "Render this pose", under the camera wall's bar: the playhead's pose rendered with Blender for
+ * "Render this pose", a fold of the Simulate controls panel: the playhead's pose rendered with Blender for
  * every camera (target frame, and each camera's laser frame with its own laser only), with the
  * cell's photometric document and the scene's lights, then detected; the wall shows it while the
  * playhead stays at that pose. Every value is the document's or the scene's until changed here,
@@ -20,16 +20,15 @@ import { lighting } from "../../lighting/store";
 import { STAGES } from "../../panels/DatasetPanel";
 import { type DatasetRunner, useDatasetRun } from "../../state/datasetRun";
 import {
-  NO_OVERRIDES,
   type Overrides,
   type PhotometricDoc,
-  type Quality,
   QUALITY_SAMPLES,
   documentFor,
   photometricDocs,
   previewRequest,
   sameJoints,
 } from "./preview";
+import { usePoseSettings } from "./renderPoseStore";
 
 /** One value: the document's, or an override marked as such with a way back. */
 function Setting({
@@ -127,7 +126,7 @@ export function RenderPose({
   /** The scratch dataset's folder, or null when nothing can be written. */
   output: string | null;
 }) {
-  const { scene, origin, scenario } = current.loaded;
+  const { scene, origin, scenario, label } = current.loaded;
   const cameras = (scene.cameras ?? []).map((c) => c.id);
   const lights = scene.lights ?? [];
   const hasLasers = (scene.lasers ?? []).length > 0;
@@ -135,9 +134,10 @@ export function RenderPose({
   const joints = current.baked.samples[k]?.joint_positions ?? [];
   const { run, purpose, previewFailure, preview } = useDatasetRun(runner);
   const [docs, setDocs] = useState<{ project: object; docs: PhotometricDoc[] } | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [overrides, setOverrides] = useState<Overrides>(NO_OVERRIDES);
-  const [quality, setQuality] = useState<Quality>("quick");
+  const [{ chosen, overrides, quality }, setSettings] = usePoseSettings(origin ?? `label:${label}`);
+  const setChosen = (chosen: string | null) => setSettings({ chosen });
+  const setOverrides = (o: Overrides | ((o: Overrides) => Overrides)) =>
+    setSettings((s) => ({ overrides: typeof o === "function" ? o(s.overrides) : o }));
   const [blender, setBlender] = useState<BlenderStatus | null>(null);
 
   useEffect(() => {
@@ -213,12 +213,9 @@ export function RenderPose({
   const step = mine ? (run?.step ?? null) : null;
 
   return (
-    <div
-      className="flex shrink-0 flex-col gap-1.5 border-b border-line bg-raised px-2 py-2 text-[11px] text-fg-muted"
-      data-testid="render-pose"
-    >
+    <div className="flex min-w-0 flex-col gap-1.5 text-[11px] text-fg-muted" data-testid="render-pose">
       <Row title="Document">
-        <span className="w-56">
+        <span className="w-56 max-w-full">
           <Select
             aria-label="Photometric document"
             value={doc?.name ?? ""}
@@ -335,7 +332,7 @@ export function RenderPose({
             { value: "quick", label: `Quick (${QUALITY_SAMPLES.quick} spp)` },
             { value: "final", label: `Final (${QUALITY_SAMPLES.final} spp)` },
           ]}
-          onValueChange={(v) => (v === "quick" || v === "final") && setQuality(v)}
+          onValueChange={(v) => (v === "quick" || v === "final") && setSettings({ quality: v })}
           disabled={running}
         />
         {mine ? (
@@ -356,7 +353,7 @@ export function RenderPose({
           </Button>
         )}
         {mine && (
-          <span className="w-64">
+          <span className="w-64 max-w-full">
             <ProgressBar
               fraction={step && step.total > 0 ? step.done / step.total : 0}
               label={step ? `${STAGES[step.stage]}: ${step.done} of ${step.total}` : "Starting…"}

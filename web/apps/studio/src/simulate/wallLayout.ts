@@ -1,7 +1,7 @@
 /**
- * The Simulate workspace's layout: the 3-D view and the camera wall side by side (or stacked),
- * the side panels open or folded away, and how the wall arranges its cameras. Pure, and
- * remembered across reloads.
+ * The Simulate workspace's layout: the 3-D view and the camera wall side by side (or stacked, or
+ * the wall alone), the controls panel open or folded away, and how the wall arranges its cameras.
+ * Pure, and remembered across reloads.
  */
 
 export type Orientation = "horizontal" | "vertical";
@@ -9,44 +9,45 @@ export type Orientation = "horizontal" | "vertical";
 export interface SimLayout {
   /** `horizontal`: 3-D view | camera wall; `vertical`: the wall under the view. */
   orientation: Orientation;
-  /** Whether the settings panel (left) shows. */
-  left: boolean;
-  /** Whether the results panel (right) shows. */
-  right: boolean;
+  /** Whether the controls panel (right) shows. */
+  panel: boolean;
+  /** Whether the 3-D view shows; without it the wall takes the whole main area. */
+  view3d: boolean;
 }
 
-export const DEFAULT_LAYOUT: SimLayout = { orientation: "horizontal", left: true, right: true };
-
-/**
- * The layout before any choice: in a browser, where the settings panel only describes what the
- * desktop app does, it starts folded away and the view and the cameras take the width.
- */
-export function defaultLayout(desktop: boolean): SimLayout {
-  return desktop ? DEFAULT_LAYOUT : { ...DEFAULT_LAYOUT, left: false };
-}
+export const DEFAULT_LAYOUT: SimLayout = { orientation: "horizontal", panel: true, view3d: true };
 
 const KEY = "etendue-studio:simulate-layout";
 
-/** The layout `raw` (stored JSON) describes, `fallback` where it says nothing valid. */
+/**
+ * The layout `raw` (stored JSON) describes, `fallback` where it says nothing valid. A layout
+ * stored before the one controls panel had a settings panel (`left`) and a results panel
+ * (`right`): the panel shows unless both were folded away.
+ */
 export function parseLayout(raw: string | null, fallback: SimLayout = DEFAULT_LAYOUT): SimLayout {
   if (!raw) return fallback;
   try {
-    const v = JSON.parse(raw) as Partial<SimLayout>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null) return fallback;
+    const v = parsed as Partial<Record<"orientation" | "panel" | "view3d" | "left" | "right", unknown>>;
+    // An old panel not mentioned was shown, as it was by default.
+    const old =
+      typeof v.left === "boolean" || typeof v.right === "boolean" ? v.left !== false || v.right !== false : null;
     return {
       orientation: v.orientation === "vertical" ? "vertical" : "horizontal",
-      left: typeof v.left === "boolean" ? v.left : fallback.left,
-      right: typeof v.right === "boolean" ? v.right : fallback.right,
+      panel: typeof v.panel === "boolean" ? v.panel : (old ?? fallback.panel),
+      view3d: typeof v.view3d === "boolean" ? v.view3d : fallback.view3d,
     };
   } catch {
     return fallback;
   }
 }
 
-export function loadLayout(desktop: boolean): SimLayout {
+export function loadLayout(): SimLayout {
   try {
-    return parseLayout(localStorage.getItem(KEY), defaultLayout(desktop));
+    return parseLayout(localStorage.getItem(KEY));
   } catch {
-    return defaultLayout(desktop);
+    return DEFAULT_LAYOUT;
   }
 }
 

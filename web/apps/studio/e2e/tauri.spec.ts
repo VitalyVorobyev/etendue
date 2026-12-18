@@ -138,8 +138,8 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
   const view = observations.getByTestId("camera-view-cam_left");
   await expect(view).toHaveAttribute("data-residuals", /^[1-9]\d*$/);
   await expect(view).not.toHaveAttribute("data-observed");
-  // …or what the calibration observes: every corner exactly…
-  await observations.getByRole("radio", { name: "Observations" }).click();
+  // …or what the calibration observes (the controls panel's View fold): every corner exactly…
+  await page.getByTestId("simulate-fold-view").getByRole("radio", { name: "Observations" }).click();
   await expect(view).toHaveAttribute("data-observed", /^[1-9]\d*$/);
   await expect(view).not.toHaveAttribute("data-residuals");
   const exact = Number(await view.getAttribute("data-observed"));
@@ -237,7 +237,7 @@ test("a calibration with noise over trials shows its parameters, residuals per v
   await expect(view).toHaveAttribute("data-residuals", String(points));
   await expect(view.getByTestId("residuals-cam_right")).toBeVisible();
   await views.getByRole("radio", { name: "×100", exact: true }).click();
-  await expect(page.getByTestId("observations")).toContainText("the residual ×100");
+  await expect(page.getByTestId("simulate-panel").getByTestId("camera-wall-hint")).toContainText("the residual ×100");
 
   // The procedure and its stages, and calibration-rs's checks.
   await outcome.getByRole("tab", { name: "Solver" }).click();
@@ -343,10 +343,8 @@ test("a plain browser previews what a calibration observes", async ({ page }) =>
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
-  // In a browser the settings panel starts folded away: the 3-D view and the cameras take the width.
-  await expect(page.getByTestId("observation-preview")).toHaveCount(0);
-  await page.getByRole("button", { name: "Show the settings panel" }).click();
-  const preview = page.getByTestId("observation-preview");
+  // The controls panel's Dataset fold holds the preview (open: there is no dataset).
+  const preview = page.getByTestId("simulate-panel").getByTestId("observation-preview");
   await expect(preview).toContainText("desktop app");
   await expect(page.getByTestId("dataset-panel")).toHaveCount(0);
   // closed_loop_ur5e: 24 captures of 2 cameras, and the 2592 points `etendue calibrate` reports.

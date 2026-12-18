@@ -5,7 +5,6 @@ import {
   TILE_CHROME,
   WALL_GAP,
   chromeOf,
-  defaultLayout,
   fitGrid,
   parseLayout,
   tileImage,
@@ -13,22 +12,35 @@ import {
 } from "./wallLayout";
 
 describe("simulate layout", () => {
-  it("reads what was stored, the default for anything else", () => {
+  it("starts with the 3-D view beside the wall and the controls panel open", () => {
+    expect(DEFAULT_LAYOUT).toEqual({ orientation: "horizontal", panel: true, view3d: true });
     expect(parseLayout(null)).toEqual(DEFAULT_LAYOUT);
-    expect(parseLayout("not json")).toEqual(DEFAULT_LAYOUT);
-    expect(parseLayout('{"orientation":"vertical","left":false}')).toEqual({
-      orientation: "vertical",
-      left: false,
-      right: true,
-    });
-    expect(parseLayout('{"orientation":"diagonal"}').orientation).toBe("horizontal");
   });
 
-  it("a browser starts with the settings panel folded, a stored choice wins", () => {
-    expect(defaultLayout(true).left).toBe(true);
-    expect(defaultLayout(false).left).toBe(false);
-    expect(parseLayout(null, defaultLayout(false)).left).toBe(false);
-    expect(parseLayout('{"left":true}', defaultLayout(false)).left).toBe(true);
+  it("reads what was stored, the default for anything else", () => {
+    expect(parseLayout("not json")).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout("null")).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout("42")).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout('{"orientation":"vertical","panel":false,"view3d":false}')).toEqual({
+      orientation: "vertical",
+      panel: false,
+      view3d: false,
+    });
+    expect(parseLayout('{"orientation":"diagonal","panel":"yes","view3d":1}')).toEqual(DEFAULT_LAYOUT);
+  });
+
+  it("an old layout's two side panels become the one panel: shown unless both were folded", () => {
+    expect(parseLayout('{"orientation":"vertical","left":false}')).toEqual({
+      orientation: "vertical",
+      panel: true,
+      view3d: true,
+    });
+    expect(parseLayout('{"orientation":"horizontal","left":true,"right":true}').panel).toBe(true);
+    expect(parseLayout('{"left":false,"right":true}').panel).toBe(true);
+    expect(parseLayout('{"left":true,"right":false}').panel).toBe(true);
+    expect(parseLayout('{"left":false,"right":false}').panel).toBe(false);
+    // A new key wins over the old ones.
+    expect(parseLayout('{"left":false,"right":false,"panel":true}').panel).toBe(true);
   });
 
   it("a tile's image is as large as its cell allows at its aspect", () => {

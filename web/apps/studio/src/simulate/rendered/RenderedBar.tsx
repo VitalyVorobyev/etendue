@@ -1,11 +1,11 @@
 /**
  * The camera wall's line about its Rendered source: which dataset, which capture the tiles show
- * (and how far the playhead is from it, with a step to the previous and next capture), what the
- * frames were exposed and lit with — all from the dataset's own files — and how much the
- * detection residuals are magnified. Labelled as a synthetic render throughout.
+ * (and how far the playhead is from it, with a step to the previous and next capture), and how
+ * much the detection residuals are magnified. What the frames were exposed and lit with, from the
+ * dataset's own files, is the controls panel's (`RenderedFacts`).
  */
 
-import { Badge, Button, Select } from "@vitavision/ui";
+import { Button, Select } from "@vitavision/ui";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -42,7 +42,7 @@ export function datasetName(output: string): string {
 }
 
 /** The scene lights and the samples a render was made with. */
-function lightsText(index: DatasetIndex): string {
+export function lightsText(index: DatasetIndex): string {
   const lights = index.render?.lights ?? [];
   const text =
     lights.length === 0 ? "no scene light" : lights.map((l) => `${l.id} ${l.power_w.toPrecision(3)} W`).join(", ");
@@ -76,24 +76,9 @@ export function RenderedBar({
   const prev = stepCapture(captures, k, -1);
   const next = stepCapture(captures, k, 1);
   return (
-    <div
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-2 py-1 text-[11px] text-fg-muted"
-      data-testid="rendered-bar"
-    >
-      <Badge tone="warning">synthetic render</Badge>
-      {atPose ? (
-        <span className="font-mono text-fg" title={pose.index.output} data-testid="rendered-dataset">
-          this pose ({datasetName(pose.index.output)}, a render of the playhead)
-        </span>
-      ) : index ? (
-        <span className="font-mono text-fg" title={index.output} data-testid="rendered-dataset">
-          {datasetName(index.output)}
-        </span>
-      ) : (
-        <span data-testid="rendered-dataset">no dataset; the playhead is not at the rendered pose</span>
-      )}
+    <div className="flex min-w-0 items-center gap-x-3 whitespace-nowrap" data-testid="rendered-bar">
       {index && (
-        <span className="flex items-center gap-1">
+        <span className="flex shrink-0 items-center gap-1">
           <Button
             size="sm"
             variant="ghost"
@@ -113,18 +98,29 @@ export function RenderedBar({
             disabled={next === null}
             onClick={() => next && playhead.set(next.k)}
           />
-          {!atPose && near && dt !== 0 && (
-            <span data-testid="rendered-offset">
-              nearest capture, the playhead {dt > 0 ? "+" : "−"}
-              {seconds(Math.abs(dt))} from it
-            </span>
-          )}
         </span>
       )}
-      {shown && <span data-testid="rendered-exposure">{exposureText(shown.photometric, laser)}</span>}
-      {shown && <span data-testid="rendered-lights">{lightsText(shown)}</span>}
+      {atPose ? (
+        <span className="min-w-0 truncate font-mono text-fg" title={pose.index.output} data-testid="rendered-dataset">
+          this pose ({datasetName(pose.index.output)}, a render of the playhead)
+        </span>
+      ) : index ? (
+        <span className="min-w-0 truncate font-mono text-fg" title={index.output} data-testid="rendered-dataset">
+          {datasetName(index.output)}
+        </span>
+      ) : (
+        <span className="min-w-0 truncate" data-testid="rendered-dataset">
+          no dataset; the playhead is not at the rendered pose
+        </span>
+      )}
+      {index && !atPose && near && dt !== 0 && (
+        <span className="min-w-0 truncate" data-testid="rendered-offset">
+          nearest capture, the playhead {dt > 0 ? "+" : "−"}
+          {seconds(Math.abs(dt))} from it
+        </span>
+      )}
       {!laser && shown && (
-        <span className="flex items-center gap-1">
+        <span className="flex shrink-0 items-center gap-1">
           residual
           <Select
             aria-label="Residual magnification"
@@ -133,11 +129,6 @@ export function RenderedBar({
             options={RESIDUAL_SCALES.map((s) => ({ value: String(s), label: `×${s}` }))}
             className="h-6 w-16 text-[11px]"
           />
-        </span>
-      )}
-      {shown && shown.problems.length > 0 && (
-        <span className="text-warn" title={shown.problems.join("\n")}>
-          {shown.problems.length} file(s) did not read
         </span>
       )}
     </div>

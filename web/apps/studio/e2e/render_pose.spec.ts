@@ -57,11 +57,12 @@ test("renders the playhead's pose with the document and the overrides, and shows
   test.slow();
   await installShell(page);
   await openCell(page);
-  const wall = page.getByTestId("observations");
+  // The controls panel: what the wall shows, and the fold that renders this pose.
+  const panel = page.getByTestId("simulate-panel");
   // No dataset yet: nothing rendered to show.
-  await expect(wall.getByRole("radio", { name: "Rendered" })).toBeDisabled();
+  await expect(panel.getByRole("radio", { name: "Rendered" })).toBeDisabled();
 
-  await wall.getByText("Render this pose…", { exact: true }).click();
+  await panel.getByText("This pose", { exact: true }).click();
   const strip = page.getByTestId("render-pose");
   await expect(strip.getByRole("combobox", { name: "Photometric document" })).toContainText("photometric_cover.json");
   await expect(strip.getByTestId("render-pose-doc")).toHaveText("blur of 1 cameras · 8 bit");
@@ -160,11 +161,12 @@ test("renders the playhead's pose with the document and the overrides, and shows
   }, OUTPUT);
 
   await expect(strip.getByTestId("render-pose-status")).toHaveText("The wall shows this pose's render.");
-  await expect(wall.getByRole("radio", { name: "Rendered" })).toBeChecked();
+  await expect(panel.getByRole("radio", { name: "Rendered" })).toBeChecked();
   const bar = page.getByTestId("rendered-bar");
   await expect(bar.getByTestId("rendered-dataset")).toContainText("this pose (cover");
-  await expect(bar.getByTestId("rendered-exposure")).toHaveText("exposure 10.0 ms · 0.00776 DN/e⁻ · 8 bit");
-  await expect(bar.getByTestId("rendered-lights")).toHaveText("ring_light 2.50 W · 32 spp");
+  const facts = panel.getByTestId("rendered-facts");
+  await expect(facts.getByTestId("rendered-exposure")).toHaveText("exposure 10.0 ms · 0.00776 DN/e⁻ · 8 bit");
+  await expect(facts.getByTestId("rendered-lights")).toHaveText("ring_light 2.50 W · 32 spp");
   await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute("data-capture", "preview");
   await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute(
     "src",
@@ -184,7 +186,7 @@ test("a light turned off leaves the render's scene, and a failed render says why
   test.slow();
   await installShell(page);
   await openCell(page);
-  await page.getByTestId("observations").getByText("Render this pose…", { exact: true }).click();
+  await page.getByTestId("simulate-panel").getByText("This pose", { exact: true }).click();
   const strip = page.getByTestId("render-pose");
   await strip.getByTestId("light-ring_light").getByRole("switch").click();
   await expect(strip.getByTestId("light-ring_light")).toContainText("override: off");
@@ -208,8 +210,9 @@ test("in a browser, rendering a pose is the desktop app's", async ({ page }) => 
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
-  const chip = page.getByTestId("observations").getByText("Render this pose…", { exact: true });
-  await expect(chip).toBeVisible();
-  await chip.click({ force: true });
+  const fold = page.getByTestId("simulate-panel").getByText("This pose", { exact: true });
+  await expect(fold).toBeVisible();
+  await fold.click();
+  await expect(page.getByTestId("render-pose-browser")).toContainText("desktop app");
   await expect(page.getByTestId("render-pose")).toHaveCount(0);
 });

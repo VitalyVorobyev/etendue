@@ -1,0 +1,124 @@
+/**
+ * The Simulate workspace's one controls panel, right of the 3-D view and the camera wall: what
+ * the wall shows (View), the render of the playhead's pose (This pose), the dataset (Dataset),
+ * its detections against the truth and the Reflections summary (Results), and its calibration
+ * (Calibrate). Each a fold whose open state is remembered (`panel/folds.ts`); a fold's content is
+ * mounted only while it is open (its state lives in stores), but Calibrate's, which keeps an
+ * edited procedure, stays.
+ *
+ * In a browser the desktop app's parts are absent: no pose render, the observations' preview for
+ * the dataset, no detections.
+ */
+
+import type { Playhead } from "@vitavision/workbench";
+import { type ReactNode, useState } from "react";
+
+import { isTauri } from "../io/tauri";
+import type { Baked } from "../kernel/etendue";
+import type { Dataset } from "../kernel/native";
+import { Fold } from "../panels/controls/Fold";
+import { GlareStrip } from "./glare/GlareStrip";
+import { useGlareState } from "./glare/store";
+import { type FoldId, useFold } from "./panel/folds";
+import { type ViewExtras, ViewControls } from "./panel/ViewControls";
+import { useWallFacts } from "./wallStore";
+
+/** The panel's width in the shell: room for the controls, the rest for the images. */
+export const PANEL_SIZE = { defaultSize: 340, minSize: 300, maxSize: "40%" } as const;
+
+function Section({
+  id,
+  title,
+  fallback,
+  summary,
+  keepMounted = false,
+  children,
+}: {
+  id: FoldId;
+  title: string;
+  /** Open unless the reader chose otherwise. */
+  fallback: boolean;
+  summary?: ReactNode;
+  /** Keep the content mounted while folded (it holds state of its own). */
+  keepMounted?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useFold(id, fallback);
+  return (
+    <Fold title={title} summary={summary} open={open} onOpenChange={setOpen} testId={`simulate-fold-${id}`}>
+      {open || keepMounted ? <div className="min-w-0">{children}</div> : null}
+    </Fold>
+  );
+}
+
+export function SimulatePanel({
+  current,
+  playhead,
+  dataset,
+  generating,
+  view,
+  pose,
+  datasetSection,
+  results,
+  calibrate,
+}: {
+  current: Baked;
+  playhead: Playhead;
+  dataset: Dataset | null;
+  /** A dataset is being generated (or detected again). */
+  generating: boolean;
+  view: ViewExtras;
+  /** "Render this pose" (the desktop app's), or null. */
+  pose: ReactNode;
+  /** The dataset's generation (desktop), or the observations' preview (browser). */
+  datasetSection: ReactNode;
+  /** The dataset's detections against the truth (desktop), or null. */
+  results: ReactNode;
+  /** The dataset's calibration, once there is a dataset, or null. */
+  calibrate: ReactNode;
+}) {
+  const hasLasers = (current.loaded.scene.lasers ?? []).length > 0;
+  const { glareLight, rendering } = useWallFacts();
+  const reflections = useGlareState().on;
+  // The dataset fold opens while there is none to show, and stays open once one is generated here.
+  const [generated, setGenerated] = useState(false);
+  if (generating && !generated) setGenerated(true);
+  const native = isTauri();
+  return (
+    <div className="flex min-w-0 flex-col pb-3" data-testid="simulate-panel">
+      <Section id="view" title="View" fallback summary={rendering ? "rendered" : "live"}>
+        <ViewControls hasLasers={hasLasers} playhead={playhead} extras={view} />
+      </Section>
+      <Section id="pose" title="This pose" fallback={false}>
+        {native ? (
+          pose
+        ) : (
+          <p className="text-xs text-fg-muted" data-testid="render-pose-browser">
+            Rendering is the desktop app's: it runs Blender.
+          </p>
+        )}
+      </Section>
+      <Section
+        id="dataset"
+        title="Dataset"
+        fallback={dataset === null || generated}
+        summary={dataset ? `${dataset.gt.captures} captures` : "none"}
+      >
+        {datasetSection}
+      </Section>
+      {(results !== null || reflections) && (
+        <Section id="results" title="Results" fallback>
+          <div className="flex min-w-0 flex-col gap-3">
+            {reflections && <GlareStrip playhead={playhead} light={glareLight} />}
+            {results !== null && <div className="min-w-0 overflow-x-auto">{results}</div>}
+          </div>
+        </Section>
+      )}
+      {calibrate !== null && (
+        <Section id="calibrate" title="Calibrate" fallback keepMounted>
+          {calibrate}
+        </Section>
+      )}
+    </div>
+  );
+}
