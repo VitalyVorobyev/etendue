@@ -172,7 +172,7 @@ pub fn cell_blur(
     cameras: &[CameraBlurFit],
     render_ratio: f64,
     supersample: u32,
-    margin_px: u32,
+    margin_px: Option<u32>,
 ) -> CellBlur {
     CellBlur {
         enabled: true,

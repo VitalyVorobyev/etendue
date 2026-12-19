@@ -201,6 +201,7 @@ pub fn run(
             &loaded.prints,
             &selected,
             settings,
+            Some(baked),
         )?),
         _ => None,
     };

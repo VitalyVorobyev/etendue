@@ -1157,7 +1157,7 @@ export interface BlurPreview {
     optics?: OpticsSpec | null;
     /** The blur floor beyond defocus and diffraction, σ px (0). */
     floor_sigma_px?: number;
-    /** The render's reach beyond the frame, px (32); the preview ignores it. */
+    /** The render's reach beyond the frame, px (absent: 32, or the blur's farthest reach when more); the preview ignores it. */
     margin_px?: number;
   };
   /** The camera's optics when its scene gives none (the photometric document's `optics.<camera>`). */

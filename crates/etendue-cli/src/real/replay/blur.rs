@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, ensure};
 use etendue_core::optics::{DEFAULT_DETECTOR_RATIO, FocusReference, blur_optics};
 use etendue_synth::blur::gaussian_sigma_px;
-use etendue_synth::photometry::{CameraBlur, DEFAULT_BLUR_MARGIN_PX};
+use etendue_synth::photometry::CameraBlur;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraParams;
@@ -54,10 +54,11 @@ pub struct CellBlur {
     /// ([`DEFAULT_BLUR_SUPERSAMPLE`] by default).
     #[serde(default = "supersample")]
     pub supersample: u32,
-    /// How far beyond the frame the render reaches for the light the blur brings into it, px
-    /// ([`DEFAULT_BLUR_MARGIN_PX`] by default): an image whose blur reaches farther is refused.
-    #[serde(default = "margin")]
-    pub margin_px: u32,
+    /// How far beyond the frame the render reaches for the light the blur brings into it, px.
+    /// Given, it binds: an image whose blur reaches farther is refused. Absent, the default
+    /// (32 px), or the blur's farthest reach over the views when that is more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_px: Option<u32>,
     /// Per-camera values, by camera id, over the ones above.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cameras: BTreeMap<String, CameraBlurOverride>,
@@ -77,10 +78,6 @@ fn ratio() -> f64 {
 
 fn supersample() -> u32 {
     DEFAULT_BLUR_SUPERSAMPLE
-}
-
-fn margin() -> u32 {
-    DEFAULT_BLUR_MARGIN_PX
 }
 
 /// One camera's blur values over the cell's.
