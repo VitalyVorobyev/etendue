@@ -1014,6 +1014,56 @@ export class EtendueScene {
   ): Glare;
 
   /**
+   * The image blur of camera `cameraId` (at its projection frame, as baked) over its image of
+   * target `targetId`'s plane (a flat target, at its world pose), on an `nx × ny` grid of pixels:
+   * what a render with `settings` would blur, without rendering (P29). See {@link BlurField}.
+   *
+   * @throws {@link EtendueError} `kind: "input"` for an unknown camera or target, a target that is
+   * not flat, 0 or more than 512 × 512 nodes, or settings that give no or invalid blur optics.
+   */
+  blurField(
+    cameraId: string,
+    worldSe3Camera: Iso3,
+    targetId: string,
+    worldSe3Target: Iso3,
+    settings: BlurPreview,
+    nx: number,
+    ny: number,
+  ): BlurField;
+
+  /**
+   * The blur at pixel `(u, v)` of camera `cameraId` on target `targetId`'s plane, as `blurField`
+   * gives it at a node, with the kernel's outline. Arguments as `blurField`.
+   *
+   * @throws {@link EtendueError} as `blurField`.
+   */
+  blurKernel(
+    cameraId: string,
+    worldSe3Camera: Iso3,
+    targetId: string,
+    worldSe3Target: Iso3,
+    settings: BlurPreview,
+    u: number,
+    v: number,
+  ): BlurKernel;
+
+  /**
+   * Where camera `cameraId`'s plane of best focus crosses target `targetId`'s plane (unbounded),
+   * as the camera images it: 33 pixels `[u0, v0, u1, v1, …]` from one edge of the image to the
+   * other (a distorting model's curve followed). Empty when the line does not cross the image in
+   * front of the camera. The defocus vanishes along it. Arguments as `blurField`.
+   *
+   * @throws {@link EtendueError} as `blurField`.
+   */
+  blurFocusLine(
+    cameraId: string,
+    worldSe3Camera: Iso3,
+    targetId: string,
+    worldSe3Target: Iso3,
+    settings: BlurPreview,
+  ): Float64Array;
+
+  /**
    * The canonical render camera of camera `cameraId` and its remap LUT (etendue ADR 0004):
    * render the canonical pinhole, then sample it at `lut[pixel]` for each target pixel to get
    * the target camera's image — distortion, skew and Scheimpflug geometry included.
@@ -1090,4 +1140,78 @@ export interface Glare {
    * else the veil's share of the white `L_m/(L_w + L_m)` in 254ths.
    */
   grid?: { cols: number; rows: number; veil: number[] };
+}
+
+/**
+ * What a blur preview takes beyond the scene: the photometric document's values for the camera.
+ */
+export interface BlurPreview {
+  /** The wavelength the scene is lit at (the photometric document's `wavelength_nm`), nm. */
+  wavelength_nm: number;
+  /** The camera's entry of the photometric document's `blur` map. */
+  blur: {
+    /**
+     * The optics of the blur (lens, focus from the image-plane datum, physical tilt, pitch). By
+     * default the camera's own: its scene's, else `optics` below. Given, the camera's pixel pitch.
+     */
+    optics?: OpticsSpec | null;
+    /** The blur floor beyond defocus and diffraction, σ px (0). */
+    floor_sigma_px?: number;
+    /** The render's reach beyond the frame, px (32); the preview ignores it. */
+    margin_px?: number;
+  };
+  /** The camera's optics when its scene gives none (the photometric document's `optics.<camera>`). */
+  optics?: OpticsSpec | null;
+}
+
+/**
+ * A camera's blur over its image of a plane. Node `(i, j)` is pixel
+ * `(i · (width − 1) / (nx − 1), j · (height − 1) / (ny − 1))` (the centre for a count of 1; pixel
+ * centres at integers).
+ */
+export interface BlurField {
+  nx: number;
+  ny: number;
+  /** The image, px. */
+  width: number;
+  height: number;
+  /**
+   * The σ of the blur's isotropic Gaussian part (diffraction's best fit and the floor, without the
+   * pixel), px: the whole PSF is each node's defocus footprint convolved with it.
+   */
+  gaussian_sigma_px: number;
+  /**
+   * 6 values per node, row by row (`j`, then `i`): `[sxx, sxy, syy, dx, dy, flags]`. `sxx, sxy,
+   * syy` (px²): the defocus footprint's covariance; `dx, dy` (px): its centroid minus the pixel.
+   * Both of the point the pixel's ray meets on the target's (unbounded) plane, the pupil filled as
+   * a Lambertian surface fills it, as the render blurs the target's paper. `flags`: 3 on the
+   * target's paper, 1 elsewhere on the plane, 0 where the pixel does not see the plane in front of
+   * the camera or the point forms no image (the five values are NaN). The whole PSF's σ is
+   * `√((sxx + syy)/2 + gaussian_sigma_px²)`; a detector also sees the pixel's 1/12 px².
+   */
+  nodes: Float64Array;
+}
+
+/** The blur at one pixel. */
+export interface BlurKernel {
+  pixel: [number, number];
+  /** As {@link BlurField.gaussian_sigma_px}. */
+  gaussian_sigma_px: number;
+  /** The defocus PSF, or `null` where the pixel does not see the plane. */
+  psf: {
+    /** The point the pixel sees on the plane, world (m). */
+    point_world_m: [number, number, number];
+    /** Whether it lies on the target's paper. */
+    on_target: boolean;
+    /** The defocus footprint's covariance `[xx, xy, yy]`, px². */
+    covariance_px2: [number, number, number];
+    /** Its centroid minus the pixel, px. */
+    centroid_px: [number, number];
+    /** The part of the centroid's offset the pupil's uneven fill gives (a density ramp toward it), px. */
+    fill_px: [number, number];
+    /** `√(tr Σ / 2 + gaussian_sigma_px²)`, px. */
+    sigma_px: number;
+    /** The rim of the kernel's footprint (the projective disc), 64 points around it, offsets from the pixel, px. */
+    outline_px: [number, number][];
+  } | null;
 }

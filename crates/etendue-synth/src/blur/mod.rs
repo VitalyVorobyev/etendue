@@ -1,5 +1,8 @@
-//! Image blur (P25b, feature `images`): defocus over a scene's depth, diffraction and a
-//! per-camera floor, applied to a remapped linear-radiance image before the sensor model.
+//! Image blur (P25b): defocus over a scene's depth, diffraction and a per-camera floor, applied
+//! to a remapped linear-radiance image before the sensor model. The operator and its input
+//! (`BlurOperator`, `remap_subpixels`, `remap_depth`) are behind feature `images`; the PSF of a
+//! camera's pixels ([`BlurCamera`], [`PsfField`], [`kernel_outline`]) is not, so the studio's
+//! kernel (`etendue-wasm`) previews a camera's blur without rendering.
 //!
 //! The math of the blur is `etendue-optics`'s (ADR 0012): each pixel's defocus PSF is the
 //! geometric footprint of the scene point it sees (`CameraOptics::defocus_footprint`: its
@@ -21,26 +24,35 @@
 //!   ([`BlurOperator::apply_with_margin`]).
 //! - [`BlurCamera`]: the PSF field of a calibrated camera (it projects with its calibrated model,
 //!   distortion included, and takes only its blur from its optics) over planar targets and a
-//!   depth map.
+//!   depth map; and, for a preview without an image, its PSF pixel by pixel on one plane
+//!   ([`BlurCamera::psf_on_surface`]), the line where its plane of best focus crosses that plane
+//!   ([`BlurCamera::focus_line`]) and the outline of the kernel the operator draws
+//!   ([`kernel_outline`]).
 //! - `reference` (feature `blur-reference`, and the crate's tests): the exact image of a planar
 //!   target by pupil sampling, which the operator is measured against (gate G25.2).
 //!
 //! Ground truth is not touched: a feature's true pixel stays its chief ray's projection, and a
 //! centre shift the blur causes is the detector's bias.
 
-#[cfg(test)]
+#[cfg(all(test, feature = "images"))]
 mod accuracy;
 mod camera;
 mod field;
 mod grid;
+#[cfg(feature = "images")]
 mod input;
+#[cfg(feature = "images")]
 mod kernel;
+#[cfg(feature = "images")]
 mod operator;
 #[cfg(any(test, feature = "blur-reference"))]
 pub mod reference;
 mod shape;
 
-pub use camera::{BlurCamera, BlurSurface, FieldSources, gaussian_sigma_px};
+pub use camera::{BlurCamera, BlurSurface, FieldSources, SurfacePsf, gaussian_sigma_px};
 pub use field::PsfField;
+#[cfg(feature = "images")]
 pub use input::{remap_depth, remap_subpixels};
+#[cfg(feature = "images")]
 pub use operator::{BlurOperator, DEFAULT_LEVEL_SIGMA_PX};
+pub use shape::kernel_outline;

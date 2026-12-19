@@ -57,7 +57,6 @@
 //! `CameraModel::backproject_pixel`); this crate only chooses the canonical
 //! camera and tabulates the composition.
 
-#[cfg(feature = "images")]
 pub mod blur;
 pub mod board;
 pub mod cell;

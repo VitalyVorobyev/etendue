@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `etendue render --enclosure-light final-gather`, and so the studio's renders); `path-traced`
   is the reference. A laser frame reads the walls' albedo from an `EtendueAlbedo` AOV.
 
+- **A camera's blur previewed without rendering (P29 step 3a, kernel).** `@etendue/wasm`'s
+  `EtendueScene` gains `blurField` (the defocus footprint's covariance and centroid shift on an
+  `nx × ny` grid over a camera's image of a flat target's plane, with the blur's Gaussian σ),
+  `blurKernel` (the same at one pixel, with the kernel's outline: the projective disc the render
+  draws) and `blurFocusLine` (where the plane of best focus crosses the target's plane, in
+  pixels). They take the photometric document's values for the camera (`wavelength_nm`, its
+  `blur` entry, its `optics`). `etendue_synth::blur::BlurCamera` and `PsfField` no longer need
+  feature `images` (only the operator does); new `BlurCamera::psf_on_surface`,
+  `BlurCamera::focus_line`, `blur::kernel_outline` and `CameraBlur::optics_for`. G0.1 covers
+  them.
 - **An enclosure in the scene (P28 step 2).** `SceneSpec::enclosures`: a rectangular cell with
   matte walls (`size_m`, a `reflectance` below 1, per-face overrides or `open` faces named
   `x_min` … `ceiling`; its origin at the centre of the floor), optional, the scene version stays 1.

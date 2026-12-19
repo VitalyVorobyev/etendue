@@ -177,6 +177,45 @@ fn default_blur_margin() -> u32 {
     DEFAULT_BLUR_MARGIN_PX
 }
 
+impl CameraBlur {
+    /// The optics of camera `id`'s blur: these settings' own, else `own`, the camera's (its
+    /// scene's, else the photometric document's `optics`). Checks the floor too.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] for a floor σ that is negative or not finite, blur optics of
+    /// another pixel pitch than the camera's, or no optics at all.
+    pub fn optics_for<'a>(
+        &'a self,
+        id: &str,
+        own: Option<&'a OpticsSpec>,
+    ) -> Result<&'a OpticsSpec> {
+        let sigma = self.floor_sigma_px;
+        if !(sigma.is_finite() && sigma >= 0.0) {
+            return Err(Error::InvalidInput(format!(
+                "camera `{id}`: the blur floor σ must be ≥ 0, got {sigma}"
+            )));
+        }
+        match (&self.optics, own) {
+            (Some(o), Some(own))
+                if (o.sensor.pixel_pitch_m - own.sensor.pixel_pitch_m).abs()
+                    > 1e-12 * own.sensor.pixel_pitch_m =>
+            {
+                Err(Error::InvalidInput(format!(
+                    "camera `{id}`: the blur optics' pixel pitch {} m is not the camera's {} m",
+                    o.sensor.pixel_pitch_m, own.sensor.pixel_pitch_m
+                )))
+            }
+            (Some(o), _) => Ok(o),
+            (None, Some(own)) => Ok(own),
+            (None, None) => Err(Error::InvalidInput(format!(
+                "camera `{id}` has no optics for its blur: give them in its scene, under the \
+                 photometric document's `optics`, or as `blur.{id}.optics`"
+            ))),
+        }
+    }
+}
+
 impl<S> Photometric<S> {
     /// The same settings with the sensor `f(sensor)`.
     ///

@@ -169,6 +169,39 @@ export class EtendueScene {
     );
   }
 
+  blurField(cameraId, worldSe3Camera, targetId, worldSe3Target, settings, nx, ny) {
+    const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
+    const out = this.#raw.blurField(
+      cameraId,
+      wire(worldSe3Camera),
+      targetId,
+      wire(worldSe3Target),
+      text(settings),
+      nx,
+      ny,
+    );
+    return {
+      nx: out[0],
+      ny: out[1],
+      width: out[2],
+      height: out[3],
+      gaussian_sigma_px: out[4],
+      nodes: out.subarray(5),
+    };
+  }
+
+  blurKernel(cameraId, worldSe3Camera, targetId, worldSe3Target, settings, u, v) {
+    const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
+    return JSON.parse(
+      this.#raw.blurKernel(cameraId, wire(worldSe3Camera), targetId, wire(worldSe3Target), text(settings), u, v),
+    );
+  }
+
+  blurFocusLine(cameraId, worldSe3Camera, targetId, worldSe3Target, settings) {
+    const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
+    return this.#raw.blurFocusLine(cameraId, wire(worldSe3Camera), targetId, wire(worldSe3Target), text(settings));
+  }
+
   targetExtent(targetId) {
     const extent = this.#raw.targetExtent(targetId);
     return extent === undefined ? undefined : [extent[0], extent[1]];
