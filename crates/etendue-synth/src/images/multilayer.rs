@@ -14,7 +14,7 @@ use super::LinearImage;
 ///
 /// # Errors
 ///
-/// [`Error::InvalidInput`] if the file does not read, has no `Combined.{R,G,B}` channels, or
+/// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read, has no `Combined.{R,G,B}` channels, or
 /// its view layers' `Combined` passes differ in size.
 pub fn read_exr_combined(path: &Path) -> Result<LinearImage> {
     use exr::prelude::{AnyChannel, FlatSamples, ReadChannels, ReadLayers, read};
@@ -110,7 +110,7 @@ pub struct RenderPasses {
 ///
 /// # Errors
 ///
-/// [`Error::InvalidInput`] if the file does not read, has no `Depth.Z`
+/// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read, has no `Depth.Z`
 /// channel, or its passes differ in size.
 pub fn read_exr_passes(path: &Path) -> Result<RenderPasses> {
     use exr::prelude::{ReadChannels, ReadLayers, read};
@@ -182,7 +182,7 @@ pub fn read_exr_passes(path: &Path) -> Result<RenderPasses> {
 ///
 /// # Errors
 ///
-/// [`Error::InvalidInput`] if the file does not read or has no object-index channel.
+/// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read or has no object-index channel.
 pub fn read_exr_index(path: &Path) -> Result<(u32, u32, Vec<f32>)> {
     use exr::prelude::{ReadChannels, ReadLayers, read};
     let bad = |m: String| crate::Error::InvalidInput(format!("{}: {m}", path.display()));
