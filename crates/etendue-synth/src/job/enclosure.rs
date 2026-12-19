@@ -32,6 +32,29 @@ pub struct JobEnclosure {
     pub reflectance: [Option<f64>; 6],
 }
 
+/// How a render lights a scene with an enclosure (P29 step 1b, gate G29.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnclosureLight {
+    /// Every rendered pose bakes the radiance its walls send back (a coarse map by brute force,
+    /// then one gather from it to a fine map), and the frame is rendered with the walls as
+    /// emitters of that map that reflect nothing; everything else keeps its material. The light
+    /// between walls is in the map; the strips' direct light, the robot's and the parts' and the
+    /// cover's mirror image of the walls are traced in the frame.
+    #[default]
+    FinalGather,
+    /// Brute-force path tracing of the walls' diffuse bounces ([`diffuse_bounces`]): unbiased,
+    /// and about 20 times the sensor's noise at 256 samples in a white cell (P28). The reference.
+    PathTraced,
+}
+
+impl EnclosureLight {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature
+    pub(crate) fn is_final_gather(&self) -> bool {
+        *self == Self::FinalGather
+    }
+}
+
 /// The diffuse bounces that leave [`BOUNCE_RESIDUAL`] of the light of walls of `reflectance`:
 /// the least `N` with `ρ^(N+1) ≤ residual`, within [`MIN_DIFFUSE_BOUNCES`] and
 /// [`MAX_DIFFUSE_BOUNCES`] (15 at 0.56, 87 at 0.9, 179 at 0.95).

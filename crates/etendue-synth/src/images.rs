@@ -125,7 +125,8 @@ pub struct RenderPasses {
 }
 
 /// Read the Depth, Normal and Diffuse Color passes of a Blender multilayer
-/// EXR (Normal and Diffuse Color only if present).
+/// EXR (Normal and Diffuse Color only if present). The albedo adds the `EtendueAlbedo` AOV
+/// when the render has one: the albedo of an enclosure's walls under final gather (P29).
 ///
 /// # Errors
 ///
@@ -174,7 +175,17 @@ pub fn read_exr_passes(path: &Path) -> Result<RenderPasses> {
         })
     };
     let normal = triple(["Normal.X", "Normal.Y", "Normal.Z"])?;
-    let albedo = triple(["Diffuse Color.R", "Diffuse Color.G", "Diffuse Color.B"])?;
+    let mut albedo = triple(["Diffuse Color.R", "Diffuse Color.G", "Diffuse Color.B"])?;
+    // An enclosure's walls under final gather emit and have no diffuse closure; the script
+    // writes their albedo to this AOV, which is 0 wherever the Diffuse Color pass is not.
+    if let (Some(albedo), Some(walls)) = (
+        albedo.as_mut(),
+        triple(["EtendueAlbedo.R", "EtendueAlbedo.G", "EtendueAlbedo.B"])?,
+    ) {
+        for (a, w) in albedo.iter_mut().zip(walls) {
+            *a += w;
+        }
+    }
     let (width, height) = size.expect("the depth pass set the size");
     Ok(RenderPasses {
         width,
@@ -634,6 +645,35 @@ mod tests {
         assert_eq!(area.rgb[0], 0.0);
         assert_eq!(area.rgb[9], 1.0);
         assert_eq!(remap_image_box(&canonical, &lut, 1), point);
+    }
+
+    #[test]
+    fn the_walls_albedo_aov_adds_to_the_diffuse_colour() {
+        use exr::prelude::{
+            AnyChannel, AnyChannels, Encoding, FlatSamples, Image, Layer, LayerAttributes,
+            WritableImage,
+        };
+        // Two pixels: an object with a diffuse closure, and a wall under final gather (P29),
+        // whose albedo only the AOV holds.
+        let channel =
+            |name: &str, values: [f32; 2]| AnyChannel::new(name, FlatSamples::F32(values.to_vec()));
+        let mut channels = vec![channel("ViewLayer.Depth.Z", [1.0, 2.0])];
+        for (c, values) in [("R", [0.5, 0.0]), ("G", [0.4, 0.0]), ("B", [0.3, 0.0])] {
+            channels.push(channel(&format!("ViewLayer.Diffuse Color.{c}"), values));
+            channels.push(channel(&format!("ViewLayer.EtendueAlbedo.{c}"), [0.0, 0.9]));
+        }
+        let layer = Layer::new(
+            (2, 1),
+            LayerAttributes::named(""),
+            Encoding::FAST_LOSSLESS,
+            AnyChannels::sort(channels.into()),
+        );
+        let path = std::env::temp_dir().join(format!("etendue-aov-{}.exr", std::process::id()));
+        Image::from_layer(layer).write().to_file(&path).unwrap();
+        let passes = read_exr_passes(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(passes.depth, vec![1.0, 2.0]);
+        assert_eq!(passes.albedo.unwrap(), vec![0.5, 0.4, 0.3, 0.9, 0.9, 0.9]);
     }
 
     #[test]

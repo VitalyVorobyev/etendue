@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An enclosure rendered by final gather (P29 step 1b, G29.2).** For each pose Blender bakes the
+  radiance the enclosure's walls send back (every bounce traced, then one gather from walls that
+  emit it, on 15.6 mm texels) and renders the walls as emitters of it. In a furnished white cell
+  the levels are within 0.8 % of a 16 384-sample brute-force render, at 15–25× less noise than
+  brute force at the same samples. It is the default (the job's `render.enclosure_light`,
+  `etendue render --enclosure-light final-gather`, and so the studio's renders); `path-traced`
+  is the reference. A laser frame reads the walls' albedo from an `EtendueAlbedo` AOV.
+
 - **An enclosure in the scene (P28 step 2).** `SceneSpec::enclosures`: a rectangular cell with
   matte walls (`size_m`, a `reflectance` below 1, per-face overrides or `open` faces named
   `x_min` … `ceiling`; its origin at the centre of the floor), optional, the scene version stays 1.

@@ -138,6 +138,7 @@ the render job to `job.json`. See [Rendering](rendering.md).
 | `--exposure` | 1 | Linear scale before sRGB encoding (without `--sensor`). |
 | `--ambient` | the scene's | Radiance of a uniform white environment; 0 lights the scene with its own lights only. Without it a photometric render (`--photometric`) takes the scene's `ambient` (none: 0), and a picture render 1. |
 | `--laser-ambient` | 0.1 | In laser images, the fraction of the scene's light left on with the laser. Not applied when the photometric document has a `laser_frame`. |
+| `--enclosure-light` | `final-gather` | How a scene's enclosure is lit. `final-gather`: each pose bakes the radiance its walls send back, then renders the walls as emitters of it (low noise). `path-traced`: every diffuse bounce traced, the reference (about 20 times the noise at the same samples). See [Rendering](rendering.md#light-tables-surfaces-and-covers). |
 | `--camera <id>` | all | Render only this camera (repeatable). |
 | `--cpu` | GPU | Render on the CPU: bit-identical images between runs. |
 | `--seed` | 0 | Blender's render seed. |

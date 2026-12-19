@@ -33,6 +33,7 @@ mod laser_cover;
 pub mod photometric;
 
 pub use blender::{Blender, blender_path, run_blender};
+pub use etendue_synth::job::EnclosureLight;
 
 /// Pixel-centre convention of the Blender backend's LUTs. **Provisional**:
 /// probe P4-2 measures it (ADR 0004).
@@ -73,6 +74,9 @@ pub struct RenderOptions {
     /// document gives laser images their own exposure (`laser_frame`): the
     /// light is then left as it is.
     pub laser_ambient: f32,
+    /// How a scene's enclosure is lit: by final gather (the default) or by brute-force path
+    /// tracing, the reference (P29, G29.2).
+    pub enclosure_light: EnclosureLight,
 }
 
 /// Default Cycles samples per canonical pixel.
@@ -229,6 +233,7 @@ pub fn run(
             seed: args.seed,
             device: if args.cpu { Device::Cpu } else { Device::Gpu },
             photometric: args.photometric.is_some(),
+            enclosure_light: args.enclosure_light,
             ..RenderSettings::default()
         }
         .lit_by(scene, args.ambient),

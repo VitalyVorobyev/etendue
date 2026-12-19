@@ -19,8 +19,8 @@ use chess_corners::{CornerDescriptor, Detector, DetectorConfig, ImageRefiner, Pe
 use etendue_synth::gt::{VisibilitySpec, project_points};
 use etendue_synth::images::{LinearImage, read_exr_combined, remap_image_box, srgb_encode};
 use etendue_synth::job::{
-    CoverLight, Device, JOB_VERSION, JobCamera, JobOutput, JobShot, JobTarget, OutputKind,
-    RenderJob, RenderSettings, row_major,
+    CoverLight, Device, EnclosureLight, JOB_VERSION, JobCamera, JobOutput, JobShot, JobTarget,
+    OutputKind, RenderJob, RenderSettings, row_major,
 };
 use etendue_synth::{CanonicalCamera, CanonicalSpec, remap_lut};
 use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
@@ -517,6 +517,7 @@ pub fn g4_2(args: &ProbeArgs) -> Result<()> {
                 photometric: false,
                 diffuse_bounces: None,
                 cover_light: CoverLight::NextEvent,
+                enclosure_light: EnclosureLight::FinalGather,
             },
             meshes: vec![],
             targets: vec![JobTarget::from_mesh(

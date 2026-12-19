@@ -105,6 +105,7 @@ fn render(spp: u32, seed: u32, print: &RingPrint) -> (std::path::PathBuf, Vec<(S
             photometric: false,
             diffuse_bounces: None,
             cover_light: CoverLight::Caustic,
+            enclosure_light: etendue_synth::job::EnclosureLight::FinalGather,
         },
         targets,
         vec![table_light("table", TABLE.0, TABLE.1, power)],

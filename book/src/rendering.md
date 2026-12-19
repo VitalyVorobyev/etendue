@@ -189,6 +189,20 @@ N that leaves 1e-4: 15 at 0.56, 87 at 0.9, 179 at 0.95. Cycles stops at 1024, en
 `area` light emits its `power_w` in radiant watts from its +Z side, as a Lambertian surface; a
 camera does not see it directly, but a cover mirrors it.
 
+Light that reaches a target after tens of bounces between white walls is sampled badly by a path
+tracer: at 256 samples per pixel a white cell's own render noise was about 20 times a sensor's.
+An enclosure is therefore rendered by **final gather** (`--enclosure-light final-gather`, the
+default). For every pose, before its images, Blender bakes the radiance each wall sends back
+into the cell on 15.6 mm texels: first with every bounce traced, then by one more bounce from
+walls that emit the first map, which smooths its noise. The images are then rendered with the
+inner faces of the walls emitting that map and reflecting nothing. Everything else in the cell keeps its
+material, so the robot, the parts, the target and the cover's mirror image of the walls are
+traced as before. In a furnished white cell the levels are within 0.8 % of a 16 384-sample
+brute-force render, at 15 to 25 times less noise than brute force at the same samples; the gather
+takes 10–17 s a pose, shared by every camera of the pose. `--enclosure-light path-traced`
+renders the walls by brute force, as the reference. The numbers are in
+`docs/measurements/g29_2_final_gather.md` in the repository.
+
 Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
 when a sampled ray happens to hit the light. A covered target is therefore much noisier than a
 bare one at the same samples. Over a 125–350 mm light table, 175 mm away, white paper at 1024

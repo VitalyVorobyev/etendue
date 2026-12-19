@@ -255,6 +255,10 @@ enum Command {
         /// camera equation, a library sensor and an exposure; writes photometric_report.json.
         #[arg(long, conflicts_with = "sensor")]
         photometric: Option<PathBuf>,
+        /// How a scene's enclosure is lit: by final gather (each pose bakes its walls' radiance,
+        /// then the walls emit it), or by brute-force path tracing, the reference.
+        #[arg(long, value_enum, default_value_t = EnclosureLightArg::FinalGather)]
+        enclosure_light: EnclosureLightArg,
     },
     /// Measure a gate that needs Blender (development only; results go to
     /// docs/measurements/).
@@ -368,6 +372,24 @@ enum ProjectCommand {
         #[arg(long)]
         bank: Option<PathBuf>,
     },
+}
+
+/// How `render` lights an enclosure (`etendue_synth::job::EnclosureLight`).
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum EnclosureLightArg {
+    /// Bake the walls' radiance per pose, then render the walls as its emitters.
+    FinalGather,
+    /// Path-trace every diffuse bounce (the reference).
+    PathTraced,
+}
+
+impl From<EnclosureLightArg> for render::EnclosureLight {
+    fn from(arg: EnclosureLightArg) -> Self {
+        match arg {
+            EnclosureLightArg::FinalGather => Self::FinalGather,
+            EnclosureLightArg::PathTraced => Self::PathTraced,
+        }
+    }
 }
 
 /// Render backends (Blender is the only one).
@@ -605,6 +627,7 @@ fn run(cli: Cli) -> Result<()> {
             cameras,
             sensor,
             photometric,
+            enclosure_light,
         } => {
             // The sensor model first: a bad file should not cost a render.
             let sensor: Option<SensorModel> = match &sensor {
@@ -634,6 +657,7 @@ fn run(cli: Cli) -> Result<()> {
                     sensor,
                     photometric,
                     laser_ambient,
+                    enclosure_light: enclosure_light.into(),
                 },
                 &console(),
             )?;
