@@ -148,7 +148,15 @@ export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
       raycast={() => undefined}
     >
       <planeGeometry args={[size, size]} />
-      <meshStandardMaterial color={0xc4c7ca} roughness={1} metalness={0} />
+      {/* Pushed back further than an enclosure's walls, so one standing on this floor shows its own. */}
+      <meshStandardMaterial
+        color={0xc4c7ca}
+        roughness={1}
+        metalness={0}
+        polygonOffset
+        polygonOffsetFactor={8}
+        polygonOffsetUnits={8}
+      />
     </mesh>
   );
 }

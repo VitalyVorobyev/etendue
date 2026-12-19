@@ -20,6 +20,7 @@ import {
   poseSummary,
 } from "./controls/SliderRow";
 import { AmbientRow } from "./AmbientRow";
+import { EnclosureDetails, PartDetails } from "./CellSurfaces";
 import { LightDetails } from "./LightDetails";
 import { RigBuilder } from "./RigBuilder";
 import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
@@ -247,6 +248,7 @@ function parentOptions(current: Baked, scene: SceneSpec, id: string): { value: s
     ...(scene.lights ?? []),
     ...(scene.targets ?? []),
     ...(scene.parts ?? []),
+    ...(scene.enclosures ?? []),
   ];
   for (let grew = true; grew;) {
     grew = false;
@@ -347,6 +349,7 @@ function RobotDetails({
 function kindOf(scene: SceneSpec, id: string): string {
   if (scene.robots?.some((r) => r.id === id)) return "robot";
   if (scene.parts?.some((p) => p.id === id)) return "part";
+  if (scene.enclosures?.some((e) => e.id === id)) return "enclosure";
   const list = listOf(scene, id);
   if (list !== null) return list.slice(0, -1);
   return id.includes("/") ? "link" : "frame";
@@ -402,13 +405,19 @@ export function Inspector({
   const { baked } = current;
   const entity = selected !== null ? entityOf(scene, selected) : null;
   const robotSpec = selected !== null ? scene.robots?.find((r) => r.id === selected) : undefined;
-  const placed = entity ?? robotSpec ?? scene.parts?.find((p) => p.id === selected) ?? null;
+  const placed =
+    entity ??
+    robotSpec ??
+    scene.parts?.find((p) => p.id === selected) ??
+    scene.enclosures?.find((e) => e.id === selected) ??
+    null;
   const placedBefore =
     selected === null
       ? null
       : (entityOf(committed, selected) ??
         committed.robots?.find((r) => r.id === selected) ??
         committed.parts?.find((p) => p.id === selected) ??
+        committed.enclosures?.find((e) => e.id === selected) ??
         null);
   const frame =
     selected === null
@@ -584,6 +593,12 @@ export function Inspector({
       }
       hardwareSummary = `${shape.type} · ${withUnit(light.power_w, 0, "W")}`;
       hardwareBody = <LightDetails light={light} field={field} />;
+    } else if (scene.enclosures?.some((e) => e.id === selected)) {
+      dynamicExtras = (
+        <EnclosureDetails enclosure={scene.enclosures.find((e) => e.id === selected)!} live={live} onEdit={onEdit} />
+      );
+    } else if (scene.parts?.some((p) => p.id === selected)) {
+      dynamicExtras = <PartDetails part={scene.parts.find((p) => p.id === selected)!} live={live} onEdit={onEdit} />;
     } else if (robotSpec) {
       dynamicExtras = <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />;
     } else if (onEdit && scene.rigs?.some((r) => r.id === selected)) {

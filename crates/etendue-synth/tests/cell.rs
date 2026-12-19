@@ -104,7 +104,7 @@ fn the_white_cells_job_has_its_walls_and_the_bounces_they_need() {
         job["enclosures"],
         json!([{
             "id": "cell", "frame": "cell", "size_m": [1.0, 1.0, 1.0],
-            "reflectance": [0.9, 0.9, 0.9, 0.9, 0.2, 0.9]
+            "reflectance": [0.9, 0.9, 0.9, 0.9, 0.9, 0.9]
         }])
     );
     // ρ = 0.9: the 87 bounces that leave 1e-4 of the walls' light.
