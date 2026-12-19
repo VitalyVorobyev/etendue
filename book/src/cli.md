@@ -24,6 +24,7 @@ etendue glare     <scene> <scenario> [-o <report.json>] [--polygons] [--height M
                   [--max-gradient G] [--min-contrast C] [--grid-cols N]
                   [--robot-poses recorded|corrected]
 etendue real blur <run> --cell <cell.json> -o <dir> [--f-number N] [--render-ratio K] [--fixed-tilt] [--replay <replay>]
+etendue real noise <id | dataset> -o <report.json> [--sensor <photometric.json>] [--black-level B] [--max-gradient G]
 etendue scenario from-poses <poses> --robot <id> -o <scenario.json> [--speed-scale S] [--dt T] [--scene <scene>]
 etendue scenario sphere <scene> --spec <spec.json> -o <scenario.json> [--candidates <file>] [--dt T] [--no-occlusion]
 etendue scenario plan <scene> --spec <spec.json> --budget N -o <scenario.json> [--report plan.json] [--noise-px 0.5] [--no-occlusion]
@@ -695,6 +696,52 @@ etendue real calibrate my_rig --config my_rig_config.toml -o runs/real
 etendue real blur runs/real --cell examples/cell_table.json -o runs/blur
 etendue real replay runs/real --cell runs/blur/cell.json --robot-poses corrected -o runs/replay_blur
 etendue real blur runs/real --cell examples/cell_table.json -o runs/blur --replay runs/replay_blur
+```
+
+## `real noise`
+
+```text
+etendue real noise <id | dataset> -o <report.json> [--sensor <photometric.json>] [--black-level B]
+                   [--max-gradient 0.5]
+```
+
+Measures a dataset's pixel noise against level from single 8-bit frames, so a sensor model can be
+set to the cameras' noise. The dataset is a real one (an id of `local/datasets.toml`, a manifest)
+or a rendered one (a folder with its `dataset.json`). Per camera, in its region of the frames
+(`roi_xywh`), for the target frames and for the laser frames (the manifest's `laser_images`, or a
+capture's `laser_<k>.png` beside each `target_<k>.png`):
+
+- **the codes**: the floor (the lowest code holding 0.1 % of the pixels, where a clipped black
+  piles up) and the share at it, percentiles, the ceiling (the code saturated pixels pile up at: a
+  camera may clip below 255) and the share saturated;
+- **the noise per level**: at every flat pixel, Immerkær's high-pass residual
+  `[1 −2 1; −2 4 −2; 1 −2 1]/6`, which removes planes and quadrics and whose output has the noise's
+  variance; binned by the pixel's level, each bin's variance clipped at 4 σ. A pixel is flat when
+  the gradient of the smoothed image (σ = √2 px) stays under `--max-gradient` DN per pixel (or 1 %
+  of the level, if larger) over its 5×5 neighbourhood, and its 3×3 neighbourhood holds no clipped
+  code; a bin within 3 σ of the floor or the ceiling is dropped. Each bin also gives its
+  *whiteness*, the residual's variance over that of a second difference two pixels wide: 1 for
+  noise independent from pixel to pixel, well under 1 for noise smoothed across pixels, which the
+  residual reads low;
+- **the law** `var = a + b·(level − black)` fitted to the bins, the noise it gives at 30, 80 and
+  150 DN (marked when extrapolated), and the sensor it implies: conversion gain `b` DN/e⁻, read
+  noise `√(a − 1/12)` DN and in electrons, the electrons at the ceiling. The black level is
+  `--black-level`, else the laser frames' floor, else the target frames'.
+
+A single frame holds temporal and fixed-pattern noise alike, and PRNU (`∝ level²`) is not fitted:
+it would raise `b`. On etendue's own sensor model the estimator recovers the noise within its
+statistics on flat frames and within a few per cent on a blurred ring grid, the gain within 3 %;
+where the noise is under about 0.5 DN, rounding is partly cancelled and it reads low (the
+measurements are in `docs/measurements/p29_real_noise.md` in the repository).
+
+With `--sensor`, the photometric document's sensor (a `render --photometric` document: its gain,
+read noise, dark current, black level, bits, PRNU; its laser frames' exposure and gain) is applied
+to noise-free frames at every bin's level and measured by the same estimator, and each bin of the
+dataset is set against it (`versus_model`, the ratio of the σs).
+
+```bash
+etendue real noise my_rig -o noise.json --sensor photometric.json
+etendue real noise datasets/station_render -o noise_render.json --sensor photometric.json --black-level 2
 ```
 
 ## `real station`
