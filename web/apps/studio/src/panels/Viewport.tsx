@@ -475,7 +475,7 @@ export function Viewport({
       )}
       {!bare && mode === "physical" && (
         <div className="absolute top-12 right-2 z-10 rounded-panel border border-line bg-surface/90 p-1 shadow-sm">
-          <ExposureControl hasLights={hasLights} />
+          <ExposureControl hasLights={hasLights} enclosed={(scene.enclosures ?? []).length > 0} />
         </div>
       )}
       <SceneCanvas

@@ -40,7 +40,7 @@ export function LightingModeControl() {
  * The shared exposure: metered (Auto: the pattern's white at a fixed display level over the
  * program's captures) or locked, so a change of a light's power or size shows. Physical mode only.
  */
-export function ExposureControl({ hasLights }: { hasLights: boolean }) {
+export function ExposureControl({ hasLights, enclosed = false }: { hasLights: boolean; enclosed?: boolean }) {
   const state = useLighting();
   if (state.mode !== "physical") return null;
   const ev = Math.log2(exposureOf(state));
@@ -72,7 +72,12 @@ export function ExposureControl({ hasLights }: { hasLights: boolean }) {
           No lights in the cell: uniform light shown
         </span>
       )}
-      {hasLights && state.metered === null && <span className="text-[11px] text-warn">No light reaches a target</span>}
+      {hasLights && state.metered === null && (
+        // The meter counts direct light only: in an enclosure the walls carry the rest.
+        <span className="text-[11px] text-warn">
+          {enclosed ? "No direct light on a target (the walls' light is not metered)" : "No light reaches a target"}
+        </span>
+      )}
       {laserExposed(state) && (
         <InfoHint label="About the laser frame">
           {`Laser frame: a ${Math.round(LASER_EXPOSURE_S * 1e6)} µs snap, exposed for the stripes (the brightest ` +
