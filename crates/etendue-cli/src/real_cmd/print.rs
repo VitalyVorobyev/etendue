@@ -430,3 +430,87 @@ pub(super) fn print_station(s: &real::StationSummary) {
         None => println!("  no height at which every camera sees its stripe"),
     }
 }
+
+pub(super) fn print_noise(r: &real::NoiseReport) {
+    println!(
+        "{}: black level {:.1} DN ({:?}); σ from the fitted law at {}",
+        r.dataset,
+        r.black_level_dn,
+        r.black_level_from,
+        r.pooled
+            .target
+            .sigma_at
+            .iter()
+            .map(|s| format!("{:.0}", s.level_dn))
+            .collect::<Vec<_>>()
+            .join(" / ")
+    );
+    let frame = |name: &str, f: &real::FrameNoise| {
+        let c = &f.codes;
+        let sigma = f
+            .sigma_at
+            .iter()
+            .map(|s| format!("{:.2}{}", s.sigma_dn, if s.within_bins { "" } else { "*" }))
+            .collect::<Vec<_>>()
+            .join(" / ");
+        let fit = f.fit.as_ref().map_or("no fit".to_owned(), |p| {
+            format!("a {:.3} DN², b {:.4} ({} bins)", p.a_dn2, p.b, p.bins)
+        });
+        let sensor = f.equivalent.as_ref().map_or(String::new(), |e| {
+            format!(
+                "; K {:.4} DN/e⁻, read {:.2} DN = {:.1} e⁻, top code at {:.0} e⁻",
+                e.gain_dn_per_electron,
+                e.read_noise_dn,
+                e.read_noise_electrons,
+                e.electrons_at_top_code
+            )
+        });
+        let pixels: u64 = f.bins.iter().map(|b| b.pixels).sum();
+        let whiteness = f
+            .bins
+            .iter()
+            .map(|b| b.whiteness * b.pixels as f64)
+            .sum::<f64>()
+            / pixels.max(1) as f64;
+        println!(
+            "    {name}: {} frames, floor {} DN ({:.1} % at it), p1/p50/p99 {:?} DN, saturated \
+             {:.4} % (at {} DN); σ {sigma} DN; {fit}{sensor}; whiteness {whiteness:.2}",
+            c.frames,
+            c.floor_dn,
+            100.0 * c.at_floor,
+            c.percentiles_dn,
+            100.0 * c.saturated,
+            c.ceiling_dn
+        );
+        if !f.versus_model.is_empty() {
+            let ratios = f
+                .versus_model
+                .iter()
+                .map(|v| format!("{:.0}: {:.2}", v.level_dn, v.ratio))
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("      against the model (level: σ ratio) {ratios}");
+        }
+    };
+    for c in r.cameras.iter().chain(std::iter::once(&r.pooled)) {
+        println!("  {}", c.camera);
+        frame("target", &c.target);
+        if let Some(laser) = &c.laser {
+            frame("laser", laser);
+        }
+    }
+    for m in &r.model {
+        let t = &m.template;
+        let sigma = m
+            .sigma_at
+            .iter()
+            .zip(&m.law_sigma_at)
+            .map(|(s, law)| format!("{:.2} (law {law:.2})", s.sigma_dn))
+            .collect::<Vec<_>>()
+            .join(" / ");
+        println!(
+            "  model, {} frames: K {:.5} DN/e⁻, read {:.1} e⁻, black {:.1} DN; σ {sigma} DN",
+            t.frame, t.gain_dn_per_electron, t.read_noise_electrons, t.black_level_dn
+        );
+    }
+}

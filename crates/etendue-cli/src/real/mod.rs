@@ -21,6 +21,9 @@
 //! [`station`] writes a real run's rig as a library component: its cameras (and lasers) as
 //! calibrated, in the rig's symmetric frame.
 //!
+//! [`noise`] measures a dataset's pixel noise against level from single frames (P29), optionally
+//! against a photometric document's sensor model.
+//!
 //! A dataset is named by a manifest path or an id ([`resolve`]): the git-ignored
 //! `local/datasets.toml` maps ids to manifests, so a private dataset's path never leaves the
 //! machine.
@@ -31,6 +34,7 @@ mod control;
 mod first_pass;
 mod import;
 mod laser;
+mod noise;
 mod replay;
 mod report;
 mod resolve;
@@ -52,6 +56,11 @@ pub use config::{DETECTOR, calibration_config, detector_spec, distortion_aware, 
 pub use first_pass::{FirstPassCamera, FirstPassSummary};
 pub use import::import;
 pub use laser::{LaserResiduals, laser_residuals};
+pub use noise::{
+    BlackFrom, CameraNoise, Codes, EquivalentSensor, EstimatorSettings, FrameNoise, LevelBin,
+    LevelVersus, ModelNoise, NOISE_REPORT_VERSION, NoiseOptions, NoiseReport, PhotonTransfer,
+    SensorTemplate, SigmaAt, noise,
+};
 pub use replay::*;
 pub use report::{RealSummary, RejectedView, ViewResiduals, report};
 pub use resolve::{DatasetSource, LOCAL_DATASETS, LocalDataset, PUBLIC, local_datasets, resolve};
