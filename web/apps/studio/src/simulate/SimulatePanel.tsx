@@ -1,6 +1,6 @@
 /**
  * The Simulate workspace's one controls panel, right of the 3-D view and the camera wall: what
- * the wall shows (View), the render of the playhead's pose (This pose), the dataset (Dataset),
+ * the wall shows (View), the render of the playhead's pose (This pose), the blur of each camera (Blur), the dataset (Dataset),
  * its detections against the truth and the Reflections summary (Results), and its calibration
  * (Calibrate). Each a fold whose open state is remembered (`panel/folds.ts`); a fold's content is
  * mounted only while it is open (its state lives in stores), but Calibrate's, which keeps an
@@ -64,6 +64,7 @@ export function SimulatePanel({
   generating,
   view,
   pose,
+  blur,
   datasetSection,
   results,
   calibrate,
@@ -76,6 +77,8 @@ export function SimulatePanel({
   view: ViewExtras;
   /** "Render this pose" (the desktop app's), or null. */
   pose: ReactNode;
+  /** The blur's controls and preview (the kernel's: the browser has them too). */
+  blur: ReactNode;
   /** The dataset's generation (desktop), or the observations' preview (browser). */
   datasetSection: ReactNode;
   /** The dataset's detections against the truth (desktop), or null. */
@@ -105,6 +108,9 @@ export function SimulatePanel({
               Rendering is the desktop app's: it runs Blender.
             </p>
           )}
+        </Section>
+        <Section id="blur" title="Blur" fallback={false}>
+          {blur}
         </Section>
         <Section
           id="dataset"

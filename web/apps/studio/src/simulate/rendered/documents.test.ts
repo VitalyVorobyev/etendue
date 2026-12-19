@@ -49,6 +49,9 @@ describe("photometric documents", () => {
       bits: 8,
       laserFrame: { exposureS: 9e-5, gain: 4 },
       cameras: ["a", "b"],
+      wavelengthNm: null,
+      blur: { a: {}, b: {} },
+      optics: {},
     });
     const auto = photometricDoc("q.json", "q.json", JSON.stringify({ exposure: { type: "auto", min_s: 0, max_s: 1 } }));
     expect(auto).toMatchObject({ exposureS: null, gainDnPerElectron: null, laserFrame: null, cameras: [] });
