@@ -322,6 +322,10 @@ Below these counts the image's noise is the renderer's, not the sensor's.
   would be a disc light minus a disc light of negative strength. Whether MNEE handles a large
   area light and a negative one is unverified, so it is the second option.
 - **Keep the unbiased path.** It stays the reference, for the photometric gates.
+- **Built in P29 step 1a** ([g29_1_cover_shadow.md](g29_1_cover_shadow.md)), with the transmittance
+  `T(θ)/n²` exact rather than a 0.96 factor, the internal reflection kept as a mirror, the sides
+  refracting and the pattern's specular layer remapped; the caustic path stays, as
+  `render.cover_light = "caustic"`.
 
 ## End to end with the photometric sensor (P24c-1 with P24c-2)
 
