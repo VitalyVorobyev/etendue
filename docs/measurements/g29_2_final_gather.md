@@ -30,19 +30,7 @@
 - **Commands:**
   - (a): `cargo test --release -p etendue-cli --test g29_2_final_gather -- --ignored --nocapture`
     (`crates/etendue-cli/tests/g29_2_final_gather.rs`; G28.2's set-up is shared through
-    `tests/g28/mod.rs`). `ETENDUE_G24_Poses 2 and 3 rendered with pose 1's maps (the robot moved, the maps not re-gathered), against
-their own maps, on the unblurred EXR (two seeds each, camera 0, target quartiles):
-
-| | white | black |
-|---|---|---|
-| pose 2 with pose 1's maps | −0.86 % | −0.49 % |
-| pose 3 with pose 1's maps | +0.32 % | +0.55 % |
-| pose 1 (its own maps; control) | +0.00 % | −0.00 % |
-
-The levels move by up to 0.9 %, and all of it is bias: the robot changes the walls' light by
-that much between these poses. That is within the gate, but it is pose-dependent and would add
-to the method's own −0.8 %, so the gather is redone at every pose. Reuse across the cameras of
-one pose is exact (one scene) and is what the render does.=1` measures an earlier run's EXRs.
+    `tests/g28/mod.rs`). `ETENDUE_G24_REUSE=1` measures an earlier run's EXRs.
   - (b), (c): `etendue render --photometric … --samples 256 --seed 0|1` and
     `--enclosure-light path-traced --samples 8192`, on the white-cell study's private documents
     (local harness; aggregates only here).
