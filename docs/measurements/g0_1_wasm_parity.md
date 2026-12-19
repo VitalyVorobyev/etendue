@@ -203,3 +203,10 @@ G0.1 wasm/native projection parity
 - Re-run 2026-12-11 on `b96c03d` (branch `p24b/scene-photometry`), after the scene gained the
   annular light and the target surface (types only; the probe is unchanged). Result: 219,176
   values, **0 mismatches**.
+- Re-run 2026-12-19 on `55b5747` (branch `p29/blur-export`, calibration-rs 1.5.0), the probe
+  extended by the blur preview (P29 step 3a): `blurField` on 40 × 32 nodes of `cam_left` (its
+  Brown–Conrady model) over the board's plane turned 0.3 rad, with thick-lens optics of a sensor
+  tilted `[0.02, −0.01]` rad (Lambertian pupil fill on every node, 7 685 values), `blurKernel`
+  at three pixels (JSON text, with the 64-point outline) and `blurFocusLine` (33 pixels). Result:
+  313 663 values, **0 mismatches** (a flipped bit in the field is reported). The gzipped module is
+  1 010 014 B (G2.1, limit 1 572 864).
