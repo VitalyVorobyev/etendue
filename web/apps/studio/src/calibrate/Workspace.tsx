@@ -10,6 +10,7 @@ import { SegmentedControl } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 
+import { BlurFold } from "../simulate/blur/BlurFold";
 import { CameraWall } from "../simulate/CameraWall";
 import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
 import { RenderPose } from "../simulate/rendered/RenderPose";
@@ -240,6 +241,7 @@ export function useCalibrateWorkspace({
           />
         )
       }
+      blur={<BlurFold current={current} playhead={playhead} poses={poses} project={documents} />}
       datasetSection={
         native ? (
           <DatasetPanel

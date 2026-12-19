@@ -6,10 +6,18 @@
  * `etendue_cli::{progress, gt, render, detect}`.
  */
 
-import type { BankManifest, ObservationNoise, ProjectManifest, ScenarioSpec, SceneSpec } from "@etendue/wasm";
+import type {
+  BankManifest,
+  ObservationNoise,
+  OpticsSpec,
+  ProjectManifest,
+  ScenarioSpec,
+  SceneSpec,
+} from "@etendue/wasm";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { normalize } from "../io/tauri";
+import type { BlurEntry } from "../simulate/rendered/documents";
 import type {
   Estimate,
   FeatureResidual,
@@ -66,6 +74,10 @@ export interface PhotometricRequest {
   gainDnPerElectron?: number;
   laserExposureS?: number;
   laserGain?: number;
+  /** The document's `blur` map as the blur fold holds it, replacing the document's (a camera left out is sharp). */
+  blur?: Record<string, BlurEntry>;
+  /** The document's `optics` map as the blur fold holds it, replacing the document's. */
+  optics?: Record<string, OpticsSpec>;
 }
 
 /** Detect again in a rendered dataset (`DetectRequest`). */

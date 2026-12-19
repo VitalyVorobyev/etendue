@@ -395,6 +395,50 @@ overrides (their ratio to the document). **Quick** renders 32 samples per pixel,
 shows it while the playhead is at that pose (**Go to it** returns there). It needs a project
 opened for writing and Blender at the pinned version; a failure is shown under the controls.
 
+### Blur
+
+The **Blur** fold of the controls panel sets, per camera, how much its images are blurred, and
+shows where in the image the blur is large. It answers a question a tilted sensor raises: the
+plane in focus is tilted too, so the blur changes across the target. It works in a browser too.
+
+Pick the camera (the one shown alone on the wall is taken) and turn **Blur** on. A camera whose
+scene states its optics blurs with them; the values appear as the defaults. For a camera that
+states none (a calibrated pinhole, say), switching blur on starts from its pinhole: the focal
+length at an IMX174's 5.86 µm pitch, the calibrated tilt, f/2.8, focused on the target. Edit
+what you know. These are the fields:
+
+| Field | Meaning |
+|---|---|
+| floor σ | Blur beyond defocus and diffraction, in px (0 by default). |
+| focus distance | From the image plane to the plane in focus, in m. |
+| f-number | The aperture: a smaller number blurs more away from focus. |
+| entrance pupil | Where the entrance pupil sits relative to the front principal plane, in mm; it sets the pupil magnification. |
+| tilt x, tilt y | The sensor's physical tilt, in degrees. |
+| focal length, pixel pitch | Only for a camera whose scene states no optics. |
+
+Where the scene states the optics, a value you change is an **override for the blur only**
+(marked with a dot, with ↺ to go back); **Reset blur optics to the camera's** drops them all.
+Where it does not, the values are the document's own `optics` entry for the camera.
+
+Below the fields the **map** shows the total blur σ, in pixels, over the camera's image of the
+cell's first flat target at the playhead's pose, and follows every change at once. A fainter colour is
+sharper, a lighter one more blur; the legend runs from 0 to the largest σ over the visible plane
+and gives the numbers at both ends and the middle, and the σ range on the target's paper is
+written under it. The paper is outlined; what lies off it (the plane around the paper) is
+dimmed slightly. The dashed line is the **focus line**, where the plane of best focus meets the
+target's plane: the blur is smallest along it. Point at the map, or click to pin a pixel (the
+arrow keys move a pinned one; Esc releases it), and the **kernel** at that pixel is drawn
+enlarged: the shape of the blur, with the pixel as a cross, the centroid's offset as a dot, and
+the principal axes of the blur as lines, and its numbers beside it.
+
+The preview is the kernel's blur model without a render. The settings also reach the renders
+started from the studio this session, **Render this pose…** and **Generate** with that document:
+they are applied over the document's `blur` and `optics` before the render (blur off removes the
+camera's entry). They are not written to the file: **Copy JSON** copies the camera's `blur` and
+`optics` entries, to keep them in the document, which is what the command line reads. A blur whose
+reach goes beyond the document's `margin_px` (32 px) is refused by the render, which says what to
+raise. A cell with no flat target (a pole) has no preview.
+
 ### Generate a dataset
 
 Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell

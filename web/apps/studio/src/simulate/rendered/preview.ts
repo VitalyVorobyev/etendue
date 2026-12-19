@@ -74,6 +74,7 @@ export function previewRequest({
   document,
   overrides,
   quality,
+  blur = {},
 }: {
   scene: SceneSpec;
   origin: string | null;
@@ -84,8 +85,10 @@ export function previewRequest({
   document: PhotometricDoc;
   overrides: Overrides;
   quality: Quality;
+  /** The blur fold's edits of the document's blur and optics (`blurRequest`). */
+  blur?: Pick<PhotometricRequest, "blur" | "optics">;
 }): DatasetRequest {
-  const photometric: PhotometricRequest = { document: document.path };
+  const photometric: PhotometricRequest = { document: document.path, ...blur };
   if (overrides.exposureS !== null) photometric.exposureS = overrides.exposureS;
   if (overrides.gainDnPerElectron !== null) photometric.gainDnPerElectron = overrides.gainDnPerElectron;
   if (overrides.laserExposureS !== null) photometric.laserExposureS = overrides.laserExposureS;

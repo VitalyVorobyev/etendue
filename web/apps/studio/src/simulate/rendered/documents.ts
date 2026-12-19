@@ -8,6 +8,8 @@
 
 import { useEffect, useState } from "react";
 
+import type { OpticsSpec } from "@etendue/wasm";
+
 import type { FileSource } from "../../io/source";
 
 /** A cell's own photometric document, in its folder (`etendue_cli::project::CELL_PHOTOMETRIC`). */
@@ -27,6 +29,19 @@ export interface PhotometricDoc {
   laserFrame: { exposureS: number; gain: number } | null;
   /** The cameras the document names (its blur and optics). */
   cameras: string[];
+  /** The wavelength the document lights at, nm (null when it gives none). */
+  wavelengthNm: number | null;
+  /** The document's `blur` map, by camera id, as it reads (`simulate/blur/model.ts` edits it). */
+  blur: Record<string, BlurEntry>;
+  /** The document's `optics` map, by camera id: the optics of cameras whose scene gives none. */
+  optics: Record<string, OpticsSpec>;
+}
+
+/** A camera's entry of a photometric document's `blur` map. */
+export interface BlurEntry {
+  optics?: OpticsSpec | null;
+  floor_sigma_px?: number;
+  margin_px?: number;
 }
 
 interface RawDoc {
@@ -34,8 +49,9 @@ interface RawDoc {
   gain_dn_per_electron?: number;
   bits?: number;
   laser_frame?: { exposure_s?: number; gain?: number };
-  blur?: Record<string, unknown>;
-  optics?: Record<string, unknown>;
+  wavelength_nm?: number;
+  blur?: Record<string, BlurEntry>;
+  optics?: Record<string, OpticsSpec>;
 }
 
 /** `text` as a photometric document's studio view, or null when it is not one. */
@@ -57,6 +73,9 @@ export function photometricDoc(name: string, path: string, text: string): Photom
     bits: typeof raw.bits === "number" ? raw.bits : null,
     laserFrame: lf && typeof lf.exposure_s === "number" ? { exposureS: lf.exposure_s, gain: lf.gain ?? 1 } : null,
     cameras: [...new Set([...Object.keys(raw.blur ?? {}), ...Object.keys(raw.optics ?? {})])].sort(),
+    wavelengthNm: typeof raw.wavelength_nm === "number" ? raw.wavelength_nm : null,
+    blur: raw.blur ?? {},
+    optics: raw.optics ?? {},
   };
 }
 
