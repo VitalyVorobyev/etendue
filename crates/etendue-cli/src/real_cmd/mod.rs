@@ -12,8 +12,8 @@ use etendue_synth::observe::ObservationNoise;
 mod print;
 
 use print::{
-    print, print_blur, print_blur_comparison, print_replay, print_split_half, print_station,
-    print_twin,
+    print, print_blur, print_blur_comparison, print_noise, print_replay, print_split_half,
+    print_station, print_twin,
 };
 
 /// `etendue real …`.
@@ -133,6 +133,31 @@ pub enum RealCommand {
         /// `blur_comparison.json`. Its calibration need not have succeeded.
         #[arg(long)]
         replay: Option<PathBuf>,
+    },
+    /// Measure a dataset's pixel noise against level from single frames (P29): per camera (its
+    /// region of the frames), a high-pass residual on flat pixels binned by level, the law
+    /// `var = a + b·(level − black)` fitted to it and the sensor it implies, for the target frames
+    /// and the laser frames (the manifest's `laser_images`, or `laser_<k>.png` beside each
+    /// `target_<k>.png`). With `--sensor`, the photometric document's sensor model is measured
+    /// the same way on its own frames and set against the dataset, level for level.
+    Noise {
+        /// The dataset: a manifest or its folder (a rendered dataset's `dataset.json` too), or an
+        /// id of `local/datasets.toml`.
+        dataset: String,
+        /// The report (JSON).
+        #[arg(short, long)]
+        output: PathBuf,
+        /// A photometric document (`render --photometric`'s) whose sensor model the frames are set
+        /// against: its target frames, and its laser frames if it has a `laser_frame`.
+        #[arg(long)]
+        sensor: Option<PathBuf>,
+        /// The black level, DN (by default the laser frames' floor, else the target frames').
+        #[arg(long)]
+        black_level: Option<f64>,
+        /// The largest smoothed gradient of a flat pixel's neighbourhood, DN per pixel (or 1 % of
+        /// its level per pixel, if larger).
+        #[arg(long, default_value_t = 0.5)]
+        max_gradient: f64,
     },
     /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
     /// target pose, robot poses) with a light table, a target surface and a sensor
@@ -333,6 +358,32 @@ pub fn run(command: RealCommand) -> Result<()> {
                 )?;
             }
             println!("blur → {}", output.display());
+            Ok(())
+        }
+        RealCommand::Noise {
+            dataset,
+            output,
+            sensor,
+            black_level,
+            max_gradient,
+        } => {
+            let source = real::resolve(&dataset, &std::env::current_dir()?)?;
+            let options = real::NoiseOptions {
+                estimator: real::EstimatorSettings {
+                    max_gradient_dn_per_px: max_gradient,
+                    ..real::EstimatorSettings::default()
+                },
+                black_level_dn: black_level,
+                sensor: sensor
+                    .as_deref()
+                    .map(etendue_cli::render::photometric::read)
+                    .transpose()?,
+                ..real::NoiseOptions::default()
+            };
+            let report = real::noise(&source, &options)?;
+            print_noise(&report);
+            std::fs::write(&output, serde_json::to_string_pretty(&report)? + "\n")?;
+            println!("report → {}", output.display());
             Ok(())
         }
         RealCommand::Replay {
