@@ -144,6 +144,7 @@ impl PsfField {
 
     /// The PSF of the pixel nearest `(x, y)` (coordinates clamped to the image): covariance,
     /// centroid offset, fill offset.
+    #[cfg(any(test, feature = "images"))]
     pub(crate) fn clamped(&self, x: i64, y: i64) -> ([f64; 3], [f64; 2], [f64; 2]) {
         let x = x.clamp(0, i64::from(self.width) - 1) as usize;
         let y = y.clamp(0, i64::from(self.height) - 1) as usize;

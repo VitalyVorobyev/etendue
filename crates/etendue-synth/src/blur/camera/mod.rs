@@ -1,5 +1,5 @@
 //! The PSF field of a calibrated camera over its scene: planar surfaces, and a depth map for the
-//! rest.
+//! rest; and its PSF pixel by pixel on one plane (`probe`).
 
 use etendue_core::optics::{AIRY_SIGMA_PER_LAMBDA_N, CameraOptics, PupilWeighting};
 use nalgebra::{Isometry3, Matrix2, Point2, Point3, Vector2, Vector3};
@@ -8,6 +8,10 @@ use vision_calibration_core::{CameraModel, CameraParams};
 use super::PsfField;
 use super::grid::Grid;
 use crate::{Error, Result};
+
+mod probe;
+
+pub use probe::SurfacePsf;
 
 /// How far in front of a surface a depth-map point must lie to hide it: 5 mm and 1 % of the
 /// surface's depth (more than a cover's thickness, which the depth pass sees first).

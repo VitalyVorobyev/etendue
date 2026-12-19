@@ -70,6 +70,25 @@ fn roots(c: [f64; 3]) -> Option<([f64; 4], [f64; 4])> {
     ))
 }
 
+/// The symmetric square root of a 2 × 2 covariance `[xx, xy, yy]` (clamped to positive
+/// semi-definite), and its largest eigenvalue.
+pub(crate) fn sqrt_psd(c: [f64; 3]) -> ([f64; 3], f64) {
+    let [a, b, d] = c;
+    let mean = 0.5 * (a + d);
+    let diff = 0.5 * (a - d);
+    let r = (diff * diff + b * b).sqrt();
+    let (l1, l2) = ((mean + r).max(0.0), (mean - r).max(0.0));
+    let (s1, s2) = (l1.sqrt(), l2.sqrt());
+    if r == 0.0 {
+        return ([s1, 0.0, s1], l1);
+    }
+    // Eigenvector of l1: (cos θ, sin θ) with tan 2θ = 2b / (a − d).
+    let (c2, s2t) = (diff / r, b / r);
+    // cos²θ = (1 + cos 2θ)/2, sin²θ = (1 − cos 2θ)/2, sinθ cosθ = sin 2θ / 2.
+    let (cc, ss, cs) = (0.5 * (1.0 + c2), 0.5 * (1.0 - c2), 0.5 * s2t);
+    ([s1 * cc + s2 * ss, (s1 - s2) * cs, s1 * ss + s2 * cc], l1)
+}
+
 fn mul(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [
         a[0] * b[0] + a[1] * b[2],
@@ -85,7 +104,7 @@ impl Shape {
     /// (`g = 0`, `B = 2 √Σ`).
     pub(crate) fn from_moments(cov: [f64; 3], centroid: [f64; 2]) -> Self {
         let Some((root, inv_root)) = roots(cov) else {
-            let (r, _) = super::kernel::sqrt_psd(cov);
+            let (r, _) = sqrt_psd(cov);
             return Self {
                 b: [2.0 * r[0], 2.0 * r[1], 2.0 * r[1], 2.0 * r[2]],
                 g: 0.0,
@@ -143,6 +162,7 @@ impl Shape {
     /// A bound on the distance of the shape's edge from the chief ray, px: `B`'s largest
     /// singular value over `1 − g` (exact where `B`'s major axis lies along `γ`). The node counts
     /// are set from it.
+    #[cfg(feature = "images")]
     pub(crate) fn extent(&self) -> f64 {
         let [a, b, c, d] = self.b;
         // The largest eigenvalue of Bᵀ B.
@@ -153,6 +173,31 @@ impl Shape {
     }
 }
 
+/// The outline of the defocus kernel the blur operator draws for a PSF of covariance
+/// `covariance_px2` (`[xx, xy, yy]`, px²), centroid offset `centroid_px` and fill offset `fill_px`
+/// (px; [`crate::blur::PsfField::set_with_fill`]): `points` points of the rim of the projective
+/// disc that shape recovers from them (module docs), as offsets from the chief ray (px), in
+/// order around it. The fill's part of the offset brightens the disc toward it without moving the
+/// rim. A singular covariance gives the rim of a centred ellipse (a segment, or the chief ray).
+#[must_use]
+pub fn kernel_outline(
+    covariance_px2: [f64; 3],
+    centroid_px: [f64; 2],
+    fill_px: [f64; 2],
+    points: u32,
+) -> Vec<[f64; 2]> {
+    let shape = Shape::from_moments(
+        covariance_px2,
+        [centroid_px[0] - fill_px[0], centroid_px[1] - fill_px[1]],
+    );
+    (0..points)
+        .map(|k| {
+            let t = std::f64::consts::TAU * f64::from(k) / f64::from(points);
+            shape.map([libm::cos(t), libm::sin(t)])
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +205,7 @@ mod tests {
     use nalgebra::Point3;
 
     /// The moments of the shape, by a fine polar rule.
+    #[cfg(feature = "images")]
     fn measured(shape: &Shape) -> ([f64; 3], [f64; 2]) {
         let rule = crate::blur::kernel::DiscRule::new(64, 256);
         let mut m = [0.0; 5];
@@ -178,6 +224,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "images")]
     fn the_shape_has_the_moments_it_was_built_from() {
         for (cov, c) in [
             ([4.0, 0.0, 4.0], [0.0, 0.0]),
@@ -195,6 +242,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "images")]
     fn the_extent_bounds_the_edge_and_meets_it() {
         for (cov, c) in [
             ([4.0, 0.0, 4.0], [0.0, 0.0]),
@@ -262,5 +310,26 @@ mod tests {
             (slo - lo).abs() < 0.01 && (shi - hi).abs() < 0.01,
             "{lo}..{hi} vs {slo}..{shi}"
         );
+    }
+
+    #[test]
+    fn the_outline_is_the_shapes_rim() {
+        // A uniform disc of σ 2 px has radius 4 px; centred, the fill moves no rim.
+        for fill in [[0.0, 0.0], [0.3, -0.2]] {
+            let rim = kernel_outline([4.0, 0.0, 4.0], fill, fill, 64);
+            assert_eq!(rim.len(), 64);
+            for p in &rim {
+                assert!((p[0].hypot(p[1]) - 4.0).abs() < 1e-12, "{p:?}");
+            }
+        }
+        // Off-centre by perspective: the rim is the shape's, pushed toward the offset.
+        let (cov, c) = ([9.0, 1.5, 4.0], [0.2, -0.1]);
+        let shape = Shape::from_moments(cov, c);
+        let rim = kernel_outline(cov, c, [0.0, 0.0], 8);
+        assert_eq!(rim[0], shape.map([1.0, 0.0]));
+        let mean = rim
+            .iter()
+            .fold([0.0, 0.0], |m, p| [m[0] + p[0] / 8.0, m[1] + p[1] / 8.0]);
+        assert!(mean[0] * c[0] + mean[1] * c[1] > 0.0, "{mean:?}");
     }
 }
