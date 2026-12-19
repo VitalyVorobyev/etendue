@@ -21,6 +21,7 @@ import { type DatasetRunner, useDatasetRun } from "../state/datasetRun";
 import { px } from "../units";
 import { PathInput, RowHint, SwitchLine } from "../simulate/panel/controls";
 import { DOC_WHY, type DocPlace, docOptions, resolveDocument, useCellDocs } from "../simulate/rendered/documents";
+import { blurKey, blurRequest } from "../simulate/blur/store";
 import { RowLabel, Rows } from "./controls/Fold";
 import { useDatasetForm } from "./datasetForm";
 import { type Existing, ReplaceDataset, existingDataset } from "./DatasetReplace";
@@ -173,7 +174,14 @@ export function DatasetPanel({
       blender: null,
       allowBlenderVersion: false,
       ringgridPhotometric: form.ringgridPhotometric,
-      ...(form.render && choice ? { photometric: { document: choice.doc.path } } : {}),
+      ...(form.render && choice
+        ? {
+            photometric: {
+              document: choice.doc.path,
+              ...blurRequest(blurKey(origin ?? `label:${label}`, choice.doc.name)),
+            },
+          }
+        : {}),
     });
   };
   // Never over a dataset without asking.

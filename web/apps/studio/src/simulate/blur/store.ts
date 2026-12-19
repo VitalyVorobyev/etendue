@@ -5,6 +5,7 @@
  * across reloads, and not written to the document: the render takes the document as it is on disk.
  */
 
+import type { PhotometricRequest } from "../../kernel/native";
 import { createStore, useStore } from "../../state/externalStore";
 import type { BlurDoc } from "./model";
 
@@ -40,4 +41,16 @@ export function useBlurSettings(key: string): {
     revert: () => store.set({ key, edited: null }),
     chooseCamera: (camera) => store.set({ camera }),
   };
+}
+
+/** The store's key for a cell and the document its edits are of. */
+export const blurKey = (cell: string, document: string): string => `${cell}|${document}`;
+
+/**
+ * What a native render of the cell with `document` takes over the document's blur: the blur and
+ * optics maps as edited in the fold (blur off is a camera left out), or nothing while unedited.
+ */
+export function blurRequest(key: string): Pick<PhotometricRequest, "blur" | "optics"> {
+  const s = store.get();
+  return s.key === key && s.edited ? { blur: s.edited.blur, optics: s.edited.optics } : {};
 }

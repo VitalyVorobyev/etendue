@@ -3,11 +3,13 @@
 //! The overrides replace the document's values; everything else (the sensor,
 //! the readout, the blur) is the document's.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use etendue_cli::render::photometric;
-use etendue_synth::photometry::{Exposure, LaserFrame, Photometric};
+use etendue_scene::OpticsSpec;
+use etendue_synth::photometry::{CameraBlur, Exposure, LaserFrame, Photometric};
 use serde::Deserialize;
 
 /// The document and what the studio sets over it.
@@ -28,6 +30,13 @@ pub struct PhotometricRequest {
     /// The laser frame's analogue gain, relative to the target frame's.
     #[serde(default)]
     pub laser_gain: Option<f64>,
+    /// The document's `blur` map as the studio holds it (its blur fold), replacing the
+    /// document's whole: a camera left out is rendered sharp.
+    #[serde(default)]
+    pub blur: Option<BTreeMap<String, CameraBlur>>,
+    /// The document's `optics` map as the blur fold holds it, replacing the document's whole.
+    #[serde(default)]
+    pub optics: Option<BTreeMap<String, OpticsSpec>>,
 }
 
 impl PhotometricRequest {
@@ -61,6 +70,12 @@ fn apply(settings: &mut Photometric, over: &PhotometricRequest) -> Result<()> {
     }
     if let Some(gain) = positive("the gain", over.gain_dn_per_electron)? {
         settings.gain_dn_per_electron = Some(gain);
+    }
+    if let Some(blur) = &over.blur {
+        settings.blur = blur.clone();
+    }
+    if let Some(optics) = &over.optics {
+        settings.optics = optics.clone();
     }
     let laser_exposure = positive("the laser frame's exposure", over.laser_exposure_s)?;
     let laser_gain = positive("the laser frame's gain", over.laser_gain)?;
@@ -116,6 +131,8 @@ mod tests {
             gain_dn_per_electron: None,
             laser_exposure_s: None,
             laser_gain: None,
+            blur: None,
+            optics: None,
         }
     }
 
@@ -174,5 +191,44 @@ mod tests {
                 .to_string()
                 .contains("must be positive")
         );
+    }
+
+    #[test]
+    fn the_studios_blur_replaces_the_documents_and_off_removes_a_camera() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = document(dir.path(), false);
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        doc["blur"] = serde_json::json!({"a": {}, "b": {"floor_sigma_px": 0.5}});
+        std::fs::write(&path, doc.to_string()).unwrap();
+        assert_eq!(request(path.clone()).resolve().unwrap().blur.len(), 2);
+
+        // As the studio sends it: "a" off, "b" with a new floor, "c" on with stated optics.
+        let optics = serde_json::json!({
+            "focus_distance_m": 0.3,
+            "lens": {"f_number": 2.8, "focal_length_m": 0.0135},
+            "sensor": {"pixel_pitch_m": 5.86e-6},
+            "tilt_rad": [0.05, -0.01]
+        });
+        let mut over = request(path);
+        over.blur = Some(
+            serde_json::from_value(serde_json::json!({
+                "b": {"floor_sigma_px": 1.5}, "c": {}
+            }))
+            .unwrap(),
+        );
+        over.optics = Some(serde_json::from_value(serde_json::json!({"c": optics})).unwrap());
+        let settings = over.resolve().unwrap();
+        assert_eq!(
+            settings.blur.keys().collect::<Vec<_>>(),
+            vec![&"b".to_string(), &"c".to_string()]
+        );
+        assert_eq!(settings.blur["b"].floor_sigma_px, 1.5);
+        assert_eq!(settings.optics["c"].lens.f_number, 2.8);
+        // The request as the shell receives it (camelCase, document shapes inside).
+        let wire =
+            serde_json::json!({"document": "/x.json", "blur": {"c": {}}, "optics": {"c": optics}});
+        let parsed: PhotometricRequest = serde_json::from_value(wire).unwrap();
+        assert!(parsed.blur.unwrap().contains_key("c"));
     }
 }

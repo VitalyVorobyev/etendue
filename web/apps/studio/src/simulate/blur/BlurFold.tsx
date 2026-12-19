@@ -37,7 +37,7 @@ import {
   setFloor,
   setOptics,
 } from "./model";
-import { useBlurSettings } from "./store";
+import { blurKey, useBlurSettings } from "./store";
 import { flatTarget, useBlurPreview } from "./useBlurPreview";
 
 export function BlurFold({
@@ -64,7 +64,7 @@ export function BlurFold({
       )
     : null;
   const base = blurDocOf(choice?.doc ?? null);
-  const { edited, camera: picked, edit, revert, chooseCamera } = useBlurSettings(`${cell}|${choice?.doc.name ?? ""}`);
+  const { edited, camera: picked, edit, revert, chooseCamera } = useBlurSettings(blurKey(cell, choice?.doc.name ?? ""));
   const doc = edited ?? base;
   const focus = useStore(wallStore).focus;
   const spec: CameraSpec | undefined =
@@ -96,6 +96,9 @@ export function BlurFold({
       <p className="text-fg-subtle" data-testid="blur-source">
         {choice ? `Document ${choice.doc.name}` : "No photometric document"}
         {edited ? ", edited here" : ""}. {on ? "" : "Off: this camera's images stay sharp."}
+      </p>
+      <p className="text-fg-subtle">
+        These settings apply to renders started from the studio this session; Copy JSON keeps them in the document.
       </p>
       {on && <Controls doc={doc} spec={spec} change={change} />}
       {on && (

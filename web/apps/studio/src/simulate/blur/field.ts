@@ -30,26 +30,34 @@ export function sigmaMap(field: BlurField): Float64Array {
   return out;
 }
 
-/** The legend's ends: the σ range of the target's paper (else of its plane in view); null when nothing is seen. */
-export function sigmaRange(field: BlurField, sigma: Float64Array): { min: number; max: number } | null {
-  const range = (minFlag: number) => {
-    let min = Infinity;
-    let max = -Infinity;
-    for (let n = 0; n < sigma.length; n++) {
-      const v = sigma[n]!;
-      if (!(field.nodes[n * STRIDE + 5]! >= minFlag) || !Number.isFinite(v)) continue;
-      min = Math.min(min, v);
-      max = Math.max(max, v);
-    }
-    return max >= min ? { min, max } : null;
-  };
-  return range(ON_PAPER) ?? range(ON_PLANE);
+/** The σ range over the nodes flagged at least `minFlag`; null when there are none. */
+function rangeOf(field: BlurField, sigma: Float64Array, minFlag: number): { min: number; max: number } | null {
+  let min = Infinity;
+  let max = -Infinity;
+  for (let n = 0; n < sigma.length; n++) {
+    const v = sigma[n]!;
+    if (!(field.nodes[n * STRIDE + 5]! >= minFlag) || !Number.isFinite(v)) continue;
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  return max >= min ? { min, max } : null;
 }
 
-/** Share of a pixel's opacity at the scale's low end; the high end is opaque. */
-const FLOOR_ALPHA = 0.2;
-/** Opacity kept by a node on the plane but off the paper. */
-const OFF_PAPER = 0.45;
+/** The σ range of the target's paper; null when none of it is in view. */
+export const paperRange = (field: BlurField, sigma: Float64Array) => rangeOf(field, sigma, ON_PAPER);
+
+/** The colour scale: from 0 to the largest σ over the whole visible plane; null when nothing is seen. */
+export function sigmaRange(field: BlurField, sigma: Float64Array): { min: number; max: number } | null {
+  const seen = rangeOf(field, sigma, ON_PLANE);
+  return seen === null ? null : { min: 0, max: seen.max };
+}
+
+/** Opacity of the ramp's low end (the trough stays visible against the background). */
+const FLOOR_ALPHA = 0.04;
+/** Opacity kept by a node on the plane but off the paper (the paper's outline marks it as well). */
+const OFF_PAPER = 0.8;
+/** How far the ramp's top is lightened toward white, so mid-scale reads on a dark canvas. */
+const LIGHTEN = 0.5;
 
 /** Where `v` sits in `range`, clamped to `[0, 1]` (0.5 for a range of one value). */
 export function unit(v: number, range: { min: number; max: number }): number {
@@ -57,10 +65,15 @@ export function unit(v: number, range: { min: number; max: number }): number {
   return span > 0 ? Math.min(1, Math.max(0, (v - range.min) / span)) : 0.5;
 }
 
+/** The ramp at `t` in `[0, 1]`: the one hue, lightening and gaining opacity with σ (`rgb` is the hue's colour). */
+export function ramp(t: number, rgb: readonly [number, number, number]): [number, number, number, number] {
+  const lift = (c: number) => Math.round(c + (255 - c) * LIGHTEN * t);
+  return [lift(rgb[0]), lift(rgb[1]), lift(rgb[2]), FLOOR_ALPHA + (1 - FLOOR_ALPHA) * Math.sqrt(t)];
+}
+
 /**
- * The map as RGBA pixels, one per node: `rgb` (the scale's one hue) with opacity rising from
- * `FLOOR_ALPHA` at the low end to 1 at the high, over the panel's own background so that the same
- * ramp reads in a light and a dark theme. Off the paper the opacity is dimmed; nothing seen is clear.
+ * The map as RGBA pixels, one per node, coloured by `ramp` over the panel's own background so that
+ * it reads in a light and a dark theme. Off the paper the opacity is dimmed a little; nothing seen is clear.
  */
 export function fieldPixels(
   field: BlurField,
@@ -74,10 +87,8 @@ export function fieldPixels(
     const v = sigma[n]!;
     if (!Number.isFinite(v)) continue;
     const dim = field.nodes[n * STRIDE + 5]! >= ON_PAPER ? 1 : OFF_PAPER;
-    out.set(
-      [rgb[0], rgb[1], rgb[2], Math.round(255 * dim * (FLOOR_ALPHA + (1 - FLOOR_ALPHA) * unit(v, range)))],
-      n * 4,
-    );
+    const [r, g, b, a] = ramp(unit(v, range), rgb);
+    out.set([r, g, b, Math.round(255 * dim * a)], n * 4);
   }
   return out;
 }
@@ -95,10 +106,13 @@ export function legendTicks(range: { min: number; max: number }): { at: number; 
   });
 }
 
-/** The legend's gradient as a CSS `linear-gradient` of `rgb` at the opacities the map uses. */
+/** The legend's gradient as a CSS `linear-gradient` of the map's ramp. */
 export function legendGradient(rgb: readonly [number, number, number]): string {
-  const c = (a: number) => `rgb(${rgb[0]} ${rgb[1]} ${rgb[2]} / ${a.toFixed(3)})`;
-  return `linear-gradient(to right, ${c(FLOOR_ALPHA)}, ${c(1)})`;
+  const stops = Array.from({ length: 9 }, (_, i) => {
+    const [r, g, b, a] = ramp(i / 8, rgb);
+    return `rgb(${r} ${g} ${b} / ${a.toFixed(3)})`;
+  });
+  return `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
 /** The principal axes of a covariance `[xx, xy, yy]`: σ along the major and minor axis, px, and the major's angle, degrees. */

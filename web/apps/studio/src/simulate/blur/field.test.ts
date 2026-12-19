@@ -6,10 +6,12 @@ import {
   gridFor,
   legendTicks,
   outlineReach,
+  paperRange,
   paperEdge,
   pixelUnder,
   polylinePoints,
   principalAxes,
+  ramp,
   sigmaMap,
   sigmaRange,
   unit,
@@ -36,31 +38,37 @@ describe("blur field maths", () => {
     expect(s[2]).toBeNaN();
   });
 
-  it("spans the legend over the paper only, else over the plane", () => {
+  it("spans the scale from 0 to the largest σ of the visible plane, and the paper's own range apart", () => {
     const f = field();
     const s = sigmaMap(f);
-    const r = sigmaRange(f, s)!;
-    expect(r.min).toBe(r.max);
-    expect(r.max).toBeCloseTo(Math.sqrt(1.09), 12);
-    f.nodes[5] = 1;
-    expect(sigmaRange(f, s)).toEqual({ min: Math.sqrt(1.09), max: Math.sqrt(16.09) });
+    // Node 1 is on the plane off the paper.
+    expect(sigmaRange(f, s)).toEqual({ min: 0, max: Math.sqrt(16.09) });
+    const p = paperRange(f, s)!;
+    expect(p.min).toBe(p.max);
+    expect(p.max).toBeCloseTo(Math.sqrt(1.09), 12);
     f.nodes.fill(NaN);
     f.nodes[5] = 0;
     f.nodes[11] = 0;
     expect(sigmaRange(f, sigmaMap(f))).toBeNull();
+    expect(paperRange(f, sigmaMap(f))).toBeNull();
   });
 
-  it("colours low σ faint and high σ opaque in one hue, dims off the paper, leaves the unseen clear", () => {
+  it("ramps one hue from a faint trough to a light, opaque top; dims off the paper a little; leaves the unseen clear", () => {
+    expect(ramp(0, [10, 20, 30])).toEqual([10, 20, 30, 0.04]);
+    const top = ramp(1, [10, 20, 30]);
+    expect(top[3]).toBe(1);
+    expect(top[0]).toBeGreaterThan(100);
+    // Mid-scale is already clearly there.
+    expect(ramp(0.5, [10, 20, 30])[3]).toBeGreaterThan(0.6);
     const f = field();
     f.nodes[11] = 3;
-    const px = fieldPixels(f, sigmaMap(f), { min: 1, max: 4 }, [10, 20, 30]);
-    expect(Array.from(px.slice(0, 3))).toEqual([10, 20, 30]);
-    expect(px[3]).toBeLessThan(60);
-    expect(px[7]).toBe(255);
+    const px = fieldPixels(f, sigmaMap(f), { min: 0, max: 4.0045 }, [10, 20, 30]);
+    expect(px[7]).toBeGreaterThan(250);
     f.nodes[11] = 1;
-    expect(fieldPixels(f, sigmaMap(f), { min: 1, max: 4 }, [10, 20, 30])[7]).toBe(Math.round(255 * 0.45));
+    const dimmed = fieldPixels(f, sigmaMap(f), { min: 0, max: 4.0045 }, [10, 20, 30]);
+    expect(dimmed[7]).toBeCloseTo(255 * 0.8, -1);
     expect(px[11]).toBe(0);
-    expect([...fieldPixels(f, sigmaMap(f), null, [1, 2, 3])].every((v) => v === 0)).toBe(true);
+    expect(Array.from(fieldPixels(f, sigmaMap(f), null, [1, 2, 3])).every((v) => v === 0)).toBe(true);
   });
 
   it("clamps and handles a degenerate range", () => {

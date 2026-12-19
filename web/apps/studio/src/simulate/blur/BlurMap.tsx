@@ -10,7 +10,16 @@ import type { BlurKernel } from "@etendue/wasm";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { tokenRgb } from "./cssColor";
-import { fieldPixels, legendGradient, legendTicks, paperEdge, pixelUnder, polylinePoints } from "./field";
+import {
+  fieldPixels,
+  formatSigma,
+  legendGradient,
+  legendTicks,
+  paperEdge,
+  paperRange,
+  pixelUnder,
+  polylinePoints,
+} from "./field";
 import { KernelInset } from "./KernelInset";
 import type { BlurView } from "./useBlurPreview";
 
@@ -154,7 +163,7 @@ export function BlurMap({
           )}
         </svg>
       </div>
-      <Legend range={range} rgb={rgb} focus={focus.length >= 4} />
+      <Legend range={range} paper={paperRange(field, sigma)} rgb={rgb} focus={focus.length >= 4} />
       {kernel ? (
         <KernelInset kernel={kernel} />
       ) : (
@@ -166,10 +175,12 @@ export function BlurMap({
 
 function Legend({
   range,
+  paper,
   rgb,
   focus,
 }: {
   range: { min: number; max: number } | null;
+  paper: { min: number; max: number } | null;
   rgb: readonly [number, number, number];
   focus: boolean;
 }) {
@@ -187,8 +198,11 @@ function Legend({
         ))}
       </div>
       <p className="text-[11px] text-fg-subtle">
-        σ in px over the target&apos;s paper (outlined); dimmed off it
+        σ in px over the visible plane; the target&apos;s paper is outlined
         {focus ? "; the dashed line is the focus line" : "; no focus line in view"}.
+      </p>
+      <p className="font-mono text-[11px] text-fg-muted tabular-nums" data-testid="blur-paper-range">
+        {paper ? `on the paper: ${formatSigma(paper.min)} – ${formatSigma(paper.max)} px` : "none of the paper in view"}
       </p>
     </div>
   );

@@ -15,6 +15,7 @@ import { exposureFor } from "../../lighting/exposure";
 import { lighting } from "../../lighting/store";
 import { STAGES } from "../../panels/DatasetPanel";
 import { type DatasetRunner, useDatasetRun } from "../../state/datasetRun";
+import { blurKey, blurRequest } from "../blur/store";
 import { DOC_WHY, type DocPlace, docOptions, resolveDocument, useCellDocs } from "./documents";
 import { type Overrides, QUALITY_SAMPLES, previewRequest, sameJoints } from "./preview";
 import { useBlenderStatus } from "../panel/useBlenderStatus";
@@ -111,6 +112,7 @@ export function RenderPose({
         document: doc,
         overrides,
         quality,
+        blur: blurRequest(blurKey(origin ?? `label:${label}`, doc.name)),
       }),
       joints.map((q) => [...q]),
     );

@@ -25,6 +25,10 @@ test("a tilted camera's blur is switched on, previewed and follows the f-number"
   const max = async () => Number(await page.getByTestId("blur-legend-max").textContent());
   await expect.poll(max).toBeGreaterThan(0);
   const before = await max();
+  await expect(page.getByTestId("blur-paper-range")).toContainText(
+    /on the paper: [\d.]+ – [\d.]+ px|none of the paper/,
+  );
+  await expect(fold).toContainText("renders started from the studio this session");
   const min = Number(await page.getByTestId("blur-legend-min").textContent());
   expect(before).toBeGreaterThan(min);
 
