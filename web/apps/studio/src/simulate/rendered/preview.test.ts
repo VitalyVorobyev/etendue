@@ -34,6 +34,7 @@ describe("the request", () => {
     });
     expect(request.photometric).toEqual({ document: "/proj/p.json", laserGain: 2 });
     expect(request.samples).toBe(256);
+    expect(request.supersample).toBe(2);
     expect(request.scenario.steps).toEqual([
       { type: "ptp_joints", robot: "r1", q: [1, 2, 3], speed_scale: 1 },
       { type: "capture", id: "preview" },

@@ -62,6 +62,12 @@ export function previewScenario(dt: number, robots: readonly string[], joints: r
 /** Render quality: a quick look, or the samples of a final frame. */
 export type Quality = "quick" | "final";
 export const QUALITY_SAMPLES: Record<Quality, number> = { quick: 32, final: 256 };
+/**
+ * The supersampling of each quality. A final frame takes the CLI's default, 2, at which the
+ * render's noise in the image is close to white (P29 step 1d); a quick look keeps 1, at a
+ * quarter of the render pixels.
+ */
+export const QUALITY_SUPERSAMPLE: Record<Quality, number> = { quick: 1, final: 2 };
 
 /** The request of a preview render. */
 export function previewRequest({
@@ -100,8 +106,7 @@ export function previewRequest({
     output,
     render: true,
     samples: QUALITY_SAMPLES[quality],
-    // The CLI's default (P29 step 1d): the render's noise in the image close to white.
-    supersample: 2,
+    supersample: QUALITY_SUPERSAMPLE[quality],
     sensor: null,
     cameras: [],
     cpu: false,

@@ -389,8 +389,10 @@ be chosen by name, and the line under the picker says which is in use and why (s
 light. Exposure and gain of both frames, and each light's power or whether it is on,
 show the document's and the scene's values; a value changed here is marked **override** and
 goes back to the document's with ↺. The live preview's exposure follows the target frame's
-overrides (their ratio to the document). **Quick** renders 32 samples per pixel, **Final** 256
-(a 720 × 540 frame with its laser frame takes about 14 s). The render goes to the project's
+overrides (their ratio to the document). **Quick** renders 32 samples per pixel at supersampling 1,
+**Final** 256 at supersampling 2, the command line's default, at which the render's own noise in
+the image is close to white (2.5–3.6× the time of supersampling 1; a 720 × 540 frame in a white
+cell about a minute). The render goes to the project's
 `datasets/_preview/<cell>`, apart from the cell's dataset, and replaces the last one; the wall
 shows it while the playhead is at that pose (**Go to it** returns there). It needs a project
 opened for writing and Blender at the pinned version; a failure is shown under the controls.
@@ -435,9 +437,9 @@ The preview is the kernel's blur model without a render. The settings also reach
 started from the studio this session, **Render this pose…** and **Generate** with that document:
 they are applied over the document's `blur` and `optics` before the render (blur off removes the
 camera's entry). They are not written to the file: **Copy JSON** copies the camera's `blur` and
-`optics` entries, to keep them in the document, which is what the command line reads. A blur whose
-reach goes beyond the document's `margin_px` (32 px) is refused by the render, which says what to
-raise. A cell with no flat target (a pole) has no preview.
+`optics` entries, to keep them in the document, which is what the command line reads. A document that
+states no `margin_px` gets a margin as wide as the blur reaches; one that states it is held to it,
+and a blur reaching farther is refused by the render, which says what to raise. A cell with no flat target (a pole) has no preview.
 
 ### Generate a dataset
 
