@@ -691,11 +691,14 @@ realistic enough to rank illumination set-ups against each other.
    pattern cross its top face in a straight line weighted by Fresnel's transmittance and `1/n²`,
    the internal reflection stays a mirror, the sides refract; the pattern's specular layer is
    widened to what straight light must meet. Russian roulette spares the first four bounces,
-   and the light table is cut into 16 bands, a tapered one with one material per band. **Result:**
-   levels within 1.02 % of the 4096-sample caustic render on every clear row (gate 1 %: fails by
-   0.02 points, black at 24°, the specular layer's approximation); render noise at 256 samples
-   2.2–4.2 % per pixel under the cover (caustic: 15–34 %), on the station's frames 0.2–1.0× the
-   sensor's (gate 1/3: fails).
+   and the light table is cut into 16 bands, a tapered one with one material per band.
+   **G29.1: FAIL as set, on both parts.**
+   - Levels: black under the table at 24° is +1.02 % against the 1 % limit (the specular layer's
+     remap at an oblique view). The other clear rows are within 0.83 %.
+   - Noise: 0.19–1.0× the sensor's at 256 samples on the station's frames, against the 1/3
+     limit. Meeting it would take about 2 300 samples per pixel.
+   - The laser frame's stripe and depth views match the caustic render's within the render's
+     own noise.
    - 1b. **The enclosure by final gather:** bake the walls' radiance, render the walls as
      emitters.
    - 1c. **`etendue real noise`:** the real pixel noise, measured from captures.
@@ -710,7 +713,8 @@ realistic enough to rank illumination set-ups against each other.
   clear cover within 1 %, under the light table and under ambient only, level and tilted 24°
   (the anti-glare cover reported); render noise at 256 samples at most 1/3 of the sensor's
   (station IMX287 template) at white and black, from two seeds of a noise-free 16-bit render.
-  Status: see the record.
+  **Status: FAIL as set** (2026-12-19). Levels: black at 24° under the table is +1.02 %. Noise:
+  0.19–1.0× the sensor's, so about 2 300 samples per pixel would be needed.
 - **G29.2** (step 1b): a rendered enclosure by final gather within 3 % of the radiosity solve
   and of a 16 384-sample render; its noise at 256 samples at most 1/3 of the sensor's.
 

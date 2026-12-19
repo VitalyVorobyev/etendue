@@ -7,10 +7,17 @@
   (station IMX287 template: 6.9 µm, full well 33 000 e⁻, read noise 3.1 e⁻, QE 0.52 at 405 nm,
   0.124 DN/e⁻ at 12 bits) at white and black, from two seeds of a noise-free 16-bit render, as
   [g28_white_cell.md](g28_white_cell.md) measured it.
-- **Result: FAIL, both parts.** (a) Every clear row is within 1 % but one: black, table, 24°,
-  **+1.02 %** (worst of the others 0.83 %). (b) On the station's frames the render's noise at
-  256 samples is **0.19 to 1.0×** the sensor's (gate 0.33×). Before this change it was 1 to 5×
-  under the table, and on G24.3's covered paper the noise per pixel falls from 15–34 % to 2.2–4.2 %.
+- **Result: FAIL as set, on both parts.**
+  - (a) **Levels: FAIL.** Black under the table at 24° is **+1.02 %** against the 1 % limit. Every
+    other clear row is within 0.83 %.
+  - (b) **Noise: FAIL.** On the station's frames the render's noise at 256 samples is **0.19 to
+    1.0×** the sensor's, against the 0.33× limit. Meeting it would take about **2 300 samples per
+    pixel**: 9× the samples for the worst frame (1.0×), at 1/√spp. The same frame then takes
+    about 9× the time.
+  - For reference only, not as a pass: the noise was 1 to 5× the sensor's under the table before
+    this change, and on G24.3's covered paper it falls from 15–34 % to 2.2–4.2 % per pixel.
+  - The laser frame is measured in (c). Its stripe and depth views match the caustic render's
+    within the render's own two-seed noise.
 - **Measured:** 2026-12-19 on commit `98b3a6f` (branch `p29/cover-shadow`; the work tree
   before it was committed, the same code). Blender 5.2.2 LTS (pinned series 5.2), GPU (Metal, M4
   Pro), adaptive sampling off.
@@ -25,7 +32,8 @@ reaches a pattern under a cover. `next_event` is the default; `caustic`, the old
 the reference. In `materials.cover_light_nodes`:
 
 1. **Camera rays** refract into the cover and see its mirror image exactly as before (Glass
-   BSDF), so G24.3's geometry and the laser compositor's passes are unchanged.
+   BSDF). G24.3's geometry is unchanged (G24.3 (i) re-run). The passes the laser compositor
+   reads, and the laser's depth view, are bit-identical across modes, measured in (c).
 2. **Shadow rays** (next-event estimation from the pattern) cross the top face in a straight
    line, a Transparent BSDF of `T(θ)/n²`. `T = 1 − F(θ, n)` is Fresnel's transmittance at the
    ray's angle to the cover's normal, taken as the outside angle.
@@ -143,8 +151,44 @@ The method and the quartile levels are g28_white_cell.md's.
 
 Before this change (g28_white_cell.md, arm A): render σ 0.9–3.7 DN bright and 1.4–2.4 DN dark,
 1 to 5 times the sensor's. Now 0.19 to 1.0 times. The gate asks for 0.33 times, so about 9 times
-the samples (2 300) for the worst frame, at 1/√spp. The three frames took 34–38 s in all, Blender's
+the samples (about 2 300) for the worst frame, at 1/√spp. The three frames took 34–38 s in all, Blender's
 start included.
+
+## (c) The laser frame
+
+This section measures the laser path; it is not inferred from the design. The station's
+six-camera rig, laser 0, its laser frame on the display under its clear cover (1.55 mm, n 1.52), in one level view (the white-cell
+study's arm A, capture 2: the 90 µs laser exposure at gain 4, the table on). It is rendered by
+`etendue render` with `cover_light` caustic and next_event, seeds 0 and 1 each, 256 samples. It
+is noise-free at 16 bits (gain 64× the 8-bit one), with no blur. For the caustic runs the job was
+switched by a local, uncommitted change to the CLI, since the CLI has no flag for it.
+
+Per stripe column (720 of 720 columns, in all four renders), the measures are:
+- the centroid of the pixels above half the peak within ±8 rows;
+- their RMS width;
+- the peak above the column's median;
+- that median.
+
+Each mode's value is the mean of its two seeds. Its standard error is half the seeds' difference.
+
+| Per column | next_event | caustic | difference: mean, RMS, max | SE per column: next_event, caustic |
+|---|---|---|---|---|
+| centre | 277.4222 px | 277.4222 px | −0.00001, 0.0004, 0.005 px | 0.00014, 0.00036 px |
+| peak | 7027.1 DN | 7027.2 DN | −0.10 DN (−0.001 %), 1.8 DN, 8.3 DN | 0.75, 1.5 DN |
+| RMS width | 0.4112 px | 0.4112 px | −0.00004, 0.0009, 0.016 px | 0.00015, 0.00095 px |
+| background (median) | 64.51 DN | 64.12 DN | **+0.39 DN (+0.61 %)**, 0.62 DN, 2 DN | 0.22, 0.31 DN |
+
+- **Centre, peak and width:** the differences are the renders' own noise. Their RMS (0.0004 px,
+  1.8 DN, 0.0009 px) equals the combined standard error of the two means (0.0004 px, 1.7 DN,
+  0.0010 px).
+- **Background:** next_event reads 0.6 % higher, against a combined SE of 0.38 DN per column.
+  This is the pattern under the table seen at the laser frame's exposure. It is the level
+  difference of (a), not the laser's.
+- **Passes and depth view:** the camera's Depth, Normal and Diffuse Color passes, which the
+  compositor builds the stripe from, are bit-identical across modes and seeds. So are the
+  laser's depth view (its shadows) and that view's Normal and Diffuse Color passes. Only
+  Combined differs, by the render's noise (camera: largest difference 0.091 across modes,
+  against 0.072 between seeds).
 
 ## Re-run gates
 
