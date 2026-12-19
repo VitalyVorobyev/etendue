@@ -36,10 +36,14 @@
 //! the pixel by the trapezoid rule on a grid of `fine` points per pixel side and read between its
 //! nodes bilinearly. Its accuracy is measured by convergence in the G25.2 record.
 
+mod aberration;
 mod raster;
 mod sample;
+mod spot;
 
+pub use aberration::{Aberrations, Bundle, RealLens, Seidel, Vignette};
 pub use raster::{Raster, Sharp};
+pub use spot::{Patch, PupilRule, Spot};
 
 use etendue_core::optics::CameraOptics;
 use nalgebra::{Isometry3, Point2, Point3, Vector3};

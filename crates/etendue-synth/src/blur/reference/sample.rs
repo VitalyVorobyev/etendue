@@ -6,7 +6,7 @@ use super::{Fill, Planar, Sharp, Tracer, parallel_rows};
 use crate::{Error, Result};
 
 /// The homography through 4 point pairs `a → b` (exact for a homography).
-fn homography(a: &[Point2<f64>; 4], b: &[Point2<f64>; 4]) -> Option<Matrix3<f64>> {
+pub(super) fn homography(a: &[Point2<f64>; 4], b: &[Point2<f64>; 4]) -> Option<Matrix3<f64>> {
     let mut m = nalgebra::SMatrix::<f64, 8, 8>::zeros();
     let mut r = nalgebra::SVector::<f64, 8>::zeros();
     for k in 0..4 {
@@ -105,7 +105,7 @@ impl MeanWeight {
     }
 }
 
-fn apply(h: &Matrix3<f64>, x: f64, y: f64) -> (f64, f64, f64) {
+pub(super) fn apply(h: &Matrix3<f64>, x: f64, y: f64) -> (f64, f64, f64) {
     let w = h[(2, 0)] * x + h[(2, 1)] * y + h[(2, 2)];
     (
         (h[(0, 0)] * x + h[(0, 1)] * y + h[(0, 2)]) / w,
@@ -115,7 +115,7 @@ fn apply(h: &Matrix3<f64>, x: f64, y: f64) -> (f64, f64, f64) {
 }
 
 /// The radical inverse of `i` in base `b`.
-fn halton(mut i: u64, b: u64) -> f64 {
+pub(super) fn halton(mut i: u64, b: u64) -> f64 {
     let (mut f, mut r) = (1.0, 0.0);
     while i > 0 {
         f /= b as f64;
@@ -126,7 +126,7 @@ fn halton(mut i: u64, b: u64) -> f64 {
 }
 
 /// The concentric map of the unit square onto the unit disc (area-preserving).
-fn concentric(a: f64, b: f64) -> [f64; 2] {
+pub(super) fn concentric(a: f64, b: f64) -> [f64; 2] {
     let (x, y) = (2.0 * a - 1.0, 2.0 * b - 1.0);
     if x == 0.0 && y == 0.0 {
         return [0.0, 0.0];
@@ -142,7 +142,7 @@ fn concentric(a: f64, b: f64) -> [f64; 2] {
 
 /// Symmetry `m` (0–7) of the square applied to `p`: a quarter turn `m mod 4` times, after a
 /// mirror in x if `m ≥ 4`.
-fn symmetry(p: [f64; 2], m: u64) -> [f64; 2] {
+pub(super) fn symmetry(p: [f64; 2], m: u64) -> [f64; 2] {
     let q = if m >= 4 { [p[0], -p[1]] } else { p };
     match m % 4 {
         0 => q,
