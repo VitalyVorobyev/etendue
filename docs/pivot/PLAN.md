@@ -700,7 +700,16 @@ realistic enough to rank illumination set-ups against each other.
    - The laser frame's stripe and depth views match the caustic render's within the render's
      own noise.
    - 1b. **The enclosure by final gather:** bake the walls' radiance, render the walls as
-     emitters.
+     emitters. Done: every pose bakes its walls' maps (15.6 mm texels, every bounce traced,
+     then one gather) and renders the walls as emitters of them; the default for an enclosure
+     (`--enclosure-light`), brute force kept as the reference. **G29.2: (a), (b) PASS, (c)
+     FAIL as set.**
+     - Levels: G28.2's cases within 1.54 % of the radiosity (the ceiling at ρ 0.56, as G28.2's
+       brute-force render); the furnished cell within 0.81 % of 16 384 samples.
+     - Noise: 0.91–1.64× the template sensor's at 256 samples (0.47–0.82× the real cameras'),
+       15–25× quieter than brute force; about 6 300 samples would meet 1/3. Most of the black's
+       variance is the cover's veil, sampled as a random branch at camera rays.
+     - Gather 10–17 s a pose; a frame 9–15 s after it.
    - 1c. **`etendue real noise`:** the real pixel noise, measured from captures.
 2. **The cell editable in the studio**, with a white floor.
 3. **Blur:** 3a a studio control for the blur and its preview; 3b a study of the PSF's
@@ -715,8 +724,13 @@ realistic enough to rank illumination set-ups against each other.
   (station IMX287 template) at white and black, from two seeds of a noise-free 16-bit render.
   **Status: FAIL as set** (2026-12-19). Levels: black at 24° under the table is +1.02 %. Noise:
   0.19–1.0× the sensor's, so about 2 300 samples per pixel would be needed.
-- **G29.2** (step 1b): a rendered enclosure by final gather within 3 % of the radiosity solve
-  and of a 16 384-sample render; its noise at 256 samples at most 1/3 of the sensor's.
+- **G29.2** (step 1b; [record](../measurements/g29_2_final_gather.md)): a rendered enclosure by
+  final gather within 3 % of the radiosity solve on G28.2's cases and of a 16 384-sample render
+  on the furnished cell (target white and black, a wall seen directly, the veil); its noise at
+  256 samples at most 1/3 of the sensor's (station IMX287 template), white and black, from two
+  seeds of a noise-free 16-bit render. **Status: (a), (b) PASS, (c) FAIL as set** (2026-12-19).
+  Levels within 1.54 % (radiosity) and 0.81 % (brute force). Noise 0.91–1.64× the sensor's, so
+  about 6 300 samples per pixel would be needed.
 
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
