@@ -24,7 +24,8 @@ use etendue_core::radiometry::annulus_taper::{
 use etendue_scene::{AnnulusTaper, LightShape, SurfaceSpec, TargetGeometry};
 use etendue_synth::images::read_exr_combined;
 use etendue_synth::job::{
-    Device, JobLight, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings, row_major,
+    CoverLight, Device, JobLight, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings,
+    row_major,
 };
 use etendue_synth::{CanonicalCamera, PixelCentre};
 use g24::{camera, facing_down, job, luminance, mean_se, out_dir, render, samples};
@@ -124,6 +125,7 @@ fn g27_2_the_soft_edged_tables_irradiance() {
             clip: [0.001, 10.0],
             photometric: false,
             diffuse_bounces: None,
+            cover_light: CoverLight::NextEvent,
         },
         vec![target],
         vec![light],

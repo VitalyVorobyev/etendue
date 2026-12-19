@@ -89,6 +89,34 @@ pub struct RenderSettings {
     /// enclosure ([`scene_diffuse_bounces`], set by [`build_job`]); absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diffuse_bounces: Option<u32>,
+    /// How light reaches a pattern under a transparent cover (P29); absent, next-event
+    /// estimation.
+    #[serde(default, skip_serializing_if = "CoverLight::is_next_event")]
+    pub cover_light: CoverLight,
+}
+
+/// How light reaches a pattern under a transparent cover (P29, gate G29.1). Camera rays refract
+/// at the cover and see its mirror image either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoverLight {
+    /// The light crosses the cover's top in a straight line, weighted by Fresnel's
+    /// transmittance and `1/n²`, so next-event estimation lights the pattern; the cover's
+    /// internal reflection onto the pattern and the light through its sides are kept. Within
+    /// about 1 % of [`CoverLight::Caustic`] under a clear cover, 1–2 % low under an anti-glare
+    /// one, at 1/4 to 1/14 of its noise at equal samples (G29.1).
+    #[default]
+    NextEvent,
+    /// Only along refracted (caustic) paths, which next-event estimation cannot sample:
+    /// unbiased, about 10⁵ samples per pixel from the sensor's noise (G24.3). The reference.
+    Caustic,
+}
+
+impl CoverLight {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature
+    fn is_next_event(&self) -> bool {
+        *self == Self::NextEvent
+    }
 }
 
 const WHITE: [f64; 3] = [1.0, 1.0, 1.0];
@@ -142,6 +170,7 @@ impl Default for RenderSettings {
             clip: [0.01, 50.0],
             photometric: false,
             diffuse_bounces: None,
+            cover_light: CoverLight::NextEvent,
         }
     }
 }

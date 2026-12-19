@@ -18,7 +18,7 @@ use etendue_core::radiometry::annulus::annulus_irradiance;
 use etendue_scene::{SurfaceSpec, TargetGeometry};
 use etendue_synth::images::read_exr_combined;
 use etendue_synth::job::{
-    Device, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings, row_major,
+    CoverLight, Device, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings, row_major,
 };
 use etendue_synth::{CanonicalCamera, PixelCentre};
 use g24::{camera, facing_down, job, luminance, mean_se, out_dir, render, samples, table_light};
@@ -99,6 +99,7 @@ fn g24_1_the_light_tables_irradiance() {
             clip: [0.001, 10.0],
             photometric: false,
             diffuse_bounces: None,
+            cover_light: CoverLight::NextEvent,
         },
         vec![target],
         vec![table_light("table", a, b, power)],

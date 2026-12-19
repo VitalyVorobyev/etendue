@@ -19,25 +19,42 @@ def area_scale(segments):
     return math.sqrt(2.0 * math.pi / (segments * math.sin(2.0 * math.pi / segments)))
 
 
-def annulus(inner, outer, segments=RING_SEGMENTS):
-    """A flat ring between radii ``inner < outer`` in the ``z = 0`` plane, facing +Z: quads between
-    two ``segments``-gons (a fan when ``inner`` is 0). Both radii are scaled by
-    :func:`area_scale`, so its area is ``π(outer² − inner²)`` exactly, whatever ``segments``."""
+# Concentric bands the light table's ring is cut into (P29, G29.1). Cycles' light tree picks the
+# triangle a light sample is drawn from by an estimate of its contribution, which is poor for a
+# triangle that spans the whole ring radially: with 16 bands the noise of a target lit by the
+# 125–350 mm table at 175 mm fell from 1.7 % to 0.5 % per pixel at 256 samples, bare.
+ANNULUS_BANDS = 16
+
+
+def annulus(inner, outer, segments=RING_SEGMENTS, bands=1):
+    """A flat ring between radii ``inner < outer`` in the ``z = 0`` plane, facing +Z: ``bands``
+    concentric bands of equal width, each of quads between two ``segments``-gons (the innermost a
+    fan when ``inner`` is 0), sharing their vertices. Every radius is scaled by
+    :func:`area_scale`, so the area is ``π(outer² − inner²)`` exactly, whatever ``segments`` and
+    ``bands``."""
     if not (0.0 <= inner < outer):
         raise ValueError(f"an annulus needs 0 <= inner < outer, got {inner}, {outer}")
+    if bands < 1:
+        raise ValueError(f"an annulus needs at least one band, got {bands}")
     k = area_scale(segments)
-    ring = []
-    for r in (inner * k, outer * k):
-        for i in range(segments):
-            a = 2.0 * math.pi * i / segments
-            ring.append((r * math.cos(a), r * math.sin(a), 0.0))
     n = segments
+    radii = [inner + (outer - inner) * j / bands for j in range(bands + 1)]
+    verts = []
+    for r in radii:
+        for i in range(n):
+            a = 2.0 * math.pi * i / n
+            verts.append((r * k * math.cos(a), r * k * math.sin(a), 0.0))
+    faces = []
+    first = 0
     if inner == 0.0:
-        verts = [(0.0, 0.0, 0.0)] + ring[n:]
+        # The centre replaces the innermost polygon, which has collapsed onto it.
+        verts = [(0.0, 0.0, 0.0)] + verts[n:]
         faces = [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)]
-        return verts, faces
-    faces = [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)]
-    return ring, faces
+        first = 1
+    for j in range(1 if inner == 0.0 else 0, bands):
+        lo = first + (j - (1 if inner == 0.0 else 0)) * n
+        faces += [[lo + i, lo + n + i, lo + n + (i + 1) % n, lo + (i + 1) % n] for i in range(n)]
+    return verts, faces
 
 
 def edge_taper(inner, outer, widths, r):
@@ -53,6 +70,20 @@ def edge_taper(inner, outer, widths, r):
         return 1.0 if w <= 0.0 or d >= w else 0.5 - 0.5 * math.cos(math.pi * d / w)
 
     return ramp(r - inner, widths[0]) * ramp(outer - r, widths[1])
+
+
+def band_means(inner, outer, widths, bands, steps=256):
+    """The area-weighted mean of :func:`edge_taper` over each of :func:`annulus`'s ``bands``
+    (midpoint rule, ``steps`` radii per band). ``emitters.annulus`` gives each band a material
+    whose light-sampling estimate is its mean, so that Cycles draws light samples where the ring
+    emits (P29); the emission itself stays the exact profile."""
+    width = (outer - inner) / bands
+    means = []
+    for j in range(bands):
+        a = inner + j * width
+        radii = [a + (i + 0.5) * width / steps for i in range(steps)]
+        means.append(sum(r * edge_taper(inner, outer, widths, r) for r in radii) / sum(radii))
+    return means
 
 
 def slab(rect, thickness):
