@@ -50,7 +50,7 @@ impl Blurs {
     /// The blur of every camera in `selected` that `settings` names (a camera of the scene that
     /// is not rendered is skipped). `scene_optics` are the optics the scene gives its cameras
     /// (`Loaded::optics`). A camera whose blur states no margin is given one its blur does not
-    /// reach past at any sample of `views` (the run's; without them, the default).
+    /// reach past at any capture of `views` (the run's; without them, the default).
     ///
     /// # Errors
     ///
@@ -143,7 +143,8 @@ impl Blurs {
         Ok(blurs)
     }
 
-    /// The flat targets in camera `id`'s frame at every sample of `baked`.
+    /// The flat targets in camera `id`'s frame at every capture of `baked` (the samples a render
+    /// takes images at; the motion between them is never rendered).
     fn views(&self, baked: &BakedScenario, id: &str) -> Result<Vec<Vec<BlurSurface>>> {
         let frame_of = |name: &str| {
             baked
@@ -156,6 +157,7 @@ impl Blurs {
         baked
             .samples
             .iter()
+            .filter(|sample| sample.capture.is_some())
             .map(|sample| self.surfaces(sample, &sample.world_se3_frame[camera], frame_of))
             .collect()
     }
