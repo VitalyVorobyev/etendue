@@ -316,8 +316,9 @@ def hide_world_from_camera(world):
 
 def veil_layer(sc, covers):
     """The view layer of the covers' mirror branch (P29 step 1d, ``materials.camera_split``):
-    the scene's own layer renders a camera ray at a cover as its refraction only, weighted by
-    ``1 − F``; this one as its mirror only, weighted by ``F``, and the two Combined passes are
+    the scene's own layer renders a camera ray at a polished cover as its refraction only,
+    weighted by ``1 − F``; this one as its mirror only, weighted by ``F`` (a rough cover is the
+    scene layer's whole and a holdout here), and the two Combined passes are
     summed when the EXR is read (etendue-synth ``read_exr_combined``). In this layer everything
     but the covers is a holdout and the world is black to camera rays, so a camera ray that
     meets anything else adds nothing (and still hides a cover behind it), while the mirrored ray

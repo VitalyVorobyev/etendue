@@ -39,13 +39,15 @@ ideal pinhole. They have lens falloff only with a photometric sensor. Inside the
 
 | Goal | Settings |
 |---|---|
-| A quick look | the defaults: `--supersample 1 --samples 64` |
+| A quick look | `--supersample 1 --samples 64` (the defaults are `--supersample 2 --samples 64`) |
 | Corner-accurate images for calibration | `--supersample 4 --samples 16 --photometric <file>` (or `--sensor <file>`) |
 | Images that are bit-identical between runs | add `--cpu` |
 
 - **Supersampling** renders `s × s` render pixels per camera pixel at the image centre. At 4,
   detected corner positions stop changing with supersampling; below it they carry rendering
-  error. The render time grows with `s²`.
+  error. The render time grows with `s²`. The default is 2: at 1 each camera pixel blends
+  neighbouring render pixels that its neighbours share, so the render's own noise is correlated
+  across pixels, where a real camera's is white; at 2 it is nearly white.
 - **Samples** are per render pixel, so at `--supersample 4`, 16 samples is 256 per camera pixel.
 - **Linear images for calibration.** Detectors are more accurate on linear intensities than on
   sRGB-encoded ones: use a sensor model, even a noise-free one, for images meant for calibration.
@@ -202,6 +204,15 @@ brute-force render, at 15 to 25 times less noise than brute force at the same sa
 takes 10–17 s a pose, shared by every camera of the pose. `--enclosure-light path-traced`
 renders the walls by brute force, as the reference. The numbers are in
 `docs/measurements/g29_2_final_gather.md` in the repository.
+
+A camera ray that meets a clear cover is both reflected (the cover's mirror image, its veil) and
+refracted (the pattern under it), by Fresnel's reflectance `F`. A path tracer picks one of the
+two at random, and in a white cell the veil is about half of the ink's level, so that draw was
+a large part of the ink's render noise. Under a polished cover the render therefore takes both:
+Blender renders a second view layer in which camera rays at the cover take only the mirror,
+weighted by `F` (everything else is held out of it), the scene's own layer takes only the
+refraction, weighted by `1 − F`, and the two are summed when the image is read. The levels are
+unchanged. An anti-glare cover's rough top is still sampled whole.
 
 Light that reaches a pattern under a cover has crossed the glass, and Cycles finds such paths only
 when a sampled ray happens to hit the light. A covered target is therefore much noisier than a
