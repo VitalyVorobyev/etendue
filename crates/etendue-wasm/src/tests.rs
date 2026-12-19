@@ -299,8 +299,7 @@ fn reports_structured_errors() {
         Err(Error::Input(_))
     ));
     let bad_version = SCENE.replacen("\"version\": 1", "\"version\": 2", 1);
-    let Err(Error::Invalid { what, issues }) =
-        Session::load(&bad_version, &robots_json("ur5e"))
+    let Err(Error::Invalid { what, issues }) = Session::load(&bad_version, &robots_json("ur5e"))
     else {
         panic!("expected a validation error");
     };

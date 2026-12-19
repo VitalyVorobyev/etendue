@@ -17,6 +17,7 @@
 //! resolves and reads them and passes the contents in as [`RobotSource`]s;
 //! this crate does no I/O.
 
+mod blur;
 mod error;
 mod glare;
 mod head;
@@ -27,8 +28,12 @@ mod optics;
 pub mod rig;
 pub mod stripe;
 
-pub(crate) use error::parse;
+pub use blur::{
+    BLUR_FIELD_HEADER, BLUR_FIELD_STRIDE, BLUR_ON_PLANE, BLUR_ON_TARGET, BlurKernel, BlurPreview,
+    BlurView, FOCUS_LINE_POINTS, KERNEL_OUTLINE_POINTS, KernelPsf, MAX_BLUR_FIELD_NODES,
+};
 pub use error::{Error, Result};
+pub(crate) use error::{js_error, parse};
 pub use head::{
     HEAD_MAP_FIELDS, SearchSpec, SectionOptions, SettingSpec, head_apply, head_map, head_optimise,
     head_scheimpflug, head_section,
@@ -83,6 +88,8 @@ pub struct RobotSource {
 pub struct Session {
     scene: SceneSpec,
     mech_se3_projection: BTreeMap<String, Isometry3<f64>>,
+    /// The optics of each camera that has them, by id (the resolved scene drops them).
+    optics: BTreeMap<String, etendue_scene::OpticsSpec>,
     robots: Vec<RobotModel>,
     /// `robots[i]`'s manifest.
     manifests: Vec<RobotManifest>,
@@ -109,6 +116,7 @@ impl Session {
         let scene: SceneSpec = parse("scene", scene_json)?;
         scene.validate().map_err(|e| Error::invalid("scene", e))?;
         let resolved = resolve(&scene).map_err(|e| Error::invalid("scene", e))?;
+        let optics = blur::camera_optics(&scene);
         let (scene, mech_se3_projection) = (resolved.scene, resolved.mech_se3_projection);
         let mut sources: Vec<RobotSource> = parse("robots", robots_json)?;
 
@@ -153,6 +161,7 @@ impl Session {
         Ok(Self {
             scene,
             mech_se3_projection,
+            optics,
             robots,
             manifests,
             cameras,
@@ -176,6 +185,7 @@ impl Session {
         let scene: SceneSpec = parse("scene", scene_json)?;
         scene.validate().map_err(|e| Error::invalid("scene", e))?;
         let resolved = resolve(&scene).map_err(|e| Error::invalid("scene", e))?;
+        let optics = blur::camera_optics(&scene);
         let (scene, mech_se3_projection) = (resolved.scene, resolved.mech_se3_projection);
         let mut robots = Vec::with_capacity(scene.robots.len());
         for spec in &scene.robots {
@@ -225,6 +235,7 @@ impl Session {
         self.scene = scene;
         self.retain_occluders(&frames);
         self.mech_se3_projection = mech_se3_projection;
+        self.optics = optics;
         self.cameras = cameras;
         Ok(())
     }
@@ -729,27 +740,6 @@ pub fn iso3_from_wire(wire: &[f64]) -> Result<Isometry3<f64>> {
 // ---------------------------------------------------------------------------
 // JS bindings
 // ---------------------------------------------------------------------------
-
-/// Turn an [`Error`] into a JS `Error` carrying `kind` and, for
-/// [`Error::Invalid`], `issues: {path, message}[]`.
-pub(crate) fn js_error(e: &Error) -> JsValue {
-    let err = js_sys::Error::new(&e.to_string());
-    let obj: &JsValue = err.as_ref();
-    // Setting a property on a fresh `Error` object cannot fail.
-    let _ = js_sys::Reflect::set(obj, &"kind".into(), &e.kind().into());
-    if let Error::Invalid { what, issues } = e {
-        let list = js_sys::Array::new();
-        for issue in issues {
-            let item = js_sys::Object::new();
-            let _ = js_sys::Reflect::set(&item, &"path".into(), &issue.path.as_str().into());
-            let _ = js_sys::Reflect::set(&item, &"message".into(), &issue.message.as_str().into());
-            list.push(&item);
-        }
-        let _ = js_sys::Reflect::set(obj, &"document".into(), &what.as_str().into());
-        let _ = js_sys::Reflect::set(obj, &"issues".into(), &list);
-    }
-    err.into()
-}
 
 /// How far outside its limits a jogged joint may be (rad or m): a slider at its end.
 const JOG_LIMIT_TOLERANCE: f64 = 1e-9;

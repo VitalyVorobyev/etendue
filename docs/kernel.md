@@ -13,7 +13,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 
 | Modules | Used by |
 |---|---|
-| the `etendue-optics` crate (`CameraOptics`, the defocus footprint, the focus plane, the blur budget; ADR 0012), re-exported as `optics::*` | `PhysicalCamera`, `head`, `rig`, `photometry`; calib-light and vision-guidance (P25d) |
+| the `etendue-optics` crate (`CameraOptics`, the defocus footprint, the focus plane, the blur budget; ADR 0012), re-exported as `optics::*` | `PhysicalCamera`, `head`, `rig`, `photometry`; `etendue-synth::blur` (the render's blur, and the wasm blur preview: `blurField`, `blurKernel`, `blurFocusLine`); calib-light and vision-guidance (P25d) |
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect, cover}`, `geom` | `etendue-synth::laser`, `laser_cover`, `laser_render` |
 | `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
@@ -86,6 +86,28 @@ vocabulary).
   times finer, the focus references against the datum form, the budget's sum, a least-squares Airy
   fit for 0.42), `tests/tilt_conversion.rs`, and gate G25.1 (`tests/g25_1_psf_model.rs`, a pupil
   ray trace with each weighting; `g25_1_psf_model.md`).
+
+## The blur preview (`etendue-synth::blur`, `@etendue/wasm`; P29 step 3a)
+
+What the render would blur, without rendering, for the studio's blur control. `blur::BlurCamera`
+(no longer behind `images`: only the operator and its image input are) is the camera: its
+calibrated model projects, its optics blur, their pixels joined by the chief-ray Jacobian.
+- `BlurCamera::psf_on_surface(px, &surface)` → `SurfacePsf { point, in_bounds, covariance_px2,
+  centroid_px, fill_px }`: the footprint of the point the pixel's ray meets on the surface's
+  unbounded plane, Lambertian fill, exact (the field interpolates the fill's correction).
+- `BlurCamera::focus_line(&surface, n)`: the optics' `plane_of_best_focus` crossed with the
+  plane, imaged by the calibrated model: the border pixels whose rays lie in the plane through the
+  centre and the line (sign changes, bisected), then `n` points between, even in the undistorted
+  image.
+- `blur::kernel_outline(Σ, c, fill, n)`: the rim of the projective disc the operator draws
+  (`shape`), offsets from the chief ray.
+- The session (`etendue-wasm::blur`): a camera id and its projection frame, a flat target id and
+  its frame, and a `BlurPreview { wavelength_nm, blur: CameraBlur, optics? }` (the photometric
+  document's values; the blur optics by `CameraBlur::optics_for`: its own, else the scene's, else
+  `optics`, of the camera's pitch). `blurField` (header `[nx, ny, w, h, σ_g]`, then `[sxx, sxy,
+  syy, dx, dy, flags]` per node; flags 3 on the paper, 1 on the plane, 0 unseen), `blurKernel`
+  (JSON, with `sigma_px = √(tr Σ/2 + σ_g²)` and a 64-point outline), `blurFocusLine` (33 pixels or
+  none). G0.1 covers all three; a 64 × 48 field of a 1280 × 1024 camera takes about 9 ms in Node.
 
 ## `PhysicalCamera` (`optics::camera`)
 

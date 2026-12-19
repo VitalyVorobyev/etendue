@@ -1,8 +1,10 @@
-//! Why a call failed, and the JSON parse every entry point starts with.
+//! Why a call failed, the JSON parse every entry point starts with, and the JS `Error` a
+//! failure throws.
 
 use std::fmt;
 
 use etendue_scene::{Issue, ValidationError};
+use wasm_bindgen::JsValue;
 
 /// Why a call failed.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,4 +84,25 @@ pub(crate) fn parse<T: serde::de::DeserializeOwned>(what: &'static str, json: &s
         what,
         message: e.to_string(),
     })
+}
+
+/// Turn an [`Error`] into a JS `Error` carrying `kind` and, for
+/// [`Error::Invalid`], `issues: {path, message}[]`.
+pub(crate) fn js_error(e: &Error) -> JsValue {
+    let err = js_sys::Error::new(&e.to_string());
+    let obj: &JsValue = err.as_ref();
+    // Setting a property on a fresh `Error` object cannot fail.
+    let _ = js_sys::Reflect::set(obj, &"kind".into(), &e.kind().into());
+    if let Error::Invalid { what, issues } = e {
+        let list = js_sys::Array::new();
+        for issue in issues {
+            let item = js_sys::Object::new();
+            let _ = js_sys::Reflect::set(&item, &"path".into(), &issue.path.as_str().into());
+            let _ = js_sys::Reflect::set(&item, &"message".into(), &issue.message.as_str().into());
+            list.push(&item);
+        }
+        let _ = js_sys::Reflect::set(obj, &"document".into(), &what.as_str().into());
+        let _ = js_sys::Reflect::set(obj, &"issues".into(), &list);
+    }
+    err.into()
 }
