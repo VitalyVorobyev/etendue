@@ -83,8 +83,11 @@ pub struct RenderOptions {
 pub const DEFAULT_SAMPLES: u32 = 64;
 /// Default Cycles seed.
 pub const DEFAULT_SEED: u32 = 0;
-/// Default canonical supersampling.
-pub const DEFAULT_SUPERSAMPLE: f64 = 1.0;
+/// Default canonical supersampling (P29 step 1d): at 2, the remap's box taps read nearly
+/// independent canonical pixels, so the render's noise in an image is close to white (whiteness
+/// 0.74–1.03, against 0.39–0.61 at 1) and its σ falls to 0.55–0.65×, for 2.5–3.6× the time
+/// (`docs/measurements/g29_2_final_gather.md`).
+pub const DEFAULT_SUPERSAMPLE: f64 = 2.0;
 /// Default linear scale before sRGB encoding.
 pub const DEFAULT_EXPOSURE: f32 = 1.0;
 /// Default radiance of the uniform white environment of a picture (non-photometric) render.

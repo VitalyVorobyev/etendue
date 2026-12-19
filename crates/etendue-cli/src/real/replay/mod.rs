@@ -94,6 +94,10 @@ use crate::progress::{Cancelled, Control};
 use crate::render::photometric::{PhotometricDocument, PhotometricReport, SensorSource};
 use crate::render::{self, Blender, RenderOptions};
 
+/// The supersampling of a replay without blur: 1, as the twin's gates (R1, T1, P1) were
+/// measured, not the render's default (2 since P29 step 1d).
+const SHARP_SUPERSAMPLE: f64 = 1.0;
+
 /// How [`replay`] runs.
 #[derive(Clone, Debug)]
 pub struct ReplayOptions {
@@ -428,7 +432,7 @@ pub fn replay(
 
     // The render, into the dataset folder.
     let samples = options.samples.unwrap_or(cell.render.samples);
-    let supersample = blur_section.map_or(1, |b| b.supersample);
+    let supersample = blur_section.map_or(SHARP_SUPERSAMPLE as u32, |b| b.supersample);
     notes.extend(cover_samples_note(
         cell_cover.is_some(),
         samples,
@@ -444,8 +448,7 @@ pub fn replay(
             samples,
             seed: render::DEFAULT_SEED,
             cpu: options.cpu,
-            supersample: blur_section
-                .map_or(render::DEFAULT_SUPERSAMPLE, |b| f64::from(b.supersample)),
+            supersample: blur_section.map_or(SHARP_SUPERSAMPLE, |b| f64::from(b.supersample)),
             exposure: render::DEFAULT_EXPOSURE,
             ambient: Some(cell.ambient_radiance),
             cameras: Vec::new(),

@@ -100,7 +100,8 @@ export function previewRequest({
     output,
     render: true,
     samples: QUALITY_SAMPLES[quality],
-    supersample: 1,
+    // The CLI's default (P29 step 1d): the render's noise in the image close to white.
+    supersample: 2,
     sensor: null,
     cameras: [],
     cpu: false,
