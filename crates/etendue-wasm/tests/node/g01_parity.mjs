@@ -140,6 +140,32 @@ const ikAnswer = session.robotIk(
   JSON.stringify({ restarts: 0 }),
 );
 
+// P29 step 3a: cam_left's blur on the board's plane, the board 0.3 m in front of it, turned 0.3 rad
+// about x and moved 0.15 m along x (so part of the image sees the plane beyond the board), with
+// thick-lens optics of a tilted sensor from the settings (the scene gives the camera none).
+const blurHalf = (Math.PI + 0.3) / 2;
+const blurCamera = [0, 0, 0, 1, 0, 0, 0];
+const blurTarget = [Math.sin(blurHalf), 0, 0, Math.cos(blurHalf), 0.15, 0, 0.3];
+const blurSettings = JSON.stringify({
+  wavelength_nm: 550,
+  blur: { floor_sigma_px: 0.2 },
+  optics: {
+    sensor: { pixel_pitch_m: 4.8e-6 },
+    lens: { focal_length_m: 0.011, f_number: 2.8, principal_gap_m: 0.002, entrance_pupil_m: 0.003 },
+    focus_distance_m: 0.3,
+    tilt_rad: [0.02, -0.01],
+  },
+});
+const blurArgs = ["cam_left", new Float64Array(blurCamera), "board", new Float64Array(blurTarget), blurSettings];
+const blurField = Array.from(session.blurField(...blurArgs, 40, 32), hex);
+const blurPixels = [
+  [640, 512],
+  [1000.25, 900.5],
+  [10, 20],
+];
+const blurKernels = blurPixels.map(([u, v]) => session.blurKernel(...blurArgs, u, v));
+const blurFocusLine = Array.from(session.blurFocusLine(...blurArgs), hex);
+
 session.free();
 
 // A ring of heads (P11): its coverage counts.
@@ -258,6 +284,15 @@ process.stdout.write(
       ik_seed: ikSeed.map(hex),
       tcp: ikTcp,
       ik: ikAnswer,
+    },
+    blur: {
+      world_se3_camera: blurCamera.map(hex),
+      world_se3_target: blurTarget.map(hex),
+      settings: blurSettings,
+      field: blurField,
+      pixels: blurPixels.flat().map(hex),
+      kernels: blurKernels,
+      focus_line: blurFocusLine,
     },
     observe: { scene: observeScene, scenario: observeScenario, noise: observeNoise, observations },
     covered: { scene: coveredScene, observations: coveredObservations },

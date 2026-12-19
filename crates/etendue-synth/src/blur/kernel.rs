@@ -21,7 +21,7 @@
 //! (below), so these hold for the quadrature too; the quadrature only shapes the kernel's higher
 //! moments, which its node spacing controls.
 
-use super::shape::Shape;
+use super::shape::{Shape, sqrt_psd};
 
 /// The Keys cubic convolution kernel with `a = −½` (Catmull–Rom), support `(−2, 2)`.
 #[must_use]
@@ -117,25 +117,6 @@ pub(crate) fn node_counts(a: f64, spacing: f64) -> (usize, usize) {
     let n_theta =
         ((std::f64::consts::TAU * a / spacing).ceil() as usize).clamp(4, MAX_ANGULAR_NODES);
     (n_r, n_theta)
-}
-
-/// The symmetric square root of a 2 × 2 covariance `[xx, xy, yy]` (clamped to positive
-/// semi-definite), and its largest eigenvalue.
-pub(crate) fn sqrt_psd(c: [f64; 3]) -> ([f64; 3], f64) {
-    let [a, b, d] = c;
-    let mean = 0.5 * (a + d);
-    let diff = 0.5 * (a - d);
-    let r = (diff * diff + b * b).sqrt();
-    let (l1, l2) = ((mean + r).max(0.0), (mean - r).max(0.0));
-    let (s1, s2) = (l1.sqrt(), l2.sqrt());
-    if r == 0.0 {
-        return ([s1, 0.0, s1], l1);
-    }
-    // Eigenvector of l1: (cos θ, sin θ) with tan 2θ = 2b / (a − d).
-    let (c2, s2t) = (diff / r, b / r);
-    // cos²θ = (1 + cos 2θ)/2, sin²θ = (1 − cos 2θ)/2, sinθ cosθ = sin 2θ / 2.
-    let (cc, ss, cs) = (0.5 * (1.0 + c2), 0.5 * (1.0 - c2), 0.5 * s2t);
-    ([s1 * cc + s2 * ss, (s1 - s2) * cs, s1 * ss + s2 * cc], l1)
 }
 
 /// The buffers [`defocus_kernel`] reuses: the nodes on the image, their weights, the kernel.

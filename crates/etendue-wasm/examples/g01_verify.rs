@@ -284,6 +284,65 @@ fn main() -> ExitCode {
         native_poses.len(),
         q.len() / 6
     );
+    // A camera's blur on the board's plane (P29 step 3a): the field and the focus line as bits,
+    // the kernels as JSON text.
+    let blur = &probe["blur"];
+    let settings: etendue_wasm::BlurPreview =
+        serde_json::from_str(blur["settings"].as_str().expect("blur settings")).expect("settings");
+    let view = (
+        (
+            "cam_left",
+            iso3_from_wire(&decode(&blur["world_se3_camera"])).expect("pose"),
+        ),
+        (
+            "board",
+            iso3_from_wire(&decode(&blur["world_se3_target"])).expect("pose"),
+        ),
+    );
+    let native_field = session
+        .blur_field(view, &settings, [40, 32])
+        .expect("native blur field");
+    let native_line = session
+        .blur_focus_line(view, &settings)
+        .expect("native focus line");
+    for (name, native, wasm) in [
+        ("blur field", &native_field, decode(&blur["field"])),
+        ("focus line", &native_line, decode(&blur["focus_line"])),
+    ] {
+        let differ = native
+            .iter()
+            .zip(&wasm)
+            .filter(|(a, b)| a.to_bits() != b.to_bits())
+            .count()
+            + native.len().abs_diff(wasm.len());
+        if differ > 0 {
+            eprintln!("{name}: {differ} values differ");
+        }
+        mismatches += differ;
+        total += native.len();
+    }
+    let pixels = decode(&blur["pixels"]);
+    let kernels = blur["kernels"].as_array().expect("blur kernels");
+    for (uv, wasm) in pixels.chunks_exact(2).zip(kernels) {
+        let native = session
+            .blur_kernel(view, &settings, [uv[0], uv[1]])
+            .expect("native blur kernel");
+        let native = serde_json::to_string(&native).expect("kernel JSON");
+        if native != wasm.as_str().expect("kernel text") {
+            eprintln!("blur kernel at {uv:?} differs:\n  native {native}\n  wasm   {wasm}");
+            mismatches += 1;
+        }
+    }
+    let seen = native_field[etendue_wasm::BLUR_FIELD_HEADER..]
+        .chunks_exact(etendue_wasm::BLUR_FIELD_STRIDE)
+        .filter(|n| n[5] > 0.0)
+        .count();
+    println!(
+        "  blur               field {} values ({seen} nodes see the plane), {} kernels, focus line of {} points",
+        native_field.len(),
+        kernels.len(),
+        native_line.len() / 2
+    );
     // A ring of heads' coverage (P11).
     let rig = &probe["rig"];
     let text = |key: &str| rig[key].as_str().expect("rig probe text");
