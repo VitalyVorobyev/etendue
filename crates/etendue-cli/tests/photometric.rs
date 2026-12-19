@@ -141,6 +141,7 @@ fn a_camera_without_optics_or_a_second_sensor_is_refused() {
         })).unwrap()),
         photometric: Some(read(&doc).unwrap()),
         laser_ambient: 0.1,
+        enclosure_light: etendue_cli::render::EnclosureLight::FinalGather,
     };
     let quiet = |_: etendue_cli::progress::Progress| {};
     let err = render::run(

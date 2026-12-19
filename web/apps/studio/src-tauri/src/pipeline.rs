@@ -259,6 +259,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             sensor,
             photometric,
             laser_ambient: render::DEFAULT_LASER_AMBIENT,
+            enclosure_light: render::EnclosureLight::FinalGather,
         },
         ctl,
     )?;

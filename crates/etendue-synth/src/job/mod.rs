@@ -26,8 +26,8 @@ mod paper;
 mod target;
 
 pub use enclosure::{
-    BOUNCE_RESIDUAL, JobEnclosure, MAX_DIFFUSE_BOUNCES, MIN_DIFFUSE_BOUNCES, bounce_residual,
-    diffuse_bounces, job_enclosures, scene_diffuse_bounces,
+    BOUNCE_RESIDUAL, EnclosureLight, JobEnclosure, MAX_DIFFUSE_BOUNCES, MIN_DIFFUSE_BOUNCES,
+    bounce_residual, diffuse_bounces, job_enclosures, scene_diffuse_bounces,
 };
 pub use paper::{flat_half_size_m, framed, paper_margin_m};
 pub use target::{JobCover, JobSpecular, JobSurface, JobTarget};
@@ -93,6 +93,10 @@ pub struct RenderSettings {
     /// estimation.
     #[serde(default, skip_serializing_if = "CoverLight::is_next_event")]
     pub cover_light: CoverLight,
+    /// How an enclosure's light is rendered (P29); absent, by final gather. A job without an
+    /// enclosure ignores it.
+    #[serde(default, skip_serializing_if = "EnclosureLight::is_final_gather")]
+    pub enclosure_light: EnclosureLight,
 }
 
 /// How light reaches a pattern under a transparent cover (P29, gate G29.1). Camera rays refract
@@ -171,6 +175,7 @@ impl Default for RenderSettings {
             photometric: false,
             diffuse_bounces: None,
             cover_light: CoverLight::NextEvent,
+            enclosure_light: EnclosureLight::FinalGather,
         }
     }
 }

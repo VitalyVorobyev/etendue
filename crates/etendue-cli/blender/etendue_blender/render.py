@@ -29,12 +29,14 @@ import json
 import math
 import os
 import sys
+import time
 
 import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import convert  # noqa: E402
+import gather  # noqa: E402
 import shapes  # noqa: E402
 from emitters import light, sphere  # noqa: E402
 from materials import glass, material, principled, straight_specular  # noqa: E402
@@ -93,6 +95,10 @@ def setup_render(job, out_dir):
     if job.get("laser_passes"):
         layer.use_pass_normal = True
         layer.use_pass_diffuse_color = True
+        if job.get("enclosures") and final_gather(job):
+            aov = layer.aovs.add()
+            aov.name = gather.ALBEDO_AOV
+            aov.type = "COLOR"
     # World: the job's ambient radiance (a uniform environment, white unless the job gives
     # ``ambient_color``), 0 for none.
     world = bpy.data.worlds.new("etendue")
@@ -116,6 +122,16 @@ def is_photometric(job):
         or any(t.get("surface") for t in job.get("targets", []))
         or any(l.get("radiance") is not None for l in job.get("lights", []))
     )
+
+
+def final_gather(job):
+    """Whether the job's enclosures are lit by final gather (``render.enclosure_light``
+    ``"final_gather"``, the default; ``gather.py``) rather than by brute-force path tracing
+    (``"path_traced"``, the reference)."""
+    mode = job["render"].get("enclosure_light", "final_gather")
+    if mode not in ("final_gather", "path_traced"):
+        raise ValueError(f"unknown enclosure light {mode!r}")
+    return mode == "final_gather"
 
 
 def photometric_settings(cycles, diffuse_bounces=None):
@@ -307,8 +323,13 @@ def main():
         posed.append((target(t, *materials), t["frame"], None))
         if t.get("surface", {}).get("cover"):
             posed.append((cover(t, cover_light), t["frame"], None))
+    walls = []
     for e in job.get("enclosures", []):
-        posed.append((enclosure(e), e["frame"], None))
+        if final_gather(job):
+            walls.append(gather.walls(e, albedo_aov=bool(job.get("laser_passes"))))
+            posed.append((walls[-1], e["frame"], None))
+        else:
+            posed.append((enclosure(e), e["frame"], None))
     for l in job.get("lights", []):
         obj, to_matrix = light(l)
         posed.append((obj, l["frame"], to_matrix))
@@ -323,6 +344,10 @@ def main():
         for obj, frame, to_matrix in posed:
             pose = to_matrix(poses[frame]) if to_matrix else poses[frame]
             obj.matrix_world = mat(pose)
+        if walls and any(out.get("kind") != "depth" for out in shot["outputs"]):
+            started = time.monotonic()
+            gather.gather(sc, walls, samples)
+            print(f"etendue: gathered {shot['capture']} in {time.monotonic() - started:.2f} s", flush=True)
         for out in shot["outputs"]:
             obj, spec = cams[out["camera"]]
             offset = spec.get("frame_se3_self")

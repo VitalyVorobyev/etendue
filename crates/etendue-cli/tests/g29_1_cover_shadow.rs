@@ -144,6 +144,7 @@ fn render(
             photometric: true,
             diffuse_bounces: None,
             cover_light: mode,
+            enclosure_light: etendue_synth::job::EnclosureLight::FinalGather,
         },
         targets,
         lights,

@@ -15,7 +15,7 @@ use crate::progress::{Cancelled, Control, Stage};
 
 /// The embedded Blender scripts (`blender/etendue_blender/`), written next to the job: the entry
 /// point first.
-const SCRIPTS: [(&str, &str); 5] = [
+const SCRIPTS: [(&str, &str); 7] = [
     (
         "render.py",
         include_str!("../../blender/etendue_blender/render.py"),
@@ -35,6 +35,14 @@ const SCRIPTS: [(&str, &str); 5] = [
     (
         "shapes.py",
         include_str!("../../blender/etendue_blender/shapes.py"),
+    ),
+    (
+        "gather.py",
+        include_str!("../../blender/etendue_blender/gather.py"),
+    ),
+    (
+        "wallmap.py",
+        include_str!("../../blender/etendue_blender/wallmap.py"),
     ),
 ];
 
