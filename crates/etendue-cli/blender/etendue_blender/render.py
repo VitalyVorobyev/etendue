@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import convert  # noqa: E402
 import shapes  # noqa: E402
 from emitters import light, sphere  # noqa: E402
-from materials import glass, material, principled  # noqa: E402
+from materials import glass, material, principled, straight_specular  # noqa: E402
 
 SENSOR_WIDTH_MM = 36.0
 JOB_VERSION = 5
@@ -119,14 +119,24 @@ def is_photometric(job):
 
 
 def photometric_settings(cycles, diffuse_bounces=None):
-    """Light paths an absolute photometric render needs. A covered pattern is lit, and seen,
-    only through glass: a diffuse bounce under a specular refraction is a caustic path, which
-    Cycles traces only with refractive caustics on; next-event estimation cannot see a light
-    through glass. Glossy blur and sample clamping bias such paths, so both are off. The bounce
-    limits leave room for the light's internal reflections in the cover. Adaptive sampling (on
-    by default) stops a pixel once its noise estimate falls below a threshold, so the samples
-    asked for would be a maximum and the noise would stop falling with them: off, every pixel
-    takes them all.
+    """Light paths an absolute photometric render needs. A covered pattern is seen through glass
+    and, with the job's ``cover_light`` ``"caustic"``, lit only through it: a diffuse bounce under
+    a specular refraction is a caustic path, which Cycles traces only with refractive caustics on
+    (with ``"next_event"``, ``materials.cover_light_nodes``, the light comes in through the top
+    by next-event estimation instead and nothing counts it twice; the cover's internal
+    reflection onto the pattern is a mirror after a diffuse bounce, a reflective caustic, 8 %
+    of the paper's level under the table, and the light that comes in through the cover's sides
+    a refractive one, up to 14 % at its edge at 24° of tilt). Both kinds stay on. Glossy blur and
+    sample clamping bias such paths, so both are off. The bounce limits leave room for the
+    light's internal reflections in the cover. Adaptive sampling (on by default) stops a pixel
+    once its noise estimate falls below a threshold, so the samples asked for would be a maximum
+    and the noise would stop falling with them: off, every pixel takes them all.
+
+    Russian roulette (unbiased) ends a path with the probability ``1 − √throughput`` from the
+    bounce after ``min_light_bounces``. On a covered pattern it ended the path from the ink
+    (throughput 0.025) at the cover, before it reached the light, 84 % of the time, and the
+    survivors carried six times the weight: four times the noise on black at 256 samples
+    (G29.1). The first four bounces (camera, cover, pattern, cover) are therefore never cut.
 
     ``diffuse_bounces`` (the job's ``render.diffuse_bounces``, set for a scene with an enclosure)
     replaces the 8 diffuse bounces: in a cell of wall reflectance ρ a path cut after N diffuse
@@ -135,6 +145,7 @@ def photometric_settings(cycles, diffuse_bounces=None):
     long paths before the limit by Russian roulette (``min_light_bounces`` 0, its default), which
     is unbiased: the limit is the only truncation."""
     cycles.use_adaptive_sampling = False
+    cycles.min_light_bounces = 4
     cycles.caustics_refractive = True
     cycles.caustics_reflective = True
     cycles.blur_glossy = 0.0
@@ -220,7 +231,7 @@ def target(entry, light_mat, dark_mat):
     return obj
 
 
-def cover(entry):
+def cover(entry, light):
     """The glass cover of a target's surface (job v5), in the target's frame: a slab from the
     pattern (``z = 0``) to ``z = thickness_m`` over the target's extent, open below
     (``shapes.slab``), so the pattern closes it in optical contact. A ray in the glass meets the
@@ -233,8 +244,8 @@ def cover(entry):
     mesh = bpy.data.meshes.new(entry["id"] + "/cover")
     mesh.from_pydata(verts, [], faces)
     mesh.update()
-    mesh.materials.append(glass(entry["id"] + "/cover_top", c["ior"], c["roughness"]))
-    mesh.materials.append(glass(entry["id"] + "/cover_side", c["ior"], 0.0))
+    mesh.materials.append(glass(entry["id"] + "/cover_top", c["ior"], c["roughness"], light))
+    mesh.materials.append(glass(entry["id"] + "/cover_side", c["ior"], 0.0, light, side=True))
     for k, poly in enumerate(mesh.polygons):
         poly.material_index = 0 if k == 0 else 1
     obj = bpy.data.objects.new(entry["id"] + "/cover", mesh)
@@ -243,13 +254,16 @@ def cover(entry):
     return obj
 
 
-def target_materials(entry, light_mat, dark_mat):
+def target_materials(entry, light_mat, dark_mat, cover_light="next_event"):
     """The paper and ink of a target: from its surface when the job gives one (job v5), else the
-    fixed board materials."""
+    fixed board materials. Under a cover lit by next-event estimation, the specular layer is
+    the one that light must meet (``materials.straight_specular``)."""
     surface = entry.get("surface")
     if not surface:
         return light_mat, dark_mat
     spec = surface.get("specular")
+    if spec and surface.get("cover") and cover_light == "next_event":
+        spec = straight_specular(spec, surface["cover"]["ior"])
     return (
         principled(entry["id"] + "/paper", surface["white_reflectance"], spec),
         principled(entry["id"] + "/ink", surface["black_reflectance"], spec),
@@ -284,13 +298,15 @@ def main():
     light_mat = material("board_light", (0.85, 0.85, 0.85), 0.6)
     dark_mat = material("board_dark", (0.03, 0.03, 0.03), 0.6)
 
+    cover_light = job["render"].get("cover_light", "next_event")
     posed = []  # (object, frame, frame pose → matrix_world, or None for the pose itself)
     for m in job.get("meshes", []):
         posed.append((import_mesh(m, robot_mat), m["frame"], None))
     for t in job.get("targets", []):
-        posed.append((target(t, *target_materials(t, light_mat, dark_mat)), t["frame"], None))
+        materials = target_materials(t, light_mat, dark_mat, cover_light)
+        posed.append((target(t, *materials), t["frame"], None))
         if t.get("surface", {}).get("cover"):
-            posed.append((cover(t), t["frame"], None))
+            posed.append((cover(t, cover_light), t["frame"], None))
     for e in job.get("enclosures", []):
         posed.append((enclosure(e), e["frame"], None))
     for l in job.get("lights", []):

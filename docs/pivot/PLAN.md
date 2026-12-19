@@ -674,6 +674,50 @@ cell's size is also less than the light table's ring.
   reflectance of 0.56, 0.90 and 0.95 (an empty closed 1 m cell, four cove strips; the centre of
   each face and two small cards). Status: see the record.
 
+## P29 — Renders that can judge an illumination set-up
+
+**Why.** The noise in a photometric render is the path tracer's, not the sensor's. Under a
+cover the pattern was lit only along caustic paths, which next-event estimation cannot sample
+(15 % per pixel on white paper at 256 samples, against the sensor's 0.66 %), and the white
+cell's light arrives after many bounces (20× the sensor's noise at 256 samples). The twin of a
+real calibration reproduces its noise floor, not its residual structure. The objective is a
+reprojection error below 0.1 px for the three-camera and the six-camera six-laser rigs, on renders
+realistic enough to rank illumination set-ups against each other.
+
+**Steps.**
+1. **Light through the cover by next-event estimation** (1a, done; [record](../measurements/g29_1_cover_shadow.md)).
+   `RenderSettings::cover_light` (`next_event`, the default, or `caustic`, the reference):
+   camera rays still refract and see the cover's mirror image; shadow rays and rays leaving the
+   pattern cross its top face in a straight line weighted by Fresnel's transmittance and `1/n²`,
+   the internal reflection stays a mirror, the sides refract; the pattern's specular layer is
+   widened to what straight light must meet. Russian roulette spares the first four bounces,
+   and the light table is cut into 16 bands, a tapered one with one material per band.
+   **G29.1: FAIL as set, on both parts.**
+   - Levels: black under the table at 24° is +1.02 % against the 1 % limit (the specular layer's
+     remap at an oblique view). The other clear rows are within 0.83 %.
+   - Noise: 0.19–1.0× the sensor's at 256 samples on the station's frames, against the 1/3
+     limit. Meeting it would take about 2 300 samples per pixel.
+   - The laser frame's stripe and depth views match the caustic render's within the render's
+     own noise.
+   - 1b. **The enclosure by final gather:** bake the walls' radiance, render the walls as
+     emitters.
+   - 1c. **`etendue real noise`:** the real pixel noise, measured from captures.
+2. **The cell editable in the studio**, with a white floor.
+3. **Blur:** 3a a studio control for the blur and its preview; 3b a study of the PSF's
+   asymmetry and the pupil walk; 3c the production model.
+4. **The station's arms rendered again** with all of it.
+
+**Gates.**
+- **G29.1** (step 1a; [record](../measurements/g29_1_cover_shadow.md)): on G24.3's set-up, against
+  the converged caustic render (4096 samples, two seeds), the white and black levels under the
+  clear cover within 1 %, under the light table and under ambient only, level and tilted 24°
+  (the anti-glare cover reported); render noise at 256 samples at most 1/3 of the sensor's
+  (station IMX287 template) at white and black, from two seeds of a noise-free 16-bit render.
+  **Status: FAIL as set** (2026-12-19). Levels: black at 24° under the table is +1.02 %. Noise:
+  0.19–1.0× the sensor's, so about 2 300 samples per pixel would be needed.
+- **G29.2** (step 1b): a rendered enclosure by final gather within 3 % of the radiosity solve
+  and of a 16 384-sample render; its noise at 256 samples at most 1/3 of the sensor's.
+
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
 **Where etendue stands.** calibration-rs 1.0 owns the real-calibration workflow: projects, run

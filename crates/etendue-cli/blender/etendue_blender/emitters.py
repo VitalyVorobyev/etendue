@@ -42,40 +42,67 @@ def light(entry):
 def annulus(entry):
     """The light table (job v5): a flat ring in its light's ``z = 0`` plane, an ideal Lambertian
     emitter of radiance ``entry["radiance"]`` (W/(m²·sr), times its colour) from its front face
-    only, which faces the light's +Z (``shapes.annulus``). Its back face is black and does not
+    only, which faces the light's +Z (``shapes.annulus``, in ``shapes.ANNULUS_BANDS`` bands, so that
+    light sampling picks its triangles well). Its back face is black and does not
     emit; neither face reflects. Camera and reflection rays see it, so a glossy target mirrors it.
 
     Cycles takes an Emission shader's strength as radiance, so the EXR reads W/(m²·sr), as the
     laser compositor reads it (etendue-synth ``laser_render``).
 
-    With ``shape["edge_taper"]`` the strength is the radiance times the raised-cosine profile of
+    With ``shape["edge_taper"]`` the emission is the radiance times the raised-cosine profile of
     ``shapes.edge_taper`` at the point's radius in the ring's own frame (:func:`_taper`);
-    ``entry["radiance"]`` is then that of the untapered part."""
+    ``entry["radiance"]`` is then that of the untapered part. Each band then has its own material:
+    its strength is the radiance times the band's mean of the profile (``shapes.band_means``) and
+    its colour the profile over that mean. Cycles' light tree weighs an emitter by its material's
+    estimate, which takes a linked input as 1: with the profile in one material every band had the
+    same weight, and the dim ramps drew as many light samples as the bright middle (noise 1.7 %
+    against 1.0 % on the station's frames at 256 samples, P29)."""
     shape = entry["shape"]
-    verts, faces = shapes.annulus(float(shape["inner_radius_m"]), float(shape["outer_radius_m"]))
+    inner, outer = float(shape["inner_radius_m"]), float(shape["outer_radius_m"])
+    verts, faces = shapes.annulus(inner, outer, bands=shapes.ANNULUS_BANDS)
     mesh = bpy.data.meshes.new(entry["id"])
     mesh.from_pydata(verts, [], faces)
     mesh.update()
-    m = bpy.data.materials.new(entry["id"])
+    taper = shape.get("edge_taper")
+    widths = (float(taper["inner_width_m"]), float(taper["outer_width_m"])) if taper else (0.0, 0.0)
+    if widths[0] <= 0.0 and widths[1] <= 0.0:
+        mesh.materials.append(_ring_material(entry["id"], entry, float(entry["radiance"])))
+    else:
+        means = shapes.band_means(inner, outer, widths, shapes.ANNULUS_BANDS)
+        for j, mean in enumerate(means):
+            m = _ring_material(f"{entry['id']}_{j}", entry, float(entry["radiance"]) * mean)
+            profile = _taper(m.node_tree, inner, outer, widths)
+            scale = m.node_tree.nodes.new("ShaderNodeMath")
+            scale.operation = "DIVIDE"
+            m.node_tree.links.new(profile, scale.inputs[0])
+            scale.inputs[1].default_value = max(mean, 1e-12)
+            colour = m.node_tree.nodes.new("ShaderNodeVectorMath")
+            colour.operation = "SCALE"
+            colour.inputs[0].default_value = tuple(map(float, entry["color"]))
+            m.node_tree.links.new(scale.outputs[0], colour.inputs["Scale"])
+            m.node_tree.links.new(colour.outputs[0], m.node_tree.nodes["Emission"].inputs["Color"])
+            mesh.materials.append(m)
+        per_band = len(faces) // shapes.ANNULUS_BANDS
+        for i, polygon in enumerate(mesh.polygons):
+            polygon.material_index = i // per_band
+    obj = bpy.data.objects.new(entry["id"], mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def _ring_material(name, entry, strength):
+    """A ring's material: emission of ``strength`` and the entry's colour from the front face, a
+    black, non-emitting back face, light samples drawn on the front only."""
+    m = bpy.data.materials.new(name)
     m.use_nodes = True
     nodes = m.node_tree.nodes
     nodes.clear()
     links = m.node_tree.links
     geo = nodes.new("ShaderNodeNewGeometry")
     front = nodes.new("ShaderNodeEmission")
+    front.name = "Emission"
     front.inputs["Color"].default_value = (*map(float, entry["color"]), 1.0)
-    front.inputs["Strength"].default_value = float(entry["radiance"])
-    taper = shape.get("edge_taper")
-    if taper:
-        strength = _taper(
-            m.node_tree,
-            float(entry["radiance"]),
-            float(shape["inner_radius_m"]),
-            float(shape["outer_radius_m"]),
-            (float(taper["inner_width_m"]), float(taper["outer_width_m"])),
-        )
-        if strength is not None:
-            links.new(strength, front.inputs["Strength"])
+    front.inputs["Strength"].default_value = strength
     back = nodes.new("ShaderNodeBsdfDiffuse")
     back.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
     mix = nodes.new("ShaderNodeMixShader")
@@ -84,19 +111,15 @@ def annulus(entry):
     links.new(back.outputs[0], mix.inputs[2])
     out = nodes.new("ShaderNodeOutputMaterial")
     links.new(mix.outputs[0], out.inputs["Surface"])
-    # Light sampling (next-event estimation) draws points on the emitting side only.
     m.cycles.emission_sampling = "FRONT"
-    mesh.materials.append(m)
-    obj = bpy.data.objects.new(entry["id"], mesh)
-    bpy.context.scene.collection.objects.link(obj)
-    return obj
+    return m
 
 
-def _taper(tree, radiance, inner, outer, widths):
-    """The output socket of ``radiance · t(r)``, ``t`` the profile of ``shapes.edge_taper`` and
-    ``r`` the shading point's distance from the object's Z axis: for each ramp of width ``w > 0``,
-    ``1/2 − cos(π · clamp(d / w, 0, 1)) / 2`` with ``d`` the distance from its edge. ``None`` when
-    both widths are zero (hard edges, a constant strength)."""
+def _taper(tree, inner, outer, widths):
+    """The output socket of ``t(r)``, the profile of ``shapes.edge_taper``, ``r`` the shading
+    point's distance from the object's Z axis: for each ramp of width ``w > 0``,
+    ``1/2 − cos(π · clamp(d / w, 0, 1)) / 2`` with ``d`` the distance from its edge (at least one
+    width is positive)."""
     nodes, links = tree.nodes, tree.links
 
     def math_node(operation, a, b=None, clamp=False):
@@ -128,7 +151,7 @@ def _taper(tree, radiance, inner, outer, widths):
         cos = math_node("COSINE", math_node("MULTIPLY", u, 3.141592653589793))
         ramp = math_node("SUBTRACT", 0.5, math_node("MULTIPLY", cos, 0.5))
         out = ramp if out is None else math_node("MULTIPLY", out, ramp)
-    return None if out is None else math_node("MULTIPLY", out, radiance)
+    return out
 
 
 def indirect_annular(entry):

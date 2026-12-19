@@ -1,11 +1,16 @@
-//! Shared by the P24c gates (`g24_1_light_table.rs`, `g24_3_cover.rs`): rendering a job with
-//! Blender into `target/g24/<name>`, and reading the result.
+//! Shared by the P24c gates (`g24_1_light_table.rs`, `g24_3_cover.rs`) and G29.1: rendering a
+//! job with Blender into `target/g24/<name>`, and reading the result.
 
 #![allow(dead_code)]
 
+pub mod ring_cell;
+
 use std::path::{Path, PathBuf};
 
-use etendue_cli::progress::Control;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use etendue_cli::progress::{Control, Progress};
 use etendue_cli::render::{Blender, run_blender};
 use etendue_core::radiometry::annulus::annulus_radiance;
 use etendue_scene::LightShape;
@@ -45,6 +50,43 @@ pub fn render(job: &RenderJob, dir: &Path) {
     }
     let quiet = |_: etendue_cli::progress::Progress| {};
     run_blender(&blender.exe, job, dir, &Control::new(&quiet, None)).unwrap();
+}
+
+/// Renders `job` into `dir` (or reuses an earlier run, `ETENDUE_G24_REUSE`) and times its frames:
+/// the interval between two frames' completion in one Blender run, by capture (outputs at
+/// `exr/<capture>.exr`), kept in `times.json`. The first interval holds Blender's start and the
+/// scene's build, so a job timed this way starts with a warm-up frame.
+pub fn render_timed(job: &RenderJob, dir: &Path) -> Vec<(String, f64)> {
+    let times_path = dir.join("times.json");
+    if reuse(dir) && times_path.is_file() {
+        return serde_json::from_str(&std::fs::read_to_string(&times_path).unwrap()).unwrap();
+    }
+    let marks: Mutex<Vec<(Instant, String)>> = Mutex::new(Vec::new());
+    let report = |p: Progress| {
+        if let Progress::Log { line } = p
+            && let Some(path) = line.strip_prefix("etendue: rendered exr/")
+        {
+            let capture = path.trim_end_matches(".exr").to_owned();
+            marks.lock().unwrap().push((Instant::now(), capture));
+        }
+    };
+    let blender = Blender::find(None, &[&root()]).unwrap();
+    run_blender(&blender.exe, job, dir, &Control::new(&report, None)).unwrap();
+    let marks = marks.into_inner().unwrap();
+    let times: Vec<(String, f64)> = marks
+        .windows(2)
+        .map(|w| (w[1].1.clone(), (w[1].0 - w[0].0).as_secs_f64()))
+        .collect();
+    std::fs::write(&times_path, serde_json::to_string(&times).unwrap()).unwrap();
+    times
+}
+
+/// A frame's time from [`render_timed`]'s list (NaN when absent).
+pub fn frame_time(times: &[(String, f64)], capture: &str) -> f64 {
+    times
+        .iter()
+        .find(|(c, _)| c == capture)
+        .map_or(f64::NAN, |t| t.1)
 }
 
 /// A light entry at frame `frame`.

@@ -23,7 +23,7 @@ use etendue_synth::board::{BoardLayout, Cell, RingSector, Surface};
 use etendue_synth::gt::{BoardPoint, seen_through};
 use etendue_synth::images::read_exr_combined;
 use etendue_synth::job::{
-    Device, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings, row_major,
+    CoverLight, Device, JobOutput, JobShot, JobTarget, OutputKind, RenderSettings, row_major,
 };
 use etendue_synth::target_mesh::target_mesh;
 use etendue_synth::{CanonicalCamera, PixelCentre};
@@ -78,6 +78,7 @@ fn g24_3_ii_one_air_glass_interface() {
             clip: [0.001, 10.0],
             photometric: false,
             diffuse_bounces: None,
+            cover_light: CoverLight::NextEvent,
         },
         vec![target],
         vec![table_light("ring", a, b, power)],
@@ -335,6 +336,7 @@ fn g24_3_i_the_cover_shifts_the_features_as_the_ground_truth_says() {
             clip: [0.001, 100.0],
             photometric: false,
             diffuse_bounces: None,
+            cover_light: CoverLight::NextEvent,
         },
         vec![target("covered", true), target("bare", false)],
         vec![],

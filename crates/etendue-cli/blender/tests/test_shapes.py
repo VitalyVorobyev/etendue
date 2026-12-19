@@ -21,9 +21,32 @@ def close(a, b, tol=1e-12):
 class ShapesTest(unittest.TestCase):
     def test_the_ring_keeps_its_area_exactly(self):
         for inner, outer, n in [(0.125, 0.35, s.RING_SEGMENTS), (0.125, 0.35, 16), (0.0, 0.2, 32)]:
-            verts, faces = s.annulus(inner, outer, n)
-            want = math.pi * (outer * outer - inner * inner)
-            self.assertAlmostEqual(s.area(verts, faces) / want, 1.0, delta=1e-12)
+            for bands in (1, 3, s.ANNULUS_BANDS):
+                verts, faces = s.annulus(inner, outer, n, bands)
+                want = math.pi * (outer * outer - inner * inner)
+                self.assertAlmostEqual(s.area(verts, faces) / want, 1.0, delta=1e-12)
+
+    def test_the_bands_share_their_circles(self):
+        # A band's outer polygon is the next band's inner one: no seam, no overlap, every quad
+        # facing +Z, each band's area that of its own annulus.
+        inner, outer, n, bands = 0.125, 0.35, 64, 5
+        verts, faces = s.annulus(inner, outer, n, bands)
+        self.assertEqual(len(verts), (bands + 1) * n)
+        self.assertEqual(len(faces), bands * n)
+        width = (outer - inner) / bands
+        for j in range(bands):
+            band = faces[j * n : (j + 1) * n]
+            a, b = inner + j * width, inner + (j + 1) * width
+            self.assertAlmostEqual(s.area(verts, band) / (math.pi * (b * b - a * a)), 1.0, delta=1e-12)
+            for f in band:
+                self.assertTrue(close(unit(s.normal(verts, f)), [0.0, 0.0, 1.0]))
+        disc_verts, disc_faces = s.annulus(0.0, 0.2, 8, 3)
+        self.assertEqual(len(disc_verts), 1 + 3 * 8)
+        self.assertEqual(len(disc_faces), 3 * 8)
+        for f in disc_faces:
+            self.assertTrue(close(unit(s.normal(disc_verts, f)), [0.0, 0.0, 1.0]))
+        with self.assertRaises(ValueError):
+            s.annulus(0.1, 0.2, 8, 0)
 
     def test_the_ring_is_close_to_its_circles(self):
         # The vertices lie a factor area_scale out; the chords' midpoints as far in.
@@ -60,6 +83,20 @@ class ShapesTest(unittest.TestCase):
         k = 0.5 - 2.0 / math.pi**2
         closed = math.pi * (b * b - a * a) - math.pi * w[0] * (a + w[0] * k) - math.pi * w[1] * (b - w[1] * k)
         self.assertAlmostEqual(numeric / closed, 1.0, delta=1e-8)
+
+    def test_the_band_means_are_the_profile_averaged_over_area(self):
+        a, b, w = 0.09, 0.35, (0.1, 0.1)
+        means = s.band_means(a, b, w, 16)
+        self.assertEqual(len(means), 16)
+        self.assertTrue(all(0.0 < m <= 1.0 for m in means))
+        # Their area-weighted sum is the tapered ring's power over the untapered one's.
+        width = (b - a) / 16
+        total = sum(m * ((a + (j + 1) * width) ** 2 - (a + j * width) ** 2) for j, m in enumerate(means))
+        n = 200000
+        dr = (b - a) / n
+        numeric = sum((a + (i + 0.5) * dr) * s.edge_taper(a, b, w, a + (i + 0.5) * dr) * dr for i in range(n))
+        self.assertAlmostEqual(total / (2.0 * numeric), 1.0, delta=1e-6)
+        self.assertEqual(s.band_means(a, b, (0.0, 0.0), 4), [1.0, 1.0, 1.0, 1.0])
 
     def test_a_disc_is_a_fan(self):
         verts, faces = s.annulus(0.0, 0.1, 8)
