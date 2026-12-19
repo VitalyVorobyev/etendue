@@ -18,9 +18,21 @@
     this change, and on G24.3's covered paper it falls from 15–34 % to 2.2–4.2 % per pixel.
   - The laser frame is measured in (c). Its stripe and depth views match the caustic render's
     within the render's own two-seed noise.
+- **(b) restated by the owner (2026-12-19, P29 step 1d):** the image's total noise may exceed the
+  real camera's by at most 10 %, that is the render's σ at most **0.46 × the real camera's σ** at
+  the same level, at 256 samples, white and black, judged against the real six-camera law
+  ([p29_real_noise.md](p29_real_noise.md)), the three-camera law reported. The criterion as first
+  set (1/3 of the template's) and its FAIL stay above.
+- **Result as restated: (b) PASS** with step 1d's defaults (supersampling 2, the cover's camera
+  rays split, the measured sensor, blur with a derived margin): **0.04–0.23×** the six-camera
+  cameras' σ (0.02–0.12× the three-camera's), against 0.46×. Against the template it is
+  0.07–0.45×: still FAIL as first set (frame 1's white 0.45, frame 3's black 0.42). (a) re-run
+  with the split: worst clear row +1.04 %, FAIL as before (the same row; 0.02 % is the test's own
+  noise). Section [(b) re-judged](#b-re-judged-p29-step-1d).
 - **Measured:** 2026-12-19 on commit `98b3a6f` (branch `p29/cover-shadow`; the work tree
   before it was committed, the same code). Blender 5.2.2 LTS (pinned series 5.2), GPU (Metal, M4
-  Pro), adaptive sampling off.
+  Pro), adaptive sampling off. Step 1d's re-judgement and re-run on branch `p29/real-sensor` at
+  `9d943e6`.
 - **Command:** `cargo test --release -p etendue-cli --test g29_1_cover_shadow -- --ignored --nocapture`
   (`crates/etendue-cli/tests/g29_1_cover_shadow.rs`; the set-up is `tests/g24/ring_cell.rs`,
   shared with G24.3's convergence study). `ETENDUE_G24_REUSE=1` measures an earlier run's EXRs.
@@ -154,6 +166,45 @@ Before this change (g28_white_cell.md, arm A): render σ 0.9–3.7 DN bright and
 the samples (about 2 300) for the worst frame, at 1/√spp. The three frames took 34–38 s in all, Blender's
 start included.
 
+## (b) re-judged (P29 step 1d)
+
+The same frames, with P29 step 1d's defaults: supersampling 2, a camera ray at the clear cover
+split into its mirror (a second view layer) and its refraction (both measured in
+g29_2_final_gather.md's section on step 1d), blur as the frames' documents state it with a
+derived margin, and the six-camera rig's measured readout (K 0.028 DN/e⁻ at 8 bits, read noise
+7.5 e⁻, black 0; the exposure × 0.277, so the levels are unchanged; ×64 for the noise-free 16-bit
+variant). Two seeds at 256 samples; the method as above. Real σ: the six-camera law
+`sqrt(0.128 + 0.0284·level)` and the three-camera law `sqrt(0.727 + 0.0974·(level − 2))`, DN.
+
+| frame | white: level, render σ | / real six | / real three | / template | black: level, render σ | / real six | / real three | / template |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 74.6 DN, 0.34 | 0.23 | 0.12 | 0.45 | 13.0 DN, 0.084 | 0.12 | 0.06 | 0.27 |
+| 2 | 166.8 DN, 0.31 | 0.14 | 0.08 | 0.27 | 16.4 DN, 0.10 | 0.13 | 0.07 | 0.29 |
+| 3 | 150.3 DN, 0.080 | 0.04 | 0.02 | 0.07 | 27.7 DN, 0.20 | 0.20 | 0.11 | 0.42 |
+
+- **PASS as restated:** 0.04–0.23× the six-camera cameras' σ, against 0.46×.
+- **FAIL as first set:** 0.07–0.45× the template's σ, against 0.33×, on two of six levels.
+- Render σ before: 0.60 / 1.13 / 0.20 DN (white), 0.19 / 0.22 / 0.43 DN (black). The levels
+  moved by up to −2.8 DN (black of frame 3): the supersampling and the blur change the
+  quartile's edge pixels, not the light.
+- Time: 42 s a frame in Blender (canonical 1832 × 1368 at 256 samples), against 34–38 s for the
+  three frames before, Blender's start included.
+
+**(a) re-run with the split.** The clear rows' levels and noise, the rest bit-identical:
+
+| row | W diff | B diff | noise W | noise B | s/frame |
+|---|---|---|---|---|---|
+| table clear h175 | +0.23 % | +0.25 % (was +0.26) | 2.13 % (2.23) | 2.17 % (2.26) | 5.9 |
+| table clear h175t24 | +0.83 % | **+1.04 %** (was +1.02) | 4.06 % (4.23) | 3.97 % (4.10) | 5.6 |
+| ambient clear h175 | +0.39 % | +0.18 % (+0.19) | 3.04 % (3.39) | 1.01 % (3.42) | 3.6 |
+| ambient clear h175t24 | +0.48 % | +0.20 % (+0.20) | 2.91 % (3.22) | 1.02 % (3.26) | 3.3 |
+
+Still **FAIL** on the same row. Under ambient light, where the veil is most of the black's level,
+the black's noise falls 3.4×; under the table, where the veil holds little light, by 4 %. The
+first run of this re-run rendered nothing split: the job holds a clear and an anti-glare cover,
+and the split was then refused whenever a cover was rough. The anti-glare cover now takes part
+(sampled whole in the scene's layer, held out of the veil's).
+
 ## (c) The laser frame
 
 This section measures the laser path; it is not inferred from the design. The station's
@@ -201,6 +252,12 @@ Each mode's value is the mean of its two seeds. Its standard error is half the s
 | G28.1 (ambient: Lambertian and the veil, 2 %) | pass, worst 0.023 % | pass, worst 0.023 %; the covered patch (reported) +0.166 % against Saunderson's +0.175 % before, at half the standard error |
 
 G24.3's convergence study renders with `CoverLight::Caustic`, so its record keeps its meaning.
+
+After step 1d (the split, `9d943e6` and later), re-run 2026-12-19: G24.1 PASS, worst 0.055 %;
+G24.3 (i) PASS, worst 0.0264 px; G24.3 (ii) PASS, 0.04000 ± 0.00000 against F₀ = 0.04000 (the
+mirror is now weighted by `F`, not drawn, so it has no noise); G27.2 PASS, worst 0.086 %; G28.1
+PASS, worst 0.020 % (the veil patch, which is all mirror branch: +0.020 %), the covered patch
++0.164 % (reported). G24.1 and G27.2 have no cover, so the split does not apply to them.
 
 ## Notes
 

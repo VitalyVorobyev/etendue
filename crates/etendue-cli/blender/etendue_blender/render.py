@@ -39,6 +39,7 @@ import convert  # noqa: E402
 import gather  # noqa: E402
 import shapes  # noqa: E402
 from emitters import light, sphere  # noqa: E402
+import materials  # noqa: E402
 from materials import glass, material, principled, straight_specular  # noqa: E402
 
 SENSOR_WIDTH_MM = 36.0
@@ -286,6 +287,61 @@ def target_materials(entry, light_mat, dark_mat, cover_light="next_event"):
     )
 
 
+def hide_world_from_camera(world):
+    """The world's Background strength times ``1 − camera ray × (layer is the veil's)``."""
+    nt = world.node_tree
+    bg = nt.nodes["Background"]
+    strength = bg.inputs["Strength"].default_value
+
+    def math(operation, a, b, c=None):
+        node = nt.nodes.new("ShaderNodeMath")
+        node.operation = operation
+        for k, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, float):
+                node.inputs[k].default_value = v
+            else:
+                nt.links.new(v, node.inputs[k])
+        return node.outputs[0]
+
+    branch = nt.nodes.new("ShaderNodeAttribute")
+    branch.attribute_type = "VIEW_LAYER"
+    branch.attribute_name = materials.CAMERA_BRANCH
+    path = nt.nodes.new("ShaderNodeLightPath")
+    veil = math("COMPARE", branch.outputs["Fac"], materials.BRANCH_MIRROR, 0.25)
+    hidden = math("MULTIPLY", veil, path.outputs["Is Camera Ray"])
+    nt.links.new(math("MULTIPLY", math("SUBTRACT", 1.0, hidden), float(strength)), bg.inputs["Strength"])
+
+
+def veil_layer(sc, covers):
+    """The view layer of the covers' mirror branch (P29 step 1d, ``materials.camera_split``):
+    the scene's own layer renders a camera ray at a polished cover as its refraction only,
+    weighted by ``1 − F``; this one as its mirror only, weighted by ``F`` (a rough cover is the
+    scene layer's whole and a holdout here), and the two Combined passes are
+    summed when the EXR is read (etendue-synth ``read_exr_combined``). In this layer everything
+    but the covers is a holdout and the world is black to camera rays, so a camera ray that
+    meets anything else adds nothing (and still hides a cover behind it), while the mirrored ray
+    sees the scene and the world as they are: Cycles applies a holdout to camera rays only, and
+    the world's strength is switched off only for a camera ray in this layer (the layer's own
+    sky filter would drop the world's light too). The layer writes Combined alone."""
+    main = sc.view_layers[0]
+    main[materials.CAMERA_BRANCH] = materials.BRANCH_REFRACTED
+    rest = bpy.data.collections.new("etendue_veil_holdout")
+    sc.collection.children.link(rest)
+    for obj in list(sc.collection.objects):
+        if obj not in covers:
+            rest.objects.link(obj)
+            sc.collection.objects.unlink(obj)
+    veil = sc.view_layers.new(materials.VEIL_LAYER)
+    veil[materials.CAMERA_BRANCH] = materials.BRANCH_MIRROR
+    hide_world_from_camera(sc.world)
+    veil.layer_collection.children[rest.name].holdout = True
+    for flag in ("use_pass_z", "use_pass_object_index", "use_pass_normal", "use_pass_diffuse_color"):
+        setattr(veil, flag, False)
+    return veil
+
+
 def camera(entry, clip):
     data = bpy.data.cameras.new(entry["id"])
     data.type = "PERSP"
@@ -316,13 +372,15 @@ def main():
 
     cover_light = job["render"].get("cover_light", "next_event")
     posed = []  # (object, frame, frame pose → matrix_world, or None for the pose itself)
+    covers = []
     for m in job.get("meshes", []):
         posed.append((import_mesh(m, robot_mat), m["frame"], None))
     for t in job.get("targets", []):
-        materials = target_materials(t, light_mat, dark_mat, cover_light)
-        posed.append((target(t, *materials), t["frame"], None))
+        paper_ink = target_materials(t, light_mat, dark_mat, cover_light)
+        posed.append((target(t, *paper_ink), t["frame"], None))
         if t.get("surface", {}).get("cover"):
-            posed.append((cover(t, cover_light), t["frame"], None))
+            covers.append(cover(t, cover_light))
+            posed.append((covers[-1], t["frame"], None))
     walls = []
     for e in job.get("enclosures", []):
         if final_gather(job):
@@ -337,6 +395,8 @@ def main():
         sphere(s)
     clip = tuple(job["render"].get("clip", (0.01, 50.0)))
     cams = {c["id"]: (camera(c, clip), c) for c in job["cameras"]}
+    split = materials.splits_camera_rays(job.get("targets", []), cover_light)
+    veil = veil_layer(sc, covers) if split else None
 
     samples = sc.cycles.samples
     for shot in job["shots"]:
@@ -357,6 +417,8 @@ def main():
             sc.render.resolution_x, sc.render.resolution_y = spec["width"], spec["height"]
             sc.render.filepath = os.path.join(out_dir, out["path"])
             sc.cycles.samples = 1 if out.get("kind") == "depth" else samples
+            if veil is not None:
+                veil.use = out.get("kind") != "depth"
             bpy.ops.render.render(write_still=True)
             print(f"etendue: rendered {out['path']}", flush=True)
 

@@ -41,7 +41,6 @@ use std::path::Path;
 
 use anyhow::{Result, ensure};
 use etendue_scene::{CoverFinish, CoverSpec};
-use etendue_synth::photometry::DEFAULT_BLUR_MARGIN_PX;
 
 use super::replay::{CELL_VERSION, CellSurface, PhotometricCell, read_cell};
 use crate::render::photometric::SensorSource;
@@ -136,7 +135,7 @@ pub fn blur(
         &cameras,
         ratio,
         given.map_or(super::replay::DEFAULT_BLUR_SUPERSAMPLE, |b| b.supersample),
-        given.map_or(DEFAULT_BLUR_MARGIN_PX, |b| b.margin_px),
+        given.and_then(|b| b.margin_px),
     );
     let mut surface = read.surface;
     if let (Some(c), None) = (&found.sight.cover, &surface.cover) {

@@ -24,8 +24,20 @@
   - (d) Gather **10–17 s** a pose (median 11). One 720 × 540 frame takes **9–15 s** after it, so
     **20–28 s** a pose for one camera. Brute force took 4.3 s an image at 256 samples, with 20×
     the noise.
+- **(c) restated by the owner (2026-12-19, P29 step 1d):** the image's total noise may exceed the
+  real camera's by at most 10 %, that is the render's σ at most **0.46 × the real camera's σ** at
+  the same level (√(1 + 0.46²) = 1.10), at 256 samples, white and black, judged against the real
+  six-camera law (p29_real_noise.md), the three-camera law reported. The criterion as first set
+  (1/3 of the template's) and its FAIL stay above.
+- **Result as restated: (c) PASS** with step 1d's defaults (supersampling 2, the cover's camera
+  rays split, the measured sensor, blur with a derived margin): **0.25–0.39×** the six-camera
+  cameras' σ (0.13–0.21× the three-camera's), against 0.46×. Against the template it is still
+  0.53–0.77×: FAIL as first set. (b) re-run with the split: PASS, worst −0.82 %. Section
+  [(c) re-judged](#c-re-judged-p29-step-1d).
 - **Measured:** 2026-12-19 on branch `p29/final-gather` (base `e994c22`; the work tree this
-  record is committed with). Blender 5.2.2 LTS (pinned series 5.2), GPU (Metal, M4 Pro),
+  record is committed with). Step 1d's re-judgement on branch `p29/real-sensor` at `9d943e6`
+  (the derived margin limited to the captures in the same change: the margin does not change
+  these frames, see below). Blender 5.2.2 LTS (pinned series 5.2), GPU (Metal, M4 Pro),
   adaptive sampling off.
 - **Commands:**
   - (a): `cargo test --release -p etendue-cli --test g29_2_final_gather -- --ignored --nocapture`
@@ -255,6 +267,85 @@ noise):
   2.8 % per pixel, white, 0.17 % below 17 px). On the target the map reaches only through a
   gather over many texels: 0.07–0.85 % below 17 px (above).
 
+## (c) re-judged (P29 step 1d)
+
+Three changes stand between the first measurement and this one. The fourth item, the sensor,
+changes no level: the matched document keeps gain × exposure.
+
+- **Supersampling 2 by default** (`etendue render --supersample`, the studio's final frame), from
+  1. Measured without blur at 256 samples, rig6 camera 0, three captures, before the split (σ in
+  DN; whiteness as above, 1 on white noise):
+
+  | frame | ss | white σ | white whiteness | black σ | black whiteness | time, 3 frames |
+  |---|---|---|---|---|---|---|
+  | G29.1's covered table (levels 78 / 174 / 166 and 9 / 10 / 14 DN) | 1 | 1.34 / 2.68 / 2.50 | 0.49 / 0.61 / 0.59 | 0.17 / 0.33 / 0.32 | 0.47 / 0.52 / 0.39 | 24 s |
+  | | 1.5 | 0.98 / 1.80 / 1.72 | 0.63 / 0.81 / 0.80 | 0.12 / 0.24 / 0.24 | 0.62 / 0.61 / 0.52 | 50 s |
+  | | 2 | 0.82 / 1.44 / 1.37 | 0.80 / 1.03 / 1.02 | 0.10 / 0.19 / 0.20 | 0.82 / 0.80 / 0.69 | 86 s (3.6×) |
+  | this cell (levels 107 / 128 / 127 and 13 / 22 / 21 DN) | 1 | 2.54 / 2.75 / 2.69 | 0.51 / 0.47 / 0.45 | 0.78 / 1.40 / 1.06 | 0.48 / 0.49 / 0.39 | 56 s |
+  | | 1.5 | 1.85 / 2.04 / 2.00 | 0.64 / 0.65 / 0.63 | 0.57 / 1.00 / 0.81 | 0.62 / 0.61 / 0.61 | 89 s |
+  | | 2 | 1.56 / 1.72 / 1.69 | 0.83 / 0.83 / 0.81 | 0.48 / 0.85 / 0.67 | 0.77 / 0.78 / 0.74 | 136 s (2.4×) |
+
+  The masks are ss 1's quartiles, eroded by 2 px, for every row; the times include Blender's
+  start and, in the cell, the gathers. The criterion asked of this step was whiteness ≥ 0.9 at
+  less than about 4× the time; 2 is adopted as the best trade-off, though it reaches 0.9 only on
+  the table's white (0.69–1.03). What is left is the remap's 2 × 2 box taps, which overlap
+  between neighbouring pixels at 2 (a simulation of aligned white noise: 0.60 at 2 with the taps,
+  1.02 at 3, white at 2 with one tap). Three would be white at about 9× the time of 1. A replay
+  without blur keeps 1, as its gates (R1, T1, P1) were measured.
+- **The cover's camera rays split.** A camera ray at a polished cover is no longer a random
+  branch of the Glass BSDF. Blender renders a second view layer, `EtendueVeil`, in which camera
+  rays at the cover take only the mirror, weighted by Fresnel's `F` (Glossy, sharp), everything
+  that is not a cover is a holdout and the world is black to camera rays; the scene's own layer
+  takes only the refraction, weighted by `1 − F`. An Attribute node of the view layer
+  (`etendue_camera_branch`) picks the branch; a rough (anti-glare) top is sampled whole in the
+  scene's layer and held out of the veil's. etendue-synth's `read_exr_combined` sums the view
+  layers' Combined passes. It applies under next-event cover light (the default), not to the
+  caustic reference. (b) re-run on the split (256 samples, seeds 0 and 1, supersampling 1, against
+  the same 16 384-sample reference):
+
+  | level | error before | error, split |
+  |---|---|---|
+  | target white, poses 1/2/3 | −0.51 / −0.06 / +0.00 % | −0.51 / −0.06 / +0.00 % |
+  | target black | +0.13 / +0.34 / +0.29 % | +0.10 / +0.34 / +0.29 % |
+  | wall seen directly | +0.41 / +0.22 / +0.38 % | +0.40 / +0.22 / +0.38 % |
+  | ceiling seen directly | −0.81 / −0.76 / −0.81 % | **−0.82** / −0.76 / −0.80 % |
+  | veil | +0.00 / +0.08 / +0.12 % | −0.07 / +0.08 / +0.13 % |
+
+  **(b) PASS as before**, worst −0.82 %. Per canonical pixel (unblurred EXR, two seeds) the noise
+  fell from 3.7 / 3.2 / 2.0 % to 3.2 / 2.7 / 1.8 % on white and from 10.6 / 8.8 / 5.0 % to
+  8.1 / 7.6 / 3.5 % on black. The veil's layer alone carries 0.7–0.8 % (white) and 1.1–3.3 %
+  (black); the rest is the scene's layer. This is less than the 0.4× on black inferred above
+  from a render with camera rays forced to refract; what remains in the scene's layer is not
+  identified here. The split adds about a quarter to a frame's time on G29.1's table frames
+  (8 → 10 s at supersampling 1) and little in this cell.
+- **Blur with a derived margin.** A document that states no `margin_px` gets 32 px, or the
+  farthest the blur could reach at any capture when that is more. The cell's documents state
+  none; their frames' margin is the default, so the canonical size is unchanged (1832 × 1368 at
+  supersampling 2).
+- **The measured sensor** (p29_real_noise.md): the six-camera documents take K = 0.028 DN/e⁻ at
+  8 bits, read noise 7.5 e⁻, black 0, and the exposure × 0.277, so the DN levels are the same.
+  The noise-free 16-bit variant takes K × 64.
+
+Measured as (c) was: two seeds of the noise-free 16-bit frame at 256 samples with all of the
+above (blur on, as the documents state it), rig6 camera 0, the top and bottom quartiles of the
+two seeds' mean, σ = std((a − b)/√2), levels in DN at the 8-bit scale.
+
+| pose | white: level, render σ | / real six | / real three | / template | black: level, render σ | / real six | / real three | / template |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 89.3 DN, 0.60 | 0.37 | 0.20 | 0.72 | 17.6 DN, 0.20 | 0.25 | 0.13 | 0.53 |
+| 2 | 124.2 DN, 0.75 | 0.39 | 0.21 | 0.77 | 28.6 DN, 0.35 | 0.36 | 0.19 | 0.75 |
+| 3 | 117.1 DN, 0.54 | 0.29 | 0.16 | 0.56 | 40.3 DN, 0.42 | 0.38 | 0.20 | 0.76 |
+
+- **PASS as restated:** 0.25–0.39× the six-camera cameras' σ, against 0.46×. The image's total
+  noise is then at most 1.07× the real camera's (√(1 + 0.39²)).
+- **FAIL as first set:** 0.53–0.77× the template's σ, against 0.33×.
+- Before step 1d the render's σ was 0.99 / 1.32 / 0.87 DN (white) and 0.55 / 0.74 / 0.93 DN
+  (black); now 0.60 / 0.75 / 0.54 and 0.20 / 0.35 / 0.42.
+- The noise in these frames is still not white (whiteness 0.40–0.44, 0.13 on pose 1's white):
+  the blur correlates it, as measured above, whatever the supersampling.
+- **Time:** the gather 9 s a pose, a frame 57–66 s after it (canonical 1832 × 1368 at
+  supersampling 2, the split, the blur), against 9–15 s at supersampling 1 before.
+
 ## Reuse across poses (measured, not used)
 
 Poses 2 and 3 rendered with pose 1's maps (the robot moved, the maps not re-gathered), against
@@ -285,6 +376,28 @@ before (path traced) and after (final gather):
 - The levels agree within the brute-force render's own noise. The quartiles were taken on the
   final-gather mean, smoothed, because selecting on a noisy image biases its quartiles. Bright:
   −0.64 to +0.60 %; dark: +0.03 to +2.86 %; whole frame: +0.27 to +1.36 %.
+
+**With step 1d's defaults** (the studio's final frame, 256 samples, supersampling 2, final
+gather, the split, blur with its derived margin). The example has no photometric document; this
+one was used (not committed): the six-camera rig's measured readout on a 1280 × 1024, 6.9 µm
+sensor (full well 9 100 e⁻, read noise 7.5 e⁻, peak QE 0.68, K 0.028 DN/e⁻ at 8 bits, black 0),
+525 nm, transmission 0.9, the camera's optics 16 mm at f/4 focused at 0.45 m, `blur.cam {}`, and
+a fixed exposure of 1.7 ms (what an automatic exposure at fill 0.7 chose). Two seeds of its
+noise-free 16-bit variant; the card (white 0.8 under a clear 1.55 mm cover, uniform: no black)
+and the walls seen directly, told apart by the seed difference's fine-scale energy (eroded 20 px):
+
+| pose | card: level, render σ | / real six | / real three | walls: level, render σ | / real six |
+|---|---|---|---|---|---|
+| 1 | 90.9 DN, 0.96 | 0.58 | 0.31 | 81.3 DN, 0.15 | 0.10 |
+| 2 | 93.6 DN, 1.01 | 0.60 | 0.33 | 149.2 DN, 0.65 | 0.31 |
+| 3 | 103.0 DN, 1.08 | 0.62 | 0.33 | 114.0 DN, 0.43 | 0.24 |
+
+- The card is **0.58–0.62×** the six-camera cameras' σ: above the restated 0.46× that G29.1 and
+  G29.2 judge their frames by (this example is not gated). At 1/√spp, 0.46× would take about
+  470 samples per pixel. The walls' noise is the map's blotches (smooth, large-scale).
+- **Time:** 213–214 s for three poses, Blender's start included: the gather 8.7 s a pose, a frame
+  53–65 s after it (canonical 2776 × 2248). Before step 1d: 77–78 s (a picture render at
+  supersampling 1, canonical 1320 × 1056, no blur).
 
 (d) Times on the furnished cell (M4 Pro, one Blender at a time):
 

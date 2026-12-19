@@ -358,6 +358,11 @@ enum StationCommand {
         /// Output directory.
         #[arg(short, long)]
         output: PathBuf,
+        /// A rig's measured readout, `<rig>=<file>` (repeatable): `bits`, `gain_dn_per_electron`,
+        /// `read_noise_e`, `black_level_dn` (`etendue real noise`'s matched values) replace the
+        /// design's, the exposures scaled so its levels stay.
+        #[arg(long = "sensor", value_parser = etendue_cli::station_import::measured::parse_override)]
+        sensors: Vec<(String, PathBuf)>,
     },
 }
 
@@ -585,9 +590,18 @@ fn run(cli: Cli) -> Result<()> {
         ),
         Command::Real { command } => real_cmd::run(command),
         Command::Station {
-            command: StationCommand::Import { document, output },
+            command:
+                StationCommand::Import {
+                    document,
+                    output,
+                    sensors,
+                },
         } => {
-            let report = etendue_cli::station_import::import(&document, &output)?;
+            let report = etendue_cli::station_import::import(
+                &document,
+                &output,
+                &sensors.into_iter().collect(),
+            )?;
             println!(
                 "station `{}`: {} W emitted (the document: {} W) → {}",
                 report.station,
@@ -602,6 +616,13 @@ fn run(cli: Cli) -> Result<()> {
                     rig.photometric.display(),
                     rig.f_number
                 );
+                if let Some(m) = &rig.measured {
+                    println!(
+                        "    measured readout from {}: exposures × {:.4}",
+                        m.file.display(),
+                        m.exposure_factor
+                    );
+                }
                 for (name, source) in &rig.provenance {
                     println!("    {name}: {source}");
                 }

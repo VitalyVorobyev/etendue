@@ -70,6 +70,7 @@ pub fn check(loaded: &Loaded, settings: &Photometric) -> Result<()> {
             &loaded.prints,
             &cameras,
             settings,
+            None,
         )?;
     }
     Ok(())

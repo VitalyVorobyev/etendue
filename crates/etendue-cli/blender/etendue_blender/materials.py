@@ -7,6 +7,15 @@ import math
 
 import bpy
 
+#: The view-layer property that picks what a camera ray does at a clear cover
+#: (:func:`camera_split`), read by an Attribute node of type View Layer (absent: 0).
+CAMERA_BRANCH = "etendue_camera_branch"
+#: Its values: the Glass BSDF draws reflection or refraction at random (no split); the mirror
+#: only, weighted by Fresnel's reflectance; the refraction only, weighted by its transmittance.
+BRANCH_SAMPLED, BRANCH_MIRROR, BRANCH_REFRACTED = 0.0, 1.0, 2.0
+#: The view layer that renders the mirror branch, beside the scene's own (the refraction).
+VEIL_LAYER = "EtendueVeil"
+
 
 def material(name, rgb, roughness=0.5):
     m = bpy.data.materials.new(name)
@@ -83,6 +92,70 @@ def straight_specular(specular, cover_ior):
     return out
 
 
+def splits_camera_rays(targets, cover_light):
+    """Whether a render splits camera rays at its covers (:func:`camera_split`, ``render.py``'s
+    veil layer): with ``cover_light`` ``"next_event"`` and a polished cover among the job's
+    ``targets`` (a rough top has no such split: the scene's layer samples it whole)."""
+    covers = [t["surface"]["cover"] for t in targets if (t.get("surface") or {}).get("cover")]
+    return cover_light == "next_event" and any(float(c["roughness"]) == 0.0 for c in covers)
+
+
+def camera_split(tree, glass_bsdf, ior, polished=True):
+    """What a camera ray does at a face of the cover, by its view layer's :data:`CAMERA_BRANCH`
+    (P29 step 1d): the Glass BSDF (:data:`BRANCH_SAMPLED`, the property absent), a mirror of
+    Fresnel's reflectance ``F`` (:data:`BRANCH_MIRROR`), or the refraction weighted by ``1 − F``
+    (:data:`BRANCH_REFRACTED`). A rough face (not ``polished``) is not split: the refracted
+    branch is its whole Glass BSDF and the mirror branch a holdout, which adds nothing and hides
+    what lies behind. Returns the output socket of the shader.
+
+    The Glass BSDF of a polished face reflects with the probability ``F`` and refracts with
+    ``1 − F``, each at unit weight: the expected radiance is ``F·L_mirror + (1 − F)·L_refracted``.
+    The two branches rendered apart and summed give the same, with neither branch's variance
+    from the draw: on a covered pattern under a cell's walls the mirror image (the veil) is
+    40–50 % of the black level, and the draw was about 90 % of its render noise (G29.2). ``F``
+    is the Fresnel node's, the unpolarised dielectric reflectance the Glass BSDF uses, at the
+    shading normal; a ray meets the face from outside (the node takes ``1/n`` behind it)."""
+    nodes, links = tree.nodes, tree.links
+    branch = nodes.new("ShaderNodeAttribute")
+    branch.attribute_type = "VIEW_LAYER"
+    branch.attribute_name = CAMERA_BRANCH
+    fresnel = nodes.new("ShaderNodeFresnel")
+    fresnel.inputs["IOR"].default_value = float(ior)
+    mirror = nodes.new("ShaderNodeBsdfGlossy")
+    mirror.distribution = "GGX"
+    mirror.inputs["Roughness"].default_value = 0.0
+    links.new(fresnel.outputs[0], mirror.inputs["Color"])
+    transmitted = nodes.new("ShaderNodeMath")
+    transmitted.operation = "SUBTRACT"
+    transmitted.inputs[0].default_value = 1.0
+    links.new(fresnel.outputs[0], transmitted.inputs[1])
+    refraction = nodes.new("ShaderNodeBsdfRefraction")
+    refraction.distribution = "GGX"
+    refraction.inputs["Roughness"].default_value = 0.0
+    refraction.inputs["IOR"].default_value = float(ior)
+    links.new(transmitted.outputs[0], refraction.inputs["Color"])
+
+    def picks(value):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = "COMPARE"
+        links.new(branch.outputs["Fac"], node.inputs[0])
+        node.inputs[1].default_value = value
+        node.inputs[2].default_value = 0.25
+        return node.outputs[0]
+
+    if not polished:
+        refraction, mirror = None, nodes.new("ShaderNodeHoldout")
+    refracted = nodes.new("ShaderNodeMixShader")
+    links.new(picks(BRANCH_REFRACTED), refracted.inputs["Factor"])
+    links.new(glass_bsdf, refracted.inputs[1])
+    links.new(glass_bsdf if refraction is None else refraction.outputs[0], refracted.inputs[2])
+    mirrored = nodes.new("ShaderNodeMixShader")
+    links.new(picks(BRANCH_MIRROR), mirrored.inputs["Factor"])
+    links.new(refracted.outputs[0], mirrored.inputs[1])
+    links.new(mirror.outputs[0], mirrored.inputs[2])
+    return mirrored.outputs[0]
+
+
 def glass(name, ior, roughness, light="caustic", side=False):
     """A clear dielectric (a cover): Glass BSDF, white, of ``ior`` and Principled-style
     ``roughness`` (squared into GGX α), multiple-scattering GGX; Fresnel reflection and
@@ -155,7 +228,9 @@ def cover_light_nodes(tree, glass_bsdf, ior, roughness, side=False):
        real light reaches within 0.7 mm (+5 % at the edge). It meets the Glass BSDF (case 3).
     3. **Every other ray** (camera rays; the refraction into the slab and the cover's mirror
        image of lights, of the world and of the scene; rays from outside after a bounce): the
-       Glass BSDF, as with ``"caustic"``.
+       Glass BSDF, as with ``"caustic"``. A camera ray at a polished face takes the branch its
+       view layer names instead (:func:`camera_split`): the veil and the transmitted view are
+       rendered as two layers and summed, not drawn at random.
 
     Over the hemisphere the weights of case 2 integrate to ``π`` (``∫(F_int + T/n²) cos θ dω``:
     the internal diffuse reflectance is ``1 − (1 − r_e)/n²``, ``r_e`` the external one), so the
@@ -208,12 +283,20 @@ def cover_light_nodes(tree, glass_bsdf, ior, roughness, side=False):
     links.new(glass_bsdf if side else mirror.outputs[0], back.inputs[0])
     links.new(transparent(weight), back.inputs[1])
 
+    # Camera rays: a polished face's two branches, one per view layer; a rough face whole in the
+    # scene's layer and nothing in the veil's (camera_split).
+    camera = nodes.new("ShaderNodeMixShader")
+    links.new(path.outputs["Is Camera Ray"], camera.inputs["Factor"])
+    links.new(glass_bsdf, camera.inputs[1])
+    links.new(camera_split(tree, glass_bsdf, ior, roughness == 0.0), camera.inputs[2])
+    first = camera.outputs[0]
+
     bounced = op("MINIMUM", op("ADD", path.outputs["Diffuse Depth"], path.outputs["Glossy Depth"]), 1.0)
     # Straight from the pattern: not after a mirror reflection in the glass (case 2's last rule).
     direct = op("SUBTRACT", 1.0, path.outputs["Is Singular Ray"])
     pick_back = nodes.new("ShaderNodeMixShader")
     links.new(op("MULTIPLY", op("MULTIPLY", bounced, behind), direct), pick_back.inputs["Factor"])
-    links.new(glass_bsdf, pick_back.inputs[1])
+    links.new(first, pick_back.inputs[1])
     links.new(back.outputs[0], pick_back.inputs[2])
     pick_shadow = nodes.new("ShaderNodeMixShader")
     links.new(path.outputs["Is Shadow Ray"], pick_shadow.inputs["Factor"])

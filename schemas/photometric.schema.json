@@ -122,10 +122,12 @@
           "default": 0.0
         },
         "margin_px": {
-          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px\n([`DEFAULT_BLUR_MARGIN_PX`] by default). An image whose blur reaches farther is refused.",
-          "type": "integer",
+          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px.\nGiven, it binds: an image whose blur reaches farther is refused. Absent, the render takes\n[`DEFAULT_BLUR_MARGIN_PX`], or the farthest the blur reaches over the render's views when\nthat is more (P29 step 1d).",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint32",
-          "default": 32,
           "minimum": 0
         },
         "optics": {

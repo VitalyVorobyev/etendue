@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 fn sourced(value: serde_json::Value, provenance: &str) -> serde_json::Value {
     json!({"value": value, "provenance": provenance})
@@ -163,7 +164,7 @@ fn import_writes_the_files() {
     let path = dir.join("station.json");
     std::fs::write(&path, document().to_string()).unwrap();
     let out = dir.join("out");
-    let report = import(&path, &out).unwrap();
+    let report = import(&path, &out, &BTreeMap::new()).unwrap();
     assert_eq!(report.rigs.len(), 1);
     for file in [
         "lights.json",
@@ -179,6 +180,65 @@ fn import_writes_the_files() {
     let mut other = document();
     other["version"] = json!(2);
     std::fs::write(&path, other.to_string()).unwrap();
-    assert!(import(&path, &out).is_err());
+    assert!(import(&path, &out, &BTreeMap::new()).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_measured_readout_replaces_the_design_and_keeps_its_levels() {
+    let dir = std::env::temp_dir().join(format!("etendue-station-measured-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("station.json");
+    std::fs::write(&path, document().to_string()).unwrap();
+    let sensor = dir.join("rig6_sensor.json");
+    std::fs::write(
+        &sensor,
+        json!({"bits": 8, "gain_dn_per_electron": 0.028, "read_noise_e": 7.5,
+            "black_level_dn": 0.0, "note": "etendue real noise"})
+        .to_string(),
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let sensors = BTreeMap::from([("rig6".to_owned(), sensor.clone())]);
+    let report = import(&path, &out, &sensors).unwrap();
+    let doc: PhotometricDocument =
+        serde_json::from_str(&std::fs::read_to_string(out.join("photometric_rig6.json")).unwrap())
+            .unwrap();
+    // 0.124 DN/e⁻ at 12 bits is 0.00775 at 8: the exposures fall by 0.00775 / 0.028.
+    let factor = 0.124 / 16.0 / 0.028;
+    let m = report.rigs[0].measured.as_ref().unwrap();
+    assert!((m.exposure_factor - factor).abs() < 1e-12);
+    let Exposure::Fixed { exposure_s } = doc.exposure else {
+        panic!("fixed")
+    };
+    assert!((exposure_s - 0.02 * factor).abs() < 1e-15);
+    let laser = doc.laser_frame.unwrap();
+    assert!((laser.exposure_s - 0.09e-3 * factor).abs() < 1e-18);
+    assert_eq!(laser.gain, 4.0);
+    assert_eq!(
+        (doc.bits, doc.gain_dn_per_electron, doc.black_level_dn),
+        (Some(8), Some(0.028), 0.0)
+    );
+    let SensorSource::Part(part) = &doc.sensor else {
+        panic!("inline sensor")
+    };
+    assert_eq!(part.read_noise_e, Some(7.5));
+    // DN per unit radiance unchanged: the design's levels stay.
+    let before = 0.124 / 16.0 * 0.02;
+    assert!((0.028 * exposure_s - before).abs() < 1e-15);
+    let provenance: BTreeMap<_, _> = report.rigs[0].provenance.iter().cloned().collect();
+    assert_eq!(provenance["read_noise"], "measured: etendue real noise");
+    // A rig the document does not have is refused.
+    let other = BTreeMap::from([("rig9".to_owned(), sensor)]);
+    let e = import(&path, &out, &other).unwrap_err().to_string();
+    assert!(e.contains("rig9"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_sensor_override_reads_rig_equals_file() {
+    let (rig, file) = measured::parse_override("rig6=a/b.json").unwrap();
+    assert_eq!((rig.as_str(), file.to_str().unwrap()), ("rig6", "a/b.json"));
+    assert!(measured::parse_override("rig6").is_err());
+    assert!(measured::parse_override("=x").is_err());
 }

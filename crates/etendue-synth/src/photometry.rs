@@ -164,18 +164,17 @@ pub struct CameraBlur {
     /// The camera's blur floor beyond defocus and diffraction, σ in pixels (0 by default).
     #[serde(default)]
     pub floor_sigma_px: f64,
-    /// How far beyond the frame the render reaches for the light the blur brings into it, px
-    /// ([`DEFAULT_BLUR_MARGIN_PX`] by default). An image whose blur reaches farther is refused.
-    #[serde(default = "default_blur_margin")]
-    pub margin_px: u32,
+    /// How far beyond the frame the render reaches for the light the blur brings into it, px.
+    /// Given, it binds: an image whose blur reaches farther is refused. Absent, the render takes
+    /// [`DEFAULT_BLUR_MARGIN_PX`], or the farthest the blur reaches over the render's views when
+    /// that is more (P29 step 1d).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_px: Option<u32>,
 }
 
-/// The default [`CameraBlur::margin_px`]: the reach of a defocus σ of about 12 px.
+/// The least margin a [`CameraBlur`] without `margin_px` is rendered with: the reach of a defocus
+/// σ of about 12 px.
 pub const DEFAULT_BLUR_MARGIN_PX: u32 = 32;
-
-fn default_blur_margin() -> u32 {
-    DEFAULT_BLUR_MARGIN_PX
-}
 
 impl CameraBlur {
     /// The optics of camera `id`'s blur: these settings' own, else `own`, the camera's (its

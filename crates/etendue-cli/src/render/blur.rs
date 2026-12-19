@@ -3,7 +3,9 @@
 //!
 //! A blurred camera's canonical render covers its frame and a margin around it
 //! (`blur.<camera>.margin_px`), so the light the blur brings into the frame from beyond it is in
-//! the render. Per image: the canonical render is resampled at the remap's sub-pixels (the
+//! the render. A document that states no margin gets one wide enough by construction: the
+//! default, or the farthest the blur reaches over the run's views ([`CameraBlur::check_reach`]'s
+//! bound) when that is more. Per image: the canonical render is resampled at the remap's sub-pixels (the
 //! supersampling's taps) over the frame and the margin, every pixel's defocus PSF is taken from
 //! the scene point it sees — on a flat target's paper, the target's plane (exact, its pupil filled
 //! as a Lambertian surface fills it); elsewhere the render's depth pass (its pupil filled
@@ -15,11 +17,11 @@ use anyhow::{Context, Result, bail};
 use etendue_core::from_scene::camera_optics;
 use std::collections::BTreeMap;
 
-use etendue_scene::{BakedSample, CameraSpec, OpticsSpec, SceneSpec};
+use etendue_scene::{BakedSample, BakedScenario, CameraSpec, OpticsSpec, SceneSpec};
 use etendue_synth::blur::{BlurCamera, BlurOperator, BlurSurface, remap_depth, remap_subpixels};
 use etendue_synth::images::{LinearImage, RenderPasses};
 use etendue_synth::job::flat_half_size_m;
-use etendue_synth::photometry::Photometric;
+use etendue_synth::photometry::{DEFAULT_BLUR_MARGIN_PX, Photometric};
 use etendue_synth::ringgrid::TargetPrints;
 use etendue_synth::{CanonicalCamera, RemapLut, remap_lut};
 use nalgebra::Isometry3;
@@ -47,19 +49,32 @@ pub struct Blurs {
 impl Blurs {
     /// The blur of every camera in `selected` that `settings` names (a camera of the scene that
     /// is not rendered is skipped). `scene_optics` are the optics the scene gives its cameras
-    /// (`Loaded::optics`).
+    /// (`Loaded::optics`). A camera whose blur states no margin is given one its blur does not
+    /// reach past at any capture of `views` (the run's; without them, the default).
     ///
     /// # Errors
     ///
     /// If `settings` names a camera the scene does not have, a camera has no optics for its blur
-    /// or blur optics of another pixel pitch than its own, or a camera's blur optics are invalid.
+    /// or blur optics of another pixel pitch than its own, a camera's blur optics are invalid, or
+    /// a margin cannot be found that the blur stays within.
     pub fn new(
         scene: &SceneSpec,
         scene_optics: &BTreeMap<String, OpticsSpec>,
         prints: &TargetPrints,
         selected: &[&CameraSpec],
         settings: &Photometric,
+        views: Option<&BakedScenario>,
     ) -> Result<Self> {
+        let mut targets = Vec::new();
+        for t in &scene.targets {
+            if let Some(half) = flat_half_size_m(t, prints.get(&t.id))? {
+                targets.push((t.id.clone(), half));
+            }
+        }
+        let mut blurs = Self {
+            cameras: Vec::new(),
+            targets,
+        };
         let mut cameras = Vec::new();
         for (id, blur) in &settings.blur {
             if !scene.cameras.iter().any(|c| &c.id == id) {
@@ -96,7 +111,16 @@ impl Blurs {
                 .with_context(|| format!("camera `{id}`'s blur optics"))?;
             ensure_floor(blur.floor_sigma_px, id)?;
             let [w, h] = spec.resolution;
-            let margin = blur.margin_px;
+            let margin = match (blur.margin_px, views) {
+                (Some(m), _) => m,
+                (None, None) => DEFAULT_BLUR_MARGIN_PX,
+                (None, Some(baked)) => {
+                    let surfaces = blurs.views(baked, id)?;
+                    let fit = |m| BlurCamera::with_margin(&optics, &spec.params, w, h, m);
+                    derive_margin(fit, settings.wavelength_nm, blur.floor_sigma_px, &surfaces)
+                        .with_context(|| format!("camera `{id}`'s blur margin"))?
+                }
+            };
             let camera = BlurCamera::with_margin(&optics, &spec.params, w, h, margin)
                 .with_context(|| format!("camera `{id}`'s blur"))?;
             let sigma =
@@ -115,13 +139,27 @@ impl Blurs {
                 },
             ));
         }
-        let mut targets = Vec::new();
-        for t in &scene.targets {
-            if let Some(half) = flat_half_size_m(t, prints.get(&t.id))? {
-                targets.push((t.id.clone(), half));
-            }
-        }
-        Ok(Self { cameras, targets })
+        blurs.cameras = cameras;
+        Ok(blurs)
+    }
+
+    /// The flat targets in camera `id`'s frame at every capture of `baked` (the samples a render
+    /// takes images at; the motion between them is never rendered).
+    fn views(&self, baked: &BakedScenario, id: &str) -> Result<Vec<Vec<BlurSurface>>> {
+        let frame_of = |name: &str| {
+            baked
+                .frames
+                .iter()
+                .position(|f| f == name)
+                .with_context(|| format!("frame `{name}` is not in the baked scenario"))
+        };
+        let camera = frame_of(id)?;
+        baked
+            .samples
+            .iter()
+            .filter(|sample| sample.capture.is_some())
+            .map(|sample| self.surfaces(sample, &sample.world_se3_frame[camera], frame_of))
+            .collect()
     }
 
     /// Camera `id`'s blur, if it has one.
@@ -186,6 +224,48 @@ fn ensure_floor(sigma: f64, id: &str) -> Result<()> {
 /// that the defocus there is the limit at infinity to well under a pixel.
 const FAR_DEPTH_M: f32 = 1.0e4;
 
+/// How many times [`derive_margin`] widens the margin before it gives up.
+const MARGIN_ROUNDS: usize = 8;
+
+/// How far the blur of `camera` could reach beyond its frame and margin over the flat targets
+/// `surfaces`, every other pixel at infinity ([`CameraBlur::check_reach`]), px.
+fn bound_reach(
+    camera: &BlurCamera,
+    operator: &BlurOperator,
+    surfaces: &[BlurSurface],
+) -> Result<f64> {
+    let [w, h] = camera.size();
+    let far = vec![FAR_DEPTH_M; w as usize * h as usize];
+    let (field, _) = camera.field(surfaces, Some(&far))?;
+    Ok(operator.reach_px(&field))
+}
+
+/// The least margin from [`DEFAULT_BLUR_MARGIN_PX`] up that the blur of the camera `at(margin)`
+/// builds does not reach past at any of `views` (each the flat targets of one sample): widened to
+/// the reach found, which a wider margin may raise (its border lies farther out), until it holds.
+fn derive_margin(
+    at: impl Fn(u32) -> etendue_synth::Result<BlurCamera>,
+    wavelength_nm: f64,
+    floor_sigma_px: f64,
+    views: &[Vec<BlurSurface>],
+) -> Result<u32> {
+    let mut margin = DEFAULT_BLUR_MARGIN_PX;
+    for _ in 0..MARGIN_ROUNDS {
+        let camera = at(margin)?;
+        let operator =
+            BlurOperator::new(camera.gaussian_sigma_px(wavelength_nm * 1e-9, floor_sigma_px));
+        let mut reach: f64 = 0.0;
+        for surfaces in views {
+            reach = reach.max(bound_reach(&camera, &operator, surfaces)?);
+        }
+        if reach <= f64::from(margin) {
+            return Ok(margin);
+        }
+        margin = reach.ceil() as u32 + 1;
+    }
+    bail!("the blur still reaches past a margin of {margin} px after {MARGIN_ROUNDS} rounds")
+}
+
 impl CameraBlur {
     /// Refuse, before anything is rendered, an image whose blur could reach farther beyond the
     /// frame than the margin: the flat targets `surfaces` (their planes, exact) with every other
@@ -199,10 +279,7 @@ impl CameraBlur {
     ///
     /// The blur's reach past the margin, or the field's.
     pub fn check_reach(&self, surfaces: &[BlurSurface]) -> Result<()> {
-        let [w, h] = self.camera.size();
-        let far = vec![FAR_DEPTH_M; w as usize * h as usize];
-        let (field, _) = self.camera.field(surfaces, Some(&far))?;
-        let reach = self.operator.reach_px(&field);
+        let reach = bound_reach(&self.camera, &self.operator, surfaces)?;
         if reach > f64::from(self.margin) {
             bail!(
                 "the blur could reach {reach:.1} px beyond the frame (the targets, and whatever \
@@ -317,6 +394,29 @@ mod tests {
         let e = camera(8).check_reach(&far).unwrap_err().to_string();
         assert!(e.contains("before rendering"), "{e}");
         camera(256).check_reach(&far).unwrap();
+    }
+
+    #[test]
+    fn a_margin_not_stated_is_wide_enough_by_construction() {
+        let optics_of = || camera(0).camera.optics().clone();
+        let params = camera(0).wide.0;
+        let at = |m| {
+            // `camera(0)` is the frame itself: its optics' principal point is the frame's.
+            BlurCamera::with_margin(&optics_of(), &params, 320, 240, m)
+        };
+        // In focus: the default holds.
+        let near = vec![vec![target(0.2)]];
+        assert_eq!(
+            derive_margin(at, 500.0, 0.0, &near).unwrap(),
+            DEFAULT_BLUR_MARGIN_PX
+        );
+        // Far out of focus at one of the views (a quarter of the focus distance, three times
+        // the defocus at infinity): widened until the blur stays within it.
+        let views = vec![vec![target(0.2)], vec![target(0.05)]];
+        let m = derive_margin(at, 500.0, 0.0, &views).unwrap();
+        assert!(m > DEFAULT_BLUR_MARGIN_PX, "{m}");
+        camera(m).check_reach(&views[1]).unwrap();
+        assert!(camera(m - 2).check_reach(&views[1]).is_err());
     }
 
     #[test]

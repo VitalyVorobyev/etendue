@@ -19,7 +19,7 @@ etendue real twin <run> [--trials N] [--seed S] [--exact] -o <dir>
 etendue real split-half <run> [--random K] [--seed S] [--procedure <id | file>] -o <report.json>
 etendue real replay <run> --cell <cell.json> -o <dir> [--samples N] [--cpu] [--cover-model none|stated|estimate]
 etendue real station <run> -o <dir> [--id <id>] [--lasers <planes.json>] [--pixel-pitch-um P --f-number N --focus-distance-m D]
-etendue station import <station.json> -o <dir>
+etendue station import <station.json> -o <dir> [--sensor <rig>=<file>]…
 etendue glare     <scene> <scenario> [-o <report.json>] [--polygons] [--height MIN MAX]
                   [--max-gradient G] [--min-contrast C] [--grid-cols N]
                   [--robot-poses recorded|corrected]
@@ -134,7 +134,7 @@ the render job to `job.json`. See [Rendering](rendering.md).
 |---|---|---|
 | `-o`, `--output` | — | The output directory: use the one `gt` wrote. |
 | `--samples` | 64 | Render samples per pixel of Blender's render. |
-| `--supersample` | 1 | Blender's render pixels per camera pixel, along each axis, at the image centre. 4 gives converged corner positions. |
+| `--supersample` | 2 | Blender's render pixels per camera pixel, along each axis, at the image centre. 4 gives converged corner positions. At 1 the remap blends neighbouring render pixels into neighbouring camera pixels, so the render's noise is correlated across pixels (whiteness 0.4–0.6); at 2 it is close to white (0.74–1.03) and its σ falls to about 0.6×, for 2.5–3.6× the time. |
 | `--sensor <file>` | — | A [sensor model](rendering.md#sensor-model): raw mono PNGs with exposure, noise and quantisation. Without it, sRGB PNGs. |
 | `--exposure` | 1 | Linear scale before sRGB encoding (without `--sensor`). |
 | `--ambient` | the scene's | Radiance of a uniform white environment; 0 lights the scene with its own lights only. Without it a photometric render (`--photometric`) takes the scene's `ambient` (none: 0), and a picture render 1. |
@@ -801,7 +801,7 @@ lasers over 80 to 190 mm along the axis:
 ## `station import`
 
 ```text
-etendue station import <station.json> -o <folder>
+etendue station import <station.json> -o <folder> [--sensor <rig>=<file>]…
 ```
 
 Turns a light station designed in calib-light (`calib-light station-design --export`, a station
@@ -817,6 +817,20 @@ document of version 1) into what etendue renders with:
 A station that is more than flat tables emitting upwards (a wall, a cone, a ring of LEDs, crossed
 polarisers) is refused whole: no scene light describes those. The sensor numbers are the
 design's, not measurements of a camera: the report says which the design assumed.
+
+`--sensor <rig>=<file>` (repeatable) gives a rig its measured readout instead, the values
+[`real noise`](#real-noise) matches on the real camera's frames:
+
+```json
+{ "bits": 8, "gain_dn_per_electron": 0.028, "read_noise_e": 7.5, "black_level_dn": 0.0,
+  "note": "etendue real noise on the rig's target frames" }
+```
+
+The rig's document then takes that bit depth, conversion gain, read noise and black level, and
+every frame's exposure (the target frame's and the laser frame's) is scaled by the design's gain
+over the measured one, so the design's levels stay where they were; a laser frame keeps its gain
+relative to the target frame's. The report records the file and the factor, and gives `measured`
+as the provenance of the gain and the read noise. A rig the document does not have is refused.
 
 ## `glare`
 
