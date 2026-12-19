@@ -35,5 +35,20 @@ class StraightSpecularTest(unittest.TestCase):
         self.assertEqual(out["ior"], 1.0)
 
 
+class SplitsCameraRaysTest(unittest.TestCase):
+    @staticmethod
+    def covered(roughness):
+        return {"surface": {"cover": {"roughness": roughness, "ior": 1.52}}}
+
+    def test_polished_covers_lit_by_next_event_are_split(self):
+        targets = [self.covered(0.0), {"surface": None}, {}]
+        self.assertTrue(m.splits_camera_rays(targets, "next_event"))
+
+    def test_a_rough_cover_or_the_caustic_reference_is_not(self):
+        self.assertFalse(m.splits_camera_rays([self.covered(0.0), self.covered(0.3)], "next_event"))
+        self.assertFalse(m.splits_camera_rays([self.covered(0.0)], "caustic"))
+        self.assertFalse(m.splits_camera_rays([{"surface": {"white_reflectance": 0.8}}], "next_event"))
+
+
 if __name__ == "__main__":
     unittest.main()
