@@ -107,7 +107,9 @@ pub struct Codes {
     /// The 1st, 50th and 99th percentile of the codes.
     pub percentiles_dn: [u16; 3],
     pub mean_dn: f64,
-    /// The code saturated pixels pile up at ([`Histogram::ceiling`]).
+    /// The code saturated pixels pile up at: the highest code seen, if it holds at least 0.1 % of
+    /// the pixels, lowered through each code below that holds eight times the next one down; else
+    /// 255.
     pub ceiling_dn: u16,
     /// The share of pixels at the ceiling or above.
     pub saturated: f64,
