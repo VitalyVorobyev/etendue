@@ -9,7 +9,9 @@
 //!   polarisers) has no scene light and is refused, so a station is never imported in part.
 //! - **The sensor.** The design's own numbers for each rig's cameras, with their provenance
 //!   carried into the report: where the design assumed, the import says so. A rig whose cameras
-//!   differ in any of them is refused.
+//!   differ in any of them is refused. A rig given a measured readout (`--sensor <rig>=<file>`,
+//!   [`measured`]) takes its gain, read noise, black level and bit depth instead, with the
+//!   exposures scaled so the design's levels stay.
 //! - **The exposure.** The rig's `target` frame is the document's fixed exposure; its `laser`
 //!   frame, when it has one, the document's `laser_frame`.
 //! - **The levels.** The document's predicted electrons per pose and camera are written out
@@ -20,7 +22,9 @@
 //! along the mean optical axis, camera 0 towards +X; a scene places the lights with it.
 
 pub mod document;
+pub mod measured;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -31,6 +35,7 @@ use nalgebra::{Isometry3, Translation3, UnitQuaternion, Vector3};
 use serde::Serialize;
 
 use self::document::{Camera, Emitter, Sourced, StationDocument};
+use self::measured::{MeasuredReport, MeasuredSensor};
 use crate::load::read_json;
 use crate::render::photometric::{PhotometricDocument, SensorSource};
 
@@ -68,6 +73,9 @@ pub struct RigReport {
     /// Where each sensor and lens number comes from, in the document's words
     /// (`datasheet`, `assumed`, …; `unstated` when it gives none).
     pub provenance: Vec<(String, String)>,
+    /// The measured readout that replaced the design's, if one was given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measured: Option<MeasuredReport>,
 }
 
 /// One camera's predicted levels at one pose, in etendue's conventions.
@@ -335,13 +343,19 @@ fn write<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 /// Import the station document at `path` into `out`: `lights.json`, `photometric_<rig>.json`
-/// per rig, `levels.json` and `import_report.json`.
+/// per rig, `levels.json` and `import_report.json`. `sensors` names, by rig, a file of its
+/// measured readout ([`measured`]).
 ///
 /// # Errors
 ///
 /// If the document does not read, is of another version, or holds what etendue cannot render
-/// (module docs); if a file cannot be written.
-pub fn import(path: &Path, out: &Path) -> Result<ImportReport> {
+/// (module docs); if a sensor file does not read or names a rig the document does not have; if a
+/// file cannot be written.
+pub fn import(
+    path: &Path,
+    out: &Path,
+    sensors: &BTreeMap<String, PathBuf>,
+) -> Result<ImportReport> {
     let doc: StationDocument = read_json(path, "station document")?;
     if doc.version != STATION_VERSION {
         bail!(
@@ -350,6 +364,12 @@ pub fn import(path: &Path, out: &Path) -> Result<ImportReport> {
             doc.version
         );
     }
+    if let Some(rig) = sensors
+        .keys()
+        .find(|r| !doc.rigs.iter().any(|g| &g.id == *r))
+    {
+        bail!("a measured sensor for rig `{rig}`, which the station document does not have");
+    }
     let lights = lights(&doc)?;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let lights_path = out.join("lights.json");
@@ -357,10 +377,35 @@ pub fn import(path: &Path, out: &Path) -> Result<ImportReport> {
     let mut rigs = Vec::new();
     for rig in &doc.rigs {
         let RigPhotometric {
-            document,
+            mut document,
             f_number,
-            provenance,
+            mut provenance,
         } = photometric(&doc, &rig.id)?;
+        let measured = match sensors.get(&rig.id) {
+            Some(file) => {
+                let sensor: MeasuredSensor = read_json(file, "measured sensor")?;
+                let exposure_factor = measured::apply(&mut document, &sensor, file)
+                    .with_context(|| format!("rig `{}`: {}", rig.id, file.display()))?;
+                let text = format!(
+                    "measured: {}",
+                    sensor
+                        .note
+                        .as_deref()
+                        .unwrap_or(&file.display().to_string())
+                );
+                for (name, source) in &mut provenance {
+                    if matches!(name.as_str(), "read_noise" | "conversion_gain") {
+                        source.clone_from(&text);
+                    }
+                }
+                Some(MeasuredReport {
+                    file: file.clone(),
+                    sensor,
+                    exposure_factor,
+                })
+            }
+            None => None,
+        };
         let file = out.join(format!("photometric_{}.json", rig.id));
         write(&file, &document)?;
         rigs.push(RigReport {
@@ -368,6 +413,7 @@ pub fn import(path: &Path, out: &Path) -> Result<ImportReport> {
             photometric: file,
             f_number,
             provenance,
+            measured,
         });
     }
     let predicted = levels(&doc);
