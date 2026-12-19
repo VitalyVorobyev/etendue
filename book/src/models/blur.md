@@ -301,8 +301,10 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
   levels are summed after boxing down. A small blur is drawn finely; a large one cheaply. Each
   sub-pixel takes its pixel's PSF (the nearest, never interpolated across a depth edge).
 - **The frame's edges.** Light reaches the frame from beyond it. The render covers a margin
-  around the frame (`margin_px`, 32 by default), the field is computed over it, and the frame is
-  cut out after the blur; a blur that would reach past the margin is refused. Without a margin
+  around the frame (`margin_px`), the field is computed over it, and the frame is cut out after
+  the blur. A stated margin binds: a blur that would reach past it is refused. Without one, the
+  render takes 32 px, or the farthest the blur could reach at any of its views (the targets'
+  planes, and anything else at infinity) when that is more. Without a margin
   (`apply_supersampled`) the scene is continued beyond the frame by its edge pixels, which is
   exact only for a scene uniform across its edge.
 

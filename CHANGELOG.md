@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A rig's measured readout in `etendue station import` (P29 step 1d).** `--sensor <rig>=<file>`
+  replaces the design's conversion gain, read noise, black level and bit depth by the values
+  `etendue real noise` matched on the real camera (`bits`, `gain_dn_per_electron`,
+  `read_noise_e`, `black_level_dn`); every frame's exposure is scaled by the design's gain over
+  the measured one, so the design's levels stay. The report records the file and the factor.
+  The station's six- and three-camera documents now carry their measured readouts; the
+  restated noise criterion of G29.1 (b) and G29.2 (c) (render σ ≤ 0.46 × the real camera's)
+  passes with step 1d's defaults.
+- **A camera ray at a clear cover split into its mirror image and its refraction (P29 step 1d).**
+  Under next-event estimation (the default), Blender renders a second view layer that takes a
+  camera ray at a polished cover as its mirror only, weighted by Fresnel's `F`, while the scene's
+  layer takes its refraction only, weighted by `1 − F`; `read_exr_combined` sums the view layers'
+  `Combined` passes. The levels are unchanged (G29.1, G29.2 (b) re-run); the Glass BSDF's random
+  draw between the two is gone from the render's noise. An anti-glare (rough) top is sampled as
+  before, in the scene's layer.
+
 - **An enclosure rendered by final gather (P29 step 1b, G29.2).** For each pose Blender bakes the
   radiance the enclosure's walls send back (every bounce traced, then one gather from walls that
   emit it, on 15.6 mm texels) and renders the walls as emitters of it. In a furnished white cell
@@ -166,6 +182,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Supersampling 2 by default** (`etendue render --supersample`, the studio's final frame; its
+  quick look keeps 1), from 1 (P29 step 1d): at 1 the remap blends neighbouring render pixels into neighbouring camera pixels,
+  so the render's noise in an image was correlated (whiteness 0.39–0.61, a real camera's
+  0.97–1.01); at 2 it is 0.74–1.03, its σ about 0.6×, for 2.5–3.6× the time. A replay without
+  blur keeps 1, as its gates were measured.
+- **A blur's margin derived when the document states none** (P29 step 1d). `blur.<camera>.margin_px`
+  (and a replay cell's `blur.margin_px`) is optional: absent, the render takes 32 px or, when the
+  blur could reach farther at any of its views, the least margin it stays within; given, it binds
+  as before.
 - **A cell's own photometric document.** `<cell>/photometric.json`, when present, is the document
   the studio renders the cell with (Render this pose, Generate), over the project's
   `photometric*.json`, which remain the fallback by the cell's cameras: two documents for the

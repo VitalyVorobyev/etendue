@@ -175,7 +175,7 @@ read 1.08–1.15× the model below 10 DN and 1.00–1.05 above; its laser frames
 the model (0.55–0.71× with 7.5 e⁻). The laser frames' noise lies between the template's laser
 frame and the matched one at gain 4.
 
-## Recommendation (the station documents are not changed here)
+## Recommendation (applied in P29 step 1d, below)
 
 | rig | `gain_dn_per_electron` (8 bits) | `read_noise_e` | `black_level_dn` | exposure | other |
 |---|---|---|---|---|---|
@@ -187,6 +187,25 @@ The exposure factor keeps the rendered levels where they are; whether the templa
 (QE, transmission, f-number) or the real cameras' gain settings carry the factor is not something
 noise can tell. A ceiling below the top code (the three-camera rig's 252) is not in etendue's
 sensor model.
+
+## Applied (P29 step 1d, 2026-12-19)
+
+The owner applied the recommendation. The station's local photometric documents (both rigs, every
+project that renders them) now hold the matched values, the six-camera laser frame keeping its
+relative gain 4 with its exposure × 0.277 like the target frame's. `etendue station import`
+writes them with `--sensor <rig>=<file>` (a rig's `bits`, `gain_dn_per_electron`,
+`read_noise_e`, `black_level_dn`; the exposures scaled by the design's gain over the measured
+one). The documents were edited in place, with the same arithmetic, rather than imported again,
+because the station's design document has moved on since they were written.
+
+`etendue real noise --sensor <the new document>` on the real frames, σ / model per bin:
+
+| | target frames | model σ at 30 / 80 / 150 DN |
+|---|---|---|
+| six-camera, `rig6_coded` and `rig6_plain` | 0.94–1.10, mostly 0.98–1.04 | 0.98 / 1.54 / 2.08 DN |
+| three-camera | 0.96–1.05 | 1.85 / 2.88 / 3.88 DN |
+
+The six-camera laser frames read 0.53–0.71× the model, as above: not resolved.
 
 ## What this does not measure
 

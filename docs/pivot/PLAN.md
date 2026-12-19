@@ -711,9 +711,26 @@ realistic enough to rank illumination set-ups against each other.
        variance is the cover's veil, sampled as a random branch at camera rays.
      - Gather 10–17 s a pose; a frame 9–15 s after it.
    - 1c. **`etendue real noise`:** the real pixel noise, measured from captures.
+   - 1d. **The measured sensor, white render noise, the noise gates re-judged** (done). The owner
+     decided (2026-12-19): apply the matched sensor values; judge a render's noise against the
+     measured real noise, by a restated criterion (the image's total noise at most 10 % above
+     the real camera's: render σ ≤ 0.46 × the real σ at the same level, at 256 samples, white
+     and black; the 1/3-of-template criterion stays in the records with its FAIL); target
+     calibration-rs 1.5.0 as it is. Done:
+     - the station documents take the measured readout (`etendue station import --sensor`);
+     - supersampling 2 by default (CLI and the studio's final frame);
+     - a camera ray at a clear cover split into its mirror and its refraction (two view layers,
+       summed), levels unchanged;
+     - a blur's margin derived when not stated.
+     **G29.1 (b) and G29.2 (c) PASS as restated** (0.04–0.23× and 0.25–0.39× the six-camera
+     cameras' σ); both still FAIL as first set, and G29.1 (a) still reads +1.04 %. Not done: blur
+     entries in the generated station documents (the station document gives no lens or focus, and
+     its camera ids are not the scene's), and blur in a replay by default (the twin's gates were
+     measured sharp). The laser frames' noise is not resolved (0.53–0.71× the model).
 2. **The cell editable in the studio**, with a white floor.
 3. **Blur:** 3a a studio control for the blur and its preview; 3b a study of the PSF's
-   asymmetry and the pupil walk; 3c the production model.
+   asymmetry and the pupil walk; 3c the production model. **3c deferred** by the owner's
+   decision (2026-12-19) to target calibration-rs 1.5.0 as it is, with no upstream work.
 4. **The station's arms rendered again** with all of it.
 
 **Gates.**
@@ -723,14 +740,18 @@ realistic enough to rank illumination set-ups against each other.
   (the anti-glare cover reported); render noise at 256 samples at most 1/3 of the sensor's
   (station IMX287 template) at white and black, from two seeds of a noise-free 16-bit render.
   **Status: FAIL as set** (2026-12-19). Levels: black at 24° under the table is +1.02 %. Noise:
-  0.19–1.0× the sensor's, so about 2 300 samples per pixel would be needed.
+  0.19–1.0× the sensor's, so about 2 300 samples per pixel would be needed. **Noise restated by
+  the owner** (2026-12-19, step 1d): render σ ≤ 0.46 × the real camera's (six-camera law; the
+  three-camera reported). **PASS**, 0.04–0.23×; levels re-run with the split, +1.04 %, FAIL.
 - **G29.2** (step 1b; [record](../measurements/g29_2_final_gather.md)): a rendered enclosure by
   final gather within 3 % of the radiosity solve on G28.2's cases and of a 16 384-sample render
   on the furnished cell (target white and black, a wall seen directly, the veil); its noise at
   256 samples at most 1/3 of the sensor's (station IMX287 template), white and black, from two
   seeds of a noise-free 16-bit render. **Status: (a), (b) PASS, (c) FAIL as set** (2026-12-19).
   Levels within 1.54 % (radiosity) and 0.81 % (brute force). Noise 0.91–1.64× the sensor's, so
-  about 6 300 samples per pixel would be needed.
+  about 6 300 samples per pixel would be needed. **(c) restated by the owner** (2026-12-19, step
+  1d): render σ ≤ 0.46 × the real camera's. **PASS**, 0.25–0.39× the six-camera cameras'; (b)
+  re-run with the split, worst −0.82 %, PASS.
 
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
