@@ -23,7 +23,8 @@ export interface WallFace {
   reflectance: number;
 }
 
-const NAMES: readonly FaceName[] = ["x_min", "x_max", "y_min", "y_max", "floor", "ceiling"];
+/** The six faces, in the document's order. */
+export const FACE_NAMES: readonly FaceName[] = ["x_min", "x_max", "y_min", "y_max", "floor", "ceiling"];
 
 /** The faces that are not open, with their centre, inward normal, size and reflectance. */
 export function wallFaces(e: EnclosureSpec): WallFace[] {
@@ -37,7 +38,7 @@ export function wallFaces(e: EnclosureSpec): WallFace[] {
     ceiling: { centre: [0, 0, sz], normal: [0, 0, -1], size: [sx, sy], u: [1, 0, 0] },
   };
   const out: WallFace[] = [];
-  for (const name of NAMES) {
+  for (const name of FACE_NAMES) {
     const face = e.faces?.[name];
     if (face?.type === "open") continue;
     out.push({ name, ...geometry[name], reflectance: face?.type === "matte" ? face.reflectance : e.reflectance });

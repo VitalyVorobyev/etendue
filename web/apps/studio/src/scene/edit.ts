@@ -43,6 +43,7 @@ export function sceneIds(scene: SceneSpec): Set<string> {
       ...(scene.lights ?? []),
       ...(scene.targets ?? []),
       ...(scene.parts ?? []),
+      ...(scene.enclosures ?? []),
     ].map((e) => e.id),
   );
 }

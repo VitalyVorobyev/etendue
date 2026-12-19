@@ -294,13 +294,7 @@
         1.0,
         1.0
       ],
-      "reflectance": 0.9,
-      "faces": {
-        "floor": {
-          "type": "matte",
-          "reflectance": 0.2
-        }
-      }
+      "reflectance": 0.9
     }
   ]
 }

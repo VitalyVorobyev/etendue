@@ -52,3 +52,36 @@ test("a part whose mesh does not load keeps its axes, without an error", async (
   expect(fetched.every((status) => status === 404)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("the cell is selectable and its floor and a part's reflectance edit in the inspector", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?example=white_cell_ur5e");
+  await expect(page.getByRole("treeitem", { name: /stand/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("treeitem", { name: /cell/ }).first().click();
+  const surfaces = page.getByTestId("enclosure-surfaces");
+  await expect(surfaces).toContainText("ρ 0.90");
+  // The example's floor is white: no face differs.
+  await expect(surfaces).not.toContainText("differ");
+  await page.screenshot({ path: test.info().outputPath("cell-white-floor.png") });
+
+  // The floor made open, undone; then matte with its own reflectance.
+  const floor = surfaces.getByRole("combobox", { name: "floor surface" });
+  await floor.click();
+  await page.getByRole("option", { name: "open" }).click();
+  await expect(surfaces).toContainText("1 differ");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect(surfaces).not.toContainText("differ");
+  await floor.click();
+  await page.getByRole("option", { name: "matte, own ρ" }).click();
+  await expect(surfaces).toContainText("1 differ");
+  await expect(surfaces.getByRole("spinbutton", { name: "floor ρ value" })).toHaveValue(/0\.9/);
+
+  // A part's reflectance, then back to the default grey.
+  await page.getByRole("treeitem", { name: /stand/ }).click();
+  const part = page.getByTestId("part-surface");
+  await expect(part).toContainText("ρ 0.50");
+  await part.getByRole("button", { name: "Use the default grey" }).click();
+  await expect(part).toContainText("default grey");
+  expect(errors).toEqual([]);
+});

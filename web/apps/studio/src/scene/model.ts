@@ -17,7 +17,8 @@ export type NodeKind =
   | "laser"
   | "light"
   | "target"
-  | "part";
+  | "part"
+  | "enclosure";
 
 /** One node of the scene tree. */
 export interface SceneNode {
@@ -40,6 +41,7 @@ const ENTITY_KINDS = [
   ["lights", "light"],
   ["targets", "target"],
   ["parts", "part"],
+  ["enclosures", "enclosure"],
 ] as const;
 
 /**

@@ -1,6 +1,7 @@
 import { Button, DropdownMenu, MenuItem, MenuLabel, MenuSeparator } from "@vitavision/ui";
 import { TreeView, type TreeNode } from "@vitavision/workbench";
 import {
+  BoxSelect,
   Axis3d,
   Bot,
   Boxes,
@@ -52,6 +53,7 @@ const ICONS: Record<NodeKind, LucideIcon> = {
   light: Lightbulb,
   target: Grid3x3,
   part: Package,
+  enclosure: BoxSelect,
 };
 
 function toTreeNode(node: SceneNode): TreeNode {
