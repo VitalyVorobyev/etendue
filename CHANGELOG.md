@@ -219,6 +219,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Studio, a quiet Results panel**: the Results fold shows three labelled figures (Found,
+  Centre error, Reprojection), says which ring centres they are of (one control to re-detect with
+  the other), and keeps the per-camera table, bias, scatter and P95 behind "Per camera" and
+  tooltips; Reflections is one line with the three tiers and the caveats in its hint. A camera
+  tile's header reads `found 137/257 · centre error 0.13 px · reprojection 0.10 px`, the light
+  (E, walls) moving into the glare badge's tooltip and the resolution into the name's. "Found"
+  counts the markers each camera has in view (the shell's dataset index gains `inView`), not every
+  marker of the board in every view.
 - **Supersampling 2 by default** (`etendue render --supersample`, the studio's final frame; its
   quick look keeps 1), from 1 (P29 step 1d): at 1 the remap blends neighbouring render pixels into neighbouring camera pixels,
   so the render's noise in an image was correlated (whiteness 0.39–0.61, a real camera's

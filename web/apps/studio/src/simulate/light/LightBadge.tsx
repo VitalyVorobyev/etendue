@@ -6,9 +6,14 @@
 
 import { WALLS_NOTE } from "../../lighting/cellLight";
 import { irradiance, percent, radiance } from "../../units";
+import { useGlareState } from "../glare/store";
 import { bestView, useLightFieldState, wallsShare } from "./lightField";
 
-export function LightBadge({ camera }: { camera: string }) {
+/**
+ * What a camera's light is, for its tile: the figure (`E 38.3 W/m² · walls 100 %`) and what it
+ * means; `null` where the cell has none in view. The Reflections badge carries both when it is on.
+ */
+export function useLightFacts(camera: string): { text: string; title: string; irradiance: number } | null {
   const { views, cell } = useLightFieldState();
   const field = bestView(views, camera);
   const view = field?.view;
@@ -17,7 +22,7 @@ export function LightBadge({ camera }: { camera: string }) {
   const share = wallsShare(field);
   const walls = cell?.state === "solved";
   const title =
-    `Irradiance of ${field.target} in view, median: ${irradiance(e.total.median)} ` +
+    `E is the irradiance (light power per area) of ${field.target} where this camera sees it, median: ${irradiance(e.total.median)} ` +
     `(direct ${irradiance(e.direct.median)}, walls ${irradiance(e.walls.median)}, ambient ${irradiance(e.ambient)}; ` +
     `${irradiance(e.total.min)} to ${irradiance(e.total.max)}). ` +
     `Toward the camera: white ${radiance(view.white.median, 3)}, black ${radiance(view.black.median, 4)}, ` +
@@ -25,15 +30,23 @@ export function LightBadge({ camera }: { camera: string }) {
     `contrast ${view.contrast.min.toFixed(2)} to ${view.contrast.max.toFixed(2)}.` +
     (cell?.state === "unsolved" ? " The enclosure is not solved yet: its walls are left out." : "") +
     (walls ? ` The ${WALLS_NOTE}.` : "");
+  const text = `E ${irradiance(e.total.median)}${walls && share !== null ? ` · walls ${percent(share)}` : ""}`;
+  return { text, title, irradiance: e.total.median };
+}
+
+export function LightBadge({ camera }: { camera: string }) {
+  const facts = useLightFacts(camera);
+  const glare = useGlareState().on;
+  if (!facts) return null;
   return (
     <span
-      className="font-mono text-[11px] whitespace-nowrap text-fg-muted"
-      title={title}
+      // With the Reflections badge on, the light is in its tooltip: this one is for a screen reader.
+      className={glare ? "sr-only" : "font-mono text-[11px] whitespace-nowrap text-fg-muted"}
+      title={facts.title}
       data-testid={`light-badge-${camera}`}
-      data-irradiance={e.total.median}
+      data-irradiance={facts.irradiance}
     >
-      E {irradiance(e.total.median)}
-      {walls && share !== null && <> · walls {percent(share)}</>}
+      {facts.text}
     </span>
   );
 }

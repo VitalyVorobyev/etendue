@@ -6,6 +6,7 @@
 
 import { useMemo } from "react";
 
+import { useLightFacts } from "../light/LightBadge";
 import { cameraHue, veilRuns } from "./glare";
 import { useCameraGlare, useGlareState } from "./store";
 
@@ -42,6 +43,7 @@ export function VeilShade({ camera, width, height }: { camera: string; width: nu
 export function GlareBadge({ camera }: { camera: string }) {
   const { cameras } = useGlareState();
   const view = useCameraGlare(camera);
+  const light = useLightFacts(camera);
   if (!view) return null;
   const { glare } = view;
   const contrast = glare.contrast_min;
@@ -54,9 +56,10 @@ export function GlareBadge({ camera }: { camera: string }) {
       title={
         contrast === null
           ? "The camera does not see the pattern"
-          : `Lowest contrast in view ${contrast.toFixed(2)} (unveiled ${glare.contrast_unveiled.toFixed(2)}); ` +
+          : `Glare. C is the lowest contrast of the pattern in view, ${contrast.toFixed(2)} (unveiled ${glare.contrast_unveiled.toFixed(2)}); ` +
             `${Math.round(100 * glare.veiled_fraction)} % of the pattern veiled; ` +
-            `footprint ${Math.round(100 * glare.overlap_fraction)} % on the light`
+            `footprint ${Math.round(100 * glare.overlap_fraction)} % on the light. The dot is the camera's colour in the 3-D view.` +
+            (light ? `\n${light.text}: ${light.title}` : "")
       }
     >
       <span

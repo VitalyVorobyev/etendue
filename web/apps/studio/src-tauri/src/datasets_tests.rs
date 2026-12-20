@@ -140,6 +140,13 @@ fn a_rendered_dataset_reads_with_its_detections_render_and_calibration() {
     assert!(index.images[1].target.is_empty());
     assert_eq!(index.detector.as_deref(), Some("test detector"));
     assert_eq!(index.detection.len(), 2);
+    // What a camera is expected to find is the points in view, fewer than every point that projects.
+    assert_eq!(index.in_view.len(), 2);
+    assert_eq!(
+        index.in_view.iter().map(|c| c.points).sum::<usize>(),
+        index.visible
+    );
+    assert!(index.in_view[0].points > 0);
     let render = index.render.as_ref().unwrap();
     assert_eq!(render.samples, 64);
     assert_eq!(render.lights[0].id, "table");

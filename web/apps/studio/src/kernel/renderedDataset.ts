@@ -80,6 +80,8 @@ export interface DatasetIndex {
   points: number;
   views: number;
   visible: number;
+  /** Per camera, the target points in view over all its views: what a detector is expected to find. */
+  inView: { camera: string; points: number }[];
   captures: CaptureEntry[];
   images: CameraImages[];
   detector: string | null;
