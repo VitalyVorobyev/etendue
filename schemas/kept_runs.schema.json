@@ -1359,6 +1359,10 @@
       "description": "A calibration procedure: stages in order. The last stage's result is the procedure's.",
       "type": "object",
       "properties": {
+        "distortion_aware": {
+          "description": "A ring grid's distortion-aware second pass (calibration-rs's\n`detector.ringgrid.distortion_aware`): run the stages on the plain detections, detect\neach calibrated camera's images again through the lens they gave, and run the stages\nagain on those detections. Absent (the default): one pass. Detected observations only.",
+          "type": "boolean"
+        },
         "stages": {
           "description": "The stages, run in order.",
           "type": "array",
@@ -1578,6 +1582,17 @@
         },
         "estimate": {
           "$ref": "#/$defs/Estimate"
+        },
+        "first_pass": {
+          "description": "A distortion-aware calibration's first pass (`etendue calibrate --distortion-aware`, a\nprocedure's `distortion_aware`): the first calibration, from the plain detections, and\nwhich cameras the result detected again through the lens it gave.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FirstPassSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "gate": {
           "description": "`\"G5.1\"`, or `\"G5.3\"` with lasers; empty without a truth (a real dataset).",
@@ -1932,6 +1947,10 @@
           "description": "Calibrate `etendue detect`'s observations (`features.json`, `laser_features.json`)\ninstead of the ground truth's.",
           "type": "boolean",
           "default": false
+        },
+        "distortionAware": {
+          "description": "A ring grid's distortion-aware second pass (calibration-rs's\n`detector.ringgrid.distortion_aware`): detect each calibrated camera's images again\nthrough the lens the procedure gave, and run the procedure again on those detections.\nDetected observations only. A procedure's own `distortion_aware` asks for it too.",
+          "type": "boolean"
         },
         "noise": {
           "description": "Noise on the analytic observations (`seed` is the first trial's).",

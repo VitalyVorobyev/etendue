@@ -14,7 +14,10 @@ pub(super) fn item(id: &str, name: &str, description: &str, stages: Vec<Stage>) 
         "version": LIBRARY_VERSION, "id": id, "name": name, "description": description,
     }))
     .expect("a procedure item");
-    item.procedure = Some(ProcedurePart { stages });
+    item.procedure = Some(ProcedurePart {
+        stages,
+        distortion_aware: false,
+    });
     item
 }
 

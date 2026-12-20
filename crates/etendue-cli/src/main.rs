@@ -177,6 +177,13 @@ enum Command {
         /// `stated`, `estimate` its thickness (one camera holds the stated one), or `none`.
         #[arg(long, value_enum, default_value_t = CoverModelArg::Auto)]
         cover_model: CoverModelArg,
+        /// A ring grid's distortion-aware second pass (calibration-rs's
+        /// `detector.ringgrid.distortion_aware`): calibrate from --features, detect each
+        /// calibrated camera's images again through the lens it gave, and calibrate again from
+        /// those detections (about four times the run time). A procedure's `distortion_aware`
+        /// asks for it too. Needs --features.
+        #[arg(long)]
+        distortion_aware: bool,
         /// Write the report (JSON) here.
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -577,6 +584,7 @@ fn run(cli: Cli) -> Result<()> {
             features,
             laser_features,
             cover_model,
+            distortion_aware,
             output,
             run,
         } => calibrate_cmd::run_calibrate(
@@ -585,7 +593,7 @@ fn run(cli: Cli) -> Result<()> {
             trials,
             (camera, procedure),
             (features.as_deref(), laser_features.as_deref()),
-            cover_model.into(),
+            (cover_model.into(), distortion_aware),
             (output.as_deref(), run.as_deref()),
         ),
         Command::Real { command } => real_cmd::run(command),

@@ -470,3 +470,66 @@ fn g17_2_the_feature_residuals_are_the_reports_rms_and_name_their_points() {
     assert!(u.labels.iter().any(|l| l == "cam0.fx"));
     assert!(report.quality.is_some());
 }
+
+/// The distortion-aware pass (`--distortion-aware`, a procedure's `distortion_aware`) detects
+/// the images again: asked for by the options it is refused on analytic observations, without
+/// the detections' files, on a target that is not a ring grid and on a `features.json` that does
+/// not record its detector settings; a procedure's pass does not apply to analytic observations.
+#[test]
+fn a_distortion_aware_run_needs_detected_ring_grid_observations() {
+    use etendue_cli::calibrate::{DetectedSource, RunOptions, RunProcedure, run_trials_from};
+    use etendue_cli::detect::{FEATURES_VERSION, Features};
+    use etendue_cli::progress::Control;
+
+    let gt = truth(&example("closed_loop_ur5e"), "closed_loop_ur5e", "aware");
+    let obs = observe(&gt, &ObservationNoise::default());
+    let ctl = Control::new(&|_| {}, None);
+    let aware = RunOptions {
+        distortion_aware: true,
+        ..RunOptions::default()
+    };
+    let refusal = |detected: bool, source: Option<&DetectedSource>, options: &RunOptions| {
+        let detected = detected.then(|| obs.clone());
+        format!(
+            "{:#}",
+            run_trials_from(&gt, detected, source, options, &ctl).unwrap_err()
+        )
+    };
+    let err = refusal(false, None, &aware);
+    assert!(err.contains("needs detected observations"), "{err}");
+    let detected = RunOptions {
+        detected: true,
+        ..aware.clone()
+    };
+    let err = refusal(true, None, &detected);
+    assert!(err.contains("needs the dataset's images"), "{err}");
+    let features = |kind: &str| Features {
+        version: FEATURES_VERSION,
+        kind: kind.into(),
+        detector: "test".into(),
+        detector_settings: None,
+        captures: Vec::new(),
+    };
+    let source = |kind: &str| DetectedSource {
+        dir: root().join("target/calibrate_test/aware/gt"),
+        features: features(kind),
+        stripes: None,
+    };
+    let err = refusal(true, Some(&source("chessboard")), &detected);
+    assert!(err.contains("is a ring grid's"), "{err}");
+    let err = refusal(true, Some(&source("ringgrid")), &detected);
+    assert!(err.contains("records no detector settings"), "{err}");
+
+    // A procedure's pass on analytic observations: one pass, no first pass recorded.
+    let mut procedure = etendue_cli::procedure::named("rig_handeye").unwrap();
+    procedure.1.distortion_aware = true;
+    let options = RunOptions {
+        procedure: Some(RunProcedure {
+            id: procedure.0,
+            procedure: procedure.1,
+        }),
+        ..RunOptions::default()
+    };
+    let run = run_trials_from(&gt, None, None, &options, &ctl).unwrap();
+    assert!(run.reports[0].first_pass.is_none());
+}

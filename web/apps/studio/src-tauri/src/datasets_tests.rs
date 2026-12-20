@@ -68,6 +68,7 @@ fn features(dir: &Path) -> Features {
         version: etendue_cli::detect::FEATURES_VERSION,
         kind: "chessboard".into(),
         detector: "test detector".into(),
+        detector_settings: None,
         captures: vec![FeatureCapture {
             id: capture["id"].as_str().unwrap().into(),
             views: vec![view("cam_left", points), view("cam_right", vec![])],

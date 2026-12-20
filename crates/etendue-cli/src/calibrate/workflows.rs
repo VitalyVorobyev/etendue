@@ -165,6 +165,7 @@ pub(super) fn finish(truth: &Truth, obs: &Observations, gated: bool, solved: Sol
         export,
         rig_se3_target,
         real: None,
+        first_pass: None,
     }
 }
 

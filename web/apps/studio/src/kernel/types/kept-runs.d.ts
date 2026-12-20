@@ -190,6 +190,13 @@ export interface RunOptions {
    * instead of the ground truth's.
    */
   detected?: boolean;
+  /**
+   * A ring grid's distortion-aware second pass (calibration-rs's
+   * `detector.ringgrid.distortion_aware`): detect each calibrated camera's images again
+   * through the lens the procedure gave, and run the procedure again on those detections.
+   * Detected observations only. A procedure's own `distortion_aware` asks for it too.
+   */
+  distortionAware?: boolean;
   noise?: ObservationNoise;
   /**
    * The procedure to run, by value (so a kept run says exactly what ran); `None` for `auto`.
@@ -248,6 +255,13 @@ export interface RunProcedure {
  * A calibration procedure: stages in order. The last stage's result is the procedure's.
  */
 export interface ProcedurePart {
+  /**
+   * A ring grid's distortion-aware second pass (calibration-rs's
+   * `detector.ringgrid.distortion_aware`): run the stages on the plain detections, detect
+   * each calibrated camera's images again through the lens they gave, and run the stages
+   * again on those detections. Absent (the default): one pass. Detected observations only.
+   */
+  distortion_aware?: boolean;
   /**
    * The stages, run in order.
    */
@@ -475,6 +489,12 @@ export interface Report {
   cameras: string[];
   estimate: Estimate;
   /**
+   * A distortion-aware calibration's first pass (`etendue calibrate --distortion-aware`, a
+   * procedure's `distortion_aware`): the first calibration, from the plain detections, and
+   * which cameras the result detected again through the lens it gave.
+   */
+  first_pass?: FirstPassSummary | null;
+  /**
    * `"G5.1"`, or `"G5.3"` with lasers; empty without a truth (a real dataset).
    */
   gate: string;
@@ -604,124 +624,6 @@ export interface Offsets {
    */
   planes: ([Plane, Plane] | null)[];
   target: Iso3Schema;
-}
-/**
- * The verdict on a calibration result and the checks behind it.
- */
-export interface QualityReport {
-  /**
-   * Every check, the result-wide ones first, then each camera's.
-   */
-  checks: QualityCheck[];
-  /**
-   * The worst verdict of the assessed checks; `warn` when no check could
-   * be assessed, since then nothing vouches for the result.
-   */
-  verdict: "pass" | "warn" | "fail";
-}
-/**
- * One check of a [`QualityReport`].
- */
-export interface QualityCheck {
-  /**
-   * The camera, for a check made per camera; `None` for one about the
-   * whole result.
-   */
-  camera?: number | null;
-  /**
-   * What the check examines.
-   */
-  kind:
-    | "observability"
-    | "convergence"
-    | "variance_factor"
-    | "projection_sigma"
-    | "feature_coverage"
-    | "view_outliers"
-    | "parameter_correlation"
-    | "covariance_linearity"
-    | "parameter_conditioning";
-  /**
-   * The measured value; absent for a check not applicable, and for the
-   * observability and convergence checks, which read a status.
-   */
-  measurement?: Measurement | null;
-  /**
-   * One sentence on the outcome, or on why the check was not applicable.
-   */
-  message: string;
-  /**
-   * Its outcome.
-   */
-  status: "pass" | "warn" | "fail" | "not_applicable";
-  /**
-   * What the check names: unobservable or at-bound parameter labels,
-   * correlated parameter pairs (`fx/cx`), or outlier views (`view 3`).
-   */
-  subjects?: string[];
-}
-/**
- * A check's measured value and the limit that decided its status.
- */
-export interface Measurement {
-  /**
-   * The limit it was compared to: the one it crossed, or, for a pass, the
-   * nearest one.
-   */
-  threshold: number;
-  /**
-   * The unit of both.
-   */
-  unit: "pixel" | "fraction" | "ratio" | "sigma" | "correlation";
-  /**
-   * The measured value; for a check over several items (views, parameter
-   * pairs), the worst one.
-   */
-  value: number;
-}
-/**
- * What a real dataset's calibration has that a synthetic one's does not: the manifest's view
- * counts, the views left out, and residuals per view.
- */
-export interface RealSummary {
-  /**
-   * The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this
-   * etendue made it): its detection cache is keyed by it, so another release cannot read it.
-   * `real calibrate`'s release detected and calibrated the dataset; `real import`'s only
-   * detected it, the calibration came from elsewhere. `None` in a run kept before etendue
-   * recorded it (calibration-rs 1.1.0 and earlier).
-   */
-  calibration_rs?: string | null;
-  /**
-   * A distortion-aware run's first pass (`detector.ringgrid.distortion_aware`): which cameras
-   * the result detected through their first calibration's lens, which kept their plain
-   * detections and why, and a second calibration that failed.
-   */
-  first_pass?: FirstPassSummary | null;
-  /**
-   * A laser workflow's stripe residuals, per camera with laser pixels.
-   */
-  lasers?: LaserResiduals[];
-  /**
-   * Each detection the runner left out, with its reason.
-   */
-  rejected: RejectedView[];
-  /**
-   * The manifest's topology (calibration-rs's `snake_case` name).
-   */
-  topology: string;
-  /**
-   * Views the manifest's images formed before screening.
-   */
-  total_views: number;
-  /**
-   * Views that entered the calibration.
-   */
-  usable_views: number;
-  /**
-   * Residuals of each calibrated view and camera, by view then camera.
-   */
-  views: ViewResiduals[];
 }
 /**
  * A distortion-aware run's first calibration, and which cameras the result detected through it.
@@ -977,6 +879,124 @@ export interface FxFyCxCy {
    * Focal length in pixels along Y.
    */
   fy: number;
+}
+/**
+ * The verdict on a calibration result and the checks behind it.
+ */
+export interface QualityReport {
+  /**
+   * Every check, the result-wide ones first, then each camera's.
+   */
+  checks: QualityCheck[];
+  /**
+   * The worst verdict of the assessed checks; `warn` when no check could
+   * be assessed, since then nothing vouches for the result.
+   */
+  verdict: "pass" | "warn" | "fail";
+}
+/**
+ * One check of a [`QualityReport`].
+ */
+export interface QualityCheck {
+  /**
+   * The camera, for a check made per camera; `None` for one about the
+   * whole result.
+   */
+  camera?: number | null;
+  /**
+   * What a check examines; [`assess`] describes each check.
+   */
+  kind:
+    | "observability"
+    | "convergence"
+    | "variance_factor"
+    | "projection_sigma"
+    | "feature_coverage"
+    | "view_outliers"
+    | "parameter_correlation"
+    | "covariance_linearity"
+    | "parameter_conditioning";
+  /**
+   * The measured value; absent for a check not applicable, and for the
+   * observability and convergence checks, which read a status.
+   */
+  measurement?: Measurement | null;
+  /**
+   * One sentence on the outcome, or on why the check was not applicable.
+   */
+  message: string;
+  /**
+   * Its outcome.
+   */
+  status: "pass" | "warn" | "fail" | "not_applicable";
+  /**
+   * What the check names: unobservable or at-bound parameter labels,
+   * correlated parameter pairs (`fx/cx`), or outlier views (`view 3`).
+   */
+  subjects?: string[];
+}
+/**
+ * A check's measured value and the limit that decided its status.
+ */
+export interface Measurement {
+  /**
+   * The limit it was compared to: the one it crossed, or, for a pass, the
+   * nearest one.
+   */
+  threshold: number;
+  /**
+   * The unit of both.
+   */
+  unit: "pixel" | "fraction" | "ratio" | "sigma" | "correlation";
+  /**
+   * The measured value; for a check over several items (views, parameter
+   * pairs), the worst one.
+   */
+  value: number;
+}
+/**
+ * What a real dataset's calibration has that a synthetic one's does not: the manifest's view
+ * counts, the views left out, and residuals per view.
+ */
+export interface RealSummary {
+  /**
+   * The calibration-rs release whose detections the run holds ([`CALIBRATION_RS`] when this
+   * etendue made it): its detection cache is keyed by it, so another release cannot read it.
+   * `real calibrate`'s release detected and calibrated the dataset; `real import`'s only
+   * detected it, the calibration came from elsewhere. `None` in a run kept before etendue
+   * recorded it (calibration-rs 1.1.0 and earlier).
+   */
+  calibration_rs?: string | null;
+  /**
+   * A distortion-aware run's first pass (`detector.ringgrid.distortion_aware`): which cameras
+   * the result detected through their first calibration's lens, which kept their plain
+   * detections and why, and a second calibration that failed.
+   */
+  first_pass?: FirstPassSummary | null;
+  /**
+   * A laser workflow's stripe residuals, per camera with laser pixels.
+   */
+  lasers?: LaserResiduals[];
+  /**
+   * Each detection the runner left out, with its reason.
+   */
+  rejected: RejectedView[];
+  /**
+   * The manifest's topology (calibration-rs's `snake_case` name).
+   */
+  topology: string;
+  /**
+   * Views the manifest's images formed before screening.
+   */
+  total_views: number;
+  /**
+   * Views that entered the calibration.
+   */
+  usable_views: number;
+  /**
+   * Residuals of each calibrated view and camera, by view then camera.
+   */
+  views: ViewResiduals[];
 }
 /**
  * The laser residuals of one camera.

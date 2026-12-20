@@ -1276,6 +1276,17 @@
         "estimate": {
           "$ref": "#/$defs/Estimate"
         },
+        "first_pass": {
+          "description": "A distortion-aware calibration's first pass (`etendue calibrate --distortion-aware`, a\nprocedure's `distortion_aware`): the first calibration, from the plain detections, and\nwhich cameras the result detected again through the lens it gave.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FirstPassSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "gate": {
           "description": "`\"G5.1\"`, or `\"G5.3\"` with lasers; empty without a truth (a real dataset).",
           "type": "string"

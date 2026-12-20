@@ -1,6 +1,6 @@
 # ADR 0013: The Ecosystem's Dependency Rules and the Radiometry Crate (`etendue-radiometry`)
 
-- Status: Proposed (2026-12-20; awaiting review)
+- Status: Accepted (2026-12-20, owner: split approved; rules set by the architect)
 - Date: 2026-12-20
 
 ## Context

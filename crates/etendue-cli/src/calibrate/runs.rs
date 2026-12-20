@@ -6,6 +6,7 @@ use etendue_synth::observe::{ObservationNoise, Observations};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::distortion_aware::{DetectedSource, check_target, second_pass};
 use super::observations::from_features;
 use super::report::Report;
 use super::stats::{ParamStats, RowStats, param_stats, row_stats};
@@ -29,6 +30,12 @@ pub struct RunOptions {
     /// The cover the calibration models over the target; `None` for the automatic choice (the
     /// dataset's cover, stated, where its workflow has one).
     pub cover_model: Option<CoverModel>,
+    /// A ring grid's distortion-aware second pass (calibration-rs's
+    /// `detector.ringgrid.distortion_aware`): detect each calibrated camera's images again
+    /// through the lens the procedure gave, and run the procedure again on those detections.
+    /// Detected observations only. A procedure's own `distortion_aware` asks for it too.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distortion_aware: bool,
 }
 
 /// A procedure as a run keeps it: its id and its stages.
@@ -62,16 +69,18 @@ pub fn run_dir(
     ctl: &crate::progress::Control,
 ) -> Result<Run> {
     let gt: GroundTruth = crate::read_json(&dir.join("gt.json"), "ground truth")?;
-    let detected = if options.detected {
-        Some(read_detected(
+    let source = if options.detected {
+        Some(DetectedSource::read(
             &gt,
+            dir,
             &dir.join("features.json"),
             &dir.join(crate::detect::LASER_FEATURES),
         )?)
     } else {
         None
     };
-    run_trials(&gt, detected, options, ctl)
+    let detected = source.as_ref().map(|s| s.observations(&gt)).transpose()?;
+    run_trials_from(&gt, detected, source.as_ref(), options, ctl)
 }
 
 /// `etendue detect`'s observations of `gt`'s dataset: `features`, and `laser` when the dataset
@@ -108,6 +117,24 @@ pub fn run_trials(
     options: &RunOptions,
     ctl: &crate::progress::Control,
 ) -> Result<Run> {
+    run_trials_from(gt, detected, None, options, ctl)
+}
+
+/// [`run_trials`], with the files the `detected` observations were read from (`source`): what a
+/// distortion-aware run ([`RunOptions::distortion_aware`], or its procedure's) detects again.
+///
+/// # Errors
+///
+/// As [`run_trials`]; and a distortion-aware run of analytic observations (asked for by the
+/// options), without `source`, of a target that is not a ring grid, or whose detections cannot
+/// be made again.
+pub fn run_trials_from(
+    gt: &GroundTruth,
+    detected: Option<Observations>,
+    source: Option<&DetectedSource>,
+    options: &RunOptions,
+    ctl: &crate::progress::Control,
+) -> Result<Run> {
     use crate::progress::Stage;
     let problems = options.noise.problems();
     ensure!(
@@ -136,6 +163,7 @@ pub fn run_trials(
     if let Some(note) = super::laser_scatter_note(gt, options.cover_model) {
         ctl.log(note);
     }
+    let aware = distortion_aware(detected.is_some(), source, options, ctl)?;
     let mut reports = Vec::with_capacity(trials as usize);
     for k in 0..trials {
         ctl.check()?;
@@ -151,6 +179,9 @@ pub fn run_trials(
             ),
         };
         let mut report = calibrate(gt, &obs, &calibrate_options)?;
+        if let Some(source) = aware {
+            report = second_pass(gt, report, source, &calibrate_options, ctl)?;
+        }
         if k > 0 {
             // Every point's residual is kept for the first trial only.
             report.residuals.features.clear();
@@ -176,6 +207,38 @@ pub fn run_trials(
         param_stats: (reports.len() > 1).then(|| param_stats(gt, &reports)),
         reports,
     })
+}
+
+/// The files a distortion-aware run detects again, when the run is one: asked for by
+/// `options` or its procedure, of `detected` observations read from `source`. A procedure's
+/// pass does not apply to analytic observations (logged); the options' is refused there.
+fn distortion_aware<'a>(
+    detected: bool,
+    source: Option<&'a DetectedSource>,
+    options: &RunOptions,
+    ctl: &crate::progress::Control,
+) -> Result<Option<&'a DetectedSource>> {
+    let by_procedure = (options.procedure.as_ref()).is_some_and(|p| p.procedure.distortion_aware);
+    if !options.distortion_aware && !by_procedure {
+        return Ok(None);
+    }
+    if !detected {
+        ensure!(
+            !options.distortion_aware,
+            "the distortion-aware pass detects the images again: it needs detected observations \
+             (`etendue detect`'s features.json), not the ground truth's"
+        );
+        ctl.log("the procedure's distortion-aware pass does not apply to analytic observations");
+        return Ok(None);
+    }
+    let source = source.ok_or_else(|| {
+        anyhow::anyhow!(
+            "the distortion-aware pass detects the images again: it needs the dataset's images \
+             and features.json"
+        )
+    })?;
+    check_target(&source.features)?;
+    Ok(Some(source))
 }
 
 /// A kept run's version: the newest this etendue reads. A run is written with the oldest version

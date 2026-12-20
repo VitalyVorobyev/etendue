@@ -96,6 +96,21 @@ A procedure is checked against the dataset before anything runs: every workflow 
 (a robot for a hand-eye, lasers for a laser workflow, one camera for `laserline_device`), every
 seed must name an earlier stage, and an option must apply to its stage's workflow.
 
+Beside its stages, a procedure can ask for a ring grid's **distortion-aware second pass**,
+`"procedure": { "distortion_aware": true, "stages": [ … ] }` (or `etendue calibrate
+--distortion-aware`). On a strongly distorting lens calibration-rs's ring detector pulls each
+marker's centre toward the principal point, the more the larger the marker is in the image, and a
+calibration absorbs the pull at a small reprojection error while its focal lengths, distortion and
+hand-eye move. With the pass, the stages run on the plain detections, each calibrated camera's
+images are detected again through the lens it gave (calibration-rs 1.5.0's own
+`detector.ringgrid.distortion_aware` detection), and the stages run again on those detections;
+the second run is the result, and the report's `first_pass` records the first. It needs detected
+observations of a ring grid: on the ground truth's own pixels a procedure's pass does not apply.
+It costs about five times the run, and it does not improve a hand-eye rotation.
+On the station's rendered rigs it took the calibrated model from 0.060 to 0.015 px (three cameras)
+and from 0.10 to 0.07 px (six cameras) of the truth, as a mean 2-D length
+([record](https://github.com/VitalyVorobyev/etendue/blob/main/docs/measurements/p29_distortion_aware.md)).
+
 ### Scheimpflug cameras and laser heads
 
 **A calibration hardly sees a sensor tilt, and measurement does not need it.** Seen through a

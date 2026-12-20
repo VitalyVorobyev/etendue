@@ -45,6 +45,7 @@ mod front;
 pub mod laser;
 mod marker;
 mod pole;
+mod through;
 mod unified;
 
 use std::collections::HashMap;
@@ -66,6 +67,7 @@ pub use features::{
     MATCH_PX, ViewStatus, check, nearest, summary_table,
 };
 pub use front::Corners;
+pub use through::{Lens, redetect};
 
 /// What the labeller made of one image.
 #[derive(Clone, Debug, PartialEq)]
@@ -328,6 +330,38 @@ impl Detector {
         }
     }
 
+    /// calibration-rs's `[detector]` section, for the targets its detector reads (`None` for
+    /// calib-targets' detectors): `features.json`'s `detector_settings`.
+    #[must_use]
+    pub fn settings(&self) -> Option<serde_json::Value> {
+        match &self.backend {
+            Backend::Calibration(d) => Some(d.detector_value()),
+            _ => None,
+        }
+    }
+
+    /// Detect and label a ring grid in the image file `image` through `lens` (a calibrated
+    /// camera, in the detectors' pixel convention), as calibration-rs's distortion-aware pass
+    /// does. Pixels are in the detectors' convention.
+    ///
+    /// # Errors
+    ///
+    /// The target is not a ring grid detected by calibration-rs, or calibration-rs builds no
+    /// lens model from `lens`.
+    pub fn detect_through(
+        &self,
+        image: &Path,
+        lens: &vision_calibration_core::CameraParams,
+    ) -> Result<Detection> {
+        match &self.backend {
+            Backend::Calibration(d) => d.detect_through(image, lens),
+            _ => Err(anyhow!(
+                "the distortion-aware pass detects ring grids only (calibration-rs's \
+                 `detector.ringgrid.distortion_aware`)"
+            )),
+        }
+    }
+
     /// Detect and label the target in one 8-bit image. Pixels are in the
     /// detectors' convention (pixel `i` at coordinate `i`).
     #[must_use]
@@ -368,6 +402,38 @@ fn dataset_target(dir: &Path, gt: &GroundTruth) -> Result<TargetGeometry> {
     Ok(TargetGeometry::Board {
         board: dataset.target,
     })
+}
+
+/// The features of `view` (`gt.json`'s), `found` in the detectors' pixel convention shifted by
+/// `offset` into the dataset's and checked against the view's analytic pixels (of a target with
+/// `points` points).
+fn checked(
+    view: &etendue_synth::dataset::GtView,
+    mut found: Detection,
+    offset: f64,
+    points: usize,
+) -> FeatureView {
+    for p in &mut found.points {
+        p.pixel = [p.pixel[0] + offset, p.pixel[1] + offset];
+    }
+    // A point on the far side of a pole projects among the near
+    // side's: only points facing the camera can be what it saw.
+    let mut truth = vec![None; points];
+    for p in &view.points {
+        if p.occluded != Some(Occlusion::BackFacing) {
+            truth[p.point] = p.pixel;
+        }
+    }
+    let mut check = check(&found.points, &truth);
+    check.off_board = found.off_board;
+    FeatureView {
+        camera: view.camera.clone(),
+        image: view.image.clone(),
+        status: found.status,
+        reason: found.reason,
+        points: found.points,
+        check,
+    }
 }
 
 /// The laser-stripe file [`run`] writes next to `features.json`.
@@ -449,29 +515,8 @@ pub fn run_with_options(
             }
             // Raw grayscale (`render --sensor`) or sRGB (`render`'s default).
             let image = read_png_luma8(&path)?;
-            let mut found =
-                detector.detect(&image.data, image.width as usize, image.height as usize);
-            for p in &mut found.points {
-                p.pixel = [p.pixel[0] + offset, p.pixel[1] + offset];
-            }
-            // A point on the far side of a pole projects among the near
-            // side's: only points facing the camera can be what it saw.
-            let mut truth = vec![None; gt.target.points.len()];
-            for p in &view.points {
-                if p.occluded != Some(Occlusion::BackFacing) {
-                    truth[p.point] = p.pixel;
-                }
-            }
-            let mut check = check(&found.points, &truth);
-            check.off_board = found.off_board;
-            views.push(FeatureView {
-                camera: view.camera.clone(),
-                image: view.image.clone(),
-                status: found.status,
-                reason: found.reason,
-                points: found.points,
-                check,
-            });
+            let found = detector.detect(&image.data, image.width as usize, image.height as usize);
+            views.push(checked(view, found, offset, gt.target.points.len()));
         }
         captures.push(FeatureCapture {
             id: capture.id.clone(),
@@ -482,6 +527,7 @@ pub fn run_with_options(
         version: FEATURES_VERSION,
         kind: detector.kind().into(),
         detector: detector.describe(),
+        detector_settings: detector.settings(),
         captures,
     };
     ctl.step(Stage::Detect, total, total);

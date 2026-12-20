@@ -747,6 +747,18 @@ realistic enough to rank illumination set-ups against each other.
    - The render's own noise is 1–8 % of the image's variance. Supersampling 2 is about 80 % of a
      frame's time and moved the noise-free centre error by 0.002 px on two poses (untested on a
      full arm).
+   - **Distortion-aware ring detection** (done; [record](../measurements/p29_distortion_aware.md)).
+     The owner's decision (2026-12-20): wire it if it is the recommended procedure for the real
+     set-up. Verdict: recommended with conditions for the three-camera rig (calibration-rs keeps
+     it opt-in; on the real captures the centres move as the pull predicts and the rig's two
+     targets agree in focal length, 0.60 → 0.04 px; the hand-eye rotation is not improved; about
+     5× the run time); not shown on the six-camera rig's real captures, whose two targets disagree
+     far beyond the pull (principal point 2.5 px, hand-eye 0.28°) with or without it: **open**,
+     find what differs between those two calibrations. `etendue calibrate --distortion-aware` and
+     a procedure's `distortion_aware` run calibration-rs's own second detection around etendue's
+     procedures, off by default; on step 4's renders it reproduces calibration-rs's run (model
+     error 0.015–0.018 / 0.064–0.072 px). Turned on in the station's procedures and the
+     three-camera real configurations (local); the six-camera real ones stay plain.
 
 **Gates.**
 - **G29.1** (step 1a; [record](../measurements/g29_1_cover_shadow.md)): on G24.3's set-up, against
