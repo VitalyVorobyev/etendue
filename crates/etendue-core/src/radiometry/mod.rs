@@ -21,19 +21,21 @@ pub use etendue_radiometry::{
 };
 
 /// A flat Lambertian annulus (the light table, P24): its radiance from its power, and the
-/// irradiance it puts on a surface element parallel to it (`etendue-radiometry`).
+/// irradiance it puts on a surface element parallel to it, or of any orientation with the part
+/// below its horizon cut off (`*_at`; `etendue-radiometry`).
 pub mod annulus {
     pub use etendue_radiometry::{
         INDIRECT_LED_BAND_HEIGHT_M, INDIRECT_LED_BAND_OFFSET_M, annulus_irradiance,
-        annulus_irradiance_on_axis, annulus_radiance, disc_irradiance, indirect_annular_led_area,
-        indirect_annular_radiance,
+        annulus_irradiance_at, annulus_irradiance_on_axis, annulus_radiance, disc_irradiance,
+        disc_irradiance_at, indirect_annular_led_area, indirect_annular_radiance,
     };
 }
 
 /// A Lambertian annulus with soft (raised-cosine) edges (P27, `etendue-radiometry`).
 pub mod annulus_taper {
     pub use etendue_radiometry::{
-        taper_profile, tapered_annulus_area, tapered_annulus_irradiance, tapered_annulus_radiance,
+        raised_cosine_ramp, taper_profile, tapered_annulus_area, tapered_annulus_irradiance,
+        tapered_annulus_irradiance_at, tapered_annulus_radiance,
     };
 }
 

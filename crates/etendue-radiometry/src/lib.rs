@@ -50,8 +50,10 @@ mod annulus_taper;
 mod error;
 mod lobe;
 mod mirror;
+mod polygon_irradiance;
 mod radiosity;
 mod signal;
+mod tilted;
 
 pub use annulus::{
     INDIRECT_LED_BAND_HEIGHT_M, INDIRECT_LED_BAND_OFFSET_M, annulus_irradiance,
@@ -59,7 +61,8 @@ pub use annulus::{
     indirect_annular_radiance,
 };
 pub use annulus_taper::{
-    taper_profile, tapered_annulus_area, tapered_annulus_irradiance, tapered_annulus_radiance,
+    raised_cosine_ramp, taper_profile, tapered_annulus_area, tapered_annulus_irradiance,
+    tapered_annulus_radiance,
 };
 pub use error::{Error, Result};
 pub use lobe::{fresnel_f0, ggx_alpha, ggx_reflection, principled_roughness};
@@ -78,6 +81,7 @@ pub use mirror::{
     RayView, Surround, Tiers as GlareTiers, VeilGrid, evaluate as evaluate_glare,
     evaluate_in as evaluate_glare_in,
 };
+pub use polygon_irradiance::polygon_irradiance;
 pub use radiosity::{
     BoxCavity, Face as BoxFace, Irradiance as BoxIrradiance, Patch as BoxPatch, Radiosity,
     RectEmitter, Seen as BoxSeen, TOLERANCE as RADIOSITY_TOLERANCE, solve as solve_radiosity,
@@ -87,3 +91,4 @@ pub use signal::{
     gaussian_peak_w_per_m2, lambertian_radiance, line_density_w_per_m, photon_energy_j,
     pixel_fraction, pupil_solid_angle_sr, qe_at, saturating_exposure_s, signal, signal_for_snr,
 };
+pub use tilted::{annulus_irradiance_at, disc_irradiance_at, tapered_annulus_irradiance_at};

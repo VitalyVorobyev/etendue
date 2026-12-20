@@ -57,14 +57,21 @@ pub fn taper_profile(inner_m: f64, outer_m: f64, taper_m: [f64; 2], r_m: f64) ->
     if !(inner_m..=outer_m).contains(&r_m) {
         return 0.0;
     }
-    let ramp = |d: f64, w: f64| {
-        if w <= 0.0 || d >= w {
-            1.0
-        } else {
-            0.5 * (1.0 - libm::cos(PI * d / w))
-        }
-    };
-    ramp(r_m - inner_m, taper_m[0]) * ramp(outer_m - r_m, taper_m[1])
+    raised_cosine_ramp(r_m - inner_m, taper_m[0]) * raised_cosine_ramp(outer_m - r_m, taper_m[1])
+}
+
+/// The raised-cosine ramp behind [`taper_profile`]: `(1 − cos(π d / w)) / 2` at the distance
+/// `d_m` from an edge into a ramp of width `width_m`, `0` at and before the edge (`d ≤ 0`), `1`
+/// from `d = w` on, and `1` everywhere for a hard edge (`w ≤ 0`).
+#[must_use]
+pub fn raised_cosine_ramp(d_m: f64, width_m: f64) -> f64 {
+    if width_m <= 0.0 || d_m >= width_m {
+        1.0
+    } else if d_m <= 0.0 {
+        0.0
+    } else {
+        0.5 * (1.0 - libm::cos(PI * d_m / width_m))
+    }
 }
 
 /// The area (m²) of the uniform ring that emits what the tapered one does at the same radiance:
@@ -89,11 +96,13 @@ pub fn tapered_annulus_radiance(
     power_w / (PI * tapered_annulus_area(inner_m, outer_m, taper_m))
 }
 
-/// [`disc_irradiance`] averaged over a ramp that starts at `edge_m` and runs `width_m` in the
-/// direction `sign` (`+1` outwards, `−1` inwards), weighted by the ramp's slope.
-fn ramp_mean(radiance: f64, edge_m: f64, width_m: f64, sign: f64, h: f64, rho: f64) -> f64 {
+/// `disc(R)`, the irradiance of a uniform disc of radius `R`, averaged over a ramp that starts at
+/// `edge_m` and runs `width_m` in the direction `sign` (`+1` outwards, `−1` inwards), weighted by
+/// the ramp's slope; `disc(edge_m)` for a hard edge. The parallel element here and the tilted one
+/// (`tilted`) share it.
+pub(crate) fn ramp_mean_by(edge_m: f64, width_m: f64, sign: f64, disc: &dyn Fn(f64) -> f64) -> f64 {
     if width_m <= 0.0 {
-        return disc_irradiance(radiance, edge_m, h, rho);
+        return disc(edge_m);
     }
     let panel = width_m / PANELS as f64;
     let mut sum = 0.0;
@@ -103,7 +112,7 @@ fn ramp_mean(radiance: f64, edge_m: f64, width_m: f64, sign: f64, h: f64, rho: f
             for s in [-1.0, 1.0] {
                 let d = mid + s * x * 0.5 * panel;
                 let slope = 0.5 * PI / width_m * libm::sin(PI * d / width_m);
-                sum += w * slope * disc_irradiance(radiance, edge_m + sign * d, h, rho);
+                sum += w * slope * disc(edge_m + sign * d);
             }
         }
     }
@@ -125,8 +134,8 @@ pub fn tapered_annulus_irradiance(
     if height_m <= 0.0 {
         return 0.0;
     }
-    ramp_mean(radiance, outer_m, taper_m[1], -1.0, height_m, offset_m)
-        - ramp_mean(radiance, inner_m, taper_m[0], 1.0, height_m, offset_m)
+    let disc = |radius: f64| disc_irradiance(radiance, radius, height_m, offset_m);
+    ramp_mean_by(outer_m, taper_m[1], -1.0, &disc) - ramp_mean_by(inner_m, taper_m[0], 1.0, &disc)
 }
 
 #[cfg(test)]

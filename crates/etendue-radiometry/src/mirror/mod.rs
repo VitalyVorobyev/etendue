@@ -32,8 +32,10 @@
 //!    radiance with the veil on it, `|ΔLₘ| / (L_w + Lₘ)`, is reported at its maximum; a hard edge
 //!    (a step, an annulus without its taper) inside the footprint is flagged. A uniform veil is
 //!    harmless to detection; an edge across the pattern is not.
-//! 3. **Veil contrast**: the print's white and black under the light's irradiance `E` (the closed
-//!    forms of [`super::annulus_taper`]; Lambert's polygon formula for a rectangle), through the
+//! 3. **Veil contrast**: the print's white and black under the light's irradiance `E` (exact at
+//!    the target's true normal, the part of the light below its horizon cut off: Lambert's
+//!    contour around an annulus's circles, [`super::tilted`]; his polygon formula for a
+//!    rectangle, [`super::polygon_irradiance`]), through the
 //!    cover as [`fresnel::PrintTransfer`] has it, give `L_w` and `L_b`; with the veil the contrast
 //!    is `(L_w + Lₘ) / (L_b + Lₘ)`, its minimum and median over the visible pattern against the
 //!    contrast without it. Both radiances scale with the light's power: the ratio does not
@@ -63,9 +65,8 @@
 //!
 //! A geometric criterion on a clear cover: it ignores the light the cover's interreflections and
 //! the lens's flare add, an anti-glare finish's spread (it reports the finish), the rig or the
-//! target shading the light, the refraction that moves the pattern under the cover (about
-//! `t·tan θ`), and, for an annulus, the tilt of the target in the irradiance (the closed form is
-//! for an element parallel to the ring). Transcendentals go through `libm` (wasm parity).
+//! target shading the light, and the refraction that moves the pattern under the cover (about
+//! `t·tan θ`). Transcendentals go through `libm` (wasm parity).
 
 pub mod emitter;
 pub mod footprint;

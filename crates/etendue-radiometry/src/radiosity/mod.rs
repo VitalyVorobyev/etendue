@@ -55,7 +55,6 @@
 mod direct;
 mod form_factor;
 mod grid;
-mod polygon;
 #[cfg(test)]
 mod tests;
 
@@ -63,10 +62,10 @@ use nalgebra::{Point3, Vector3};
 
 use crate::{Error, Result};
 
+use super::polygon_irradiance::contour_irradiance;
 pub use direct::RectEmitter;
 use grid::Grid;
 pub use grid::{Face, Patch};
-use polygon::quad_irradiance;
 
 /// The relative accuracy of the solve (the bound of the module's documentation).
 pub const TOLERANCE: f64 = 1e-10;
@@ -413,7 +412,7 @@ impl Radiosity {
             let patch = self.grid.patch(i);
             let radiance = self.radiance(i);
             if radiance > 0.0 && Some(patch.face) != skip {
-                walls += radiance * quad_irradiance(&self.grid.corners(&patch), p, normal);
+                walls += radiance * contour_irradiance(&self.grid.corners(&patch), p, normal);
             }
         }
         Irradiance { direct, walls }

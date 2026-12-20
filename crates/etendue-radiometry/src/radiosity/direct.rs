@@ -1,7 +1,7 @@
 //! The emitters: rectangles of uniform radiance, and the irradiance they put on a point and on a
 //! patch.
 //!
-//! On a point the irradiance is exact (`polygon`). On a patch it is the mean over the patch,
+//! On a point the irradiance is exact (`polygon_irradiance`). On a patch it is the mean over the patch,
 //! by a quadrature that refines towards the emitter: a cell is split in four while its diagonal
 //! exceeds [`NEAR`] times the distance from its centre to the emitter (at most [`MAX_DEPTH`]
 //! times), and then takes a 4 × 4 Gauss–Legendre rule. The irradiance of a rectangle varies on
@@ -14,8 +14,8 @@
 
 use nalgebra::{Isometry3, Point3, Vector3};
 
+use super::super::polygon_irradiance::contour_irradiance;
 use super::grid::{Grid, Patch};
-use super::polygon::quad_irradiance;
 
 /// A cell is split while its diagonal is more than this times its distance to the emitter.
 const NEAR: f64 = 0.5;
@@ -76,7 +76,7 @@ impl RectEmitter {
         if (p - centre).dot(&self.normal()) <= 0.0 {
             return 0.0;
         }
-        self.radiance * quad_irradiance(&self.corners(), p, normal)
+        self.radiance * contour_irradiance(&self.corners(), p, normal)
     }
 
     /// The distance from `p` (box frame) to the rectangle.

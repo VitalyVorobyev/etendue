@@ -5,8 +5,8 @@ use core::f64::consts::PI;
 
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
+use super::super::polygon_irradiance::contour_irradiance;
 use super::grid::Grid;
-use super::polygon::quad_irradiance;
 use super::*;
 
 const SIZE: [f64; 3] = [1.0, 0.8, 1.2];
@@ -67,7 +67,7 @@ fn a_view_factor_is_the_mean_of_the_point_irradiance() {
         for s in 0..m {
             for t in 0..m {
                 let p = grid.point(&a, (s as f64 + 0.5) / m as f64, (t as f64 + 0.5) / m as f64);
-                sum += quad_irradiance(&corners, &p, &normal);
+                sum += contour_irradiance(&corners, &p, &normal);
             }
         }
         let quadrature = sum / (m * m) as f64 / PI;
@@ -161,7 +161,7 @@ fn an_element_in_a_uniform_box_gets_pi_l() {
     ] {
         let mut sum = 0.0;
         for i in 0..grid.len() {
-            sum += quad_irradiance(&grid.corners(&grid.patch(i)), &p, &n);
+            sum += contour_irradiance(&grid.corners(&grid.patch(i)), &p, &n);
         }
         assert!((sum - PI).abs() < 1e-12, "{sum}");
     }
