@@ -82,7 +82,7 @@ export function ExposureControl({ hasLights, enclosed = false }: { hasLights: bo
  * What the view is, in plain words: the one view style, its light and its approximations, behind
  * an info mark rather than on screen.
  */
-export function ViewInfo({ enclosed, fill }: { enclosed: boolean; fill: boolean }) {
+export function ViewInfo({ enclosed, fill, occlusion }: { enclosed: boolean; fill: boolean; occlusion: boolean }) {
   const state = useLighting();
   return (
     <span className="inline-flex size-7 items-center justify-center">
@@ -104,6 +104,12 @@ export function ViewInfo({ enclosed, fill }: { enclosed: boolean; fill: boolean 
             This view maps light to the screen with a filmic curve so bright walls do not clip; the camera previews keep
             a sensor's linear response.
           </span>
+          {occlusion && (
+            <span>
+              Ambient occlusion and a thin outline are a display aid of this view: they darken creases, contacts and
+              corners to show depth, and change no number, meter or camera preview.
+            </span>
+          )}
           {fill && (
             <span>
               A faint fill, in this view only, keeps what the cell's lights leave dark legible; the previews have none.

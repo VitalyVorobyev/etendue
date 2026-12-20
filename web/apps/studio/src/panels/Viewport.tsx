@@ -21,6 +21,7 @@ import { ExposureControl, ViewInfo } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
 import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill, WallsLight } from "../lighting/PhysicalLights";
 import { VIEW_GAIN, ViewToneMapping } from "../lighting/viewTone";
+import { ViewOcclusion } from "../lighting/ViewOcclusion";
 import { hexagonStore, useHexagon } from "../simulate/hexagonStore";
 import { useWallHover } from "../simulate/wallHover";
 import { lighting, targetExposure, useLighting } from "../lighting/store";
@@ -451,6 +452,7 @@ export function Viewport({
   const enclosed = (scene.enclosures ?? []).length > 0;
   // A display aid where no walls bounce the light (or before they are solved): never in the previews.
   const fill = walls === null;
+  const software = useMemo(() => isSoftwareWebGL(), []);
 
   return (
     <div className="relative h-full w-full">
@@ -490,7 +492,7 @@ export function Viewport({
           )}
           <BarDivider />
           <ExposureControl hasLights={hasLights} enclosed={enclosed} />
-          <ViewInfo enclosed={enclosed} fill={fill} />
+          <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} />
         </div>
       )}
       <SceneCanvas
@@ -502,6 +504,7 @@ export function Viewport({
         {...props}
       >
         <ViewToneMapping exposure={exposure} />
+        {!software && <ViewOcclusion />}
         {fill && <ViewerFill exposure={exposure} />}
         <PhysicalFloor z={table ?? 0} />
         {(!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
