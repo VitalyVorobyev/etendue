@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue-radiometry`** (ADR 0013): the light transport and readout in a leaf crate
+  (`nalgebra` 0.34 and `libm` only, serde behind a feature), the ecosystem's single home for them
+  as `etendue-optics` is for the lens: a pixel's signal and noise, Fresnel and a print under a
+  cover, Lambertian annuli with soft edges, the radiosity of a matte box, and the mirror
+  criterion, which now sees through a camera's pixel rays (`RayView`) instead of calibration-rs's
+  `CameraModel`. Moved from `etendue-core::radiometry`, which re-exports it under every existing
+  path; results are bit-identical (G0.1). ADR 0013 also states the ecosystem's dependency rules
+  (calibration-rs, etendue, calib-light, vision-guidance) and the list of calib-light's copies to
+  replace.
 - **A rig's measured readout in `etendue station import` (P29 step 1d).** `--sensor <rig>=<file>`
   replaces the design's conversion gain, read noise, black level and bit depth by the values
   `etendue real noise` matched on the real camera (`bits`, `gain_dn_per_electron`,
