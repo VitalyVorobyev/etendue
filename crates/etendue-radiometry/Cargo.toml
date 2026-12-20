@@ -1,0 +1,24 @@
+[package]
+name = "etendue-radiometry"
+description = "Light transport and readout of etendue: Fresnel and a print under a cover, Lambertian annuli with soft edges, box radiosity, the mirror image of a light in a cover, and a pixel's signal and noise"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+readme = "README.md"
+keywords = ["radiometry", "fresnel", "radiosity", "illumination", "sensor"]
+categories = ["science", "mathematics", "computer-vision"]
+
+[features]
+# Serde derives for the documents' data types (the sensor, the emitters, the print, the mirror
+# criterion's options and result), exactly as etendue-core serialised them.
+serde = ["dep:serde", "nalgebra/serde-serialize"]
+
+[dependencies]
+libm = { workspace = true }
+# As etendue-optics: nalgebra 0.34 without serde, so a consumer outside the workspace does not
+# get serde through it; inside the workspace the features unify into the one nalgebra.
+nalgebra = { version = "0.34", default-features = false, features = ["std"] }
+serde = { workspace = true, optional = true }

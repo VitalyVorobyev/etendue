@@ -7,8 +7,9 @@
 //!   it in [`RULES`]. A workspace crate missing from [`RULES`] is an error —
 //!   new crates must declare their layer.
 //! - `etendue-scene` may depend only on the external crates in
-//!   [`SCENE_EXTERNAL`], and `etendue-optics` (the leaf with the lens and blur
-//!   model, ADR 0012) only on those in [`OPTICS_EXTERNAL`].
+//!   [`SCENE_EXTERNAL`], and the leaves other workspaces consume, `etendue-optics`
+//!   (the lens and blur model, ADR 0012) and `etendue-radiometry` (light transport
+//!   and readout, ADR 0013), only on those in [`LEAF_EXTERNAL`].
 //! - No crate may depend on a binary-only workspace crate, or on a crate in
 //!   [`TOP`] (the top of the stack, even though it has a library).
 //! - The solvers' `nalgebra` (the one `vision-calibration-core` uses: the 0.34
@@ -43,7 +44,7 @@
 //! committed, the solvers' nalgebra at the 0.34 pin, a second nalgebra for the
 //! detector stack only and none of it dragged back, one version of each
 //! detector-stack crate, no `k`. The layer, scene,
-//! optics and calibration-rs rules are the workspace's.
+//! leaf and calibration-rs rules are the workspace's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -56,8 +57,12 @@ use serde_json::Value;
 /// library crate of the workspace.
 const RULES: &[(&str, &[&str])] = &[
     ("etendue-optics", &[]),
+    ("etendue-radiometry", &[]),
     ("etendue-scene", &[]),
-    ("etendue-core", &["etendue-scene", "etendue-optics"]),
+    (
+        "etendue-core",
+        &["etendue-scene", "etendue-optics", "etendue-radiometry"],
+    ),
     ("etendue-kinematics", &["etendue-scene"]),
     (
         "etendue-synth",
@@ -283,9 +288,13 @@ pub fn run_manifest(root: &Path, manifest: &Path) -> Result<()> {
     }
 }
 
-/// The only external crates `etendue-optics` may depend on: other workspaces consume it, so it
-/// stays a leaf on nalgebra and libm (serde behind a feature).
-const OPTICS_EXTERNAL: &[&str] = &["libm", "nalgebra", "serde"];
+/// The leaf crates other workspaces consume (ADR 0013): no workspace crate, and only the
+/// external crates in [`LEAF_EXTERNAL`].
+const LEAVES: &[&str] = &["etendue-optics", "etendue-radiometry"];
+
+/// The only external crates a leaf in [`LEAVES`] may depend on: nalgebra and libm (serde behind
+/// a feature).
+const LEAF_EXTERNAL: &[&str] = &["libm", "nalgebra", "serde"];
 
 pub fn run(root: &Path) -> Result<()> {
     let meta = metadata(root, None)?;
@@ -347,9 +356,9 @@ pub fn run(root: &Path) -> Result<()> {
                 errors.push(format!(
                     "`etendue-scene` may not depend on `{dep_name}` (allowed: {SCENE_EXTERNAL:?})"
                 ));
-            } else if name == "etendue-optics" && !OPTICS_EXTERNAL.contains(&dep_name) {
+            } else if LEAVES.contains(&name) && !LEAF_EXTERNAL.contains(&dep_name) {
                 errors.push(format!(
-                    "`etendue-optics` may not depend on `{dep_name}` (allowed: {OPTICS_EXTERNAL:?})"
+                    "`{name}` may not depend on `{dep_name}` (allowed: {LEAF_EXTERNAL:?})"
                 ));
             }
         }

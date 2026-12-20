@@ -10,6 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 etendue-optics = { workspace = true, features = ["serde"] }
+etendue-radiometry = { workspace = true, features = ["serde"] }
 etendue-scene = { workspace = true }
 libm = { workspace = true }
 nalgebra = { workspace = true }

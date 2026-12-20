@@ -5,6 +5,7 @@
 use core::f64::consts::{PI, TAU};
 
 use nalgebra::{Point3, Vector3};
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use super::super::annulus_taper::{taper_profile, tapered_annulus_irradiance};
@@ -14,8 +15,12 @@ use super::polygon::{Pt, area, clip_convex, disc_area, radius_range};
 const SECTORS: usize = 96;
 
 /// A flat Lambertian emitter's shape, in its frame's `z = 0` plane, centred on the origin.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)
+)]
 pub enum EmitterShape {
     /// A ring between `inner_m < outer_m`, its radiance rolling off over `taper_m` =
     /// `[inner, outer]` widths at its edges (`0`: a hard edge; `annulus_taper`).

@@ -13,20 +13,8 @@
 //! [`exposure_for_snr`], [`signal_for_snr`] and the saturation limits invert step 6 for a target.
 //! `etendue_core::head` applies the chain at each point of a head's laser plane. Everything is
 //! SI: watts, metres, seconds, electrons.
-//!
-//! The light table and the target's surface optics (P24) have their closed forms in [`annulus`]
-//! (a Lambertian annulus's radiance and irradiance) and [`lobe`] (Fresnel `F0`, the GGX roughness
-//! of a specular lobe). [`mirror`] is the glare criterion of a covered target over a light: where
-//! a camera sees the light mirrored in the cover, and what the veil does to the print's contrast.
-//! [`radiosity`] (P28) is the light of a matte box lit by strips: wall radiance, the irradiance of
-//! a surface element inside, what a ray sees.
 
-pub mod annulus;
-pub mod annulus_taper;
-pub mod lobe;
-pub mod mirror;
-pub mod radiosity;
-
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 /// Planck's constant (J·s), exact in the SI.
@@ -40,8 +28,12 @@ pub const LIGHT_SPEED_M_S: f64 = 299_792_458.0;
 pub const DEFAULT_REFLECTANCE: f64 = 0.5;
 
 /// What the radiometry needs of a sensor.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct SensorNoise {
     /// Quantum efficiency at the laser's wavelength, in `[0, 1]` ([`qe_at`]).
     pub qe: f64,
@@ -50,7 +42,7 @@ pub struct SensorNoise {
     /// Read noise, RMS (electrons).
     pub read_noise_e: f64,
     /// Dark current (electrons per pixel per second).
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub dark_current_e_per_s: f64,
 }
 
@@ -122,7 +114,9 @@ pub fn pixel_fraction(radius_px: f64) -> f64 {
 }
 
 /// What a pixel collects in one exposure.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[non_exhaustive]
 pub struct Signal {
     /// Photo-electrons from the laser (the signal).
     pub signal_e: f64,

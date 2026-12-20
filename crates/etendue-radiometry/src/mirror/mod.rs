@@ -9,8 +9,9 @@
 //! point `P` shows a reflection of the light exactly when the ray from `C′` through `P` goes on to
 //! hit the emitter. The **mirror footprint** of a camera at a pose is the set of points of the
 //! emitter's plane hit by the rays from `C′` through the part of the target's pattern the camera
-//! sees: its image border back-projected onto Π (distortion and sensor tilt included, by
-//! calibration-rs's model) and cut to the pattern's rectangle. Lines map to lines under the
+//! sees: its image border back-projected onto Π (distortion and sensor tilt included, by the
+//! view's pixel rays, [`RayView`]; etendue-core gives calibration-rs's model) and cut to the
+//! pattern's rectangle. Lines map to lines under the
 //! central projection from `C′`, so the footprint of that polygon is the polygon of its
 //! vertices' images ([`footprint::MirrorMap`]).
 //!
@@ -73,8 +74,8 @@ pub mod polygon;
 mod sample;
 
 use nalgebra::{Isometry3, Point3, Vector3};
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
-use vision_calibration_core::CameraModel;
 
 pub use emitter::EmitterShape;
 use footprint::{MirrorMap, Plane, field_on_plane};
@@ -82,8 +83,12 @@ use fresnel::PrintTransfer;
 use polygon::{Pt, area, clip_convex, clip_half_plane, radius_range};
 
 /// A flat Lambertian emitter posed in the world.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Emitter {
     /// Its pose; it lies in its `z = 0` plane and emits along +Z.
     pub world_se3_light: Isometry3<f64>,
@@ -94,8 +99,12 @@ pub struct Emitter {
 }
 
 /// The specular interface over a print.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)
+)]
 pub enum Interface {
     /// A matte print: nothing mirrors.
     None,
@@ -118,8 +127,12 @@ pub enum Interface {
 }
 
 /// A target's print as the criterion takes it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Print {
     /// Diffuse reflectance of the light state.
     pub white: f64,
@@ -140,28 +153,44 @@ pub struct Pattern {
     pub pitch_m: f64,
 }
 
-/// A camera at a pose: calibration-rs's model, its image size, its projection frame (the
-/// entrance pupil) in the world.
-#[derive(Clone, Copy, Debug)]
-pub struct View<'a> {
-    /// The camera model.
-    pub model: &'a CameraModel,
+/// A camera at a pose as the criterion sees through it: the world direction of each pixel's ray,
+/// its image size, its projection frame (the entrance pupil) in the world. The rays carry the
+/// camera model (distortion, sensor tilt); etendue-core's `radiometry::mirror::View` builds them
+/// from calibration-rs's back-projection.
+#[derive(Clone, Copy)]
+pub struct RayView<'a> {
+    /// The world direction of the ray of pixel `[u, v]` (integer pixel centres) from the
+    /// projection frame's origin; any length.
+    pub pixel_ray: &'a dyn Fn([f64; 2]) -> Vector3<f64>,
     /// Image size, pixels.
     pub resolution: [u32; 2],
-    /// The projection frame's pose (`from_scene::resolve`'s).
+    /// The projection frame's pose: its origin is the entrance pupil.
     pub world_se3_camera: Isometry3<f64>,
 }
 
+impl core::fmt::Debug for RayView<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("RayView")
+            .field("resolution", &self.resolution)
+            .field("world_se3_camera", &self.world_se3_camera)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The thresholds of tiers 2 and 3.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Criteria {
     /// Tier 2 passes when no hard edge is in the footprint and the veil changes by at most this
     /// share of the white's radiance across one pitch.
-    #[serde(default = "default_gradient")]
+    #[cfg_attr(feature = "serde", serde(default = "default_gradient"))]
     pub max_gradient: f64,
     /// Tier 3 passes when the contrast with the veil is at least this everywhere in view.
-    #[serde(default = "default_contrast")]
+    #[cfg_attr(feature = "serde", serde(default = "default_contrast"))]
     pub min_contrast: f64,
 }
 
@@ -183,27 +212,31 @@ impl Default for Criteria {
 }
 
 /// How finely [`evaluate`] samples.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct Options {
     /// Samples of the image border per side, for the footprint polygon.
-    #[serde(default = "default_border")]
+    #[cfg_attr(feature = "serde", serde(default = "default_border"))]
     pub border_samples: u32,
     /// Columns of the image grid the veil is sampled on (rows follow the image's aspect).
-    #[serde(default = "default_cols")]
+    #[cfg_attr(feature = "serde", serde(default = "default_cols"))]
     pub grid_cols: u32,
     /// The irradiance is computed every this many grid samples and interpolated between (it
     /// varies slowly; 1 computes it at every sample).
-    #[serde(default = "default_stride")]
+    #[cfg_attr(feature = "serde", serde(default = "default_stride"))]
     pub irradiance_stride: u32,
     /// Return the sampled veil per grid cell ([`Glare::grid`]).
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub keep_grid: bool,
     /// The tiers' thresholds.
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub criteria: Criteria,
     /// A uniform ambient light, W/(m²·sr) (0: none; the scene's `ambient`). See the module docs.
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub ambient_radiance: f64,
 }
 
@@ -233,7 +266,8 @@ impl Default for Options {
 }
 
 /// Which tiers a view passes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Tiers {
     /// 1: the light is not mirrored in view.
     pub dark_field: bool,
@@ -245,7 +279,9 @@ pub struct Tiers {
 
 /// The veil sampled on the image grid: per cell, row by row, `255` where the cell does not see
 /// the pattern, else the veil's share of the white's radiance, `Lₘ / (L_w + Lₘ)`, in 254ths.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct VeilGrid {
     /// Columns.
     pub cols: u32,
@@ -256,7 +292,9 @@ pub struct VeilGrid {
 }
 
 /// The glare criterion of one camera at one pose, for one emitter.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[non_exhaustive]
 pub struct Glare {
     /// The camera sees the pattern's specular interface, and its mirror image of the pupil is
     /// above the emitter: a reflection is possible.
@@ -292,7 +330,10 @@ pub struct Glare {
     /// The footprint's share of the emitter as convex pieces, world points.
     pub overlap: Vec<Vec<[f64; 3]>>,
     /// The veil per image cell, with [`Options::keep_grid`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub grid: Option<VeilGrid>,
 }
 
@@ -346,7 +387,7 @@ pub trait Surround {
 /// The glare criterion of `view` on `pattern`'s `print` under `emitter` (module docs).
 #[must_use]
 pub fn evaluate(
-    view: &View<'_>,
+    view: &RayView<'_>,
     pattern: &Pattern,
     print: &Print,
     emitter: &Emitter,
@@ -358,7 +399,7 @@ pub fn evaluate(
 /// [`evaluate`] with the light of the surroundings `surround` in tier 3 (module docs).
 #[must_use]
 pub fn evaluate_in(
-    view: &View<'_>,
+    view: &RayView<'_>,
     pattern: &Pattern,
     print: &Print,
     emitter: &Emitter,
@@ -386,7 +427,7 @@ pub fn evaluate_in(
     let map = MirrorMap::new(&pupil, plane, &emitter.world_se3_light)
         .filter(|_| !matches!(print.interface, Interface::None));
     let field = field_on_plane(
-        view.model,
+        view.pixel_ray,
         view.resolution,
         &view.world_se3_camera,
         &plane,
@@ -506,10 +547,3 @@ pub fn evaluate_in(
         grid: sampled.grid,
     }
 }
-
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod tests_ambient;
-#[cfg(test)]
-mod tests_surround;
