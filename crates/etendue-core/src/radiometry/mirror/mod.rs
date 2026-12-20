@@ -51,6 +51,15 @@
 //! nothing and its contrast is the ratio of its reflectances, ambient or not. With
 //! `L_a = 0` every result is bit-identical to a criterion without it.
 //!
+//! # The surroundings
+//!
+//! [`evaluate_in`] takes a [`Surround`]: light the criterion does not model itself, an
+//! enclosure's walls (`etendue_synth::light_field`). It enters as the ambient light does: its
+//! irradiance adds to the print's white and black, and the radiance it sends along the mirrored
+//! ray, times `R(θ)`, adds to the veil of tier 3. Tier 2's gradient stays the emitter's (the walls'
+//! light is smooth on the scale of a pitch), and tier 1 does not change. Without one
+//! ([`evaluate`]) every result is bit-identical to the criterion before it.
+//!
 //! A geometric criterion on a clear cover: it ignores the light the cover's interreflections and
 //! the lens's flare add, an anti-glare finish's spread (it reports the finish), the rig or the
 //! target shading the light, the refraction that moves the pattern under the cover (about
@@ -63,7 +72,7 @@ pub mod fresnel;
 pub mod polygon;
 mod sample;
 
-use nalgebra::{Isometry3, Point3};
+use nalgebra::{Isometry3, Point3, Vector3};
 use serde::{Deserialize, Serialize};
 use vision_calibration_core::CameraModel;
 
@@ -324,6 +333,16 @@ fn to_world(map: &MirrorMap, poly: &[Pt]) -> Vec<[f64; 3]> {
         .collect()
 }
 
+/// Light around the target that the criterion does not model itself (module docs): an
+/// enclosure's walls. World points and directions.
+pub trait Surround {
+    /// The irradiance it puts on a surface element at `p` of unit `normal`, W/m².
+    fn irradiance(&self, p: &Point3<f64>, normal: &Vector3<f64>) -> f64;
+    /// The radiance arriving at `p` from the direction `dir` points to (unit): what is seen from
+    /// `p` looking along `dir`, W/(m²·sr).
+    fn radiance(&self, p: &Point3<f64>, dir: &Vector3<f64>) -> f64;
+}
+
 /// The glare criterion of `view` on `pattern`'s `print` under `emitter` (module docs).
 #[must_use]
 pub fn evaluate(
@@ -332,6 +351,19 @@ pub fn evaluate(
     print: &Print,
     emitter: &Emitter,
     options: &Options,
+) -> Glare {
+    evaluate_in(view, pattern, print, emitter, options, None)
+}
+
+/// [`evaluate`] with the light of the surroundings `surround` in tier 3 (module docs).
+#[must_use]
+pub fn evaluate_in(
+    view: &View<'_>,
+    pattern: &Pattern,
+    print: &Print,
+    emitter: &Emitter,
+    options: &Options,
+    surround: Option<&dyn Surround>,
 ) -> Glare {
     let (index, lift) = match print.interface {
         Interface::None => (1.0, 0.0),
@@ -373,21 +405,24 @@ pub fn evaluate(
     } else {
         options.ambient_radiance.max(0.0)
     };
+    // A bare print mirrors nothing, and its contrast is its reflectances' ratio whatever lights it.
+    let surround = surround.filter(|_| !matches!(print.interface, Interface::None));
     let Some(map) = map.filter(|_| visible_area > 0.0) else {
         let mut none = Glare::none(contrast_unveiled, criteria);
         none.visible_area_m2 = visible_area;
         if visible_area > 0.0 {
             none.contrast_min = Some(contrast_unveiled);
             none.contrast_median = Some(contrast_unveiled);
-            if ambient > 0.0 {
-                // The emitter is not mirrored, but the ambient light is, wherever the pattern
-                // is seen.
+            if ambient > 0.0 || surround.is_some() {
+                // The emitter is not mirrored, but the ambient light and the surroundings are,
+                // wherever the pattern is seen.
                 let sampled = sample::sample(&sample::Setup {
                     view,
                     pattern,
                     map: None,
                     plane: &plane,
                     ambient,
+                    surround,
                     emitter,
                     index,
                     print,
@@ -433,6 +468,7 @@ pub fn evaluate(
         map: Some(&map),
         plane: &plane,
         ambient,
+        surround,
         emitter,
         index,
         print,
@@ -475,3 +511,5 @@ pub fn evaluate(
 mod tests;
 #[cfg(test)]
 mod tests_ambient;
+#[cfg(test)]
+mod tests_surround;

@@ -343,6 +343,67 @@ fn main() -> ExitCode {
         kernels.len(),
         native_line.len() / 2
     );
+    // The white cell's light field (P30 step 1): every answer as JSON text, the irradiance as bits.
+    use erased::Json;
+    let lf = &probe["light_field"];
+    let text = |key: &str| lf[key].as_str().expect("light field probe text").to_owned();
+    let mut white = Session::load(
+        &read(&root, "examples/white_cell_ur5e/scene.json"),
+        &robots.to_string(),
+    )
+    .expect("white cell loads");
+    let frames: etendue_wasm::Frames = serde_json::from_str(&text("frames")).expect("frames");
+    let at = |id: &str| frames[id];
+    let solve = white.solve_cell(&frames, 8).expect("native solve");
+    let field = white
+        .light_field(&frames, &etendue_synth::light_field::Options::default())
+        .expect("native light field");
+    let glare = white
+        .mirror_glare(
+            ("cam", at("cam")),
+            ("card", at("card")),
+            ("strip_x_min", at("strip_x_min")),
+            &etendue_core::radiometry::mirror::Options::default(),
+            Some(&frames),
+        )
+        .expect("native glare");
+    let patches = white.cell_patches();
+    for (name, native, wasm) in [
+        ("cell solve", solve.text(), text("solve")),
+        ("light field", field.text(), text("field")),
+        ("cell patches", patches.text(), text("patches")),
+        ("glare in the cell", glare.text(), text("glare")),
+    ] {
+        if native != wasm {
+            eprintln!("{name} differs:\n  native {native}\n  wasm   {wasm}");
+            mismatches += 1;
+        }
+    }
+    let native = white
+        .cell_irradiance(&frames, &decode(&lf["points"]))
+        .expect("native irradiance")
+        .expect("solved");
+    let wasm = decode(&lf["irradiance"]);
+    let differ = native
+        .iter()
+        .zip(&wasm)
+        .filter(|(a, b)| a.to_bits() != b.to_bits())
+        .count()
+        + native.len().abs_diff(wasm.len());
+    if differ > 0 {
+        eprintln!("cell irradiance: {differ} values differ");
+    }
+    mismatches += differ;
+    total += native.len()
+        + patches
+            .as_ref()
+            .map_or(0, |p| 6 * p.faces[0].radiance.len());
+    println!(
+        "  light field        {} views, {} patches, glare in the cell, {} irradiance values",
+        field.report.views.len(),
+        solve.as_ref().map_or(0, |s| s.patches),
+        native.len()
+    );
     // A ring of heads' coverage (P11).
     let rig = &probe["rig"];
     let text = |key: &str| rig[key].as_str().expect("rig probe text");

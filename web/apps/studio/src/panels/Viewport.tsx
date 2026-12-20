@@ -16,9 +16,10 @@ import type { Playhead } from "@vitavision/workbench";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
 
 import { meterWhite } from "../lighting/exposure";
+import { useCellSolve, useMeterWalls } from "../lighting/useCellLight";
 import { ExposureControl, LightingModeControl } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
-import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill } from "../lighting/PhysicalLights";
+import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill, WallsFill } from "../lighting/PhysicalLights";
 import { useWallHover } from "../simulate/wallHover";
 import { type LightingMode, exposureOf, lighting, stationScale, useLighting } from "../lighting/store";
 import { laserPixelAngle, meterStripe } from "../lighting/stripeMeter";
@@ -86,15 +87,24 @@ function tablePlane(scene: SceneSpec): number | null {
  */
 function useMeter(current: Baked) {
   const { scene } = current.loaded;
+  useCellSolve(current);
+  const walls = useMeterWalls(current);
+  // While the enclosure's solve is due, the meter keeps what it showed.
   const metered = useMemo(
-    () => meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked, scene.ambient?.radiance ?? 0),
-    [scene, current.baked],
+    () =>
+      walls.stale
+        ? undefined
+        : meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked, scene.ambient?.radiance ?? 0, walls.walls),
+    [scene, current.baked, walls],
   );
   const stripe = useMemo(
     () => meterStripe(scene, sheetTargets(scene, current.session), current.baked),
     [scene, current.session, current.baked],
   );
-  useEffect(() => lighting.set({ metered, stripe }), [metered, stripe]);
+  useEffect(() => {
+    if (metered !== undefined) lighting.set({ metered, walls: walls.level });
+  }, [metered, walls.level]);
+  useEffect(() => lighting.set({ stripe }), [stripe]);
 }
 
 /**
@@ -490,6 +500,7 @@ export function Viewport({
         {mode === "physical" && <ViewerFill exposure={exposure} />}
         {mode === "physical" && <PhysicalFloor z={table ?? 0} />}
         {mode === "physical" && (!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
+        {mode === "physical" && lightingState.walls !== null && <WallsFill irradiance={lightingState.walls} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
           <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />
           <SceneEntities

@@ -1,5 +1,7 @@
 import { InfoHint, SegmentedControl, Slider, ToggleChip } from "@vitavision/ui";
 
+import { irradiance } from "../units";
+import { WALLS_NOTE } from "./cellLight";
 import { EV_RANGE, type LightingMode, exposureOf, laserExposed, lighting, useLighting } from "./store";
 import { LASER_EXPOSURE_S, LASER_FRAME_STATION, TARGET_EXPOSURE_S } from "./stripeMeter";
 
@@ -13,7 +15,8 @@ const MODE_HINT: Record<LightingMode, string> = {
   physical:
     "Lit by the cell's own lights at their power, with one exposure for this view and every camera preview. " +
     "A real-time approximation (area lights, no shadows or interreflection): the Blender photometric render " +
-    "is the reference. A faint fill in this view keeps unlit parts legible; the previews have none.",
+    "is the reference. An enclosure's walls are drawn at the radiance its radiosity gives them, and their light " +
+    "on the target as a uniform fill. A faint fill in this view keeps unlit parts legible; the previews have none.",
   presentation: "Decor lights of a lit workcell, for pictures: not the cell's light.",
   schematic: "Flat theme colours, no workcell.",
 };
@@ -72,10 +75,21 @@ export function ExposureControl({ hasLights, enclosed = false }: { hasLights: bo
           No lights in the cell: uniform light shown
         </span>
       )}
+      {state.walls !== null && (
+        <span
+          className="font-mono text-[11px] text-fg-muted"
+          title={`The meter counts the enclosure's walls (${irradiance(state.walls)} on the target): ${WALLS_NOTE}`}
+          data-testid="walls-metered"
+        >
+          + walls
+        </span>
+      )}
       {hasLights && state.metered === null && (
-        // The meter counts direct light only: in an enclosure the walls carry the rest.
+        // In an enclosure the walls carry the light once the cell is solved.
         <span className="text-[11px] text-warn">
-          {enclosed ? "No direct light on a target (the walls' light is not metered)" : "No light reaches a target"}
+          {enclosed && state.walls === null
+            ? "No direct light on a target (the walls' light is metered once the cell is solved)"
+            : "No light reaches a target"}
         </span>
       )}
       {laserExposed(state) && (

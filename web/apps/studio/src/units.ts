@@ -6,6 +6,7 @@
  * - angles in degrees, without a space (`deg`);
  * - pixels (`px`), motion times in s (`seconds`), exposures in µs (`us`), short times in ms (`ms`);
  * - wavelengths in nm (`nm`, given in nm), laser power in mW (`mW`), shares in % (`percent`);
+ * - radiance in W/(m²·sr) (`radiance`), irradiance in W/m² (`irradiance`);
  * - residuals in px (`residualPx`; `residual` for a column whose header names the unit);
  * - `withUnit` for a value already in its display unit.
  *
@@ -63,6 +64,14 @@ export const percent = (share: number, digits = 0): string => withUnit(share * 1
 
 /** A radiance in W/(m²·sr). */
 export const radiance = (v: number, digits = 2): string => withUnit(v, digits, "W/(m²·sr)");
+
+/** An irradiance in W/m², to three significant figures (two below 1). */
+export function irradiance(e: number): string {
+  if (!Number.isFinite(e)) return "—";
+  if (e === 0) return "0 W/m²";
+  const text = e >= 100 ? e.toFixed(0) : e >= 10 ? e.toFixed(1) : e >= 1 ? e.toFixed(2) : e.toPrecision(2);
+  return `${text} W/m²`;
+}
 
 /** A residual (px) without its unit: `digits` decimals, or exponent form below a thousandth. */
 export function residual(v: number, digits = 4): string {

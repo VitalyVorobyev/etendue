@@ -154,7 +154,7 @@ export class EtendueScene {
     );
   }
 
-  mirrorGlare(cameraId, worldSe3Camera, targetId, worldSe3Target, lightId, worldSe3Light, options = {}) {
+  mirrorGlare(cameraId, worldSe3Camera, targetId, worldSe3Target, lightId, worldSe3Light, options = {}, frames) {
     const wire = ({ rotation: q, translation: t }) => new Float64Array([q[0], q[1], q[2], q[3], t[0], t[1], t[2]]);
     return JSON.parse(
       this.#raw.mirrorGlare(
@@ -165,8 +165,25 @@ export class EtendueScene {
         lightId,
         wire(worldSe3Light),
         text(options),
+        frames === undefined || frames === null ? undefined : text(frames),
       ),
     );
+  }
+
+  solveCell(frames, divisions) {
+    return JSON.parse(this.#raw.solveCell(text(frames), divisions ?? undefined));
+  }
+
+  lightField(frames, options = {}) {
+    return JSON.parse(this.#raw.lightField(text(frames), text(options)));
+  }
+
+  cellPatches() {
+    return JSON.parse(this.#raw.cellPatches());
+  }
+
+  cellIrradiance(frames, points) {
+    return this.#raw.cellIrradiance(text(frames), points instanceof Float64Array ? points : Float64Array.from(points));
   }
 
   blurField(cameraId, worldSe3Camera, targetId, worldSe3Target, settings, nx, ny) {

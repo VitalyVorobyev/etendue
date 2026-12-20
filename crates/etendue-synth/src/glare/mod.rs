@@ -12,13 +12,15 @@ pub use scenario::{
 use etendue_core::radiometry::annulus::annulus_radiance;
 use etendue_core::radiometry::annulus_taper::tapered_annulus_radiance;
 use etendue_core::radiometry::mirror::{
-    Emitter, EmitterShape, Glare, Interface, Options, Pattern, Print, View, evaluate,
+    Emitter, EmitterShape, Glare, Interface, Options, Pattern, Print, Surround, View, evaluate_in,
 };
 use etendue_scene::{CoverFinish, LightShape, LightSpec, SceneSpec, SurfaceSpec, TargetGeometry};
 use nalgebra::Isometry3;
 use vision_calibration_core::CameraModel;
 use vision_calibration_dataset::TargetSpec as Board;
 
+use crate::cell::CellLight;
+use crate::light_field::WallLight;
 use crate::{Error, Result};
 
 /// The paper and ink of a target without surface optics: those the renderer prints without them.
@@ -152,14 +154,33 @@ pub fn ambient_radiance(scene: &SceneSpec, options: &Options) -> f64 {
 ///
 /// [`Error::InvalidInput`] for an unknown id, a light the criterion does not take, or a target
 /// that is not planar.
-#[allow(clippy::too_many_arguments)]
 pub fn view(
+    scene: &SceneSpec,
+    models: &[CameraModel],
+    camera: (&str, Isometry3<f64>),
+    target: (&str, Isometry3<f64>),
+    light: (&str, Isometry3<f64>),
+    options: &Options,
+) -> Result<Glare> {
+    view_in_cell(scene, models, camera, target, light, options, None)
+}
+
+/// [`view`] with the walls of a solved enclosure `cell` in tier 3: the irradiance they return to
+/// the target and the veil they mirror in its cover (`light_field::WallLight`, on the light
+/// field's default lattice). Without one it is [`view`], bit for bit.
+///
+/// # Errors
+///
+/// As [`view`].
+#[allow(clippy::too_many_arguments)]
+pub fn view_in_cell(
     scene: &SceneSpec,
     models: &[CameraModel],
     (camera, world_se3_camera): (&str, Isometry3<f64>),
     (target, world_se3_target): (&str, Isometry3<f64>),
     (light, world_se3_light): (&str, Isometry3<f64>),
     options: &Options,
+    cell: Option<&CellLight>,
 ) -> Result<Glare> {
     let index = scene
         .cameras
@@ -192,12 +213,15 @@ pub fn view(
         ambient_radiance: ambient_radiance(scene, options),
         ..*options
     };
-    Ok(evaluate(
+    let lattice = crate::light_field::Options::default().lattice as usize;
+    let walls = cell.map(|c| WallLight::new(c, world_se3_target, pattern.rect_m, lattice));
+    Ok(evaluate_in(
         &view,
         &pattern,
         &print(t.surface.as_ref()),
         &emitter,
         &options,
+        walls.as_ref().map(|w| w as &dyn Surround),
     ))
 }
 

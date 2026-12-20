@@ -20,7 +20,8 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
 | `radiometry::mirror` (the mirror-footprint glare criterion) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
-| `radiometry::radiosity` (a matte box lit by strips: wall radiance, irradiance inside, what a ray sees) | `etendue-synth::cell` (a scene's enclosure and its `area` lights), gate G28.2, the white-cell study (P28) |
+| `radiometry::radiosity` (a matte box lit by strips: wall radiance, irradiance inside, what a ray sees) | `etendue-synth::cell` (a scene's enclosure and its `area` lights), gate G28.2, the white-cell study (P28); `etendue-synth::light_field` (P30) |
+| `radiometry::mirror` and `radiometry::radiosity` together | `etendue-synth::light_field` (a cell's light field at a pose; the wasm `solveCell`, `lightField`, `cellPatches`, `cellIrradiance`; the studio's meter, walls, Reflections and camera read-out) |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |
@@ -234,9 +235,30 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     gather, and what a ray meets (a wall patch, a strip's front, an opening). Exact for any
     arrangement in a closed box of one reflectance: the area-weighted mean radiance
     `Φρ/(πA(1 − ρ))`. No occluders, piecewise-constant walls. Its scene side is
-    `etendue-synth::cell` (`solve_cell`: the enclosure and the `area` lights at their poses;
-    other lights are named as left out). G28.2 (`g28_2_enclosure.md`) renders it. The glare
-    criterion does not take an enclosure: `etendue glare` and the studio's Reflections say so.
+    `etendue-synth::cell` (`setup_cell`, then `CellSetup::solve`, or `solve_cell`: the enclosure
+    and the `area` lights at their poses; other lights are named as left out; two equal set-ups
+    solve alike, so a caller keeps a solve until its set-up changes). G28.2
+    (`g28_2_enclosure.md`) renders it.
+  - The glare criterion's surroundings (P30): `mirror::evaluate_in` takes a `Surround` (the
+    irradiance it puts on the print and the radiance it sends along the mirrored ray), which
+    enters tier 3 as the ambient light does (white and black gain `ρE/π`, the veil `R(θ)·L`;
+    tiers 1 and 2 untouched); `evaluate` is `evaluate_in` without one, bit for bit
+    (`tests_surround`). `etendue-synth::glare::view_in_cell` passes an enclosure's walls.
+  - `etendue-synth::light_field` (P30): a scene's light field at a pose, per camera and planar
+    target, from every light the models describe: the direct light of the glare criterion's
+    emitters (annulus, area), the walls of a solved enclosure (`WallLight`: their irradiance
+    exact on an `n × n` lattice over the pattern and bilinear between, the wall radiance along
+    a ray by `Radiosity::seen`, 0 outside the box) and the scene's ambient. It gives the target's
+    irradiance (direct, walls, ambient) over the lattice points in view, the veil mirrored in the
+    cover (the strips' mirror images, the walls', the ambient's) and the print's white and black
+    toward the camera through the cover over the image cells that see the pattern, hence the
+    contrast with the veil; each as min, median, max (`Spread`). Left out (`LeftOut`): lights of
+    other shapes, and the walls' bounce of anything but `area` lights; nothing shades anything
+    (the empty cell's light, an upper bound). Tests: on G28.2's `level` card the lattice is the
+    solve's irradiance to 1e-9 and G28.2's recorded 4.94659 W/m²; without an enclosure the glare
+    view is `evaluate`'s bit for bit and the light field's contrast the criterion's to 1e-12. The
+    wasm session keeps the last solve (`solveCell`) and counts the walls only when it is the
+    scene's at the frames given (G0.1 probes it).
 
 ## The camera equation (`photometry`, P24c)
 

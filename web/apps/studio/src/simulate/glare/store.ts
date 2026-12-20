@@ -19,9 +19,14 @@ export interface GlareState {
   cameras: readonly string[];
   /** Over every capture; `null` while it is computed or off. */
   summary: GlareSummary | null;
-  /** The scene has an enclosure, whose walls the criterion does not judge. */
-  enclosure: boolean;
+  /**
+   * The enclosure's walls: `none` without one, `solved` when its kept solve is in the contrast
+   * tier, `unsolved` while it is not (the walls are not judged).
+   */
+  walls: WallsState;
 }
+
+export type WallsState = "none" | "solved" | "unsolved";
 
 const KEY = "etendue-studio:reflections";
 
@@ -33,7 +38,7 @@ function load(): boolean {
   }
 }
 
-let state: GlareState = { on: load(), views: [], light: null, cameras: [], summary: null, enclosure: false };
+let state: GlareState = { on: load(), views: [], light: null, cameras: [], summary: null, walls: "none" };
 const listeners = new Set<() => void>();
 
 export const glareStore = {

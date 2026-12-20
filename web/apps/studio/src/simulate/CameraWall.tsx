@@ -26,6 +26,7 @@ import { useLighting } from "../lighting/store";
 import { CameraGrid } from "../panels/CameraGrid";
 import type { Preview } from "../state/datasetRun";
 import { useGlare } from "./glare/useGlare";
+import { useLightField } from "./light/useLightField";
 import { type Frame, bakedCaptures, frameAt as frameOf, poseFrameAt } from "./rendered/frames";
 import { PREVIEW_CAPTURE, sameJoints } from "./rendered/preview";
 import { RenderedBar } from "./rendered/RenderedBar";
@@ -150,6 +151,7 @@ export function CameraWall({
     (i) => i !== null && (laserFrame ? i.stripeMethod !== null : i.detector !== null),
   );
   const glareLight = useGlare(current, poses, playhead);
+  useLightField(current, poses, playhead);
   const pose = useMemo(() => (poseIndex ? { index: poseIndex, at: atPose } : null), [poseIndex, atPose]);
   // What the controls panel needs of what the wall found.
   useEffect(() => {

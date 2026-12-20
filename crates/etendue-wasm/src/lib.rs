@@ -23,6 +23,7 @@ mod glare;
 mod head;
 mod laser_stripe;
 mod library;
+mod light_field;
 mod occlusion;
 mod optics;
 pub mod rig;
@@ -39,6 +40,9 @@ pub use head::{
     head_scheimpflug, head_section,
 };
 pub use library::{procedure_rules_js, validate_library_item};
+pub use light_field::{
+    CellPatches, CellSolve, CellState, DEFAULT_DIVISIONS, Frames, LightFieldView,
+};
 pub use optics::{DerivedOptics, derive_optics};
 pub use rig::{ExpandedRig, expand_rig};
 
@@ -96,6 +100,8 @@ pub struct Session {
     cameras: Vec<CameraModel>,
     /// The meshes that hide target points ([`Session::set_occluder`]).
     occluders: Occluders,
+    /// The last enclosure solved, and its set-up ([`Session::solve_cell`]).
+    cell: Option<light_field::Solved>,
 }
 
 impl Session {
@@ -166,6 +172,7 @@ impl Session {
             manifests,
             cameras,
             occluders: Occluders::none(),
+            cell: None,
         })
     }
 
@@ -1211,31 +1218,6 @@ impl EtendueScene {
         let target = iso3_from_wire(world_se3_target).map_err(|e| js_error(&e))?;
         self.inner
             .project_target(camera_id, &camera, target_id, &target)
-            .map_err(|e| js_error(&e))
-    }
-
-    /// A laser's stripe on a target seen by a camera (`NaN` where not seen
-    /// or broken). Poses are `[qx, qy, qz, qw, tx, ty, tz]`. See
-    /// [`Session::laser_stripe`].
-    ///
-    /// # Errors
-    ///
-    /// Throws an `Error` with `kind: "input"`.
-    #[wasm_bindgen(js_name = laserStripe)]
-    pub fn laser_stripe(
-        &self,
-        camera_id: &str,
-        world_se3_camera: &[f64],
-        laser_id: &str,
-        world_se3_laser: &[f64],
-        target_id: &str,
-        world_se3_target: &[f64],
-    ) -> std::result::Result<Vec<f64>, JsValue> {
-        let camera = iso3_from_wire(world_se3_camera).map_err(|e| js_error(&e))?;
-        let laser = iso3_from_wire(world_se3_laser).map_err(|e| js_error(&e))?;
-        let target = iso3_from_wire(world_se3_target).map_err(|e| js_error(&e))?;
-        self.inner
-            .laser_stripe(camera_id, &camera, laser_id, &laser, target_id, &target)
             .map_err(|e| js_error(&e))
     }
 

@@ -73,6 +73,7 @@ pub mod laser;
 pub mod laser_cover;
 #[cfg(feature = "images")]
 pub mod laser_render;
+pub mod light_field;
 pub mod observe;
 pub mod occlusion;
 pub mod photometry;

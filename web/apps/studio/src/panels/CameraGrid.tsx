@@ -8,6 +8,7 @@ import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef,
 
 import type { PoseSource } from "../kernel/posed";
 import { GlareBadge } from "../simulate/glare/TileGlare";
+import { LightBadge } from "../simulate/light/LightBadge";
 import { setWallHover } from "../simulate/wallHover";
 import { WALL_GAP, chromeOf, fitGrid, tileImage, toggleFocus } from "../simulate/wallLayout";
 import { CameraView } from "./CameraView";
@@ -147,6 +148,7 @@ export function CameraGrid({
                   {badge(camera.id)}
                 </span>
               )}
+              <LightBadge camera={camera.id} />
               <GlareBadge camera={camera.id} />
               {!(wall && badge) && (
                 <span className="font-mono text-[11px] text-fg-muted" data-testid={`image-size-${camera.id}`}>

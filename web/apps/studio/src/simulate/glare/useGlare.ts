@@ -1,7 +1,8 @@
 /**
  * Compute the Reflections overlay while it is on: each camera's criterion at the playhead (with
  * the veil grid, as the playhead moves and the scene changes), and over every capture the
- * scenario's summary (in slices, after the cell settles). Results go to `glareStore`.
+ * scenario's summary (in slices, after the cell settles), with an enclosure's solved walls in the
+ * contrast tier. Results go to `glareStore`.
  */
 
 import type { Playhead } from "@vitavision/workbench";
@@ -10,6 +11,7 @@ import { useEffect, useMemo } from "react";
 import type { Baked } from "../../kernel/etendue";
 import type { PoseSource } from "../../kernel/posed";
 import { useThrottledPlayhead } from "../../kernel/useThrottled";
+import { enclosed, framesFrom, useCellState } from "../../lighting/cellLight";
 import { type CameraGlare, glareAt, glareSubject, summarise } from "./glare";
 import { glareStore, useGlareState } from "./store";
 
@@ -28,15 +30,27 @@ export function useGlare(current: Baked, poses: PoseSource | null, playhead: Pla
   const scene = current.loaded.scene;
   const subject = useMemo(() => glareSubject(scene, session), [scene, session]);
   const cameras = useMemo(() => (scene.cameras ?? []).map((c) => c.id), [scene]);
+  const cell = useCellState();
+  const inCell = enclosed(scene);
+  const walls = !inCell ? "none" : cell.solve !== null && !cell.pending ? "solved" : "unsolved";
+  // Every frame's pose at a sample, for the walls (only in an enclosure).
+  const framesAtK = useMemo(
+    () =>
+      inCell && poses
+        ? (at: number) => framesFrom(baked.frames, (name, i) => poses.pose(name, i), at)
+        : () => undefined,
+    [inCell, poses, baked],
+  );
 
   useEffect(() => {
     if (!on || !subject || !poses) {
       glareStore.set({ views: [], light: null, cameras });
       return;
     }
-    const views = glareAt(session, scene, subject, (name, at) => poses.pose(name, at), k, LIVE);
+    const views = glareAt(session, scene, subject, (name, at) => poses.pose(name, at), k, LIVE, framesAtK(k));
     glareStore.set({ views, light: subject.light, cameras });
-  }, [on, subject, poses, session, scene, k, cameras]);
+    // `cell.version` re-reads the session's kept solve.
+  }, [on, subject, poses, session, scene, k, cameras, framesAtK, cell.version]);
 
   useEffect(() => {
     if (!on || !subject || !poses) {
@@ -53,7 +67,15 @@ export function useGlare(current: Baked, poses: PoseSource | null, playhead: Pla
         const c = samples[next]!;
         done.push({
           ...c,
-          views: glareAt(session, scene, subject, (name, at) => poses.pose(name, at), c.sample, SUMMARY),
+          views: glareAt(
+            session,
+            scene,
+            subject,
+            (name, at) => poses.pose(name, at),
+            c.sample,
+            SUMMARY,
+            framesAtK(c.sample),
+          ),
         });
       }
       if (next < samples.length) timer = setTimeout(step, 0);
@@ -65,10 +87,9 @@ export function useGlare(current: Baked, poses: PoseSource | null, playhead: Pla
     return () => {
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [on, subject, poses, session, scene, baked]);
+  }, [on, subject, poses, session, scene, baked, framesAtK, cell.version]);
 
-  const enclosure = (scene.enclosures ?? []).length > 0;
-  useEffect(() => glareStore.set({ enclosure }), [enclosure]);
+  useEffect(() => glareStore.set({ walls }), [walls]);
 
   useEffect(() => () => glareStore.set({ views: [], summary: null, light: null }), []);
   return subject !== null;

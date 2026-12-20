@@ -753,6 +753,44 @@ realistic enough to rank illumination set-ups against each other.
   1d): render σ ≤ 0.46 × the real camera's. **PASS**, 0.25–0.39× the six-camera cameras'; (b)
   re-run with the split, worst −0.82 %, PASS.
 
+## P30 — Illumination optimised on the computed light field
+
+**Why.** The owner wants to optimise a cell's illumination interactively and by search, without
+a Blender render per trial: compute the light field and iterate. Every live estimate so far left
+out the light a white cell's walls return (the exposure meter, the glare criterion's contrast),
+while the radiosity of a matte box lit by strips was validated against Blender (G28.2, G29.2)
+but not reachable from the studio. Blender stays the confirmation of a chosen set-up.
+
+**Steps.**
+1. **A cell's light field computed live** (this step). `etendue-synth::light_field`: per camera
+   and planar target at a pose, the target's irradiance (direct from every annulus and area
+   light, from the walls of the solved enclosure, ambient), the veil mirrored in its cover (the
+   strips' mirror images, the walls', the ambient light's), the print's white and black toward the
+   camera through the cover, the contrast with the veil; min, median and max. The enclosure is
+   solved once per set-up of its box and strips (`cell::CellSetup`), the walls' irradiance exact
+   on a 5 × 5 lattice over the pattern and bilinear between. The glare criterion's contrast tier
+   takes the walls (`mirror::evaluate_in` with a `Surround`; without one bit for bit as before).
+   The wasm session keeps the solve (`solveCell`, `lightField`, `cellPatches`, `cellIrradiance`;
+   `mirrorGlare` with the frames). The studio meters the walls' light, draws each wall at its
+   computed radiance, counts the walls in Reflections and reads each camera's irradiance (direct
+   / walls) in its tile. Measured: a solve on G28.2's 16³ patches takes **about 470 ms** in wasm
+   (Node, the release build; 8³: 33 ms), so the studio solves after a commit settles (250 ms), not
+   on a slider tick, and keeps the last solve while one is due; moving a robot or a camera does
+   not solve again; a light field is 2–3 ms a view. On `examples/white_cell_ur5e` (strips facing
+   the ceiling) the card on the floor had no light at all in the live numbers; with the walls it
+   takes 5.93 W/m² (median; 5.88–5.95 over it), all from the walls, its white 1.10 W/(m²·sr)
+   through the cover, and the walls' veil (0.073 W/(m²·sr), twice the black's radiance) brings
+   its contrast from the print's 30.2 to 6.3–10.7 (min–median) at the first capture; 6.2 at worst
+   over the captures. Left out: nothing shades anything (the robot, the rig and the targets
+   neither shade the walls nor take their light: the empty cell's light, an upper bound; G28.2
+   note 3), matte walls, only `area` lights bounce, only the first enclosure; `etendue glare`
+   still reports an enclosure as not judged.
+2. **A light score per view**: levels in DN from the measured sensor (P29 step 1d), saturation,
+   signal-to-noise, the predicted centre noise; gated against P29 step 4's renders.
+3. **Editors**: the strips, the enclosure's size, a floor region with its own reflectance.
+4. **Named variants of a cell** with a score table, and their renders kept side by side.
+5. **Search on the light field**: vary chosen parameters, rank, apply; Blender only to confirm.
+
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
 **Where etendue stands.** calibration-rs 1.0 owns the real-calibration workflow: projects, run

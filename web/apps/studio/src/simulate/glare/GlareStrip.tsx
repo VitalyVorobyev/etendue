@@ -7,6 +7,7 @@
 import { InfoHint } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 
+import { WALLS_NOTE } from "../../lighting/cellLight";
 import { ENCLOSURE_NOTE } from "../../scene/enclosure";
 import { GLARE_NOTE } from "./glare";
 import { useGlareState } from "./store";
@@ -14,7 +15,7 @@ import { useGlareState } from "./store";
 const percent = (x: number) => `${Math.round(100 * x)} %`;
 
 export function GlareStrip({ playhead, light }: { playhead: Playhead; light: boolean }) {
-  const { summary, enclosure } = useGlareState();
+  const { summary, walls } = useGlareState();
   return (
     <div className="flex min-w-0 flex-col gap-0.5 text-[11px]" data-testid="glare-strip">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 whitespace-nowrap">
@@ -67,9 +68,14 @@ export function GlareStrip({ playhead, light }: { playhead: Playhead; light: boo
         </span>
         <span className="sr-only">{GLARE_NOTE}</span>
       </div>
-      {enclosure && (
+      {walls === "unsolved" && (
         <div className="text-warn" data-testid="glare-enclosure-note">
           {ENCLOSURE_NOTE}
+        </div>
+      )}
+      {walls === "solved" && (
+        <div className="text-fg-muted" data-testid="glare-walls-note">
+          Contrast with the {WALLS_NOTE}
         </div>
       )}
     </div>
