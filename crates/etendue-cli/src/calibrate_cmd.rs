@@ -13,7 +13,7 @@ pub fn run_calibrate(
     trials: u32,
     (camera, procedure): (Option<String>, Option<String>),
     (features, laser_features): (Option<&Path>, Option<&Path>),
-    cover_model: Option<calibrate::CoverModel>,
+    (cover_model, distortion_aware): (Option<calibrate::CoverModel>, bool),
     (output, run): (Option<&Path>, Option<&Path>),
 ) -> Result<()> {
     use etendue_synth::dataset::GroundTruth;
@@ -34,14 +34,15 @@ pub fn run_calibrate(
     if let Some((id, p)) = &procedure {
         println!("procedure: {id} ({} stage(s))", p.stages.len());
     }
-    let detected = features
+    let source = features
         .map(|f| {
             let laser = laser_features
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|| f.with_file_name(detect::LASER_FEATURES));
-            calibrate::read_detected(&gt, f, &laser)
+            calibrate::DetectedSource::read(&gt, dir, f, &laser)
         })
         .transpose()?;
+    let detected = source.as_ref().map(|s| s.observations(&gt)).transpose()?;
     let options = calibrate::RunOptions {
         noise,
         trials: trials.max(1),
@@ -49,13 +50,15 @@ pub fn run_calibrate(
         detected: features.is_some(),
         procedure: procedure.map(|(id, procedure)| calibrate::RunProcedure { id, procedure }),
         cover_model,
+        distortion_aware,
     };
     if let Some(note) = calibrate::laser_scatter_note(&gt, cover_model) {
         println!("{note}");
     }
-    let doc = calibrate::run_trials(
+    let doc = calibrate::run_trials_from(
         &gt,
         detected,
+        source.as_ref(),
         &options,
         &etendue_cli::progress::Control::new(&|_| {}, None),
     )?;
@@ -81,6 +84,11 @@ pub fn run_calibrate(
         "  reprojection: mean {:.4} px, rms per axis {:.4} px over {} points",
         report.residuals.mean_px, report.residuals.rms_axis_px, report.residuals.count
     );
+    if let Some(first) = &report.first_pass {
+        for line in first.lines() {
+            println!("{line}");
+        }
+    }
     if let Some(stats) = &doc.row_stats {
         println!("{} trials:", reports.len());
         for s in stats {

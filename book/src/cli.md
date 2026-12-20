@@ -229,7 +229,8 @@ The [Datasets](datasets.md) page shows an example.
 ```text
 etendue calibrate <dir> [--noise noise.json] [--trials N] [--camera <id>] [--procedure <id | file>]
                   [--features features.json] [--laser-features laser_features.json]
-                  [--cover-model auto|stated|estimate|none] [-o report.json] [--run <folder>]
+                  [--cover-model auto|stated|estimate|none] [--distortion-aware]
+                  [-o report.json] [--run <folder>]
 ```
 
 Calibrates a dataset (the directory `gt` wrote) with calibration-rs, natively, and compares
@@ -245,6 +246,7 @@ the workflow, and the dataset needs a robot (a hand-eye cell).
 | `--features <file>` | Calibrate from `etendue detect`'s detections instead of the ground truth. Cannot be combined with `--noise` or `--trials`. |
 | `--laser-features <file>` | The detected laser stripes (default: `laser_features.json` next to `--features`). |
 | `--cover-model <m>` | The cover the calibration models over a covered target (its surface's `cover`). `auto` (default): the dataset's cover, its thickness stated, in every workflow. `stated`: the same, and an error on a dataset without a cover. `estimate`: its thickness estimated from the stated one (the single-camera hand-eye workflow and the laserline device hold the stated one: one camera does not determine it). `none`: calibrate as a bare target. A laser workflow reads the line where the dataset's cover scatters it (`laser_scatter`): on the cover's top face (`cover_top`), or on the pattern under a clear cover (`pattern`), seen through the glass, with each laser's apex in its camera's frame from the ground truth (calibration-rs 1.5.0). Calibrated with `none`, a line on the pattern puts the laser planes beyond the light, and the command says so. A triangulation head's hand-eye stage takes the cover too. |
+| `--distortion-aware` | A ring grid's distortion-aware second pass (calibration-rs 1.5.0's `detector.ringgrid.distortion_aware`, around the procedure): calibrate from `--features`, detect each calibrated camera's images again through the lens it gave, with calibration-rs's own detection and the detector settings `detect` recorded in `features.json`, and calibrate again from those detections. The second calibration is the result; the report's `first_pass` records the first, and the command prints it as `real calibrate` does. A camera whose first calibration fails one of calibration-rs's quality checks, or from which calibration-rs builds no lens model, keeps its plain detections; a second calibration that fails leaves the first as the result. Needs `--features` and a ring grid (a `features.json` from before etendue recorded its detector settings must be detected again). A procedure's `"distortion_aware": true` asks for it too ([Procedures](calibration.md#procedures)). It costs a second detection of every image (one plain and four lens-mapped) and a second calibration. |
 | `-o`, `--output` | Write the report (JSON). |
 | `--run <folder>` | Keep the run in this folder: `config.json`, `report.json` and `result.json` (calibration-rs's own export), as the studio does. |
 
@@ -361,8 +363,14 @@ distortion and translations follow. It costs 3.7 to 5.4 times calibration-rs's r
 and four lens-mapped detections per image, and a second calibration). It does not by itself
 correct a hand-eye rotation: on those replays the gated rotation got worse on two of three
 datasets, carried by the reference camera's principal point, which eight views pin poorly
-([Replaying a real calibration](replay.md#ring-grids-on-a-distorting-lens)). On real captures the
-gain is not yet shown. It applies to a ring-grid target only; on another target it is refused.
+([Replaying a real calibration](replay.md#ring-grids-on-a-distorting-lens)). Real captures have no
+truth to show the gain on; on etendue's real rigs the ring centres move as the pull predicts, and
+the three-camera rig's two targets (two ring sizes) come to agree in focal length (0.60 against
+0.04 px), so its runs use it; the six-camera rig's two targets disagree for another reason, which
+hides the gain
+([record](https://github.com/VitalyVorobyev/etendue/blob/main/docs/measurements/p29_distortion_aware.md)).
+It applies to a ring-grid target only; on another target it is refused. `etendue calibrate
+--distortion-aware` runs the same pass around etendue's procedures on a synthetic dataset.
 
 The report then holds the first pass (`real.first_pass`), and the command prints it: per camera,
 its features and RMS error in the first calibration, and whether the result detected it through its

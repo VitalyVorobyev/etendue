@@ -60,12 +60,26 @@ pub fn auto(gt: &GroundTruth, options: &Options) -> Result<(String, ProcedurePar
         );
         let mut s = stage("single_cam_handeye", Problem::SingleCamHandeye);
         s.camera = Some(name.clone());
-        return Ok(("auto_single".into(), ProcedurePart { stages: vec![s] }));
+        return Ok((
+            "auto_single".into(),
+            ProcedurePart {
+                stages: vec![s],
+                distortion_aware: false,
+            },
+        ));
     }
     let truth = Truth::new(gt);
     let all: Vec<usize> = (0..gt.cameras.len()).collect();
     let problem = Problem::for_dataset(gt.cameras.len(), !gt.lasers.is_empty());
-    let one = |id: &str, s: Stage| (id.to_owned(), ProcedurePart { stages: vec![s] });
+    let one = |id: &str, s: Stage| {
+        (
+            id.to_owned(),
+            ProcedurePart {
+                stages: vec![s],
+                distortion_aware: false,
+            },
+        )
+    };
     Ok(match problem {
         Problem::SingleCamHandeye => one("auto_single", stage("single_cam_handeye", problem)),
         Problem::RigHandeye => one("auto_rig", stage("rig_handeye", problem)),

@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A ring grid's distortion-aware detection in `etendue calibrate` (P29).** `--distortion-aware`,
+  or a procedure's `"distortion_aware": true`, runs calibration-rs 1.5.0's
+  `detector.ringgrid.distortion_aware` around etendue's procedures: the procedure on the plain
+  detections, each calibrated camera's images detected again through the lens it gave
+  (calibration-rs's own `detection_detail_through`), the procedure again on those detections.
+  The report records the first pass (`first_pass`), the run's options the flag
+  (`distortionAware`); a camera whose first calibration fails a quality check, or from which
+  calibration-rs builds no lens model, keeps its plain detections, and a failed second
+  calibration leaves the first as the result. `features.json` now records the detector's
+  settings (`detector_settings`), which the pass detects again with. Off by default. On P29's
+  rendered station rigs the model error against the truth falls from 0.060 to 0.015–0.018 px
+  (three cameras) and from 0.10 to 0.064–0.072 px (six cameras), mean 2-D, as calibration-rs's
+  own run gives; on the real three-camera rig the two targets' focal lengths agree to 0.04 px
+  (median camera) instead of 0.60 px (on the six-camera rig a larger disagreement of the two
+  targets hides it).
 - **A rig's measured readout in `etendue station import` (P29 step 1d).** `--sensor <rig>=<file>`
   replaces the design's conversion gain, read noise, black level and bit depth by the values
   `etendue real noise` matched on the real camera (`bits`, `gain_dn_per_electron`,

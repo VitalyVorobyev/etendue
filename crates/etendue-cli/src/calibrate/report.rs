@@ -205,6 +205,11 @@ pub struct Report {
     /// offsets, `gate` is empty and nothing is gated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub real: Option<crate::real::RealSummary>,
+    /// A distortion-aware calibration's first pass (`etendue calibrate --distortion-aware`, a
+    /// procedure's `distortion_aware`): the first calibration, from the plain detections, and
+    /// which cameras the result detected again through the lens it gave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_pass: Option<crate::real::FirstPassSummary>,
 }
 
 /// One stage of a procedure's run.
