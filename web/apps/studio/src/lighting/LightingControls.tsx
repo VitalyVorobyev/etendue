@@ -1,112 +1,125 @@
-import { InfoHint, SegmentedControl, Slider, ToggleChip } from "@vitavision/ui";
+import { InfoHint, Slider, Tooltip } from "@vitavision/ui";
+import { Aperture, Info, TriangleAlert } from "lucide-react";
 
+import { IconToggle } from "../panels/IconToggle";
 import { irradiance } from "../units";
 import { WALLS_NOTE } from "./cellLight";
-import { EV_RANGE, type LightingMode, exposureOf, laserExposed, lighting, useLighting } from "./store";
+import { EV_RANGE, exposureOf, laserExposed, lighting, targetExposure, useLighting } from "./store";
 import { LASER_EXPOSURE_S, LASER_FRAME_STATION, TARGET_EXPOSURE_S } from "./stripeMeter";
 
-const MODES: { value: LightingMode; label: string }[] = [
-  { value: "physical", label: "Physical" },
-  { value: "presentation", label: "Presentation" },
-  { value: "schematic", label: "Schematic" },
-];
-
-const MODE_HINT: Record<LightingMode, string> = {
-  physical:
-    "Lit by the cell's own lights at their power, with one exposure for this view and every camera preview. " +
-    "A real-time approximation (area lights, no shadows or interreflection): the Blender photometric render " +
-    "is the reference. An enclosure's walls are drawn at the radiance its radiosity gives them, and their light " +
-    "on the target as a uniform fill. A faint fill in this view keeps unlit parts legible; the previews have none.",
-  presentation: "Decor lights of a lit workcell, for pictures: not the cell's light.",
-  schematic: "Flat theme colours, no workcell.",
-};
-
-/** The viewport style: how the cell is lit (`store.ts`). */
-export function LightingModeControl() {
-  const { mode } = useLighting();
-  return (
-    <>
-      <SegmentedControl
-        aria-label="Lighting"
-        value={mode}
-        options={MODES}
-        onValueChange={(v) =>
-          (v === "physical" || v === "presentation" || v === "schematic") && lighting.set({ mode: v })
-        }
-      />
-      <InfoHint label="About the lighting">{MODE_HINT[mode]}</InfoHint>
-    </>
-  );
-}
+const µs = (s: number) => `${Math.round(s * 1e6)} µs`;
 
 /**
- * The shared exposure: metered (Auto: the pattern's white at a fixed display level over the
- * program's captures) or locked, so a change of a light's power or size shows. Physical mode only.
+ * The shared exposure, as an icon toggle: metered (auto: the pattern's white at a fixed display
+ * level over the program's captures) or locked, when a slider appears beside it so a change of a
+ * light's power or size shows. Its tooltip gives the exposure and what the meter counts; a warning
+ * mark says when no light reaches a target.
  */
 export function ExposureControl({ hasLights, enclosed = false }: { hasLights: boolean; enclosed?: boolean }) {
   const state = useLighting();
-  if (state.mode !== "physical") return null;
-  const ev = Math.log2(exposureOf(state));
+  const ev = Math.log2(targetExposure(state));
+  const walls =
+    state.walls !== null ? ` The meter counts the enclosure's walls (${irradiance(state.walls)} on the target).` : "";
+  const laser = laserExposed(state)
+    ? ` The cameras show a laser frame: ${µs(LASER_EXPOSURE_S)}, exposed for the stripes (EV ${Math.log2(exposureOf(state)).toFixed(1)}).`
+    : "";
+  const hint = state.auto
+    ? `Auto exposure: metered on the target's white over the captures, EV ${ev.toFixed(1)}.${walls}${laser} Press to lock it, so a light's power shows.`
+    : `Exposure locked at EV ${state.ev.toFixed(1)}.${walls}${laser} Press to meter it again.`;
+  const warning = !hasLights
+    ? { id: "no-lights", text: "No lights in the cell: a uniform light is shown." }
+    : state.metered === null
+      ? {
+          id: "no-light",
+          // In an enclosure the walls carry the light once the cell is solved.
+          text:
+            enclosed && state.walls === null
+              ? "No direct light on a target (the walls' light is metered once the cell is solved)."
+              : "No light reaches a target.",
+        }
+      : null;
   return (
-    <div className="flex items-center gap-1.5" data-testid="exposure">
-      <ToggleChip
-        checked={state.auto}
-        onCheckedChange={(auto) => lighting.set({ auto })}
-        title="Auto: metered on the target's white over the captures. Off: locked, so a light's power shows."
-      >
-        Auto exposure
-      </ToggleChip>
-      {state.auto ? (
-        <span className="font-mono text-[11px] text-fg-muted">EV {ev.toFixed(1)}</span>
-      ) : (
+    <div className="flex items-center gap-1" data-testid="exposure">
+      <IconToggle
+        label="Auto exposure"
+        hint={hint}
+        pressed={state.auto}
+        onPressedChange={(auto) => lighting.set({ auto })}
+        icon={<Aperture />}
+        testId="auto-exposure"
+        data={{ "data-ev": ev.toFixed(1), "data-walls": state.walls ?? undefined }}
+      />
+      {!state.auto && (
         <Slider
           aria-label="Exposure (EV)"
-          className="w-36"
+          className="w-28"
           min={EV_RANGE[0]}
           max={EV_RANGE[1]}
           step={0.1}
           value={state.ev}
           onValueChange={(v) => lighting.set({ ev: v })}
-          readout={<span className="w-10 font-mono text-[11px] text-fg-muted">{state.ev.toFixed(1)}</span>}
+          readout={<span className="w-8 font-mono text-[11px] text-fg-muted">{state.ev.toFixed(1)}</span>}
         />
       )}
-      {!hasLights && (
-        <span className="text-[11px] text-warn" data-testid="no-lights">
-          No lights in the cell: uniform light shown
-        </span>
-      )}
-      {state.walls !== null && (
-        <span
-          className="font-mono text-[11px] text-fg-muted"
-          title={`The meter counts the enclosure's walls (${irradiance(state.walls)} on the target): ${WALLS_NOTE}`}
-          data-testid="walls-metered"
-        >
-          + walls
-        </span>
-      )}
-      {hasLights && state.metered === null && (
-        // In an enclosure the walls carry the light once the cell is solved.
-        <span className="text-[11px] text-warn">
-          {enclosed && state.walls === null
-            ? "No direct light on a target (the walls' light is metered once the cell is solved)"
-            : "No light reaches a target"}
-        </span>
-      )}
-      {laserExposed(state) && (
-        <InfoHint label="About the laser frame">
-          {`Laser frame: a ${Math.round(LASER_EXPOSURE_S * 1e6)} µs snap, exposed for the stripes (the brightest ` +
-            `at a fixed level over the captures). The station light is scaled by the exposures' ratio ` +
-            `(${Math.round(LASER_EXPOSURE_S * 1e6)} µs against the target frame's ${Math.round(TARGET_EXPOSURE_S * 1e3)} ms, ` +
-            `1/${Math.round(1 / LASER_FRAME_STATION)}), so each camera records its stripe on black. The lasers fire ` +
-            `one at a time: a camera's image holds only its own laser's stripe. The 3-D view keeps a faint fill ` +
-            `for orientation and shows every laser plane together (the design view).`}
-        </InfoHint>
-      )}
-      {laserExposed(state) && (
-        <span className="text-[11px] text-fg-muted" data-testid="laser-frame-exposure">
-          laser frame · {Math.round(LASER_EXPOSURE_S * 1e6)} µs · 3-D view lit for orientation
-        </span>
+      {warning && (
+        <Tooltip content={warning.text}>
+          <span
+            role="img"
+            tabIndex={0}
+            aria-label={warning.text}
+            className="inline-flex size-7 items-center justify-center rounded-control text-warn"
+            data-testid={warning.id}
+          >
+            <TriangleAlert className="size-3.5" aria-hidden />
+          </span>
+        </Tooltip>
       )}
     </div>
+  );
+}
+
+/**
+ * What the view is, in plain words: the one view style, its light and its approximations, behind
+ * an info mark rather than on screen.
+ */
+export function ViewInfo({ enclosed, fill }: { enclosed: boolean; fill: boolean }) {
+  const state = useLighting();
+  return (
+    <span className="inline-flex size-7 items-center justify-center">
+      <InfoHint label="About this view" icon={Info}>
+        <span className="flex max-w-80 flex-col gap-1.5" data-testid="view-info">
+          <span>
+            The cell lit by its own lights at their stated power, with one exposure for this view and every camera
+            preview. A real-time approximation: the Blender photometric render is the reference.
+          </span>
+          {enclosed && (
+            <span>
+              The enclosure's walls are drawn at the radiance its radiosity solve gives each patch. Their light reaches
+              everything else as a smooth light probe (low-order spherical harmonics) taken where the targets are, the
+              same at every point of the cell. Counted as an empty cell: {WALLS_NOTE}.
+            </span>
+          )}
+          <span>
+            No shadows: nothing blocks a light. Lights are area lights without interreflection; a cover mirrors them.
+            This view maps light to the screen with a filmic curve so bright walls do not clip; the camera previews keep
+            a sensor's linear response.
+          </span>
+          {fill && (
+            <span>
+              A faint fill, in this view only, keeps what the cell's lights leave dark legible; the previews have none.
+            </span>
+          )}
+          {laserExposed(state) && (
+            <span>
+              {`Laser frame: each camera's preview is a ${µs(LASER_EXPOSURE_S)} snap exposed for the stripes, the ` +
+                `station's light scaled by the exposures' ratio (${µs(LASER_EXPOSURE_S)} against the target frame's ` +
+                `${Math.round(TARGET_EXPOSURE_S * 1e3)} ms, 1/${Math.round(1 / LASER_FRAME_STATION)}), so it records its ` +
+                `stripe on black; the lasers fire one at a time. This view stays at the target frame's exposure and draws ` +
+                `every laser plane together (the design view).`}
+            </span>
+          )}
+        </span>
+      </InfoHint>
+    </span>
   );
 }

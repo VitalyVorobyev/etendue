@@ -22,9 +22,9 @@ in a browser, with [some limits](#in-a-browser).
   - **Library** organises the reusable components (**Components**), the optical triangulation
     **Head Designer**, the volumetric **Rig Designer**, and **Stations & Robots** presets. See
     [Projects and the library](library.md#in-the-studio).
-  - **Scene** holds the textured 3-D workcell (with soft PCF shadows, overhead soft-box lighting,
-    machined hardware housings, and emissive 405 nm stations), dynamic state controls separated from
-    collapsed **Hardware specs**, and bottom docks for **Camera Views** and **Motion**.
+  - **Scene** holds the 3-D workcell (lit by its own lights, with machined hardware housings and
+    glowing stations), dynamic state controls separated from collapsed **Hardware specs**, and
+    bottom docks for **Camera Views** and **Motion**.
   - **Simulate** puts a 2-step **Simulation Workflow** deck on the left above **3-D Viewport /
     Observations** on the right, unifying **Active 3D Scene** generation/calibration with **Real
     Dataset & Replay** (desktop dataset/export/scene import and live 3-D rig preview).
@@ -188,13 +188,27 @@ larger steps), `+` and `−` zoom and `0` resets the view. Click an item to sele
 dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
 beside the 3-D view or robot trajectory tools without leaving **Scene**.
 
+**How the view is lit.** There is one view style, shared by the 3-D view and every camera preview:
+the cell lit by its own lights at their stated power, with one exposure. The exposure is metered on
+the target's white over the program's captures, or locked so a change of a light's power shows. The
+view's bar holds icon toggles, each with a tooltip: the camera frustums, the frames' axes, the laser
+hexagon (in **Simulate**), the auto exposure (locked, a slider appears beside it; its tooltip gives
+the exposure and what the meter counts) and an info mark that says what the view assumes. The 3-D
+view maps light to the screen with a filmic curve (AgX, Blender's default), so bright walls roll off
+instead of clipping; the camera previews keep a sensor's linear response. A cell without an
+enclosure gets a faint fill in the 3-D view only, so what its lights leave dark stays legible; the
+previews never see it. Nothing casts shadows, and the Blender photometric render is the reference.
+
 **An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the
 radiosity of its matte walls lit by its `area` strips (G28.2's model, 16 patches along each axis),
 once each edit has settled and again only when the box or its strips change (about half a second;
-moving a robot or a camera does not solve it again). In **Physical** light each wall is then drawn
-patch by patch at its computed radiance, through the view's exposure, and the walls' light on the
-target is added as a uniform fill. The auto exposure meters it: the target's white counts the
-light the walls return to it (**+ walls** beside the exposure; its tooltip gives the irradiance).
+moving a robot or a camera does not solve it again). Each wall is then drawn patch by patch at its
+computed radiance, through the view's exposure, and the walls' light reaches everything else as a
+light probe: the walls' radiance seen from where the targets are (their mean position over the
+captures), projected on order-2 spherical harmonics, so every surface takes it by the direction it
+faces (within about 1 % of the kernel's irradiance at that point; the same light at every point of
+the cell). The camera previews see it too. The auto exposure meters it: the target's white counts
+the light the walls return to it (the exposure's tooltip gives the irradiance).
 What it leaves out: nothing in the cell shades the walls or takes their light (the robot, the rig
 and the targets: it is the empty cell's light, an upper bound), the walls are matte, and only
 `area` lights bounce (an annulus in an enclosure lights the target directly only).
@@ -378,7 +392,10 @@ the contrast range (the kernel's light field, computed at the playhead without r
 ### The camera wall: live preview and rendered frames
 
 The camera wall under the 3-D view shows each camera's image. **Live preview** draws it in real
-time from the scene (an approximation, for orientation). **Rendered** (desktop app) shows the
+time from the scene (an approximation, for orientation); in a laser frame each preview is the
+camera's short snap, exposed for its stripe, with the station's light (and the walls' light it makes)
+scaled down by the two exposures' ratio, while the 3-D view keeps the target frame's exposure and
+draws every stripe. **Rendered** (desktop app) shows the
 Blender frame of the cell's dataset at the capture nearest the playhead: the one just generated,
 or the one already in the project's `datasets/<cell>` (**Open the cell's rendered dataset** reads
 it again after an edit). The bar above the tiles names the dataset and the capture, steps from

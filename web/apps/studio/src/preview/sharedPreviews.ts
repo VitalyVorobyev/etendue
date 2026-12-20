@@ -8,8 +8,10 @@
  *    (`@vitavision/three`'s `SensorView`, `precision: "half"`);
  * 2. resampled through the camera's remap LUT (the kernel's, `session.remap`) into a linear
  *    image at the camera's resolution — distortion and sensor tilt are the calibrated model's;
- * 3. exposed and tone-mapped like the 3-D view (`lighting/store.ts`), onto the renderer's canvas,
- *    then copied into the preview's own 2-D canvas.
+ * 3. exposed (`lighting/store.ts`: a laser frame for its stripes) and tone-mapped with three.js's
+ *    neutral curve — linear up to near the white, as a sensor is, unlike the 3-D view's filmic one —
+ *    onto the renderer's canvas, then copied into the preview's own 2-D canvas. In a laser frame the
+ *    station's light is dimmed for the draw only (`lighting/previewScale.ts`).
  *
  * A preview redraws only when its playhead's sample, the scene or the lighting changed, and
  * only while it is on screen; a frame draws as many as fit in its budget, the stalest first.
@@ -35,7 +37,8 @@ import {
   WebGLRenderer,
 } from "three";
 
-import { exposureOf, lighting } from "../lighting/store";
+import { scaleForPreview } from "../lighting/previewScale";
+import { exposureOf, lighting, stationScale } from "../lighting/store";
 import { runBeforeDraw } from "./beforeDraw";
 
 /** What a preview reads its sample from. */
@@ -296,6 +299,7 @@ class SharedPreviews {
     renderer.setClearColor(view.background);
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = exposureOf(state);
+    const unscale = scaleForPreview(stationScale(state));
     try {
       view.sensor.render(renderer, scene, camera.matrixWorld, view.linear);
       tonemap.material.uniforms.linearImage!.value = view.linear.texture;
@@ -303,6 +307,7 @@ class SharedPreviews {
       renderer.render(tonemap.scene, tonemap.camera);
       view.ctx.drawImage(renderer.domElement, 0, 0);
     } finally {
+      unscale();
       if (host && saved) {
         host.background = saved.background;
         host.fog = saved.fog;

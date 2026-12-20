@@ -219,6 +219,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The studio's 3-D view has one realistic style**, lit by the cell itself: **Physical**,
+  **Presentation** and **Schematic** are gone (a kept choice is forgotten silently). An enclosure's
+  solved walls now light everything, the robot and the rig included, as a light probe (the walls'
+  radiance seen from the targets' mean position on order-2 spherical harmonics, within about 1 % of
+  the kernel's irradiance there), not only the target as a uniform fill; walls stay drawn at their
+  solved radiance. The view maps light with AgX, so white walls no longer clip while dark parts go
+  black; the camera previews keep their linear response. The view's controls are one bar of icon
+  toggles with tooltips (frustums, axes, the laser hexagon, auto exposure, an info mark saying what
+  the view assumes), and the gizmo's Move, Rotate, Local and Snap are icons too. In a laser frame
+  the 3-D view keeps the target frame's exposure and the station at full power; the previews alone
+  take the laser frame, and they now dim the walls' light with the strips (it was left at the
+  target frame's level, so a laser frame's card read grey instead of black).
 - **Studio, a quiet Results panel**: the Results fold shows three labelled figures (Found,
   Centre error, Reprojection), says which ring centres they are of (one control to re-detect with
   the other), and keeps the per-camera table, bias, scatter and P95 behind "Per camera" and

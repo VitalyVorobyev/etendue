@@ -1,12 +1,13 @@
 import type { LightSpec } from "@etendue/wasm";
-import { GIZMO_LAYER, PHYSICAL_LAYER, setLayer } from "@vitavision/three";
+import { PHYSICAL_LAYER, setLayer } from "@vitavision/three";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { faceRadiance, ringProfile } from "../lighting/diffuser";
 import { stationRadiance, tint } from "../lighting/emitters";
-import { exposureOf, stationScale, useLighting } from "../lighting/store";
+import { onPreviewScale, scaleEmission } from "../lighting/previewScale";
+import { targetExposure, useLighting } from "../lighting/store";
 
 const SEGMENTS = 72;
 const N_SECTORS = 16;
@@ -52,47 +53,19 @@ function buildLatheSector(
   return g;
 }
 
-function buildSectorArcGeometry(
-  rInner: number,
-  rOuter: number,
-  z: number,
-  a0: number,
-  a1: number,
-): THREE.BufferGeometry {
-  const steps = 4;
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let j = 0; j <= steps; j++) {
-    const a = a0 + ((a1 - a0) * j) / steps;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    pos.push(rInner * ca, rInner * sa, z, rOuter * ca, rOuter * sa, z);
-  }
-  for (let j = 0; j < steps; j++) {
-    const k = 2 * j;
-    idx.push(k, k + 2, k + 3, k, k + 3, k + 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
 function IndirectAnnularMesh({
   shape,
-  powerW,
   active,
   onSelect,
   physical,
 }: {
   shape: Extract<LightSpec["shape"], { type: "indirect_annular" }>;
-  powerW: number;
   active: boolean;
   onSelect?: (() => void) | undefined;
-  physical: Physical | null;
+  physical: Physical;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  useStationGroup(groupRef);
   const {
     inner_radius_m: rIn,
     outer_radius_m: rOut,
@@ -119,42 +92,6 @@ function IndirectAnnularMesh({
   );
   useEffect(() => () => bowlGeoms.forEach((g) => g.dispose()), [bowlGeoms]);
 
-  const sectorGeoms = useMemo(() => {
-    const rLedIn = Math.min(rIn + 0.006, 0.5 * (rIn + rOut));
-    const rLedOut = Math.min(rIn + 0.024, 0.5 * (rIn + rOut));
-    const zLed = Math.max(0.012, Math.min(baffle * 0.45, 0.026));
-    return Array.from({ length: sectorCount }, (_, i) =>
-      buildSectorArcGeometry(
-        rLedIn,
-        rLedOut,
-        zLed,
-        (2 * Math.PI * (i + 0.04)) / sectorCount,
-        (2 * Math.PI * (i + 0.96)) / sectorCount,
-      ),
-    );
-  }, [rIn, rOut, baffle, sectorCount]);
-  useEffect(() => () => sectorGeoms.forEach((g) => g.dispose()), [sectorGeoms]);
-
-  const haloGeoms = useMemo(() => {
-    const rHIn = Math.min(rIn + 0.014, 0.42 * rIn + 0.58 * rOut);
-    const rHOut = Math.max(rOut - 0.01, 0.25 * rIn + 0.75 * rOut);
-    const zHalo = rise + wall * 0.65;
-    return Array.from({ length: sectorCount }, (_, i) =>
-      buildSectorArcGeometry(
-        rHIn,
-        rHOut,
-        zHalo,
-        (2 * Math.PI * (i + 0.04)) / sectorCount,
-        (2 * Math.PI * (i + 0.96)) / sectorCount,
-      ),
-    );
-  }, [rIn, rOut, rise, wall, sectorCount]);
-  useEffect(() => () => haloGeoms.forEach((g) => g.dispose()), [haloGeoms]);
-
-  useEffect(() => {
-    if (groupRef.current) setLayer(groupRef.current, physical ? PHYSICAL_LAYER : GIZMO_LAYER);
-  });
-
   const picking = onSelect
     ? {
         onClick: (e: ThreeEvent<MouseEvent>) => {
@@ -164,7 +101,6 @@ function IndirectAnnularMesh({
       }
     : {};
 
-  const lit = powerW > 0;
   const tone = Math.round(220 + 35 * albedo);
   const ptfeColor = `rgb(${tone}, ${tone}, ${Math.min(255, tone + 6)})`;
   const housingH = Math.max(0.02, rise + wall);
@@ -175,37 +111,19 @@ function IndirectAnnularMesh({
   return (
     <group ref={groupRef} {...picking}>
       {/* Per-sector concave PTFE reflector bowl: active sectors glow violet-indigo in Shot A/B */}
-      {bowlGeoms.map((g, i) => {
-        const w = weights[i] ?? 0;
-        const on = lit && w > 0;
-        if (physical) {
-          // The bowl glows at its sector's radiance (what the reflector sends back).
-          return (
-            <mesh key={g.uuid} geometry={g}>
-              <meshStandardMaterial
-                color={ptfeColor}
-                roughness={0.9}
-                metalness={0}
-                emissive={physical.color}
-                emissiveIntensity={physical.radiance[i] ?? 0}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-          );
-        }
-        return (
-          <mesh key={g.uuid} geometry={g} castShadow receiveShadow>
-            <meshStandardMaterial
-              color={on ? 0xf5f3ff : ptfeColor}
-              roughness={0.84}
-              metalness={0.02}
-              emissive={on ? 0x7c3aed : lit ? 0x2e2352 : 0x000000}
-              emissiveIntensity={on ? 0.14 + 0.65 * w : lit ? 0.03 : 0}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        );
-      })}
+      {bowlGeoms.map((g, i) => (
+        // The bowl glows at its sector's radiance (what the reflector sends back).
+        <mesh key={g.uuid} geometry={g}>
+          <meshStandardMaterial
+            color={ptfeColor}
+            roughness={0.9}
+            metalness={0}
+            emissive={physical.color}
+            emissiveIntensity={physical.radiance[i] ?? 0}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
       {/* Machined brushed-aluminum outer cylindrical chassis */}
       <mesh position={[0, 0, housingH / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[outerShellR, outerShellR, housingH, SEGMENTS, 1, true]} />
@@ -258,40 +176,6 @@ function IndirectAnnularMesh({
           </mesh>
         </>
       )}
-      {/* 16-sector 405 nm recessed LED segments (behind the baffle: no camera sees them) */}
-      {!physical &&
-        sectorGeoms.map((g, i) => {
-          const w = weights[i] ?? 0;
-          const on = lit && w > 0;
-          return (
-            <mesh key={g.uuid} geometry={g}>
-              <meshStandardMaterial
-                color={on ? 0xddd6fe : 0x1e1b2e}
-                emissive={on ? 0x8b5cf6 : 0x000000}
-                emissiveIntensity={on ? 2.4 * w : 0}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-          );
-        })}
-      {/* Soft 405 nm bounce-light halo over active sectors */}
-      {lit &&
-        !physical &&
-        haloGeoms.map((g, i) => {
-          const w = weights[i] ?? 0;
-          if (w <= 0) return null;
-          return (
-            <mesh key={`halo-${g.uuid}`} geometry={g}>
-              <meshBasicMaterial
-                color={0xa78bfa}
-                transparent
-                opacity={0.14 * w}
-                depthWrite={false}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-          );
-        })}
     </group>
   );
 }
@@ -299,29 +183,21 @@ function IndirectAnnularMesh({
 function FlatAnnulusStationMesh({
   inner,
   outer,
-  powerW,
   active,
   onSelect,
   physical,
 }: {
   inner: number;
   outer: number;
-  powerW: number;
   active: boolean;
   onSelect?: (() => void) | undefined;
-  physical: Physical | null;
+  physical: Physical;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  useEffect(() => {
-    if (groupRef.current) setLayer(groupRef.current, physical ? PHYSICAL_LAYER : GIZMO_LAYER);
-  });
-  const face = useMemo(
-    () => (physical ? physical.color.clone().multiplyScalar(physical.radiance[0] ?? 0) : null),
-    [physical],
-  );
+  useStationGroup(groupRef);
+  const face = useMemo(() => physical.color.clone().multiplyScalar(physical.radiance[0] ?? 0), [physical]);
   const faceGeometry = useMemo(() => diffuserRing(Math.max(0.001, inner), outer), [inner, outer]);
   useEffect(() => () => faceGeometry.dispose(), [faceGeometry]);
-  const lit = powerW > 0;
   return (
     <group
       ref={groupRef}
@@ -334,19 +210,9 @@ function FlatAnnulusStationMesh({
           }
         : {})}
     >
-      {/* Frosted diffuser face: with physical light, at the table's radiance */}
+      {/* Frosted diffuser face, at the table's radiance */}
       <mesh position={[0, 0, 0.001]} geometry={faceGeometry}>
-        {face ? (
-          <meshBasicMaterial color={face} vertexColors side={THREE.DoubleSide} />
-        ) : (
-          <meshStandardMaterial
-            color={0xeef2ff}
-            emissive={lit ? 0xa78bfa : 0x000000}
-            emissiveIntensity={lit ? 0.85 : 0}
-            roughness={0.5}
-            side={THREE.DoubleSide}
-          />
-        )}
+        <meshBasicMaterial color={face} vertexColors side={THREE.DoubleSide} />
       </mesh>
       {/* Brushed-aluminum bezel ring */}
       <mesh position={[0, 0, -0.008]} rotation={[Math.PI / 2, 0, 0]}>
@@ -364,11 +230,23 @@ function FlatAnnulusStationMesh({
 
 /**
  * An emissive drawing of the light's own surface, in its tint: its radiance (`stationRadiance`)
- * scaled as the station is (`stationScale`) and drawn on the face's shoulder (`faceRadiance`).
+ * drawn on the face's shoulder (`faceRadiance`) under the 3-D view's exposure.
  */
 interface Physical {
   color: THREE.Color;
   radiance: number[];
+}
+
+/**
+ * Put a station's drawing on the physical layer, so a camera that sees it sees it lit, and dim
+ * its glow in a laser frame's previews (`lighting/previewScale.ts`; at that fraction the face is
+ * far below black, so its shoulder is left linear).
+ */
+function useStationGroup(ref: RefObject<THREE.Group | null>): void {
+  useEffect(() => {
+    if (ref.current) setLayer(ref.current, PHYSICAL_LAYER);
+  });
+  useEffect(() => onPreviewScale((scale) => (ref.current ? scaleEmission(ref.current, scale) : () => {})), [ref]);
 }
 
 /** A flat ring whose vertex colours fall off toward both edges as a diffuser's face does (`ringProfile`). */
@@ -386,53 +264,36 @@ function diffuserRing(inner: number, outer: number): THREE.BufferGeometry {
 }
 
 /**
- * Physical 3D rendering of `annulus` and `indirect_annular` calibration illumination stations.
- * With `physical` light the emitting surface glows by the light's radiance — brighter with more
- * power, dimmer spread over more area, rolled off below white (`lighting/diffuser.ts`) — and the
- * station is on the physical layer, so a camera that sees it sees it lit; otherwise it is a decor
- * drawing for the 3-D view only.
+ * The 3-D drawing of `annulus` and `indirect_annular` calibration illumination stations. The
+ * emitting surface glows by the light's radiance — brighter with more power, dimmer spread over
+ * more area, rolled off below white (`lighting/diffuser.ts`) — and the station is on the physical
+ * layer, so a camera that sees it sees it lit.
  */
 export function IlluminationStation({
   light,
   active,
   onSelect,
-  physical = false,
 }: {
   light: LightSpec;
   active: boolean;
   onSelect?: (() => void) | undefined;
-  physical?: boolean;
 }) {
-  const state = useLighting();
-  const exposure = exposureOf(state);
-  const scale = stationScale(state);
-  const glow = useMemo<Physical | null>(
-    () =>
-      physical
-        ? {
-            color: new THREE.Color(...tint(light.color)),
-            radiance: stationRadiance(light).map((l) => faceRadiance(l * scale, exposure)),
-          }
-        : null,
-    [physical, light, exposure, scale],
+  const exposure = targetExposure(useLighting());
+  const glow = useMemo<Physical>(
+    () => ({
+      color: new THREE.Color(...tint(light.color)),
+      radiance: stationRadiance(light).map((l) => faceRadiance(l, exposure)),
+    }),
+    [light, exposure],
   );
   if (light.shape.type === "indirect_annular") {
-    return (
-      <IndirectAnnularMesh
-        shape={light.shape}
-        powerW={light.power_w}
-        active={active}
-        onSelect={onSelect}
-        physical={glow}
-      />
-    );
+    return <IndirectAnnularMesh shape={light.shape} active={active} onSelect={onSelect} physical={glow} />;
   }
   if (light.shape.type === "annulus") {
     return (
       <FlatAnnulusStationMesh
         inner={light.shape.inner_radius_m}
         outer={light.shape.outer_radius_m}
-        powerW={light.power_w}
         active={active}
         onSelect={onSelect}
         physical={glow}

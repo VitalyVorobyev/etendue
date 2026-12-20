@@ -1,15 +1,13 @@
 /**
- * How the studio lights what it draws, shared by the 3-D view and every camera preview:
- *
- * - `physical` (the default): only the scene's own lights (`scene.lights`), at their power, and
- *   one exposure for the view and the previews — metered (auto) or locked;
- * - `presentation`: the decor lights of a lit workcell, for pictures: not the cell's light;
- * - `schematic`: flat theme colours, no workcell.
+ * How the studio exposes what it draws. There is one view style: the cell lit by its own lights
+ * (`scene.lights`, at their power, and an enclosure's walls once solved), with one exposure for
+ * the 3-D view and every camera preview — metered (auto) or locked.
  *
  * And which frame the cameras show when the cell has lasers: a target frame (no stripes) or a
  * laser frame. The lasers fire one at a time, each with its camera: in a laser frame a camera's
  * image holds only its own laser's stripe, unless `others` asks to see the rest (a diagnostic:
- * no camera records them).
+ * no camera records them). The laser frame is the cameras' (their previews); the 3-D view keeps
+ * the target frame's exposure and the station at full power, and draws every stripe.
  */
 
 import { useSyncExternalStore } from "react";
@@ -17,11 +15,9 @@ import { useSyncExternalStore } from "react";
 import { exposureFor } from "./exposure";
 import { LASER_FRAME_STATION, STRIPE_KEY } from "./stripeMeter";
 
-export type LightingMode = "physical" | "presentation" | "schematic";
 export type FrameKind = "target" | "laser";
 
 export interface LightingState {
-  mode: LightingMode;
   /** Metered exposure (true) or locked at `ev`. */
   auto: boolean;
   /** The locked exposure, as log₂ of the multiplier. */
@@ -44,7 +40,6 @@ const KEY = "etendue-studio:lighting";
 export const EV_RANGE: readonly [number, number] = [-8, 8];
 
 const DEFAULTS: LightingState = {
-  mode: "physical",
   auto: true,
   ev: 0,
   metered: null,
@@ -58,10 +53,10 @@ function load(): LightingState {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULTS;
+    // A `mode` kept from before the one view style is ignored (and dropped at the next save).
     const v = JSON.parse(raw) as Partial<LightingState>;
     return {
       ...DEFAULTS,
-      mode: v.mode === "presentation" || v.mode === "schematic" ? v.mode : "physical",
       auto: v.auto !== false,
       ev: typeof v.ev === "number" && Number.isFinite(v.ev) ? clampEv(v.ev) : 0,
       frame: v.frame === "target" ? "target" : "laser",
@@ -75,26 +70,22 @@ export function clampEv(ev: number): number {
   return Math.min(EV_RANGE[1], Math.max(EV_RANGE[0], ev));
 }
 
-/** The target frame's exposure multiplier: metered (auto) or locked. */
-function targetExposure(state: LightingState): number {
+/** The target frame's exposure multiplier: metered (auto) or locked. The 3-D view's exposure. */
+export function targetExposure(state: LightingState): number {
   if (!state.auto) return 2 ** state.ev;
   return state.metered !== null && state.metered > 0 ? exposureFor(state.metered) : 1;
 }
 
-/**
- * Whether `state` draws a laser frame with its own exposure: a laser frame with a metered
- * stripe, in physical light.
- */
+/** Whether the cameras draw a laser frame with its own exposure: a laser frame with a metered stripe. */
 export function laserExposed(state: LightingState): boolean {
-  return state.mode === "physical" && state.frame === "laser" && state.stripe !== null && state.stripe > 0;
+  return state.frame === "laser" && state.stripe !== null && state.stripe > 0;
 }
 
 /**
- * The exposure multiplier `state` draws with. A laser frame is exposed for its stripes
+ * The exposure multiplier the camera previews draw with. A laser frame is exposed for its stripes
  * (`STRIPE_KEY`); a locked exposure keeps the two frames' metered ratio.
  */
 export function exposureOf(state: LightingState): number {
-  if (state.mode !== "physical") return 1;
   const target = targetExposure(state);
   if (!laserExposed(state)) return target;
   const laser = STRIPE_KEY / state.stripe!;
@@ -104,7 +95,7 @@ export function exposureOf(state: LightingState): number {
 }
 
 /**
- * How much the station light is scaled in what `state` draws. In a laser frame, exposed for its
+ * How much the station light is scaled in the camera previews (`previewScale.ts`). In a laser frame, exposed for its
  * stripes, the station shows at {@link LASER_FRAME_STATION} of its target-frame level: its light
  * is scaled so that, at the laser frame's exposure, the white is drawn that much below where the
  * target frame draws it.
@@ -136,7 +127,6 @@ export class LightingStore {
     const next = { ...this.#state, ...patch };
     if (patch.ev !== undefined) next.ev = clampEv(patch.ev);
     if (
-      next.mode === this.#state.mode &&
       next.auto === this.#state.auto &&
       next.ev === this.#state.ev &&
       next.metered === this.#state.metered &&
@@ -152,8 +142,8 @@ export class LightingStore {
     }
     this.#state = next;
     try {
-      const { mode, auto, ev, frame } = next;
-      localStorage.setItem(KEY, JSON.stringify({ mode, auto, ev, frame }));
+      const { auto, ev, frame } = next;
+      localStorage.setItem(KEY, JSON.stringify({ auto, ev, frame }));
     } catch {
       // Remembering the lighting is a convenience.
     }

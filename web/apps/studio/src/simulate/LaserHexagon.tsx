@@ -1,8 +1,8 @@
 import type { EtendueScene, SceneSpec } from "@etendue/wasm";
 import { Button } from "@vitavision/ui";
 import { type Playhead, usePlayhead } from "@vitavision/workbench";
-import { Hexagon as HexagonIcon, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { useEffect, useMemo } from "react";
 
 import { rigAssembly } from "../kernel/etendue";
 import type { PoseSource } from "../kernel/posed";
@@ -10,6 +10,7 @@ import { clipToSquare } from "../scene/laserGeometry";
 import { deg, mm, percent } from "../units";
 import { wavelengthColor } from "../scene/wavelength";
 import { hexagonAt } from "./hexagon";
+import { hexagonStore, useHexagon } from "./hexagonStore";
 
 const SIZE = 168;
 
@@ -24,7 +25,8 @@ function rgb([r, g, b]: [number, number, number]): string {
  * cross); the polygon they close around the axis, each side labelled by its camera; and the
  * kernel's numbers there (`etendue-core::assembly`, as G27.1 measures them): the inradius, the
  * sides' spread `(longest − shortest) / mean`, and the polygon centre's offset from the axis.
- * When the lines close no polygon around the axis, the inset says so instead.
+ * When the lines close no polygon around the axis, the inset says so instead. Closed, it is opened
+ * again from the 3-D view's bar (`hexagonStore.ts`).
  */
 export function LaserHexagon({
   scene,
@@ -38,7 +40,7 @@ export function LaserHexagon({
   playhead: Playhead;
 }) {
   const k = usePlayhead(playhead);
-  const [open, setOpen] = useState(true);
+  const { open } = useHexagon();
   const hex = useMemo(() => {
     if (!poses) return null;
     const extent = (id: string) => {
@@ -50,20 +52,12 @@ export function LaserHexagon({
     };
     return hexagonAt(scene, (id) => poses.pose(id, k), extent, rigAssembly);
   }, [scene, session, poses, k]);
-  if (!hex) return null;
-  if (!open) {
-    return (
-      <Button
-        size="sm"
-        variant="ghost"
-        className="absolute bottom-2 left-2 z-10 bg-surface/85"
-        icon={<HexagonIcon className="size-3.5" />}
-        onClick={() => setOpen(true)}
-      >
-        Laser hexagon
-      </Button>
-    );
-  }
+  const available = hex !== null;
+  useEffect(() => {
+    hexagonStore.set({ available });
+    return () => hexagonStore.set({ available: false });
+  }, [available]);
+  if (!hex || !open) return null;
   const { numbers, polygon } = hex;
   const reach = polygon.ok
     ? Math.max(...polygon.vertices.map(([x, y]) => Math.hypot(x, y)))
@@ -95,7 +89,7 @@ export function LaserHexagon({
           className="ml-auto"
           icon={<X className="size-3" />}
           aria-label="Hide the laser hexagon"
-          onClick={() => setOpen(false)}
+          onClick={() => hexagonStore.set({ open: false })}
         />
       </figcaption>
       <svg
