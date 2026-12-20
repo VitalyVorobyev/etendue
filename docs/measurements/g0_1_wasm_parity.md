@@ -216,3 +216,9 @@ G0.1 wasm/native projection parity
   with the frames (the walls in its contrast) and `cellIrradiance` at two points (4 values,
   compared bit for bit). Result: 314 051 values, **0 mismatches**. The gzipped module is
   1 039 691 B (G2.1, limit 1 572 864).
+- Re-run 2026-12-20 on `895be28` (branch `eco/radiometry-crate`, ADR 0013), after the light
+  transport moved from `etendue-core::radiometry` to the leaf crate `etendue-radiometry` (the
+  mirror criterion now sees through a closure of pixel rays). The probe is unchanged. Result:
+  314 051 values, **0 mismatches**. The probe file (inputs and wasm outputs as bit patterns) is
+  byte-identical to the one main (`cbce7bc`) writes, so the move changed no output. The gzipped
+  module is 1 040 490 B (G2.1, limit 1 572 864).
