@@ -290,6 +290,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A robot whose meshes state no metalness is drawn as paint, not black metal.** glTF takes
+  an unstated metalness as 1, and bare metal has no diffuse colour, so a robot whose meshes carry
+  only a URDF colour (the FAIRINO FR5) or no material at all (the igus ReBeL) came out as a black
+  silhouette in the studio, whatever the cell's light. The studio now loads such a material as
+  paint (metalness 0, roughness 0.6; a mesh without a material is 0.8 grey), and
+  `tools/robot-assets` writes it so (`paint.py`); a material that states its metalness (the UR5e's,
+  the ABB's) is kept as it is, and their rebuilt meshes are byte-identical.
 - **The irradiance of a ring light on a tilted target** (the mirror criterion's tier-3 contrast,
   `etendue glare`, the light field and the studio's meter and Reflections): the target was taken
   as parallel to the ring, 6.4 % too bright at 20°, 15 % at 30°, 33 % at 45°; it is now exact at

@@ -23,7 +23,8 @@ Mesh interpretation follows RViz (the reference consumer of ROS descriptions):
   Assimp's up-axis root node); ``<unit meter="...">`` IS applied (RViz
   ``getMeshUnitRescale``). trimesh does not apply the unit, so we do.
 * Materials embedded in the mesh are kept; the URDF ``<material><color>`` is
-  used only for geometry that carries no material of its own.
+  used only for geometry that carries no material of its own. A metalness
+  nothing states is written as paint (``paint.py``).
 * GLB positions are the raw link-frame coordinates (URDF convention: metres,
   +Z up in the link frame). No glTF Y-up conversion is applied.
 
@@ -61,6 +62,7 @@ import xacro
 import xacro.substitution_args
 import yaml
 from lxml import etree
+from paint import part_material
 from report import write_report
 from source_meshes import load_source_scene, source_geometries, source_unit_meter
 
@@ -408,18 +410,14 @@ def bake_part(name: str, source: Path, node: str, node_tf: np.ndarray, geom: tri
     elif isinstance(visual, trimesh.visual.ColorVisuals):
         if visual.kind is not None:
             raise BuildError(f"{source}:{node}: per-vertex/face colours are not supported")
-    if material is None and vis.rgba is not None:
-        rgba = np.clip(np.round(np.asarray(vis.rgba) * 255.0), 0, 255).astype(np.uint8)
-        material = trimesh.visual.material.PBRMaterial(name="urdf_material", baseColorFactor=rgba)
+    material = part_material(material, vis.rgba)
 
     keep, faces = weld_exact(columns, faces)
     mesh = trimesh.Trimesh(
         vertices=vertices[keep],
         faces=faces,
         vertex_normals=normals[keep] if normals is not None else None,
-        visual=trimesh.visual.TextureVisuals(uv=uv[keep] if uv is not None else None, material=material)
-        if material is not None
-        else None,
+        visual=trimesh.visual.TextureVisuals(uv=uv[keep] if uv is not None else None, material=material),
         process=False,
         validate=False,
     )
