@@ -246,6 +246,7 @@ pub(super) fn report_of(
         export: export_json,
         rig_se3_target: Vec::new(),
         real: Some(summary),
+        first_pass: None,
     })
 }
 

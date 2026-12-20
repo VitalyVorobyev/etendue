@@ -606,3 +606,83 @@ fn labels_a_coded_ringgrid_board() {
         }
     }
 }
+
+/// The distortion-aware pass's detection (`Detector::detect_through`, calibration-rs's
+/// `detection_detail_through`) through a lens without distortion finds the markers the plain
+/// detection finds, every label right, about as close to the truth (on this raster 0.058 px RMS
+/// against the plain 0.051, the two at most 0.06 px apart: the mapped detection samples the
+/// edges at its own scale priors). A chessboard has no such pass.
+#[test]
+fn a_ringgrid_detected_through_a_lens_without_distortion_finds_the_plain_markers() {
+    let board =
+        vision_calibration_dataset::TargetSpec::ringgrid(0.008, 6, 8, 0.0048, 0.0032, 0.001152);
+    let geometry = TargetGeometry::Board {
+        board: board.clone(),
+    };
+    let print = ring_print(&board).unwrap().unwrap();
+    let board_layout = print.layout(0.004);
+    let raster = Print::new(&board_layout);
+    let camera = facing(1800.0, [960, 720], 0.58, 0.25, -0.15);
+    let gray = camera.image(&raster);
+    let dir = std::env::temp_dir().join(format!("etendue-through-{}", std::process::id()));
+    let path = dir.join("view.png");
+    etendue_synth::images::write_png_raw(
+        &etendue_synth::sensor::RawImage {
+            width: 960,
+            height: 720,
+            bits: 8,
+            dn: gray.iter().map(|&v| u16::from(v)).collect(),
+        },
+        &path,
+    )
+    .unwrap();
+    let [cx, cy] = camera.centre();
+    let lens: vision_calibration_core::CameraParams = serde_json::from_value(json!({
+        "projection": {"type": "pinhole"},
+        "distortion": {"type": "none"},
+        "sensor": {"type": "identity"},
+        "intrinsics": {"fx": 1800.0, "fy": 1800.0, "cx": cx, "cy": cy},
+    }))
+    .unwrap();
+    let detector = Detector::with_options(&geometry, None, RingCentres::Ellipse).unwrap();
+    let plain = detector.detect(&gray, 960, 720);
+    let through = detector.detect_through(&path, &lens).unwrap();
+    let c = check(&through.points, &camera.truth(&board_layout));
+    assert_eq!(
+        (through.status, c.mislabelled, c.unmatched),
+        (ViewStatus::Ok, 0, 0)
+    );
+    let at: HashMap<usize, [f64; 2]> = plain.points.iter().map(|f| (f.point, f.pixel)).collect();
+    let mut common = 0;
+    let mut worst = 0.0_f64;
+    for f in &through.points {
+        if let Some(p) = at.get(&f.point) {
+            common += 1;
+            let d = (f.pixel[0] - p[0]).hypot(f.pixel[1] - p[1]);
+            worst = worst.max(d);
+        }
+    }
+    let cp = check(&plain.points, &camera.truth(&board_layout));
+    eprintln!(
+        "through | {} of {} common, worst {worst:.4} px apart | rms {:.4} / {:.4} px, max {:.4} / {:.4} px (through / plain)",
+        common,
+        plain.points.len(),
+        c.rms_px,
+        cp.rms_px,
+        c.max_px,
+        cp.max_px
+    );
+    assert!(
+        common >= plain.points.len() - plain.points.len() / 10,
+        "{common} of {}",
+        plain.points.len()
+    );
+    assert!(worst < 0.15, "{worst} px from the plain detection");
+    assert!(
+        c.rms_px < cp.rms_px + 0.03 && c.max_px < 0.25,
+        "{c:?} against {cp:?}"
+    );
+    let chessboard = Detector::new(&chessboard(9, 6)).unwrap();
+    assert!(chessboard.detect_through(&path, &lens).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

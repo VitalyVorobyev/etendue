@@ -21,6 +21,7 @@
 mod cell;
 mod compare;
 mod cover;
+mod distortion_aware;
 mod observations;
 mod report;
 mod rig;
@@ -35,6 +36,7 @@ pub use cell::{cell, covariance};
 pub(crate) use compare::{difference, with_planes, with_triangulation};
 pub use cover::{CoverModel, laser_scatter_note};
 pub(crate) use cover::{pattern_apexes, workflow_cover};
+pub use distortion_aware::DetectedSource;
 pub use observations::from_features;
 pub(crate) use observations::{check_observations, robot_poses};
 pub use report::{
@@ -45,8 +47,8 @@ pub(crate) use rig::{rig, rig_extrinsics, rig_laser};
 pub use runs::{
     KeptRuns, RUN_CONFIG, RUN_DEVICE_SPEC, RUN_REPORT, RUN_RESULT, RUN_VERSION, Run, RunConfig,
     RunOptions, RunProcedure, StoredRun, TWIN_GT, UnreadableRun, read_detected, read_runs, run_dir,
-    run_trials, write_configured_run, write_imported_run, write_real_run, write_run,
-    write_twin_run,
+    run_trials, run_trials_from, write_configured_run, write_imported_run, write_real_run,
+    write_run, write_twin_run,
 };
 pub(crate) use stats::values;
 pub use stats::{ParamStats, RowStats, param_stats, row_stats};

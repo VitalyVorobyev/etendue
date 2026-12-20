@@ -576,6 +576,13 @@ export interface ItemOrigin {
  */
 export interface ProcedurePart {
   /**
+   * A ring grid's distortion-aware second pass (calibration-rs's
+   * `detector.ringgrid.distortion_aware`): run the stages on the plain detections, detect
+   * each calibrated camera's images again through the lens they gave, and run the stages
+   * again on those detections. Absent (the default): one pass. Detected observations only.
+   */
+  distortion_aware?: boolean;
+  /**
    * The stages, run in order.
    */
   stages: Stage[];

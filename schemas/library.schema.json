@@ -1868,6 +1868,10 @@
       "description": "A calibration procedure: stages in order. The last stage's result is the procedure's.",
       "type": "object",
       "properties": {
+        "distortion_aware": {
+          "description": "A ring grid's distortion-aware second pass (calibration-rs's\n`detector.ringgrid.distortion_aware`): run the stages on the plain detections, detect\neach calibrated camera's images again through the lens they gave, and run the stages\nagain on those detections. Absent (the default): one pass. Detected observations only.",
+          "type": "boolean"
+        },
         "stages": {
           "description": "The stages, run in order.",
           "type": "array",

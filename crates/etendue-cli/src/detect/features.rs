@@ -146,6 +146,11 @@ pub struct Features {
     pub kind: String,
     /// The corner detector and the board labeller.
     pub detector: String,
+    /// The `[detector]` section calibration-rs's detector ran with (its `DetectorSpec`), for
+    /// the targets it detects; absent for calib-targets' detectors and in files written before
+    /// it was recorded. A distortion-aware calibration detects again with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector_settings: Option<serde_json::Value>,
     /// One entry per capture, in `gt.json` order.
     pub captures: Vec<FeatureCapture>,
 }
@@ -494,6 +499,7 @@ mod tests {
             version: FEATURES_VERSION,
             kind: "ringgrid".into(),
             detector: "test".into(),
+            detector_settings: None,
             captures: vec![
                 FeatureCapture {
                     id: "c0".into(),

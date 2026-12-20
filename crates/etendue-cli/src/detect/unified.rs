@@ -14,16 +14,20 @@
 //! board.
 
 use std::collections::HashMap;
+use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use etendue_scene::{PrintedTarget, TargetGeometry};
 use etendue_synth::board::BoardLayout;
 use serde_json::json;
-use vision_calibration_dataset::{DetectorSpec, TargetSpec};
+use vision_calibration_core::CameraParams;
+use vision_calibration_dataset::{DatasetSpec, DetectorSpec, TargetSpec};
 use vision_calibration_detect::{
     CornerDetail, DetectionDetail, DetectionOutcome, GrayImageView, PointRejection, TargetDetail,
 };
-use vision_calibration_pipeline::dataset_runner::detect_target_detail;
+use vision_calibration_pipeline::dataset_runner::{
+    Detection as Cache, RunError, detect_target_detail, detection_detail_through,
+};
 
 use super::{Corners, Detection, RingCentres, ViewStatus, by_id, chessboard, labelled};
 
@@ -160,6 +164,51 @@ impl Calibration {
     /// The `[detector]` section the target is detected with, as JSON.
     pub(super) fn detector_json(&self) -> String {
         serde_json::to_string(&self.detector).unwrap_or_default()
+    }
+
+    /// The `[detector]` section the target is detected with.
+    pub(super) fn detector_value(&self) -> serde_json::Value {
+        serde_json::to_value(self.detector).unwrap_or_default()
+    }
+
+    /// Detect and label the ring grid in the image file `image` through `lens`, a calibrated
+    /// camera in the detectors' pixel convention: calibration-rs's distortion-aware detection
+    /// ([`detection_detail_through`], its second pass of `detector.ringgrid.distortion_aware`) of
+    /// a one-image manifest with this target and these detector settings. A detection that fails
+    /// is a failed view, as in [`Self::detect`].
+    ///
+    /// # Errors
+    ///
+    /// The target is not a ring grid, or calibration-rs builds no lens model from `lens`.
+    pub(super) fn detect_through(&self, image: &Path, lens: &CameraParams) -> Result<Detection> {
+        if !matches!(self.target, TargetSpec::Ringgrid { .. }) {
+            return Err(anyhow!(
+                "the distortion-aware pass detects ring grids only (calibration-rs's \
+                 `detector.ringgrid.distortion_aware`)"
+            ));
+        }
+        let detector = crate::calibrate::detector(
+            Some(&self.detector),
+            &json!({ "ringgrid": { "distortion_aware": {} } }),
+        )?;
+        let image =
+            std::path::absolute(image).with_context(|| format!("the image {}", image.display()))?;
+        let base = image.parent().unwrap_or(Path::new("/"));
+        let spec: DatasetSpec = serde_json::from_value(json!({
+            "version": 1,
+            "cameras": [{ "id": "camera", "images": { "kind": "list", "paths": [image] } }],
+            "target": self.target,
+            "detector": detector,
+            "topology": "planar_intrinsics",
+        }))
+        .context("a one-image manifest of the ring grid")?;
+        match detection_detail_through(&spec, base, 0, &image, Cache::Uncached, lens) {
+            Ok(detail) => Ok(self.label(&[], 0, 0, &detail)),
+            Err(RunError::DistortionAware { message }) => Err(anyhow!(
+                "calibration-rs's distortion-aware detection: {message}"
+            )),
+            Err(e) => Ok(Detection::failed(ViewStatus::Undecoded, e.to_string())),
+        }
     }
 
     /// Detect and label the target in one 8-bit image.
