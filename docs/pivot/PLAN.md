@@ -731,7 +731,22 @@ realistic enough to rank illumination set-ups against each other.
 3. **Blur:** 3a a studio control for the blur and its preview; 3b a study of the PSF's
    asymmetry and the pupil walk; 3c the production model. **3c deferred** by the owner's
    decision (2026-12-19) to target calibration-rs 1.5.0 as it is, with no upstream work.
-4. **The station's arms rendered again** with all of it.
+4. **The station's arms rendered again** with all of it (done;
+   [record](../measurements/p29_station_realistic.md)). The four arms (soft table; white cell, white
+   floor; the cell with a dark disc; white kit) on both rigs, the fitted real lenses, the measured
+   sensor, 256 samples, two full renders each (a third cancelled for its cost; no sensor-only
+   re-roll path exists), reduced pose sets (8 and 6 poses).
+   - **Mean reprojection below 0.1 px in every arm**: three-camera 0.017–0.021 px, six-camera
+     0.056–0.078 px. The table is best on both rigs; on the six-camera rig A < B90d < B90 < C90,
+     every pair resolved over the seed scatter.
+   - **The reprojection hides the model's error**: 0.065 (three-camera) and 0.090 px (six-camera)
+     per axis against the truth, in every arm. calibration-rs's photometric ring centre is biased
+     toward the image centre by the lens distortion (∝ marker size²), and the calibration absorbs
+     it. calibration-rs 1.5.0's `detector.ringgrid.distortion_aware` brings the model error to
+     0.017–0.020 / 0.056–0.062 px; the real runs do not use it (a decision for the owner).
+   - The render's own noise is 1–8 % of the image's variance. Supersampling 2 is about 80 % of a
+     frame's time and moved the noise-free centre error by 0.002 px on two poses (untested on a
+     full arm).
 
 **Gates.**
 - **G29.1** (step 1a; [record](../measurements/g29_1_cover_shadow.md)): on G24.3's set-up, against
