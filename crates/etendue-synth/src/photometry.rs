@@ -368,12 +368,12 @@ impl CameraPhotometry {
             || bad("the sensor has no QE in [0, 1] (`peak_qe` or `qe_curve`)"),
             Ok,
         )?;
-        let sensor = SensorNoise {
+        let sensor = SensorNoise::new(
             qe,
             full_well_e,
-            read_noise_e: part.read_noise_e.unwrap_or(0.0),
-            dark_current_e_per_s: part.dark_current_e_per_s.unwrap_or(0.0),
-        };
+            part.read_noise_e.unwrap_or(0.0),
+            part.dark_current_e_per_s.unwrap_or(0.0),
+        );
         let camera = physical_camera(optics, params)
             .map_err(|e| Error::InvalidInput(format!("photometric sensor: {e}")))?;
         let rate = electrons_per_radiance_s(

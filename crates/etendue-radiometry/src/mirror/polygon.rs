@@ -27,7 +27,7 @@ fn lerp(a: Pt, b: Pt, t: f64) -> Pt {
 
 /// The signed area: positive for counter-clockwise vertices.
 #[must_use]
-pub fn area(poly: &[Pt]) -> f64 {
+pub fn polygon_area(poly: &[Pt]) -> f64 {
     let n = poly.len();
     (0..n)
         .map(|i| cross(poly[i], poly[(i + 1) % n]))
@@ -57,7 +57,11 @@ pub fn clip_half_plane(poly: &[Pt], [a, b, c]: [f64; 3]) -> Vec<Pt> {
 /// The part of `poly` inside the convex `window` (either orientation).
 #[must_use]
 pub fn clip_convex(poly: &[Pt], window: &[Pt]) -> Vec<Pt> {
-    let flip = if area(window) < 0.0 { -1.0 } else { 1.0 };
+    let flip = if polygon_area(window) < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
     let n = window.len();
     let mut out = poly.to_vec();
     for i in 0..n {
@@ -107,9 +111,9 @@ fn triangle_in_disc(p: Pt, q: Pt, radius: f64) -> f64 {
 }
 
 /// The signed area `poly` shares with the disc of `radius` about the origin (the sign of
-/// [`area`]): the sum over its edges of each triangle with the origin cut by the disc.
+/// [`polygon_area`]): the sum over its edges of each triangle with the origin cut by the disc.
 #[must_use]
-pub fn disc_area(poly: &[Pt], radius: f64) -> f64 {
+pub fn polygon_disc_area(poly: &[Pt], radius: f64) -> f64 {
     if radius <= 0.0 {
         return 0.0;
     }
@@ -121,7 +125,7 @@ pub fn disc_area(poly: &[Pt], radius: f64) -> f64 {
 
 /// Whether `p` is inside `poly` (even–odd rule).
 #[must_use]
-pub fn contains(poly: &[Pt], p: Pt) -> bool {
+pub fn polygon_contains(poly: &[Pt], p: Pt) -> bool {
     let n = poly.len();
     let mut inside = false;
     for i in 0..n {
@@ -139,12 +143,12 @@ pub fn contains(poly: &[Pt], p: Pt) -> bool {
 /// The nearest and farthest distance of `poly`'s region from the origin: `0` nearest when the
 /// origin is inside it. `None` for an empty polygon.
 #[must_use]
-pub fn radius_range(poly: &[Pt]) -> Option<[f64; 2]> {
+pub fn polygon_radius_range(poly: &[Pt]) -> Option<[f64; 2]> {
     if poly.is_empty() {
         return None;
     }
     let far = poly.iter().map(|p| dot(*p, *p)).fold(0.0, f64::max).sqrt();
-    if contains(poly, [0.0, 0.0]) {
+    if polygon_contains(poly, [0.0, 0.0]) {
         return Some([0.0, far]);
     }
     let n = poly.len();
@@ -191,17 +195,17 @@ mod tests {
     #[test]
     fn areas_and_clips_of_squares() {
         let s = square([0.0, 0.0], 1.0);
-        assert_eq!(area(&s), 4.0);
+        assert_eq!(polygon_area(&s), 4.0);
         let rev: Vec<Pt> = s.iter().rev().copied().collect();
-        assert_eq!(area(&rev), -4.0);
+        assert_eq!(polygon_area(&rev), -4.0);
         // Half of it right of x = 0.5.
-        assert!((area(&clip_half_plane(&s, [1.0, 0.0, -0.5])) - 1.0).abs() < 1e-15);
+        assert!((polygon_area(&clip_half_plane(&s, [1.0, 0.0, -0.5])) - 1.0).abs() < 1e-15);
         // Two squares overlapping in a 1 × 1 corner, the window in either orientation.
         let w = square([1.0, 1.0], 1.0);
-        let a = area(&clip_convex(&s, &w));
+        let a = polygon_area(&clip_convex(&s, &w));
         assert!((a - 1.0).abs() < 1e-15, "{a} {:?}", clip_convex(&s, &w));
         let w_rev: Vec<Pt> = w.iter().rev().copied().collect();
-        assert!((area(&clip_convex(&s, &w_rev)) - 1.0).abs() < 1e-15);
+        assert!((polygon_area(&clip_convex(&s, &w_rev)) - 1.0).abs() < 1e-15);
         assert!(clip_convex(&s, &square([5.0, 0.0], 1.0)).is_empty());
     }
 
@@ -216,28 +220,31 @@ mod tests {
             [1.0, 2.0],
             [0.0, 2.0],
         ];
-        assert_eq!(area(&clip_convex(&l, &square([1.0, 1.0], 5.0))), 3.0);
+        assert_eq!(
+            polygon_area(&clip_convex(&l, &square([1.0, 1.0], 5.0))),
+            3.0
+        );
         let left = clip_half_plane(&l, [-1.0, 0.0, 1.0]);
-        assert!((area(&left) - 2.0).abs() < 1e-15);
+        assert!((polygon_area(&left) - 2.0).abs() < 1e-15);
     }
 
     #[test]
     fn a_disc_and_polygons_in_closed_form() {
         let r = 0.7;
         // A square that holds the disc: the disc's area.
-        assert!((disc_area(&square([0.0, 0.0], 2.0), r) - PI * r * r).abs() < 1e-14);
+        assert!((polygon_disc_area(&square([0.0, 0.0], 2.0), r) - PI * r * r).abs() < 1e-14);
         // A square inside the disc: its own area.
-        assert!((disc_area(&square([0.0, 0.0], 0.3), r) - 0.36).abs() < 1e-15);
+        assert!((polygon_disc_area(&square([0.0, 0.0], 0.3), r) - 0.36).abs() < 1e-15);
         // A half-plane through the centre: half the disc.
         let half = vec![[0.0, -2.0], [2.0, -2.0], [2.0, 2.0], [0.0, 2.0]];
-        assert!((disc_area(&half, r) - 0.5 * PI * r * r).abs() < 1e-14);
+        assert!((polygon_disc_area(&half, r) - 0.5 * PI * r * r).abs() < 1e-14);
         // A strip x ≥ d: the circular segment r² acos(d/r) − d √(r² − d²).
         let d = 0.25;
         let strip = vec![[d, -2.0], [2.0, -2.0], [2.0, 2.0], [d, 2.0]];
         let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
-        assert!((disc_area(&strip, r) - segment).abs() < 1e-14);
+        assert!((polygon_disc_area(&strip, r) - segment).abs() < 1e-14);
         // Far away: nothing.
-        assert!(disc_area(&square([5.0, 5.0], 0.5), r).abs() < 1e-15);
+        assert!(polygon_disc_area(&square([5.0, 5.0], 0.5), r).abs() < 1e-15);
     }
 
     #[test]
@@ -264,12 +271,12 @@ mod tests {
                         -2.0 + (f64::from(i) + 0.5) * h,
                         -2.0 + (f64::from(j) + 0.5) * h,
                     ];
-                    if dot(p, p) <= r * r && contains(&poly, p) {
+                    if dot(p, p) <= r * r && polygon_contains(&poly, p) {
                         count += h * h;
                     }
                 }
             }
-            let closed = disc_area(&poly, r);
+            let closed = polygon_disc_area(&poly, r);
             assert!(
                 (closed - count).abs() < 3e-3 * PI * r * r,
                 "{closed} vs {count}"
@@ -279,11 +286,11 @@ mod tests {
 
     #[test]
     fn the_radius_range() {
-        assert_eq!(radius_range(&[]), None);
-        let [near, far] = radius_range(&square([0.0, 0.0], 1.0)).unwrap();
+        assert_eq!(polygon_radius_range(&[]), None);
+        let [near, far] = polygon_radius_range(&square([0.0, 0.0], 1.0)).unwrap();
         assert_eq!(near, 0.0);
         assert!((far - 2f64.sqrt()).abs() < 1e-15);
-        let [near, far] = radius_range(&square([3.0, 0.0], 1.0)).unwrap();
+        let [near, far] = polygon_radius_range(&square([3.0, 0.0], 1.0)).unwrap();
         assert!((near - 2.0).abs() < 1e-15);
         assert!((far - 17f64.sqrt()).abs() < 1e-15);
     }

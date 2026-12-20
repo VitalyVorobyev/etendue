@@ -8,8 +8,10 @@ use nalgebra::{Point3, Vector3};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-use super::super::annulus_taper::{taper_profile, tapered_annulus_irradiance};
-use super::polygon::{Pt, area, clip_convex, disc_area, radius_range};
+use super::super::annulus_taper::taper_profile;
+use super::super::polygon_irradiance::polygon_irradiance;
+use super::super::tilted::tapered_annulus_irradiance_at;
+use super::polygon::{Pt, clip_convex, polygon_area, polygon_disc_area, polygon_radius_range};
 
 /// Sectors of the polygons an annulus's share of a footprint is drawn with.
 const SECTORS: usize = 96;
@@ -21,6 +23,7 @@ const SECTORS: usize = 96;
     derive(Serialize, Deserialize),
     serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)
 )]
+#[non_exhaustive]
 pub enum EmitterShape {
     /// A ring between `inner_m < outer_m`, its radiance rolling off over `taper_m` =
     /// `[inner, outer]` widths at its edges (`0`: a hard edge; `annulus_taper`).
@@ -40,6 +43,22 @@ pub enum EmitterShape {
 }
 
 impl EmitterShape {
+    /// A ring between `inner_m < outer_m` with ramps of `taper_m` = `[inner, outer]` widths.
+    #[must_use]
+    pub const fn annulus(inner_m: f64, outer_m: f64, taper_m: [f64; 2]) -> Self {
+        Self::Annulus {
+            inner_m,
+            outer_m,
+            taper_m,
+        }
+    }
+
+    /// A hard-edged rectangle of `size_m` = `[x, y]`.
+    #[must_use]
+    pub const fn rectangle(size_m: [f64; 2]) -> Self {
+        Self::Rectangle { size_m }
+    }
+
     /// The radiance at `uv` relative to the shape's full radiance, in `[0, 1]`.
     #[must_use]
     pub fn relative_radiance(&self, uv: Pt) -> f64 {
@@ -60,7 +79,7 @@ impl EmitterShape {
         }
     }
 
-    fn rectangle(size_m: [f64; 2]) -> [Pt; 4] {
+    fn corners(size_m: [f64; 2]) -> [Pt; 4] {
         let [hx, hy] = [0.5 * size_m[0], 0.5 * size_m[1]];
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]
     }
@@ -71,15 +90,16 @@ impl EmitterShape {
         match *self {
             Self::Annulus {
                 inner_m, outer_m, ..
-            } => match radius_range(footprint) {
+            } => match polygon_radius_range(footprint) {
                 // Wholly in the hole or beyond the ring (the sums below would leave rounding).
                 Some([near, far]) if far > inner_m && near < outer_m => {
-                    (disc_area(footprint, outer_m) - disc_area(footprint, inner_m)).abs()
+                    (polygon_disc_area(footprint, outer_m) - polygon_disc_area(footprint, inner_m))
+                        .abs()
                 }
                 _ => 0.0,
             },
             Self::Rectangle { size_m } => {
-                area(&clip_convex(footprint, &Self::rectangle(size_m))).abs()
+                polygon_area(&clip_convex(footprint, &Self::corners(size_m))).abs()
             }
         }
     }
@@ -88,7 +108,7 @@ impl EmitterShape {
     /// into 96 sectors (chords for arcs).
     #[must_use]
     pub fn overlap_pieces(&self, footprint: &[Pt]) -> Vec<Vec<Pt>> {
-        let keep = |p: Vec<Pt>| (p.len() >= 3 && area(&p).abs() > 1e-12).then_some(p);
+        let keep = |p: Vec<Pt>| (p.len() >= 3 && polygon_area(&p).abs() > 1e-12).then_some(p);
         match *self {
             Self::Annulus {
                 inner_m, outer_m, ..
@@ -106,7 +126,7 @@ impl EmitterShape {
                     keep(clip_convex(footprint, &quad))
                 })
                 .collect(),
-            Self::Rectangle { size_m } => keep(clip_convex(footprint, &Self::rectangle(size_m)))
+            Self::Rectangle { size_m } => keep(clip_convex(footprint, &Self::corners(size_m)))
                 .into_iter()
                 .collect(),
         }
@@ -133,11 +153,10 @@ impl EmitterShape {
     }
 
     /// The irradiance (W/m²) the emitter, of full `radiance`, puts on a surface element at `p`
-    /// (its frame) with unit `normal`. An annulus takes the closed form of an element parallel
-    /// to it at `p`'s height and offset (`annulus_taper`): exact for a level element, an
-    /// approximation for a tilted one. A rectangle takes Lambert's polygon formula at the true
-    /// normal, `E = (L/2) Σ γᵢ n·ĉᵢ`; the part of either behind the element's plane is not cut
-    /// off.
+    /// (its frame) with unit `normal`, exactly, at the element's true normal: an annulus by
+    /// Lambert's contour around its circles (`tapered_annulus_irradiance_at`), a rectangle by
+    /// Lambert's polygon formula (`polygon_irradiance`). The part of either behind the element's
+    /// plane is cut off; an element behind the emitter's plane gets nothing.
     #[must_use]
     pub fn irradiance(&self, radiance: f64, p: &Point3<f64>, normal: &Vector3<f64>) -> f64 {
         match *self {
@@ -145,36 +164,10 @@ impl EmitterShape {
                 inner_m,
                 outer_m,
                 taper_m,
-            } => tapered_annulus_irradiance(
-                radiance,
-                inner_m,
-                outer_m,
-                taper_m,
-                p.z,
-                (p.x * p.x + p.y * p.y).sqrt(),
-            ),
+            } => tapered_annulus_irradiance_at(radiance, inner_m, outer_m, taper_m, p, normal),
             Self::Rectangle { size_m } => {
-                if p.z <= 0.0 {
-                    return 0.0;
-                }
-                let corners = Self::rectangle(size_m);
-                let v: Vec<Vector3<f64>> = corners
-                    .iter()
-                    .map(|c| Vector3::new(c[0] - p.x, c[1] - p.y, -p.z).normalize())
-                    .collect();
-                let sum: f64 = (0..4)
-                    .map(|i| {
-                        let (a, b) = (v[i], v[(i + 1) % 4]);
-                        let c = a.cross(&b);
-                        let len = c.norm();
-                        if len == 0.0 {
-                            0.0
-                        } else {
-                            libm::acos(a.dot(&b).clamp(-1.0, 1.0)) * normal.dot(&c) / len
-                        }
-                    })
-                    .sum();
-                (-0.5 * radiance * sum).max(0.0)
+                let corners = Self::corners(size_m).map(|c| Point3::new(c[0], c[1], 0.0));
+                polygon_irradiance(radiance, &corners, p, normal)
             }
         }
     }
@@ -245,7 +238,11 @@ mod tests {
         assert!((RING.overlap_area(&square([0.0, 0.0], 1.0)) - whole).abs() < 1e-12);
         // The pieces cover the same area, up to the chords of 96 sectors.
         let f = square([0.1, 0.05], 0.12);
-        let pieces: f64 = RING.overlap_pieces(&f).iter().map(|p| area(p).abs()).sum();
+        let pieces: f64 = RING
+            .overlap_pieces(&f)
+            .iter()
+            .map(|p| polygon_area(p).abs())
+            .sum();
         let exact = RING.overlap_area(&f);
         assert!((pieces / exact - 1.0).abs() < 2e-3, "{pieces} vs {exact}");
     }
@@ -301,6 +298,85 @@ mod tests {
             let closed = rect.irradiance(1.0, &p, &n);
             assert!((closed / e - 1.0).abs() < 1e-5, "{closed} vs {e}");
         }
+    }
+
+    #[test]
+    fn a_rectangle_crossing_the_horizon_is_cut() {
+        // A 0.4 × 0.4 m panel, an element 0.1 m above it tilted 70° about y: the strip
+        // x > 0.136 m is below the element's horizon. Lambert's formula without the cut (the
+        // criterion's before ADR 0013's B3) counts that strip with a negative cosine; the
+        // brute-force quadrature with the cosine clipped is the reference.
+        let rect = EmitterShape::Rectangle { size_m: [0.4, 0.4] };
+        let t = 70f64.to_radians();
+        let (p, n) = (
+            Point3::new(0.1, 0.0, 0.1),
+            Vector3::new(-t.sin(), 0.0, -t.cos()),
+        );
+        let m = 1000;
+        let d = 0.4 / f64::from(m);
+        let mut reference = 0.0;
+        for i in 0..m {
+            for j in 0..m {
+                let q = Vector3::new(
+                    -0.2 + (f64::from(i) + 0.5) * d,
+                    -0.2 + (f64::from(j) + 0.5) * d,
+                    0.0,
+                );
+                let r = q - p.coords;
+                let d2 = r.norm_squared();
+                let cos_r = n.dot(&r);
+                if cos_r > 0.0 {
+                    reference += -r.z * cos_r / (d2 * d2) * d * d;
+                }
+            }
+        }
+        let closed = rect.irradiance(1.0, &p, &n);
+        assert!(
+            (closed / reference - 1.0).abs() < 1e-4,
+            "{closed} vs {reference}"
+        );
+        // The uncut formula, as the criterion had it.
+        let v: Vec<Vector3<f64>> = EmitterShape::corners([0.4, 0.4])
+            .iter()
+            .map(|c| Vector3::new(c[0] - p.x, c[1] - p.y, -p.z).normalize())
+            .collect();
+        let sum: f64 = (0..4)
+            .map(|i| {
+                let c = v[i].cross(&v[(i + 1) % 4]);
+                libm::acos(v[i].dot(&v[(i + 1) % 4])) * n.dot(&c) / c.norm()
+            })
+            .sum();
+        let uncut = (-0.5 * sum).max(0.0);
+        assert!(uncut < 0.99 * closed, "uncut {uncut} vs {closed}");
+    }
+
+    #[test]
+    fn a_tilted_element_under_the_ring() {
+        // A tilted element takes the exact tilted form, a level one the parallel closed form.
+        let soft = EmitterShape::Annulus {
+            inner_m: 0.09,
+            outer_m: 0.35,
+            taper_m: [0.1, 0.1],
+        };
+        let p = Point3::new(0.05, 0.02, 0.15);
+        let level = soft.irradiance(2.0, &p, &-Vector3::z());
+        let parallel = super::super::super::annulus_taper::tapered_annulus_irradiance(
+            2.0,
+            0.09,
+            0.35,
+            [0.1, 0.1],
+            0.15,
+            (0.05f64 * 0.05 + 0.02 * 0.02).sqrt(),
+        );
+        assert_eq!(level.to_bits(), parallel.to_bits());
+        let t = 30f64.to_radians();
+        let n = Vector3::new(t.sin(), 0.0, -t.cos());
+        let tilted = soft.irradiance(2.0, &p, &n);
+        assert_eq!(
+            tilted.to_bits(),
+            tapered_annulus_irradiance_at(2.0, 0.09, 0.35, [0.1, 0.1], &p, &n).to_bits()
+        );
+        assert!(tilted < 0.95 * level, "{tilted} vs {level}");
     }
 
     #[test]

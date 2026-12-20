@@ -7,8 +7,9 @@ use core::f64::consts::PI;
 use nalgebra::{Point3, Vector3};
 
 use super::footprint::{MirrorMap, Plane};
-use super::fresnel::{PrintTransfer, reflectance};
-use super::{Emitter, Options, Pattern, Print, RayView, Surround, VeilGrid};
+use super::{Emitter, GlareOptions, Pattern, Print, RayView, Surround, VeilGrid};
+use crate::cover::PrintTransfer;
+use crate::fresnel::fresnel_reflectance as reflectance;
 
 /// What [`sample`] takes.
 pub(super) struct Setup<'a> {
@@ -28,7 +29,7 @@ pub(super) struct Setup<'a> {
     pub index: f64,
     pub print: &'a Print,
     pub transfer: &'a PrintTransfer,
-    pub options: &'a Options,
+    pub options: &'a GlareOptions,
 }
 
 /// The sampled statistics.

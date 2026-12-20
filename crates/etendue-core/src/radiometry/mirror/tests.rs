@@ -37,37 +37,45 @@ pub(super) fn up(at: [f64; 3]) -> Isometry3<f64> {
 
 /// A 200 × 160 mm pattern at `height`, facing down, tilted `alpha` about world x.
 pub(super) fn pattern(height: f64, alpha: f64) -> Pattern {
-    Pattern {
-        world_se3_target: Isometry3::from_parts(
+    Pattern::new(
+        Isometry3::from_parts(
             Translation3::new(0.0, 0.0, height),
             UnitQuaternion::from_axis_angle(&Vector3::x_axis(), alpha)
                 * UnitQuaternion::from_axis_angle(&Vector3::x_axis(), PI),
         ),
-        rect_m: [-0.1, -0.08, 0.1, 0.08],
-        pitch_m: 0.004,
-    }
+        [-0.1, -0.08, 0.1, 0.08],
+        0.004,
+    )
 }
 
-pub(super) const COVER: Print = Print {
-    white: 0.2,
-    black: 0.025,
-    interface: Interface::Cover {
+pub(super) const COVER: Print = Print::new(
+    0.2,
+    0.025,
+    Interface::Cover {
         index: 1.5,
         thickness_m: 0.0016,
         clear: true,
     },
-};
+);
+
+/// The default options, changed by `f`.
+pub(super) fn options(f: impl FnOnce(&mut Options)) -> Options {
+    let mut o = Options::default();
+    f(&mut o);
+    o
+}
+
+/// `print` with no specular interface.
+pub(super) fn matte(print: Print) -> Print {
+    Print::new(print.white, print.black, Interface::None)
+}
 
 pub(super) fn ring(inner: f64, outer: f64, taper: [f64; 2]) -> Emitter {
-    Emitter {
-        world_se3_light: Isometry3::identity(),
-        radiance: 3.0,
-        shape: EmitterShape::Annulus {
-            inner_m: inner,
-            outer_m: outer,
-            taper_m: taper,
-        },
-    }
+    Emitter::new(
+        Isometry3::identity(),
+        3.0,
+        EmitterShape::annulus(inner, outer, taper),
+    )
 }
 
 pub(super) fn run(
@@ -116,12 +124,8 @@ fn a_level_view_is_mirrored_twice_its_size() {
     assert_eq!(g.overlap_fraction, 0.0);
     assert_eq!(g.veiled_fraction, 0.0);
     assert_eq!(
-        g.tiers,
-        Tiers {
-            dark_field: true,
-            edge_free: true,
-            contrast: true
-        }
+        (g.tiers.dark_field, g.tiers.edge_free, g.tiers.contrast),
+        (true, true, true)
     );
     assert_eq!(g.contrast_min, Some(g.contrast_unveiled));
     for p in &g.footprint {
@@ -133,11 +137,10 @@ fn a_level_view_is_mirrored_twice_its_size() {
 fn the_contrast_at_the_centre_in_closed_form() {
     // One grid cell, the principal point: P straight above the pupil mirrors the disc's centre.
     let disc = ring(0.0, 0.35, [0.0; 2]);
-    let options = Options {
-        grid_cols: 1,
-        irradiance_stride: 1,
-        ..Options::default()
-    };
+    let options = options(|o| {
+        o.grid_cols = 1;
+        o.irradiance_stride = 1;
+    });
     let g = run(
         [0.0, 0.0, 0.0],
         &pattern(0.16, 0.0),
@@ -185,10 +188,7 @@ fn the_contrast_does_not_depend_on_the_power() {
 fn the_interpolated_irradiance_is_close() {
     let p = pattern(0.12, 0.15);
     let e = ring(0.02, 0.35, [0.05, 0.1]);
-    let fine = Options {
-        irradiance_stride: 1,
-        ..Options::default()
-    };
+    let fine = options(|o| o.irradiance_stride = 1);
     let (a, b) = (
         run([0.01, -0.02, 0.0], &p, &COVER, &e, &fine),
         run([0.01, -0.02, 0.0], &p, &COVER, &e, &Options::default()),
@@ -232,10 +232,7 @@ fn soft_edges_have_no_step() {
 
 #[test]
 fn nothing_mirrors_without_an_interface_or_behind_the_target() {
-    let matte = Print {
-        interface: Interface::None,
-        ..COVER
-    };
+    let matte = matte(COVER);
     let g = run(
         [0.0, 0.0, 0.0],
         &pattern(0.15, 0.0),

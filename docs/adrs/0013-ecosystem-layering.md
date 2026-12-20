@@ -137,8 +137,8 @@ the stated inputs.
 | `normal_incidence_fresnel` | `fresnel_f0` | identical |
 | `ramp`, `RadialWindow::factor`, `RevolvedEmitter::taper` | `taper_profile` | identical raised cosine, zero at the edge, measured inward; calib-light clamps `d/w`. Its azimuth sectors (half power at the boundary) have no counterpart |
 | `RevolvedEmitter::emitted_flux_w` | `tapered_annulus_area`, `tapered_annulus_radiance` | agree to rounding (0.22116812 m² for 0.09–0.35 m, tapers 0.1 m) |
-| `RevolvedEmitter::irradiance_at` (2-D midpoint quadrature, true normal) | `tapered_annulus_irradiance` (closed form, element parallel to the ring) | level element: calib-light 2–3e-5 high (4e-4 under a hard edge). **Tilted element: etendue is wrong**, its closed form takes the element as level: +6.4 % at 20°, +15 % at 30°, +33 % at 45° (h = 0.15 m, on the axis); this feeds the mirror criterion's tier-3 contrast |
-| `lambertian_polygon_irradiance` (n-gon, horizon clip) | radiosity's `quad_irradiance` (private, quads); `EmitterShape::Rectangle` | same contour formula; etendue's mirror rectangle has **no horizon clip** and over-counts a rectangle crossing a tilted element's horizon |
+| `RevolvedEmitter::irradiance_at` (2-D midpoint quadrature, true normal) | `tapered_annulus_irradiance` (closed form, element parallel to the ring) | level element: calib-light 2–3e-5 high (4e-4 under a hard edge). **Tilted element: etendue is wrong**, its closed form takes the element as level: +6.4 % at 20°, +15 % at 30°, +33 % at 45° (h = 0.15 m, on the axis); this fed the mirror criterion's tier-3 contrast (fixed by C1, 2026-12-20) |
+| `lambertian_polygon_irradiance` (n-gon, horizon clip) | radiosity's `quad_irradiance` (private, quads); `EmitterShape::Rectangle` | same contour formula; etendue's mirror rectangle had **no horizon clip** and miscounted a rectangle crossing a tilted element's horizon (fixed by B3, 2026-12-20) |
 | `mirror_hit_radii_m`, `sector_mask`, `specular_radiance` | `Plane::mirror`, `MirrorMap` | same line for a polished face and a point pupil; calib-light mirrors at the ink plane, etendue at the cover's top (2.0 mm on the table for d = 100 mm, t = 1.5 mm, h = 150 mm); etendue's is the physical plane |
 | Gaussian mirror lobe with pupil blur | none (an anti-glare cover is reported, not modelled) | new capability; GGX tails are much heavier than a Gaussian of the same FWHM (at 15° from a 15° lobe: 0.14 against 0.06 of the peak) |
 | GGX with Schlick Fresnel and Schlick-GGX shadowing | `ggx_reflection` (exact Fresnel, Smith G₁) | `principled_roughness` agrees; the BRDF differs: 0.93× at 30°/30°, 0.60× at 60°/60° (FWHM 15°, n = 1.57) |
@@ -156,36 +156,61 @@ staircase export of `annulus_lights`); A6 `signal`, `exposure_for_snr`, `signal_
 gains the dark current); A7 `Plane`, `MirrorMap` for the mirror point (target pose through
 `target_frame` first, the mirror at the cover's top).
 
-**B. Small generalisations**:
-- B1 `fresnel_reflectance_sp(cos_i, n) -> [f64; 2]` and signed amplitudes, with
-  `fresnel_reflectance` their mean, bit-identical.
-- B2 `raised_cosine_ramp(d, w) -> f64`, the ramp behind `taper_profile`.
-- B3 `polygon_irradiance(radiance, &[Point3], p, normal) -> f64` (n-gon, front test, horizon
-  clip), promoting radiosity's `quad_irradiance`, and used by `EmitterShape::Rectangle` (fixing
-  its missing clip).
-- B4 `PrintTransfer::air_gap(n)`, `.with_front(n_front)` (the glossy front in every mode),
-  `.with_absorption(alpha_per_m, thickness_m)`.
-- B5 `ggx_ndf(cos_h, alpha)` and `smith_g1(cos, alpha)`, exported.
-- B6 `Plane::new(origin, ex, ey)`.
-- B7 the camera equation's plain-number forms (`etendue-core::photometry` without the
-  `PhysicalCamera`).
-- B8 `curve_at(&[[f64; 2]], x)`, `qe_at`'s interpolation for any spectral curve.
+**B. Small generalisations** (all done, 2026-12-20, "etendue-radiometry: tilted irradiance
+fixed, and what calib-light needs from the leaf"):
+- B1 done: `fresnel_reflectance_sp(cos_i, n) -> [f64; 2]` and `fresnel_amplitudes_sp` (signed,
+  Hecht's convention; `None` under total internal reflection), with `fresnel_reflectance` their
+  mean, bit-identical.
+- B2 done: `raised_cosine_ramp(d, w)`, the ramp behind `taper_profile` (0 at and before the edge,
+  as calib-light's clamp gives).
+- B3 done: `polygon_irradiance(radiance, &[Point3], p, normal)` (any simple n-gon, one-sided by its
+  Newell normal, horizon clip); the radiosity's quads share its contour sum, and
+  `EmitterShape::Rectangle` uses it (its missing clip fixed: 9.6 % low for an element 0.1 m over a
+  0.4 m panel tilted 70°).
+- B4 done: `PrintTransfer::air_gap(n)` (the plate's two faces incoherently, the exchange between
+  print and plate), `.with_front(n_front)` (bare, air gap, and bonded as the cover–film
+  interface), `.with_absorption(alpha_per_m, thickness_m)`.
+- B5 done: `ggx_ndf(cos_h, alpha)` and `smith_g1(cos, alpha)`, which `ggx_reflection` uses.
+- B6 done: `Plane::new(origin, ex, ey)` (Gram–Schmidt).
+- B7 done: `sensor_irradiance_per_radiance`, `paraxial_irradiance_per_radiance`,
+  `relative_illumination`, `electrons_per_radiance_s`; `etendue-core::photometry` calls them. The
+  working f-number stays `etendue-optics`'s.
+- B8 done: `curve_at(&[[f64; 2]], x)`, behind `qe_at`.
 
 **C. New capability**:
-- C1 the exact irradiance of a disc and a tapered annulus on a **tilted** element (Lambert's
-  contour around the circle with a horizon cut), fixing the tilt error above.
-- C2 conductor Fresnel `(n, k) -> [Rs, Rp]`.
-- C3 polarised reflection of a field and a film's transmission (generic polarisers; the
-  station's film orientation stays in calib-light).
-- C4 the cover's refraction shift `t (tan θ − tan θₜ)`.
-- C5 point and LED emitters: the cosine-power law (one FWHM clamp policy), point irradiance.
-- C6 a revolved emitter (wall, cone, flat ring: radiance along a ray, irradiance, flux) with a
-  profile callback, so azimuth sectors stay in calib-light.
-- C7 an anti-glare mirror lobe (decide first: Gaussian or GGX).
-- C8 radiosity on arbitrary planar patches with a visibility callback, self-exitance and the
-  contraction bound.
-- C9 a deterministic readout (gain, black level, bits, clip, quantisation noise), with noise
-  sampling and PRNU left to the caller.
+- C1 done: `disc_irradiance_at`, `annulus_irradiance_at`, `tapered_annulus_irradiance_at`, the
+  exact irradiance on an element of any orientation (Lambert's contour around the circles in
+  closed form, the horizon cut by an arc and its chord; the taper by the ramp average), within
+  1.2e-7 of a brute-force quadrature over tilts 0–60° (gate 1e-4) and bit for bit the parallel
+  forms at a level element. The mirror criterion's tier 3, `etendue-synth`'s `glare` and
+  `light_field` and the studio take it through `EmitterShape::irradiance`.
+- C2 done: `fresnel_conductor_sp(cos_i, n, k)`.
+- C3 later: polarised reflection of a field and a film's transmission.
+- C4 done: `cover_refraction_shift(t, n, cos_view)`.
+- C5 done: `cosine_power_exponent` (one clamp policy: the FWHM held to 1°–179.9°, as calib-light
+  holds it), `cosine_power_intensity`, `point_irradiance`, `cosine_power_irradiance`.
+- C6 later: a revolved emitter (wall, cone, flat ring) with a profile callback.
+- C7 later, the architect to decide its form first: an anti-glare mirror lobe. calib-light
+  blurs the mirror image by a normalised two-dimensional Gaussian in direction space of the
+  finish's FWHM (σ = FWHM/√(8 ln 2), 6.37° for 15°), combined in quadrature with the pupil's
+  blur; etendue's GGX (`ggx_reflection`, α from `ggx_alpha`) has the same half width but heavy
+  tails. At FWHM 15°, n = 1.57, the light on the normal and the viewer δ from the mirror
+  direction, relative to each lobe's peak: δ = 5° 0.72 (GGX) and 0.74 (Gaussian), 10° 0.34 and
+  0.29, 15° 0.15 and 0.063, 20° 0.069 and 0.0072, 30° 0.021 and 1.5e-5, 45° 0.0062 and 1.5e-11,
+  60° 0.0032 and 6e-20; in absolute terms (sr⁻¹, Fresnel included) GGX's peak is 0.61× the
+  Gaussian's, because its tails carry the rest.
+- C8 later: radiosity on arbitrary planar patches with a visibility callback.
+- C9 done: `Readout` (gain, black level, bits, full well, read noise, dark current), `readout`
+  (EMVA 1288's mean and variance in electrons and DN, the SNR with the dark current and the
+  quantisation), `Readout::full_well_gain`, `Readout::digitise` (one exposure's ADC, which
+  `etendue-synth::sensor` calls); noise sampling and PRNU stay with the caller.
+
+Pinned against calib-light's known defects (unit tests with the derivation in their doc
+comments): total internal reflection inside glass (its `n ≥ 1` clamp), the exact hemispherical
+mean (its 400 midpoints, 5e-7 high), the glossy front's 15 % (bare and air gap), Saunderson
+against `LayeredDielectric` (0.088 against 0.184 at ρ = 0.2), the air gap's exchange (its
+`AirGap` 4.6 % low at ρ = 0.2), exact Fresnel and Smith against Schlick (0.93× at 30°, 0.60× at
+60°), the SNR's dark current, the gain that fits the well (its preset clips at 99.2 %).
 
 Stays in calib-light: its material presets and empirical factors, the station families and power
 model, the sector controller and the searches and optimisers, the objective and KPIs, the light
@@ -199,11 +224,14 @@ maps and linear response model, the adaptive emission nodes, visibility and occl
   new type in them is `RayView`. Four result types are now `#[non_exhaustive]`, because no
   consumer builds them: `Signal`, `Glare`, `VeilGrid` and the radiosity's `Seen`. The others
   (`SensorNoise`, `Emitter`, `EmitterShape`, `Print`, `Pattern`, `Options`, `Criteria`, `Tiers`,
-  `BoxCavity`, `RectEmitter`, the radiosity's `Irradiance`) are not yet, because etendue's code or
-  tests build them with struct literals; they gain constructors first.
+  `BoxCavity`, `RectEmitter`, the radiosity's `Irradiance`) were not, because etendue's code or
+  tests built them with struct literals; they have constructors now and are `#[non_exhaustive]`
+  too (2026-12-20), and the prefixed names are the definitions' own (`GlareOptions`, `BoxFace`,
+  `evaluate_glare`, …), with `etendue-core`'s old paths aliasing them.
 - **calib-light's numbers change** when it migrates: the bare and air-gap prints lose about 15 %,
   a `LayeredDielectric` cover about half its brightness, the SNR gains the dark current. etendue's
-  change once C1 and B3 land: the mirror criterion's irradiance on a tilted target.
+  changed with C1 and B3: the mirror criterion's and the light field's irradiance on a tilted
+  target (no gate record depended on it; the level targets of G24.1 and G27.2 are unchanged).
 - **Release coupling** as ADR 0012: both leaves version with the workspace, and a consumer pins
   one release of both.
 

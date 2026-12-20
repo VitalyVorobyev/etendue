@@ -84,11 +84,9 @@ fn glare_against_a_render() {
         "power_w": light["power_w"], "color": light["color"], "shape": light["shape"],
     }))
     .unwrap();
-    let options = Options {
-        grid_cols: 48,
-        keep_grid: true,
-        ..Options::default()
-    };
+    let mut options = Options::default();
+    options.grid_cols = 48;
+    options.keep_grid = true;
     // Per cell group: (predicted, measured) contrasts.
     let (mut clear, mut veiled) = (Vec::new(), Vec::new());
     let mut unveiled_model = f64::NAN;

@@ -5,8 +5,8 @@ use core::f64::consts::PI;
 
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, Vector3};
 
+use super::super::polygon_irradiance::contour_irradiance;
 use super::grid::Grid;
-use super::polygon::quad_irradiance;
 use super::*;
 
 const SIZE: [f64; 3] = [1.0, 0.8, 1.2];
@@ -35,7 +35,7 @@ fn strips() -> Vec<RectEmitter> {
 #[test]
 fn the_view_factors_sum_to_one_and_are_reciprocal() {
     let grid = Grid::new(SIZE, [3, 4, 5]);
-    let patches: Vec<Patch> = (0..grid.len()).map(|i| grid.patch(i)).collect();
+    let patches: Vec<BoxPatch> = (0..grid.len()).map(|i| grid.patch(i)).collect();
     assert_eq!(patches.len(), 2 * (12 + 20 + 15));
     for a in &patches {
         let mut row = 0.0;
@@ -54,7 +54,7 @@ fn a_view_factor_is_the_mean_of_the_point_irradiance() {
     // on 40 × 40 points (good to 1e-3 next to the shared edge), for a patch against every patch of the other faces. It also holds the
     // bookkeeping of which coordinate is which on perpendicular faces.
     let grid = Grid::new(SIZE, [2, 2, 2]);
-    let a = grid.patch(grid.index(Face::XMin, 1, 0));
+    let a = grid.patch(grid.index(BoxFace::XMin, 1, 0));
     let normal = Grid::normal(a.face);
     for j in 0..grid.len() {
         let b = grid.patch(j);
@@ -67,7 +67,7 @@ fn a_view_factor_is_the_mean_of_the_point_irradiance() {
         for s in 0..m {
             for t in 0..m {
                 let p = grid.point(&a, (s as f64 + 0.5) / m as f64, (t as f64 + 0.5) / m as f64);
-                sum += quad_irradiance(&corners, &p, &normal);
+                sum += contour_irradiance(&corners, &p, &normal);
             }
         }
         let quadrature = sum / (m * m) as f64 / PI;
@@ -82,8 +82,8 @@ fn a_view_factor_is_the_mean_of_the_point_irradiance() {
 #[test]
 fn a_closed_box_absorbs_what_is_emitted() {
     for rho in [0.56, 0.9, 0.95] {
-        let solved = solve(&BoxCavity::closed(SIZE, rho), &strips(), [5, 4, 6]).unwrap();
-        assert!(solved.error_bound() <= TOLERANCE);
+        let solved = solve_radiosity(&BoxCavity::closed(SIZE, rho), &strips(), [5, 4, 6]).unwrap();
+        assert!(solved.error_bound() <= RADIOSITY_TOLERANCE);
         let emitted = solved.emitted_w();
         assert!((emitted - 5.0).abs() < 1e-12);
         // The solve conserves the power the patches received, to its tolerance…
@@ -104,7 +104,7 @@ fn the_mean_wall_radiance_is_the_integrating_cavitys() {
     // power the walls receive. One patch on a wall hides nothing of it; neither does a fine grid.
     for (rho, divisions) in [(0.56, [1, 1, 1]), (0.9, [4, 3, 5]), (0.95, [4, 3, 5])] {
         let cavity = BoxCavity::closed(SIZE, rho);
-        let solved = solve(&cavity, &strips(), divisions).unwrap();
+        let solved = solve_radiosity(&cavity, &strips(), divisions).unwrap();
         let received = solved.emitted_w() * (1.0 + solved.direct_balance());
         let closed = received * rho / (PI * cavity.area() * (1.0 - rho));
         assert!(
@@ -113,7 +113,7 @@ fn the_mean_wall_radiance_is_the_integrating_cavitys() {
             solved.mean_radiance()
         );
         // The sweeps the bound promises: about ln(tol (1 − ρ)) / ln ρ.
-        let promised = ((TOLERANCE * (1.0 - rho)).ln() / rho.ln()).ceil() as usize;
+        let promised = ((RADIOSITY_TOLERANCE * (1.0 - rho)).ln() / rho.ln()).ceil() as usize;
         assert!(
             solved.iterations() <= promised + 2,
             "{}",
@@ -133,7 +133,7 @@ fn the_solution_converges_as_the_patches_shrink() {
     let at = Point3::new(0.1, -0.05, 0.25);
     let up = Vector3::z();
     let run = |n: usize| {
-        let solved = solve(&cavity, &lights, [n; 3]).unwrap();
+        let solved = solve_radiosity(&cavity, &lights, [n; 3]).unwrap();
         // A wall point too: the radiance seen across the box from the element.
         let seen = solved.seen(&at, &Vector3::new(1.0, 0.3, 0.2)).unwrap();
         (solved.irradiance(&at, &up).walls, seen.radiance())
@@ -161,7 +161,7 @@ fn an_element_in_a_uniform_box_gets_pi_l() {
     ] {
         let mut sum = 0.0;
         for i in 0..grid.len() {
-            sum += quad_irradiance(&grid.corners(&grid.patch(i)), &p, &n);
+            sum += contour_irradiance(&grid.corners(&grid.patch(i)), &p, &n);
         }
         assert!((sum - PI).abs() < 1e-12, "{sum}");
     }
@@ -171,27 +171,27 @@ fn an_element_in_a_uniform_box_gets_pi_l() {
 fn an_open_face_returns_nothing() {
     // A strip under an open ceiling, facing up, 1 mm under it: nearly all it emits leaves.
     let mut cavity = BoxCavity::closed([1.0; 3], 0.9);
-    cavity.reflectance[Face::Ceiling.index()] = None;
+    cavity.reflectance[BoxFace::Ceiling.index()] = None;
     let lights = [RectEmitter::of_power(
         Isometry3::translation(0.0, 0.0, 0.999),
         [0.2, 0.2],
         1.0,
     )];
-    let solved = solve(&cavity, &lights, [4; 3]).unwrap();
+    let solved = solve_radiosity(&cavity, &lights, [4; 3]).unwrap();
     assert!((solved.absorbed_w() / solved.emitted_w() - 1.0).abs() < 1e-3);
-    let floor = solved.index(Face::Floor, 1, 1);
+    let floor = solved.index(BoxFace::Floor, 1, 1);
     assert!(solved.radiance(floor) < 1e-3 * lights[0].radiance);
-    let ceiling = solved.index(Face::Ceiling, 0, 0);
+    let ceiling = solved.index(BoxFace::Ceiling, 0, 0);
     assert_eq!(solved.radiance(ceiling), 0.0);
     // Rays: up beside the strip, the opening; from under it, its back (not an emitter) and so
     // the opening; from above… there is no above. Down: the floor.
     let from = Point3::new(0.3, 0.3, 0.5);
-    assert_eq!(solved.seen(&from, &Vector3::z()), Some(Seen::Opening));
+    assert_eq!(solved.seen(&from, &Vector3::z()), Some(BoxSeen::Opening));
     let under = Point3::new(0.0, 0.0, 0.5);
-    assert_eq!(solved.seen(&under, &Vector3::z()), Some(Seen::Opening));
+    assert_eq!(solved.seen(&under, &Vector3::z()), Some(BoxSeen::Opening));
     assert!(matches!(
         solved.seen(&under, &-Vector3::z()),
-        Some(Seen::Wall { patch, .. }) if solved.patch(patch).face == Face::Floor
+        Some(BoxSeen::Wall { patch, .. }) if solved.patch(patch).face == BoxFace::Floor
     ));
     assert_eq!(solved.seen(&under, &Vector3::zeros()), None);
 }
@@ -204,13 +204,13 @@ fn a_ray_sees_the_front_of_an_emitter() {
         UnitQuaternion::from_axis_angle(&Vector3::x_axis(), PI),
     );
     let lights = [RectEmitter::of_power(down, [0.2, 0.2], 2.0)];
-    let solved = solve(&cavity, &lights, [2; 3]).unwrap();
+    let solved = solve_radiosity(&cavity, &lights, [2; 3]).unwrap();
     let seen = solved
         .seen(&Point3::new(0.05, 0.0, 0.1), &Vector3::z())
         .unwrap();
     assert_eq!(
         seen,
-        Seen::Emitter {
+        BoxSeen::Emitter {
             index: 0,
             radiance: 2.0 / (PI * 0.04)
         }
@@ -219,12 +219,12 @@ fn a_ray_sees_the_front_of_an_emitter() {
     let beside = solved
         .seen(&Point3::new(0.3, 0.0, 0.1), &Vector3::z())
         .unwrap();
-    assert!(matches!(beside, Seen::Wall { patch, radiance }
-        if solved.patch(patch).face == Face::Ceiling && radiance > 0.0));
+    assert!(matches!(beside, BoxSeen::Wall { patch, radiance }
+        if solved.patch(patch).face == BoxFace::Ceiling && radiance > 0.0));
     // A final gather on the floor under it follows the light's profile; the patch has its mean.
-    let floor = solved.index(Face::Floor, 1, 1);
-    let centre = solved.gathered_radiance(Face::Floor, &Point3::new(0.0, 0.0, 0.0));
-    let corner = solved.gathered_radiance(Face::Floor, &Point3::new(0.45, 0.45, 0.0));
+    let floor = solved.index(BoxFace::Floor, 1, 1);
+    let centre = solved.gathered_radiance(BoxFace::Floor, &Point3::new(0.0, 0.0, 0.0));
+    let corner = solved.gathered_radiance(BoxFace::Floor, &Point3::new(0.45, 0.45, 0.0));
     assert!(
         corner < solved.radiance(floor) && solved.radiance(floor) < centre,
         "{corner} {} {centre}",
@@ -239,30 +239,30 @@ fn a_ray_sees_the_front_of_an_emitter() {
 #[test]
 fn bad_input_is_refused() {
     let ok = BoxCavity::closed([1.0; 3], 0.9);
-    assert!(solve(&ok, &[], [2; 3]).is_ok());
-    assert!(solve(&BoxCavity::closed([1.0, 0.0, 1.0], 0.9), &[], [2; 3]).is_err());
-    assert!(solve(&BoxCavity::closed([1.0; 3], 1.0), &[], [2; 3]).is_err());
-    assert!(solve(&ok, &[], [2, 0, 2]).is_err());
+    assert!(solve_radiosity(&ok, &[], [2; 3]).is_ok());
+    assert!(solve_radiosity(&BoxCavity::closed([1.0, 0.0, 1.0], 0.9), &[], [2; 3]).is_err());
+    assert!(solve_radiosity(&BoxCavity::closed([1.0; 3], 1.0), &[], [2; 3]).is_err());
+    assert!(solve_radiosity(&ok, &[], [2, 0, 2]).is_err());
     let flat = RectEmitter {
         box_se3_emitter: Isometry3::identity(),
         size_m: [0.1, 0.0],
         radiance: 1.0,
     };
-    assert!(solve(&ok, &[flat], [2; 3]).is_err());
+    assert!(solve_radiosity(&ok, &[flat], [2; 3]).is_err());
 }
 
 #[test]
 fn an_element_on_the_floor_takes_nothing_from_the_floor() {
-    let solved = solve(&BoxCavity::closed(SIZE, 0.8), &strips(), [4, 4, 4]).unwrap();
+    let solved = solve_radiosity(&BoxCavity::closed(SIZE, 0.8), &strips(), [4, 4, 4]).unwrap();
     let (on, above) = (Point3::new(0.1, 0.05, 0.0), Point3::new(0.1, 0.05, 1e-7));
-    let lying = solved.irradiance_on(Face::Floor, &on, &Vector3::z());
+    let lying = solved.irradiance_on(BoxFace::Floor, &on, &Vector3::z());
     let raised = solved.irradiance(&above, &Vector3::z());
     assert!(
         (lying.walls / raised.walls - 1.0).abs() < 1e-5,
         "{lying:?} {raised:?}"
     );
     // Lambert's formula alone gives the floor's patch under it a whole hemisphere, π L.
-    let floor = solved.radiance(solved.index(Face::Floor, 2, 2));
+    let floor = solved.radiance(solved.index(BoxFace::Floor, 2, 2));
     let naive = solved.irradiance(&on, &Vector3::z());
     assert!((naive.walls - lying.walls - PI * floor).abs() < 1e-9 * naive.walls);
 }

@@ -129,7 +129,15 @@ impl SensorModel {
         );
         let read =
             Normal::new(0.0, self.read_noise_electrons).expect("read noise is finite and ≥ 0");
-        let max_dn = f64::from((1u32 << self.bits) - 1);
+        // The ADC's arithmetic is etendue-radiometry's; the draws stay here.
+        let adc = etendue_core::radiometry::Readout::new(
+            self.gain_dn_per_electron,
+            self.black_level_dn,
+            self.bits,
+            self.full_well_electrons,
+            self.read_noise_electrons,
+            0.0,
+        );
         let [wr, wg, wb] = self.rgb_weights;
         let mut dn = Vec::with_capacity(n);
         for (i, px) in rgb.chunks_exact(3).enumerate() {
@@ -141,10 +149,8 @@ impl SensorModel {
             } else {
                 poisson(&mut rng, mean_e) + read.sample(&mut rng)
             };
-            let electrons = electrons.clamp(0.0, self.full_well_electrons);
-            let value = self.black_level_dn + self.gain_dn_per_electron * electrons;
             // Round to the nearest code: uniform quantisation noise of 1/12 DN².
-            dn.push(value.round().clamp(0.0, max_dn) as u16);
+            dn.push(adc.digitise(electrons));
         }
         Ok(RawImage {
             width,

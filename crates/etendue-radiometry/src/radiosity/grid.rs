@@ -11,7 +11,7 @@ use super::form_factor::{self, Rect};
 
 /// A face of the box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Face {
+pub enum BoxFace {
     /// `x = −sx/2`.
     XMin,
     /// `x = +sx/2`.
@@ -26,7 +26,7 @@ pub enum Face {
     Ceiling,
 }
 
-impl Face {
+impl BoxFace {
     /// The six faces, in the order of every per-face array.
     pub const ALL: [Self; 6] = [
         Self::XMin,
@@ -37,7 +37,7 @@ impl Face {
         Self::Ceiling,
     ];
 
-    /// Its place in [`Face::ALL`].
+    /// Its place in [`BoxFace::ALL`].
     #[must_use]
     pub const fn index(self) -> usize {
         self as usize
@@ -68,9 +68,9 @@ impl Face {
 
 /// One patch: a rectangle of a face.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Patch {
+pub struct BoxPatch {
     /// The face it is part of.
-    pub face: Face,
+    pub face: BoxFace,
     /// Its ranges along the face's `u` and `v` axes, box frame, metres.
     pub rect: [[f64; 2]; 2],
 }
@@ -87,7 +87,7 @@ pub(super) struct Grid {
 impl Grid {
     pub fn new(size: [f64; 3], divisions: [usize; 3]) -> Self {
         let mut offsets = [0; 7];
-        for face in Face::ALL {
+        for face in BoxFace::ALL {
             let [u, v] = face.in_plane();
             offsets[face.index() + 1] = offsets[face.index()] + divisions[u] * divisions[v];
         }
@@ -108,25 +108,25 @@ impl Grid {
     }
 
     /// Where `face`'s plane lies on its axis.
-    pub fn plane(&self, face: Face) -> f64 {
+    pub fn plane(&self, face: BoxFace) -> f64 {
         let a = face.axis();
         self.lo()[a] + if face.is_max() { self.size[a] } else { 0.0 }
     }
 
     /// The inward unit normal of `face`.
-    pub fn normal(face: Face) -> Vector3<f64> {
+    pub fn normal(face: BoxFace) -> Vector3<f64> {
         let mut n = Vector3::zeros();
         n[face.axis()] = if face.is_max() { -1.0 } else { 1.0 };
         n
     }
 
     /// The index of `face`'s patch `(iu, iv)`.
-    pub fn index(&self, face: Face, iu: usize, iv: usize) -> usize {
+    pub fn index(&self, face: BoxFace, iu: usize, iv: usize) -> usize {
         self.offsets[face.index()] + iv * self.divisions[face.in_plane()[0]] + iu
     }
 
-    pub fn patch(&self, index: usize) -> Patch {
-        let face = Face::ALL[(0..6).find(|&f| index < self.offsets[f + 1]).unwrap_or(5)];
+    pub fn patch(&self, index: usize) -> BoxPatch {
+        let face = BoxFace::ALL[(0..6).find(|&f| index < self.offsets[f + 1]).unwrap_or(5)];
         let [u, v] = face.in_plane();
         let local = index - self.offsets[face.index()];
         let (iu, iv) = (local % self.divisions[u], local / self.divisions[u]);
@@ -137,18 +137,18 @@ impl Grid {
                 self.lo()[axis] + step * (i + 1) as f64,
             ]
         };
-        Patch {
+        BoxPatch {
             face,
             rect: [range(u, iu), range(v, iv)],
         }
     }
 
-    pub fn area(patch: &Patch) -> f64 {
+    pub fn area(patch: &BoxPatch) -> f64 {
         (patch.rect[0][1] - patch.rect[0][0]) * (patch.rect[1][1] - patch.rect[1][0])
     }
 
     /// The point of `patch` at the fractions `(s, t)` of its ranges.
-    pub fn point(&self, patch: &Patch, s: f64, t: f64) -> Point3<f64> {
+    pub fn point(&self, patch: &BoxPatch, s: f64, t: f64) -> Point3<f64> {
         let [u, v] = patch.face.in_plane();
         let mut p = Point3::origin();
         p[patch.face.axis()] = self.plane(patch.face);
@@ -157,7 +157,7 @@ impl Grid {
         p
     }
 
-    pub fn corners(&self, patch: &Patch) -> [Point3<f64>; 4] {
+    pub fn corners(&self, patch: &BoxPatch) -> [Point3<f64>; 4] {
         [
             self.point(patch, 0.0, 0.0),
             self.point(patch, 1.0, 0.0),
@@ -167,7 +167,7 @@ impl Grid {
     }
 
     /// The view factor from patch `a` to patch `b` (`form_factor`): 0 on one face.
-    pub fn view_factor(&self, a: &Patch, b: &Patch) -> f64 {
+    pub fn view_factor(&self, a: &BoxPatch, b: &BoxPatch) -> f64 {
         let (fa, fb) = (a.face, b.face);
         if fa == fb {
             return 0.0;
@@ -177,7 +177,7 @@ impl Grid {
         }
         // Perpendicular: `x` runs along the third axis, `y` is the distance from the other's plane.
         let along = 3 - fa.axis() - fb.axis();
-        let oriented = |p: &Patch, other: Face| -> Rect {
+        let oriented = |p: &BoxPatch, other: BoxFace| -> Rect {
             let [u, _] = p.face.in_plane();
             let (line, away) = if u == along {
                 (p.rect[0], p.rect[1])
@@ -194,8 +194,8 @@ impl Grid {
     /// The patch a ray from `origin` (inside the box) along `dir` leaves the box through, and
     /// the distance to it. `None` for a zero direction.
     pub fn exit(&self, origin: &Point3<f64>, dir: &Vector3<f64>) -> Option<(usize, f64)> {
-        let mut best: Option<(Face, f64)> = None;
-        for face in Face::ALL {
+        let mut best: Option<(BoxFace, f64)> = None;
+        for face in BoxFace::ALL {
             let a = face.axis();
             let toward = if face.is_max() {
                 dir[a] > 0.0

@@ -2,7 +2,7 @@
 //! ambient light of the same radiance (irradiance `πL`, mirrored radiance `R(θ)·L`), and none is
 //! the criterion without it, bit for bit.
 
-use super::tests::{COVER, pattern, pinhole, ring, up};
+use super::tests::{COVER, matte, options, pattern, pinhole, ring, up};
 use super::*;
 
 /// A uniform radiance over the sphere.
@@ -29,17 +29,15 @@ fn run_in(e: &Emitter, print: &Print, options: &Options, surround: Option<&dyn S
 
 #[test]
 fn a_uniform_surround_is_the_ambient_light() {
-    let options = Options {
-        irradiance_stride: 1,
-        ..Options::default()
-    };
+    let options = options(|o| o.irradiance_stride = 1);
     for e in [ring(0.09, 0.35, [0.0; 2]), ring(0.3, 0.35, [0.0; 2])] {
         let ambient = run_in(
             &e,
             &COVER,
-            &Options {
-                ambient_radiance: 0.4,
-                ..options
+            &{
+                let mut o = options;
+                o.ambient_radiance = 0.4;
+                o
             },
             None,
         );
@@ -73,10 +71,7 @@ fn no_surround_is_the_old_result_bit_for_bit_and_a_bare_print_ignores_it() {
     assert_eq!(old, run_in(&disc, &COVER, &options, None));
     let veiled = run_in(&disc, &COVER, &options, Some(&Uniform(0.4)));
     assert_ne!(veiled.contrast_min, old.contrast_min);
-    let bare = Print {
-        interface: Interface::None,
-        ..COVER
-    };
+    let bare = matte(COVER);
     assert_eq!(
         run_in(&disc, &bare, &options, None),
         run_in(&disc, &bare, &options, Some(&Uniform(0.4)))

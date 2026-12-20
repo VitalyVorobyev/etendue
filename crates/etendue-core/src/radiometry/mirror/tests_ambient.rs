@@ -1,25 +1,23 @@
 //! The ambient term: a uniform radiance adds `ρ·L_amb` to the print's white and black and
 //! `R(θ)·L_amb` to the veil. Every number here is by hand.
 
-use super::tests::{COVER, pattern, ring, run};
+use super::tests::{COVER, matte, options, pattern, ring, run};
 use super::*;
 
 /// One cell at the principal point, the emitter's irradiance computed at it.
 fn centre(ambient: f64) -> Options {
-    Options {
-        grid_cols: 1,
-        irradiance_stride: 1,
-        ambient_radiance: ambient,
-        ..Options::default()
-    }
+    options(|o| {
+        o.grid_cols = 1;
+        o.irradiance_stride = 1;
+        o.ambient_radiance = ambient;
+    })
 }
 
 /// A light that emits nothing, so only the ambient light is left.
 fn dark_disc() -> Emitter {
-    Emitter {
-        radiance: 0.0,
-        ..ring(0.0, 0.35, [0.0; 2])
-    }
+    let mut e = ring(0.0, 0.35, [0.0; 2]);
+    e.radiance = 0.0;
+    e
 }
 
 /// The print's radiance over `ρ·L_amb` seen straight on, `n = 1.5` (`PrintTransfer`'s docs:
@@ -75,16 +73,14 @@ fn the_veil_of_the_bare_ratio() {
 fn ambient_is_seen_when_the_emitter_is_not() {
     // The light faces away: its mirror image is not above it, nothing of it is mirrored. The
     // ambient light still veils the cover.
-    let away = Emitter {
-        world_se3_light: Isometry3::from_parts(
-            nalgebra::Translation3::new(0.0, 0.0, 0.0),
-            nalgebra::UnitQuaternion::from_axis_angle(
-                &nalgebra::Vector3::x_axis(),
-                core::f64::consts::PI,
-            ),
+    let mut away = ring(0.0, 0.35, [0.0; 2]);
+    away.world_se3_light = Isometry3::from_parts(
+        nalgebra::Translation3::new(0.0, 0.0, 0.0),
+        nalgebra::UnitQuaternion::from_axis_angle(
+            &nalgebra::Vector3::x_axis(),
+            core::f64::consts::PI,
         ),
-        ..ring(0.0, 0.35, [0.0; 2])
-    };
+    );
     let with = run([0.0; 3], &pattern(0.16, 0.0), &COVER, &away, &centre(0.5));
     let without = run([0.0; 3], &pattern(0.16, 0.0), &COVER, &away, &centre(0.0));
     assert!(!with.reflects && with.tiers.dark_field);
@@ -111,10 +107,7 @@ fn ambient_adds_to_the_emitters_veil_and_a_bare_print_ignores_it() {
     assert!(got != lit.contrast_min.unwrap());
     // The ambient veil is no edge: the gradient numerator is the emitter's alone.
     assert!(both.max_gradient <= lit.max_gradient + 1e-12);
-    let bare = Print {
-        interface: Interface::None,
-        ..COVER
-    };
+    let bare = matte(COVER);
     let a = run([0.0; 3], &pattern(0.16, 0.0), &bare, &disc, &centre(0.0));
     let b = run([0.0; 3], &pattern(0.16, 0.0), &bare, &disc, &centre(3.0));
     assert_eq!(a, b);
@@ -136,10 +129,7 @@ fn no_ambient_is_the_old_result_bit_for_bit() {
             &pattern(0.16, alpha),
             &COVER,
             &disc,
-            &Options {
-                ambient_radiance: 0.0,
-                ..Options::default()
-            },
+            &options(|o| o.ambient_radiance = 0.0),
         );
         assert_eq!(old, zero);
     }

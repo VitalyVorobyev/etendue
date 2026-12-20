@@ -87,14 +87,33 @@ pub fn ggx_reflection(
     if cos_h <= 0.0 {
         return 0.0;
     }
+    let d = ggx_ndf(cos_h, alpha);
+    let fresnel = crate::fresnel::fresnel_reflectance(to_light.dot(&half), index);
+    fresnel * d * smith_g1(cos_l, alpha) * smith_g1(cos_v, alpha) / (4.0 * cos_l * cos_v)
+}
+
+/// `tan²θ` from `cos θ`.
+fn tan2(c: f64) -> f64 {
+    (1.0 - c * c).max(0.0) / (c * c)
+}
+
+/// The GGX (Trowbridge–Reitz) distribution of microfacet normals (sr⁻¹) at `cos_h`, the cosine of
+/// the facet normal's angle to the macro normal, for roughness `alpha`:
+/// `D = α² / (π cos⁴θ (α² + tan²θ)²)`, normalised so that `∫ D cos θ dω = 1` over the
+/// hemisphere (module docs). The same as `α² / (π ((α² − 1) cos²θ + 1)²)`.
+#[must_use]
+pub fn ggx_ndf(cos_h: f64, alpha: f64) -> f64 {
     let a2 = alpha * alpha;
-    let tan2 = |c: f64| (1.0 - c * c).max(0.0) / (c * c);
     let c2 = cos_h * cos_h;
     let lobe = a2 + tan2(cos_h);
-    let d = a2 / (core::f64::consts::PI * c2 * c2 * lobe * lobe);
-    let g1 = |c: f64| 2.0 / (1.0 + (1.0 + a2 * tan2(c)).sqrt());
-    let fresnel = super::mirror::fresnel::reflectance(to_light.dot(&half), index);
-    fresnel * d * g1(cos_l) * g1(cos_v) / (4.0 * cos_l * cos_v)
+    a2 / (core::f64::consts::PI * c2 * c2 * lobe * lobe)
+}
+
+/// Smith's masking function for GGX, `G₁ = 2 / (1 + √(1 + α² tan²θ))`, at `cos` = the cosine of
+/// the direction's angle to the macro normal, for roughness `alpha` (module docs).
+#[must_use]
+pub fn smith_g1(cos: f64, alpha: f64) -> f64 {
+    2.0 / (1.0 + (1.0 + alpha * alpha * tan2(cos)).sqrt())
 }
 
 #[cfg(test)]
@@ -125,7 +144,7 @@ mod tests {
             }
             let reflected = sum * core::f64::consts::FRAC_PI_2 * core::f64::consts::TAU
                 / (steps * steps) as f64;
-            let fresnel = super::super::mirror::fresnel::reflectance(incidence.cos(), 1.5);
+            let fresnel = crate::fresnel::fresnel_reflectance(incidence.cos(), 1.5);
             assert!(
                 (reflected / fresnel - 1.0).abs() < 0.03,
                 "α {alpha}, {incidence} rad: {reflected} against {fresnel}"
@@ -140,6 +159,59 @@ mod tests {
         let (c, t) = (theta.cos(), theta.tan());
         let a2 = alpha * alpha;
         a2 / (core::f64::consts::PI * c.powi(4) * (a2 + t * t).powi(2))
+    }
+
+    #[test]
+    fn the_distribution_and_the_masking() {
+        // D is normalised, ∫ D cos θ dω = 1 (midpoint in θ), and equals the textbook form.
+        for alpha in [0.05_f64, 0.2, 0.6] {
+            let steps = 200_000;
+            let mut sum = 0.0;
+            for i in 0..steps {
+                let t = (f64::from(i) + 0.5) / f64::from(steps) * core::f64::consts::FRAC_PI_2;
+                sum += ggx_ndf(t.cos(), alpha) * t.cos() * t.sin();
+            }
+            let total =
+                sum * core::f64::consts::TAU * core::f64::consts::FRAC_PI_2 / f64::from(steps);
+            assert!((total - 1.0).abs() < 1e-6, "α {alpha}: {total}");
+            for c in [1.0_f64, 0.9, 0.5] {
+                let a2 = alpha * alpha;
+                let textbook = a2 / (core::f64::consts::PI * ((a2 - 1.0) * c * c + 1.0).powi(2));
+                assert!((ggx_ndf(c, alpha) / textbook - 1.0).abs() < 1e-12);
+            }
+            assert!((ggx_ndf(0.7, alpha) - ggx(alpha, 0.7f64.acos())).abs() < 1e-12);
+        }
+        // G₁: 1 at normal incidence, falling towards grazing; Walter et al. (2007) eq. 34.
+        assert_eq!(smith_g1(1.0, 0.3), 1.0);
+        let (c, a) = (0.5_f64, 0.3_f64);
+        let t = (1.0 - c * c).sqrt() / c;
+        assert!((smith_g1(c, a) - 2.0 / (1.0 + (1.0 + a * a * t * t).sqrt())).abs() < 1e-15);
+    }
+
+    /// calib-light's lobe takes Schlick's Fresnel and Schlick–GGX shadowing
+    /// (`k = (α + 1)²/8`); etendue's the exact Fresnel and Smith's `G₁` (Walter et al. 2007). At
+    /// FWHM 15°, n = 1.57, light and viewer at ±30° (the mirror direction) calib-light's BRDF is
+    /// 0.93× this one, at ±60° 0.60× (ADR 0013's table).
+    #[test]
+    fn exact_fresnel_and_smith_against_schlick() {
+        let (n, alpha) = (1.57, ggx_alpha(15f64.to_radians()));
+        let normal = Vector3::z();
+        for (deg, ratio) in [(30.0_f64, 0.93), (60.0, 0.60)] {
+            let t = deg.to_radians();
+            let (l, v) = (
+                Vector3::new(t.sin(), 0.0, t.cos()),
+                Vector3::new(-t.sin(), 0.0, t.cos()),
+            );
+            let exact = ggx_reflection(alpha, n, &l, &v, &normal);
+            let (cl, cv) = (t.cos(), t.cos());
+            let f0 = fresnel_f0(n);
+            let schlick = f0 + (1.0 - f0) * (1.0 - l.dot(&Vector3::z())).powi(5);
+            let k = (alpha + 1.0) * (alpha + 1.0) / 8.0;
+            let g = cl / (cl * (1.0 - k) + k) * cv / (cv * (1.0 - k) + k);
+            let calib_light = ggx_ndf(1.0, alpha) * schlick * g / (4.0 * cl * cv);
+            let r = calib_light / exact;
+            assert!((r - ratio).abs() < 0.01, "{deg}°: {r}");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The emitters: rectangles of uniform radiance, and the irradiance they put on a point and on a
 //! patch.
 //!
-//! On a point the irradiance is exact (`polygon`). On a patch it is the mean over the patch,
+//! On a point the irradiance is exact (`polygon_irradiance`). On a patch it is the mean over the patch,
 //! by a quadrature that refines towards the emitter: a cell is split in four while its diagonal
 //! exceeds [`NEAR`] times the distance from its centre to the emitter (at most [`MAX_DEPTH`]
 //! times), and then takes a 4 × 4 Gauss–Legendre rule. The irradiance of a rectangle varies on
@@ -14,8 +14,8 @@
 
 use nalgebra::{Isometry3, Point3, Vector3};
 
-use super::grid::{Grid, Patch};
-use super::polygon::quad_irradiance;
+use super::super::polygon_irradiance::contour_irradiance;
+use super::grid::{BoxPatch, Grid};
 
 /// A cell is split while its diagonal is more than this times its distance to the emitter.
 const NEAR: f64 = 0.5;
@@ -33,6 +33,7 @@ const GAUSS: [(f64, f64); 4] = [
 /// A rectangular Lambertian emitter in the box's frame: it lies in its own `z = 0` plane,
 /// centred on its origin, and emits along its +Z only. It neither reflects nor shades.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct RectEmitter {
     /// Its pose in the box's frame.
     pub box_se3_emitter: Isometry3<f64>,
@@ -43,6 +44,17 @@ pub struct RectEmitter {
 }
 
 impl RectEmitter {
+    /// The emitter at `box_se3_emitter` of extent `size_m` (`[x, y]`) and `radiance`
+    /// (W/(m²·sr)).
+    #[must_use]
+    pub const fn new(box_se3_emitter: Isometry3<f64>, size_m: [f64; 2], radiance: f64) -> Self {
+        Self {
+            box_se3_emitter,
+            size_m,
+            radiance,
+        }
+    }
+
     /// The emitter of `power_w` watts, all of it into its front hemisphere.
     #[must_use]
     pub fn of_power(box_se3_emitter: Isometry3<f64>, size_m: [f64; 2], power_w: f64) -> Self {
@@ -76,7 +88,7 @@ impl RectEmitter {
         if (p - centre).dot(&self.normal()) <= 0.0 {
             return 0.0;
         }
-        self.radiance * quad_irradiance(&self.corners(), p, normal)
+        self.radiance * contour_irradiance(&self.corners(), p, normal)
     }
 
     /// The distance from `p` (box frame) to the rectangle.
@@ -100,7 +112,7 @@ impl RectEmitter {
     }
 
     /// The mean irradiance (W/m²) on `patch` of `grid`.
-    pub(super) fn patch_irradiance(&self, grid: &Grid, patch: &Patch) -> f64 {
+    pub(super) fn patch_irradiance(&self, grid: &Grid, patch: &BoxPatch) -> f64 {
         let normal = Grid::normal(patch.face);
         let side = [
             patch.rect[0][1] - patch.rect[0][0],
@@ -114,7 +126,7 @@ impl RectEmitter {
     fn cell(
         &self,
         grid: &Grid,
-        patch: &Patch,
+        patch: &BoxPatch,
         normal: &Vector3<f64>,
         side: [f64; 2],
         at: [f64; 2],

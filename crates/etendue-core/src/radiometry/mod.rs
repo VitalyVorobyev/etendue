@@ -15,32 +15,37 @@
 pub mod mirror;
 
 pub use etendue_radiometry::{
-    DEFAULT_REFLECTANCE, LIGHT_SPEED_M_S, PLANCK_J_S, SensorNoise, Signal, exposure_for_snr,
-    gaussian_peak_w_per_m2, lambertian_radiance, line_density_w_per_m, photon_energy_j,
-    pixel_fraction, pupil_solid_angle_sr, qe_at, saturating_exposure_s, signal, signal_for_snr,
+    DEFAULT_REFLECTANCE, LIGHT_SPEED_M_S, PLANCK_J_S, Readout, ReadoutLevel, SensorNoise, Signal,
+    curve_at, exposure_for_snr, gaussian_peak_w_per_m2, lambertian_radiance, line_density_w_per_m,
+    photon_energy_j, pixel_fraction, pupil_solid_angle_sr, qe_at, readout, saturating_exposure_s,
+    signal, signal_for_snr,
 };
 
 /// A flat Lambertian annulus (the light table, P24): its radiance from its power, and the
-/// irradiance it puts on a surface element parallel to it (`etendue-radiometry`).
+/// irradiance it puts on a surface element parallel to it, or of any orientation with the part
+/// below its horizon cut off (`*_at`; `etendue-radiometry`).
 pub mod annulus {
     pub use etendue_radiometry::{
         INDIRECT_LED_BAND_HEIGHT_M, INDIRECT_LED_BAND_OFFSET_M, annulus_irradiance,
-        annulus_irradiance_on_axis, annulus_radiance, disc_irradiance, indirect_annular_led_area,
-        indirect_annular_radiance,
+        annulus_irradiance_at, annulus_irradiance_on_axis, annulus_radiance, disc_irradiance,
+        disc_irradiance_at, indirect_annular_led_area, indirect_annular_radiance,
     };
 }
 
 /// A Lambertian annulus with soft (raised-cosine) edges (P27, `etendue-radiometry`).
 pub mod annulus_taper {
     pub use etendue_radiometry::{
-        taper_profile, tapered_annulus_area, tapered_annulus_irradiance, tapered_annulus_radiance,
+        raised_cosine_ramp, taper_profile, tapered_annulus_area, tapered_annulus_irradiance,
+        tapered_annulus_irradiance_at, tapered_annulus_radiance,
     };
 }
 
 /// A specular interface's reflection: Fresnel `F0`, and the GGX roughness and BRDF of a lobe
 /// (P24, `etendue-radiometry`).
 pub mod lobe {
-    pub use etendue_radiometry::{fresnel_f0, ggx_alpha, ggx_reflection, principled_roughness};
+    pub use etendue_radiometry::{
+        fresnel_f0, ggx_alpha, ggx_ndf, ggx_reflection, principled_roughness, smith_g1,
+    };
 }
 
 /// The radiosity of a matte box lit by strips (P28, `etendue-radiometry`): wall radiance, the

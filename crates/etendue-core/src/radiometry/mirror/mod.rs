@@ -29,8 +29,10 @@ pub mod emitter {
 /// diffuse print does to the print's radiance (Saunderson; `etendue-radiometry`).
 pub mod fresnel {
     pub use etendue_radiometry::{
-        PrintTransfer, fresnel_hemispherical_reflectance as hemispherical_reflectance,
+        PrintTransfer, cover_refraction_shift, fresnel_amplitudes_sp, fresnel_conductor_sp,
+        fresnel_hemispherical_reflectance as hemispherical_reflectance,
         fresnel_internal_reflectance as internal_reflectance, fresnel_reflectance as reflectance,
+        fresnel_reflectance_sp,
     };
 }
 
