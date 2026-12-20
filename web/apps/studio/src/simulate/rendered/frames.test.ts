@@ -22,6 +22,7 @@ function index(patch: Partial<DatasetIndex> = {}): DatasetIndex {
     points: 4,
     views: 6,
     visible: 12,
+    inView: [],
     captures: ["cap_000", "cap_001", "cap_002"].map((id, i) => ({
       id,
       sample: [10, 30, 60][i]!,

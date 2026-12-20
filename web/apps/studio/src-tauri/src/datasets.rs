@@ -123,6 +123,16 @@ pub(crate) struct CameraRms {
     pub(crate) points: usize,
 }
 
+/// The target points one camera sees over all its views: visible by every ground-truth test, and
+/// so what a detector is expected to find (the detection summary's own `visible` counts every
+/// point that projects, on the frame or not).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CameraInView {
+    pub(crate) camera: String,
+    pub(crate) points: usize,
+}
+
 /// A dataset folder, read.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +146,8 @@ pub(crate) struct DatasetIndex {
     pub(crate) points: usize,
     pub(crate) views: usize,
     pub(crate) visible: usize,
+    /// Per camera, the points in view of all its views.
+    pub(crate) in_view: Vec<CameraInView>,
     pub(crate) captures: Vec<CaptureEntry>,
     pub(crate) images: Vec<CameraImages>,
     /// The detector that ran, as `features.json` names it, and what it found per camera.
@@ -371,6 +383,19 @@ pub(crate) fn index(cache: &DatasetCache, dir: &Path) -> Result<DatasetIndex> {
         .flat_map(|c| &c.views)
         .map(|v| v.points.iter().filter(|p| p.visible()).count())
         .sum();
+    let in_view = cameras
+        .iter()
+        .map(|camera| CameraInView {
+            camera: camera.clone(),
+            points: gt
+                .captures
+                .iter()
+                .flat_map(|c| &c.views)
+                .filter(|v| &v.camera == camera)
+                .map(|v| v.points.iter().filter(|p| p.visible()).count())
+                .sum(),
+        })
+        .collect();
     let photometric = optional(&dir.join(photometric::REPORT), &mut problems);
     let render = render_settings(&dir.join(JOB), &mut problems);
     // A calibration of an earlier ground truth is not this dataset's.
@@ -398,6 +423,7 @@ pub(crate) fn index(cache: &DatasetCache, dir: &Path) -> Result<DatasetIndex> {
         points: gt.target.points.len(),
         views,
         visible,
+        in_view,
         captures: gt
             .captures
             .iter()

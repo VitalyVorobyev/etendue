@@ -43,6 +43,7 @@ function dataset() {
     points: gt.target.points.length,
     views: gt.captures.length * gt.cameras.length,
     visible: 0,
+    inView: [],
     captures: gt.captures.map((c) => ({ id: c.id, sample: c.sample, t: c.t, worldSe3Target: c.world_se3_target })),
     // cam_right was not rendered.
     images: [
@@ -136,9 +137,10 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   await expect(page.getByTestId("no-frame-cam_right")).toContainText(`No image of cam_right at ${ids[0]}`);
 
   // The detections against the truth: one missed, 0.3 px off; the calibration's RMS.
-  await expect(page.getByTestId("detection-counts-cam_left")).toHaveText(`${truth - 1}/${truth} · 0.30 px`);
+  await expect(page.getByTestId("detection-counts-cam_left")).toHaveText(`found ${truth - 1}/${truth}`);
+  await expect(page.getByTestId("detection-error-cam_left")).toHaveText("centre error 0.30 px");
   await expect(page.getByTestId("detections-cam_left")).toHaveAttribute("data-found", String(truth - 1));
-  await expect(page.getByTestId("calibration-rms-cam_left")).toHaveText("cal 0.12 px");
+  await expect(page.getByTestId("calibration-rms-cam_left")).toHaveText("reprojection 0.12 px");
   await expect(page.getByTestId("calibration-rms-cam_right")).toHaveCount(0);
 
   // Stepping goes capture to capture (the first step to the first, ahead of the playhead).
@@ -152,7 +154,7 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   await expect(frame).toHaveAttribute("data-capture", ids[2]!);
   await bar.getByRole("button", { name: "Previous capture" }).click();
   await expect(frame).toHaveAttribute("data-capture", ids[1]!);
-  await expect(page.getByTestId("detection-counts-cam_left")).toHaveText(`${truth - 1}/${truth} · 0.30 px`, {
+  await expect(page.getByTestId("detection-counts-cam_left")).toHaveText(`found ${truth - 1}/${truth}`, {
     timeout: 10_000,
   });
 

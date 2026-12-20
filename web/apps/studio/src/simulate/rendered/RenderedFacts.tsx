@@ -28,13 +28,21 @@ export function RenderedFacts({
   return (
     <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-fg-muted" data-testid="rendered-facts">
       {exposure && (
-        <span className="truncate" title={exposure} data-testid="rendered-exposure">
+        <span
+          className="truncate"
+          title={`${exposure}. Exposure time, the sensor's gain in digital numbers per electron, and its bit depth: what this render was made with.`}
+          data-testid="rendered-exposure"
+        >
           {exposure}
         </span>
       )}
       <span className="flex min-w-0 items-center gap-2">
         {lights && (
-          <span className="min-w-0 truncate" title={lights} data-testid="rendered-lights">
+          <span
+            className="min-w-0 truncate"
+            title={`${lights}. The scene lights and their power, and the render's samples per pixel (spp).`}
+            data-testid="rendered-lights"
+          >
             {lights}
           </span>
         )}

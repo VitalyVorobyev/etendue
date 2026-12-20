@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { CameraSummary } from "../kernel/native";
-import { detectorName, pooled } from "./DetectionPanel";
+import type { DatasetIndex } from "../kernel/renderedDataset";
+import type { Dataset } from "../kernel/native";
+import { centresOf, detectorName, inView, pooled, reprojection } from "./DetectionPanel";
 
 function camera(patch: Partial<CameraSummary>): CameraSummary {
   return {
@@ -46,7 +48,7 @@ describe("pooled", () => {
   });
 
   it("is zero without a matched point", () => {
-    expect(pooled([camera({ visible: 5 })])).toEqual({ matched: 0, visible: 5, bias: 0, scatter: 0, rms: 0 });
+    expect(pooled([camera({ visible: 5 })])).toEqual({ matched: 0, visible: 5, bias: 0, scatter: 0, rms: 0, p95: 0 });
   });
 });
 
@@ -61,5 +63,58 @@ describe("detectorName", () => {
       "calib-targets 0.18.0 marker board detector",
     );
     expect(detectorName("calibration-rs 1.4.0")).toBe("calibration-rs 1.4.0");
+  });
+});
+
+describe("inView", () => {
+  const rows = [camera({ camera: "a", matched: 10, visible: 30 }), camera({ camera: "b", matched: 5, visible: 30 })];
+  const index = (output: string) => ({ output, inView: [{ camera: "a", points: 12 }] }) as unknown as DatasetIndex;
+
+  it("counts the markers in view, not every marker that projects", () => {
+    const [a, b] = inView(rows, index("/d"), "/d");
+    expect(a!.visible).toBe(12);
+    // A camera the index does not know keeps the detector's count.
+    expect(b!.visible).toBe(30);
+  });
+
+  it("never expects fewer than were matched", () => {
+    expect(inView([camera({ camera: "a", matched: 20, visible: 30 })], index("/d"), "/d")[0]!.visible).toBe(20);
+  });
+
+  it("leaves the rows of a dataset the index is not of", () => {
+    expect(inView(rows, index("/other"), "/d")).toBe(rows);
+    expect(inView(rows, null, "/d")).toBe(rows);
+  });
+});
+
+describe("reprojection", () => {
+  it("pools the cameras' RMS by their points", () => {
+    const r = reprojection([
+      { camera: "a", rmsPx: 0.1, points: 100 },
+      { camera: "b", rmsPx: 0.3, points: 300 },
+    ]);
+    expect(r).toBeCloseTo(Math.sqrt((0.01 * 100 + 0.09 * 300) / 400), 12);
+  });
+
+  it("is null without a calibration", () => {
+    expect(reprojection([])).toBeNull();
+  });
+});
+
+describe("centresOf", () => {
+  const found = { detector: "d", detection: [camera({})] };
+  const dataset = (detector: string | null, detection = found.detection) =>
+    ({ detector, detection }) as unknown as Dataset;
+
+  it("is the detection the dataset shows", () => {
+    expect(centresOf(dataset("calibration-rs 1.5.0"), { ellipse: null, photometric: found })).toBe("photometric");
+    expect(centresOf(dataset("calibration-rs 1.5.0"), { ellipse: found, photometric: null })).toBe("ellipse");
+  });
+
+  it("else reads the description", () => {
+    const none = { ellipse: null, photometric: null };
+    expect(centresOf(dataset("calibration-rs (ring grid, photometric centres)"), none)).toBe("photometric");
+    expect(centresOf(dataset("calibration-rs (ring grid, ellipse centres)"), none)).toBe("ellipse");
+    expect(centresOf(dataset("calib-targets"), none)).toBeNull();
   });
 });
