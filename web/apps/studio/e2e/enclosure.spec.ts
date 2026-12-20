@@ -7,8 +7,8 @@ test("a cell with an enclosure is solved: the meter, Reflections and the tiles c
   await expect(page.getByRole("treeitem", { name: /card/ })).toBeVisible({ timeout: 30_000 });
   // The strips face the ceiling: the card has only the walls' light, which the meter now counts.
   const exposure = page.getByTestId("exposure");
-  await expect(exposure.getByTestId("walls-metered")).toBeVisible({ timeout: 30_000 });
-  await expect(exposure).not.toContainText("No direct light on a target");
+  await expect(exposure.getByTestId("auto-exposure")).toHaveAttribute("data-walls", /\d/, { timeout: 30_000 });
+  await expect(exposure.getByTestId("no-light")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("cell-walls-lit.png") });
   await page
     .getByRole("navigation", { name: "Workspaces" })

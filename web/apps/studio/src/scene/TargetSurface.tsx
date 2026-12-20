@@ -2,18 +2,10 @@ import type { EtendueScene, TargetSpec } from "@etendue/wasm";
 import { GIZMO_LAYER, setLayer } from "@vitavision/three";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  type Group,
-  MeshBasicMaterial,
-  MeshPhysicalMaterial,
-} from "three";
+import { BufferAttribute, BufferGeometry, DoubleSide, type Group, MeshPhysicalMaterial } from "three";
 
 import { type FlatMesh, usePrintedMesh } from "../kernel/printMesh";
-import { INK, PAPER, targetOptics } from "../lighting/material";
-import { useLighting } from "../lighting/store";
+import { targetOptics } from "../lighting/material";
 import { deviceSpec } from "./einkDevices";
 
 interface PlanarBounds {
@@ -25,24 +17,20 @@ interface PlanarBounds {
 
 /**
  * What the target is housed in (`TargetSpec.housing`: a machined plate, or an e-paper reader's
- * body with its display at the pattern) and its cover glass, if it has one. A drawing for the
- * 3-D view, on `GIZMO_LAYER`: camera previews show the pattern alone (and its cover's
- * reflection, which the pattern's material carries).
+ * body with its display at the pattern). A drawing for the 3-D view, on `GIZMO_LAYER`: camera
+ * previews show the pattern alone. A cover is not drawn as a sheet: the pattern's material carries
+ * its reflection (`lighting/material.ts`).
  */
 function TargetHardware({
   bounds,
   target,
   onSelect,
-  drawCover,
 }: {
   bounds: PlanarBounds;
   target: TargetSpec;
   onSelect?: (() => void) | undefined;
-  /** Draw the cover as a glass sheet; with physical light the target's material is its reflection. */
-  drawCover: boolean;
 }) {
   const hwRef = useRef<Group>(null);
-  const cover = target.surface?.cover ?? null;
   const dev = deviceSpec(target.housing);
   const isDevice = dev.id !== "plate";
 
@@ -57,8 +45,6 @@ function TargetHardware({
   const bodyY = isDevice ? bounds.cy - dev.activeOffsetMm[1] / 1000 : bounds.cy;
   const glassW = isDevice ? dev.activeWidthMm / 1000 : bounds.w + 0.004;
   const glassH = isDevice ? dev.activeHeightMm / 1000 : bounds.h + 0.004;
-  const glassThick = cover ? Math.max(0.0022, cover.thickness_m) : 0;
-  const antiGlare = cover?.finish.type === "anti_glare";
 
   const picking = onSelect
     ? {
@@ -134,41 +120,6 @@ function TargetHardware({
         <cylinderGeometry args={[0.028, 0.033, 0.012, 24]} />
         <meshStandardMaterial color={0x64748b} metalness={0.74} roughness={0.32} />
       </mesh>
-
-      {/* Translucent protective cover glass sheet in front of the +Z E-Ink surface */}
-      {cover && drawCover && (
-        <group position={[bounds.cx, bounds.cy, 0.0008 + glassThick / 2]}>
-          <mesh>
-            <boxGeometry args={[glassW, glassH, glassThick]} />
-            <meshPhysicalMaterial
-              color={antiGlare ? 0xe2e8f0 : 0xdbeafe}
-              transparent
-              opacity={antiGlare ? 0.28 : 0.17}
-              roughness={antiGlare ? 0.34 : 0.06}
-              metalness={0.08}
-              clearcoat={1.0}
-              clearcoatRoughness={0.06}
-              depthWrite={false}
-            />
-          </mesh>
-          <mesh position={[0, glassH / 2, 0]}>
-            <boxGeometry args={[glassW + 0.001, 0.0014, glassThick + 0.0004]} />
-            <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
-          </mesh>
-          <mesh position={[0, -glassH / 2, 0]}>
-            <boxGeometry args={[glassW + 0.001, 0.0014, glassThick + 0.0004]} />
-            <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
-          </mesh>
-          <mesh position={[-glassW / 2, 0, 0]}>
-            <boxGeometry args={[0.0014, glassH, glassThick + 0.0004]} />
-            <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
-          </mesh>
-          <mesh position={[glassW / 2, 0, 0]}>
-            <boxGeometry args={[0.0014, glassH, glassThick + 0.0004]} />
-            <meshBasicMaterial color={0x93c5fd} transparent opacity={0.55} />
-          </mesh>
-        </group>
-      )}
     </group>
   );
 }
@@ -216,24 +167,19 @@ function buildGeometry(mesh: FlatMesh, white: number, black: number) {
  *
  * Lit (`lighting/material.ts`): each triangle diffuses the white or black reflectance of the
  * target's `SurfaceSpec` (paper and ink without one), and a cover or film is a specular
- * interface the cell's lights mirror in, sharp or spread by an anti-glare finish. In the
- * schematic style it stays unlit, as `TargetBoard` draws.
+ * interface the cell's lights mirror in, sharp or spread by an anti-glare finish.
  */
 export function TargetSurface({
   session,
   target,
-  studioStyle = true,
   onSelect,
 }: {
   session: EtendueScene;
   /** The target (a new object when it is edited). */
   target: TargetSpec;
-  studioStyle?: boolean;
   onSelect?: (() => void) | undefined;
 }) {
   const printed = usePrintedMesh(target);
-  const { mode } = useLighting();
-  const lit = mode !== "schematic";
   const optics = useMemo(() => targetOptics(target.surface), [target.surface]);
   const built = useMemo(() => {
     let mesh: FlatMesh | null = printed;
@@ -245,24 +191,21 @@ export function TargetSurface({
         return null;
       }
     }
-    // Unlit, the paper and ink `TargetBoard` prints in.
-    return lit ? buildGeometry(mesh, optics.white, optics.black) : buildGeometry(mesh, PAPER, INK);
+    return buildGeometry(mesh, optics.white, optics.black);
     // `target` changes when the target is edited; the mesh is the kernel's for the session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, target, printed, lit, optics]);
+  }, [session, target, printed, optics]);
   const material = useMemo(
     () =>
-      lit
-        ? new MeshPhysicalMaterial({
-            vertexColors: true,
-            side: DoubleSide,
-            metalness: 0,
-            roughness: optics.roughness,
-            ior: optics.ior,
-            specularIntensity: optics.specular ? 1 : 0,
-          })
-        : new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }),
-    [lit, optics],
+      new MeshPhysicalMaterial({
+        vertexColors: true,
+        side: DoubleSide,
+        metalness: 0,
+        roughness: optics.roughness,
+        ior: optics.ior,
+        specularIntensity: optics.specular ? 1 : 0,
+      }),
+    [optics],
   );
   useEffect(() => () => built?.geometry.dispose(), [built]);
   useEffect(() => () => material.dispose(), [material]);
@@ -280,9 +223,7 @@ export function TargetSurface({
           },
         })}
       />
-      {studioStyle && isPlanar && built.bounds && (
-        <TargetHardware bounds={built.bounds} target={target} onSelect={onSelect} drawCover={mode !== "physical"} />
-      )}
+      {isPlanar && built.bounds && <TargetHardware bounds={built.bounds} target={target} onSelect={onSelect} />}
     </group>
   );
 }

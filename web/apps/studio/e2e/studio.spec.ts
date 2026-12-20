@@ -541,9 +541,18 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   await expect(wall.getByTestId("camera-grid").getByRole("region")).toHaveCount(3);
   await page.getByRole("button", { name: "Show the 3D view" }).click();
   await expect(split.getByTestId("viewport")).toBeVisible();
-  // Physical light by default: a cell without lights says so.
-  await expect(page.getByRole("radio", { name: "Physical" })).toBeChecked();
-  await expect(page.getByTestId("no-lights")).toBeVisible();
+  // One view style, its controls icons in one bar: a cell without lights says so.
+  const bar = page.getByRole("toolbar", { name: "View" });
+  await expect(bar.getByRole("button", { name: "Frustums" })).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.getByRole("button", { name: "Auto exposure" })).toHaveAttribute("aria-pressed", "true");
+  await expect(bar.getByRole("button", { name: "Laser hexagon" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("radio", { name: "Physical" })).toHaveCount(0);
+  await expect(bar.getByTestId("no-lights")).toBeVisible();
+  // The laser hexagon folds into the bar and comes back from it.
+  await bar.getByRole("button", { name: "Laser hexagon" }).click();
+  await expect(page.getByTestId("laser-hexagon")).toHaveCount(0);
+  await bar.getByRole("button", { name: "Laser hexagon" }).click();
+  await expect(page.getByTestId("laser-hexagon")).toBeVisible();
 });
 
 test("the Head Designer inside Library designs a laser head: Scheimpflug, handles, optimiser", async ({ page }) => {

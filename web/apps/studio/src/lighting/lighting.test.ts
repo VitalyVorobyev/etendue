@@ -172,9 +172,8 @@ describe("target material", () => {
 });
 
 describe("lighting store", () => {
-  it("physical exposure is metered, or locked where it was", () => {
+  it("the exposure is metered, or locked where it was", () => {
     const store = new LightingStore({
-      mode: "physical",
       auto: true,
       ev: 0,
       metered: 0.35,
@@ -190,15 +189,12 @@ describe("lighting store", () => {
     // Locked: a brighter light no longer changes the exposure.
     store.set({ metered: 0.7 });
     expect(exposureOf(store.get())).toBeCloseTo(2, 12);
-    store.set({ mode: "presentation" });
-    expect(exposureOf(store.get())).toBe(1);
     store.set({ ev: 99 });
     expect(store.get().ev).toBe(8);
   });
 
   it("a laser frame is exposed for its stripes, the station dimmed; a target frame for the white", () => {
     const store = new LightingStore({
-      mode: "physical",
       auto: true,
       ev: 0,
       metered: 0.35,
@@ -223,9 +219,22 @@ describe("lighting store", () => {
     expect(stationScale(store.get())).toBe(1);
   });
 
+  it("forgets a view style kept from before the one view", () => {
+    localStorage.setItem("etendue-studio:lighting", JSON.stringify({ mode: "schematic", auto: false, ev: 1.5 }));
+    const store = new LightingStore();
+    expect(store.get()).not.toHaveProperty("mode");
+    expect(store.get()).toMatchObject({ auto: false, ev: 1.5, frame: "laser" });
+    store.set({ frame: "target" });
+    expect(JSON.parse(localStorage.getItem("etendue-studio:lighting")!)).toEqual({
+      auto: false,
+      ev: 1.5,
+      frame: "target",
+    });
+    localStorage.removeItem("etendue-studio:lighting");
+  });
+
   it("notifies only on a change", () => {
     const store = new LightingStore({
-      mode: "physical",
       auto: true,
       ev: 0,
       metered: null,

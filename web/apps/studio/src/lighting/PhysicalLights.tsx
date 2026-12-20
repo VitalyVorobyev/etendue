@@ -1,12 +1,23 @@
 import type { AmbientSpec, LightSpec } from "@etendue/wasm";
 import { GIZMO_LAYER } from "@vitavision/three";
-import { useEffect, useMemo } from "react";
-import { Color, Matrix4, Object3D, Quaternion, SpotLight, Vector3 } from "three";
+import { useEffect, useMemo, useRef } from "react";
+import {
+  Color,
+  type Group,
+  LightProbe,
+  Matrix4,
+  Object3D,
+  Quaternion,
+  type SphericalHarmonics3,
+  SpotLight,
+  Vector3,
+} from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 
 import { type Emitter, type RectEmitter, emittersOf, tint } from "./emitters";
 import { WHITE_KEY } from "./exposure";
 import { PAPER } from "./material";
+import { onPreviewScale, scaleEmission } from "./previewScale";
 
 let rectAreaReady = false;
 /** `RectAreaLight` needs its lookup tables registered once per page. */
@@ -28,15 +39,15 @@ export function rectQuaternion(e: RectEmitter): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
 }
 
-function SpotEmitterLight({ e, color, scale }: { e: Extract<Emitter, { kind: "spot" }>; color: Color; scale: number }) {
+function SpotEmitterLight({ e, color }: { e: Extract<Emitter, { kind: "spot" }>; color: Color }) {
   const [light, target] = useMemo(() => {
-    const s = new SpotLight(color, e.intensity * scale, 0, e.halfAngle, e.penumbra, 2);
+    const s = new SpotLight(color, e.intensity, 0, e.halfAngle, e.penumbra, 2);
     s.position.set(...e.center);
     const t = new Object3D();
     t.position.set(e.center[0] + e.axis[0], e.center[1] + e.axis[1], e.center[2] + e.axis[2]);
     s.target = t;
     return [s, t];
-  }, [e, color, scale]);
+  }, [e, color]);
   useEffect(() => () => light.dispose(), [light]);
   return (
     <>
@@ -50,17 +61,19 @@ function SpotEmitterLight({ e, color, scale }: { e: Extract<Emitter, { kind: "sp
  * A scene light as three.js lights, in its own frame (mount it in the light's `AtFrame`): a ring
  * or a table as rectangular area lights of its radiance, a point or a spot as one. On software
  * WebGL (`software`) each rectangle becomes a point light of its on-axis intensity `L·A`, which
- * three.js draws far more cheaply. On the physical layer: the camera previews are lit by them.
- * `scale` dims them all (the station in a laser frame, `store.ts`).
+ * three.js draws far more cheaply. On the physical layer: the camera previews are lit by them,
+ * dimmed in a laser frame's (`previewScale.ts`).
  */
-export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec; software: boolean; scale?: number }) {
+export function PhysicalLight({ light, software }: { light: LightSpec; software: boolean }) {
   const emitters = useMemo(() => emittersOf(light), [light]);
   const color = useMemo(() => new Color(...tint(light.color)), [light.color]);
+  const group = useRef<Group>(null);
   useEffect(() => {
     if (!software) ensureRectAreaLight();
   }, [software]);
+  useEffect(() => onPreviewScale((scale) => (group.current ? scaleEmission(group.current, scale) : () => {})), []);
   return (
-    <>
+    <group ref={group}>
       {emitters.map((e) => {
         const key = `${e.kind}-${e.center.join(",")}`;
         if (e.kind === "rect") {
@@ -69,7 +82,7 @@ export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec
               key={key}
               position={e.center}
               color={color}
-              intensity={e.radiance * e.width * e.height * scale}
+              intensity={e.radiance * e.width * e.height}
               distance={0}
               decay={2}
             />
@@ -79,25 +92,18 @@ export function PhysicalLight({ light, software, scale = 1 }: { light: LightSpec
               position={e.center}
               quaternion={rectQuaternion(e)}
               args={[color, 1, e.width, e.height]}
-              intensity={e.radiance * scale}
+              intensity={e.radiance}
             />
           );
         }
         if (e.kind === "point") {
           return (
-            <pointLight
-              key={key}
-              position={e.center}
-              color={color}
-              intensity={e.intensity * scale}
-              distance={0}
-              decay={2}
-            />
+            <pointLight key={key} position={e.center} color={color} intensity={e.intensity} distance={0} decay={2} />
           );
         }
-        return <SpotEmitterLight key={key} e={e} color={color} scale={scale} />;
+        return <SpotEmitterLight key={key} e={e} color={color} />;
       })}
-    </>
+    </group>
   );
 }
 
@@ -117,19 +123,21 @@ export function UniformAmbient({ ambient }: { ambient?: AmbientSpec | null | und
 }
 
 /**
- * An enclosure's walls' light on the physical layer, as a uniform fill of the irradiance they put
- * on the target (W/m², the kernel's radiosity, `cellLight.ts`): three.js's ambient of intensity
- * `I` gives a surface `ρ·I/π`, the walls' irradiance `E` gives it `ρ·E/π`, so `I = E`. A uniform
- * stand-in for light that comes from every wall: it lights everything in the cell alike.
+ * An enclosure's walls' light on the physical layer: the solved walls as a light probe
+ * (`wallsProbe.ts`, radiance in W/(m²·sr), so it brightens with the strips under the same
+ * exposure). Every lit surface takes it by the direction it faces, the camera previews included;
+ * a laser frame's previews dim it with the strips (`previewScale.ts`).
  */
-export function WallsFill({ irradiance }: { irradiance: number }) {
-  return <ambientLight intensity={irradiance} />;
+export function WallsLight({ sh }: { sh: SphericalHarmonics3 }) {
+  const probe = useMemo(() => new LightProbe(sh, 1), [sh]);
+  useEffect(() => onPreviewScale((scale) => scaleEmission(probe, scale)), [probe]);
+  return <primitive object={probe} />;
 }
 
 /**
- * A faint fill on the gizmo layer, for the 3-D view only (the camera previews never see it):
- * enough to make out what the cell's own light leaves dark, at about `level` of the display's
- * white, whatever the exposure.
+ * A faint fill on the gizmo layer, for the 3-D view only (the camera previews never see it): a
+ * display aid where the cell's light has no walls to bounce off, enough to make out what it
+ * leaves dark, at about `level` of the display's white, whatever the exposure.
  */
 export function ViewerFill({ exposure, level = 0.15 }: { exposure: number; level?: number }) {
   return (

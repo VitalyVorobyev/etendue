@@ -1,11 +1,9 @@
 import type { CanonicalPinhole, FrameTreeRuntime, RemapTable } from "@vitavision/three";
-import { useSceneColors } from "@vitavision/three-react";
 import { useEffect, useRef } from "react";
 
-import { useLighting } from "../lighting/store";
 import { type PreviewHandle, type SampleSource, previews } from "./sharedPreviews";
 
-/** Where a camera sees nothing in a physical image: no light. */
+/** Where a camera sees nothing: no light. */
 const DARK = "black";
 
 /**
@@ -33,9 +31,7 @@ export function LiveSensorImage({
   const hostRef = useRef<HTMLSpanElement>(null);
   const handleRef = useRef<PreviewHandle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { mode } = useLighting();
-  const colors = useSceneColors();
-  const background = mode === "physical" ? DARK : colors.canvas;
+  const background = DARK;
   const name = label ?? `${frame} sensor image`;
   // Read when the preview is made; later changes go through the handle.
   const latest = useRef({ playhead, background, className, name });
