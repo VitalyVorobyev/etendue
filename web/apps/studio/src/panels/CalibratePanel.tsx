@@ -299,7 +299,11 @@ export function CalibratePanel({
             )}
             {first.quality && <VerdictBadge verdict={first.quality.verdict} />}
           </div>
-          <p className="font-mono text-[11px] text-fg-muted" data-testid="calibration-residuals">
+          <p
+            className="font-mono text-[11px] text-fg-muted"
+            title="Distance in pixels between each detected point and where the calibrated model projects it. Mean and max are of the distance; rms per axis is the RMS of the x and y residuals taken separately, so about 0.71 times the RMS distance that the Results and the camera tiles call reprojection."
+            data-testid="calibration-residuals"
+          >
             reprojection: mean {residualPx(first.residuals.mean_px)} · rms per axis{" "}
             {residualPx(first.residuals.rms_axis_px)} · max {residualPx(first.residuals.max_px)} over{" "}
             {first.residuals.count} points

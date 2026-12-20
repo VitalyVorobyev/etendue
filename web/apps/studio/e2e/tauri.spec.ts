@@ -671,9 +671,12 @@ test("a rendered ring grid is detected again with either kind of centre, and the
 
   // The render's detection, then the same images with the ellipses' centres: both are kept.
   const detection = page.getByTestId("detection-panel");
-  await expect(detection).toContainText("0.0500 px");
+  await expect(detection.getByTestId("detection-error")).toContainText("0.05");
   await expect(detection.getByTestId("detection-compare")).toHaveCount(0);
-  await detection.getByRole("button", { name: "Detect (ellipse centres)" }).click();
+  // The panel says which centres its figures are of; the other is one click.
+  await expect(detection.getByRole("radio", { name: "photometric" })).toBeChecked();
+  await detection.getByRole("radio", { name: "ellipse" }).click();
+  await expect(detection.getByRole("radio", { name: "ellipse" })).toBeChecked();
   await expect(detection).toContainText("ellipse centres)");
   const compare = detection.getByTestId("detection-compare");
   await expect(compare).toContainText("0.1000 px");

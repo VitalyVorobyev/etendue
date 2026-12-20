@@ -1,7 +1,7 @@
 /**
  * What the Rendered source draws in each tile of the camera wall: the detector's output over the
- * Blender frame (`RenderedLayer`), and the counts in the tile's header (`RenderedBadge`): points
- * found of those expected and their RMS from the truth, or in a laser frame the extracted
+ * Blender frame (`RenderedLayer`), and the figures in the tile's header (`RenderedBadge`): markers
+ * found of those in view and the RMS error of their centres, or in a laser frame the extracted
  * stripe's; and a calibration's reprojection RMS of the camera, when the dataset has one.
  */
 
@@ -59,7 +59,31 @@ export function RenderedLayer({
   );
 }
 
-/** `camera`'s detection counts at the playhead's frame, and its calibration RMS. */
+/** A labelled figure of a tile's header: the label quiet, the value as is, the meaning on hover. */
+function Item({
+  label,
+  value,
+  title,
+  testId,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  title: string;
+  testId: string;
+  className?: string;
+}) {
+  return (
+    <span className={`font-mono text-[11px] ${className}`} title={title} data-testid={testId}>
+      <span className="font-sans text-fg-muted">{label}</span> {value}
+    </span>
+  );
+}
+
+/**
+ * `camera`'s detections at the playhead's frame, three labelled figures (`found 137/257`,
+ * `centre error 0.13 px`, `reprojection 0.10 px`), each with its meaning on hover.
+ */
 export function RenderedBadge({
   sources,
   camera,
@@ -80,26 +104,34 @@ export function RenderedBadge({
   const view = useView(sources, camera, frame);
   // A calibration is of the dataset's images, not of a render of this pose.
   const cal = calibration && !(frame.kind === "image" && frame.preview) && (
-    <span
-      className="font-mono text-[11px] text-fg-muted"
-      title={`The dataset's calibration: RMS reprojection error of ${calibration.points} points of ${camera}`}
-      data-testid={`calibration-rms-${camera}`}
-    >
-      cal {residual(calibration.rmsPx, 2)} px
-    </span>
+    <Item
+      label="reprojection"
+      value={`${residual(calibration.rmsPx, 2)} px`}
+      title={`The dataset's calibration of ${camera}: RMS distance of its ${calibration.points} detected points from where the calibrated model projects them. It can be smaller than the centre error, as a calibration absorbs part of a systematic offset.`}
+      testId={`calibration-rms-${camera}`}
+      className="text-fg-muted"
+    />
   );
   if (!view) return cal;
   if (laser) {
     const check = view.stripeCheck;
     return (
       <>
-        <span
-          className="font-mono text-[11px]"
-          title="The extracted stripe: pixels found, and their RMS distance from the analytic stripe (synthetic render)"
-          data-testid={`detection-counts-${camera}`}
-        >
-          stripe {view.stripe.length} px{check && check.matched > 0 ? ` · ${residual(check.rms_px, 2)} px` : ""}
-        </span>
+        <Item
+          label="stripe"
+          value={`${view.stripe.length} px`}
+          title="The extracted laser stripe: the pixels found in this frame (synthetic render)"
+          testId={`detection-counts-${camera}`}
+        />
+        {check && check.matched > 0 && (
+          <Item
+            label="stripe error"
+            value={`${residual(check.rms_px, 2)} px`}
+            title="RMS distance of the extracted stripe from the analytic stripe, in this frame. A synthetic render, against the ground truth."
+            testId={`detection-error-${camera}`}
+            className="text-fg-muted"
+          />
+        )}
         {cal}
       </>
     );
@@ -107,14 +139,21 @@ export function RenderedBadge({
   const { stats } = detectionMarks(view, 1);
   return (
     <>
-      <span
-        className={stats.stray > 0 ? "font-mono text-[11px] text-warn" : "font-mono text-[11px]"}
-        title={`Detected ${stats.found} of the ${stats.expected} points the camera sees; ${stats.missed} missed, ${stats.stray} with no true point in view. RMS distance of the matched points from the truth (synthetic render: says nothing of real images).`}
-        data-testid={`detection-counts-${camera}`}
-      >
-        {stats.found}/{stats.expected}
-        {stats.rmsPx !== null ? ` · ${residual(stats.rmsPx, 2)} px` : ""}
-      </span>
+      <Item
+        label="found"
+        value={`${stats.found}/${stats.expected}`}
+        title={`Markers detected, of the ${stats.expected} this camera has in view in this frame: ${stats.missed} missed, ${stats.stray} detected with no true marker in view.`}
+        testId={`detection-counts-${camera}`}
+        className={stats.stray > 0 ? "text-warn" : ""}
+      />
+      {stats.rmsPx !== null && (
+        <Item
+          label="centre error"
+          value={`${residual(stats.rmsPx, 2)} px`}
+          title="RMS distance of the detected marker centres from the ground truth, in this frame. A synthetic render, so it says nothing of real images; not the calibration's reprojection error."
+          testId={`detection-error-${camera}`}
+        />
+      )}
       {cal}
     </>
   );

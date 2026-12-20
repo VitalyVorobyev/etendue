@@ -135,13 +135,20 @@ export function CameraGrid({
                 <button
                   type="button"
                   className={`${badge ? "shrink-0" : "flex-1 truncate"} text-left font-mono text-xs hover:text-signal`}
-                  title={focus === null ? "Show this camera alone" : "Show every camera"}
+                  title={`${camera.id}, ${camera.resolution[0]}×${camera.resolution[1]} px. ${
+                    focus === null ? "Show this camera alone" : "Show every camera"
+                  }`}
                   onClick={() => onFocus(toggleFocus(focus, camera.id))}
                 >
                   {camera.id}
                 </button>
               ) : (
-                <span className={`${badge ? "shrink-0" : "flex-1 truncate"} font-mono text-xs`}>{camera.id}</span>
+                <span
+                  className={`${badge ? "shrink-0" : "flex-1 truncate"} font-mono text-xs`}
+                  title={`${camera.id}, ${camera.resolution[0]}×${camera.resolution[1]} px`}
+                >
+                  {camera.id}
+                </span>
               )}
               {badge && (
                 <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">

@@ -116,6 +116,7 @@ test("renders the playhead's pose with the document and the overrides, and shows
         points: 3,
         views: 1,
         visible: 3,
+        inView: [],
         captures: [
           { id: "preview", sample: 0, t: 0, worldSe3Target: { rotation: [0, 0, 0, 1], translation: [0, 0, 0] } },
         ],
@@ -175,7 +176,8 @@ test("renders the playhead's pose with the document and the overrides, and shows
     "src",
     new RegExp(`^${OUTPUT}/images/cam/preview\\.png\\?run=`),
   );
-  await expect(page.getByTestId("detection-counts-cam")).toHaveText("2/3 · 0.20 px");
+  await expect(page.getByTestId("detection-counts-cam")).toHaveText("found 2/3");
+  await expect(page.getByTestId("detection-error-cam")).toHaveText("centre error 0.20 px");
 
   // Elsewhere on the timeline it is not this pose's: the wall says so, and goes back on request.
   await page.getByRole("button", { name: "Next marker" }).click();
@@ -271,6 +273,7 @@ test("Generate asks before it replaces a dataset, and says what is there", async
         points: 3,
         views: 40,
         visible: 120,
+        inView: [],
         captures: Array.from({ length: 20 }, (_, i) => ({
           id: `c${i}`,
           sample: i,
