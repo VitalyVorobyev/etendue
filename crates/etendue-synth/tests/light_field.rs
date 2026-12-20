@@ -202,11 +202,9 @@ fn without_an_enclosure_the_glare_view_is_the_criterion_bit_for_bit() {
         pose("board").unwrap(),
         pose("ring_light").unwrap(),
     );
-    let options = GlareOptions {
-        grid_cols: 48,
-        irradiance_stride: 1,
-        ..GlareOptions::default()
-    };
+    let mut options = GlareOptions::default();
+    options.grid_cols = 48;
+    options.irradiance_stride = 1;
     let g = glare::view(
         &scene,
         &models,

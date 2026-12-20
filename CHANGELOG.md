@@ -18,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   path; results are bit-identical (G0.1). ADR 0013 also states the ecosystem's dependency rules
   (calibration-rs, etendue, calib-light, vision-guidance) and the list of calib-light's copies to
   replace.
+- **What calib-light needs from `etendue-radiometry`** (ADR 0013, groups B and C): the exact
+  irradiance of a disc, an annulus and a soft annulus on a tilted element
+  (`disc_irradiance_at`, `annulus_irradiance_at`, `tapered_annulus_irradiance_at`) and of an
+  n-gon (`polygon_irradiance`), with the horizon cut; s and p Fresnel amplitudes and
+  reflectances and a conductor's; the print over an air gap, with the cover's absorption and the
+  print's glossy front (`PrintTransfer::air_gap`, `with_absorption`, `with_front`) and the cover's
+  refraction shift; the GGX pieces (`ggx_ndf`, `smith_g1`); `raised_cosine_ramp`; `Plane::new`;
+  the camera equation in plain numbers; `curve_at`; point and cosine-power LEDs; the EMVA 1288
+  readout's mean and variance and the ADC's digitisation (`Readout`). The leaf's data types that
+  may grow are `#[non_exhaustive]` with constructors (`SensorNoise::new`, `Emitter::new`,
+  `EmitterShape::annulus`, `Print::new`, `Pattern::new`, `GlareCriteria::new`,
+  `BoxCavity::new`, `RectEmitter::new`), and its prefixed names are the definitions' own;
+  `etendue-core`'s paths are unchanged.
 - **A ring grid's distortion-aware detection in `etendue calibrate` (P29).** `--distortion-aware`,
   or a procedure's `"distortion_aware": true`, runs calibration-rs 1.5.0's
   `detector.ringgrid.distortion_aware` around etendue's procedures: the procedure on the plain
@@ -257,6 +270,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The irradiance of a ring light on a tilted target** (the mirror criterion's tier-3 contrast,
+  `etendue glare`, the light field and the studio's meter and Reflections): the target was taken
+  as parallel to the ring, 6.4 % too bright at 20°, 15 % at 30°, 33 % at 45°; it is now exact at
+  its true normal, with the part of the ring below its horizon cut off. A level target's numbers
+  are bit-identical. A rectangular light's irradiance had no horizon cut either (9.6 % low for an
+  element 0.1 m over a 0.4 m panel tilted 70°).
 - **The studio draws a scene's parts from their meshes.** The 3-D view (Scene, Simulate) drew a
   part only as its frame's axes; it now loads its glTF mesh, relative to the scene, in a plain
   matte grey of its `reflectance`. A mesh that does not load leaves the axes, without an error.

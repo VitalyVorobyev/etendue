@@ -46,25 +46,17 @@ pub fn emitter(light: &LightSpec, world_se3_light: Isometry3<f64>) -> Option<Emi
                 annulus_radiance(light.power_w, inner_radius_m, outer_radius_m)
             };
             (
-                EmitterShape::Annulus {
-                    inner_m: inner_radius_m,
-                    outer_m: outer_radius_m,
-                    taper_m,
-                },
+                EmitterShape::annulus(inner_radius_m, outer_radius_m, taper_m),
                 radiance,
             )
         }
         LightShape::Area { size_m } => (
-            EmitterShape::Rectangle { size_m },
+            EmitterShape::rectangle(size_m),
             light.power_w / (core::f64::consts::PI * size_m[0] * size_m[1]),
         ),
         _ => return None,
     };
-    Some(Emitter {
-        world_se3_light,
-        radiance,
-        shape,
-    })
+    Some(Emitter::new(world_se3_light, radiance, shape))
 }
 
 /// A target's surface as the criterion's print: its reflectances and its specular interface (the
@@ -72,11 +64,7 @@ pub fn emitter(light: &LightSpec, world_se3_light: Isometry3<f64>) -> Option<Emi
 #[must_use]
 pub fn print(surface: Option<&SurfaceSpec>) -> Print {
     let Some(s) = surface else {
-        return Print {
-            white: PAPER,
-            black: INK,
-            interface: Interface::None,
-        };
+        return Print::new(PAPER, INK, Interface::None);
     };
     let interface = match (&s.cover, &s.specular) {
         (Some(c), _) => Interface::Cover {
@@ -89,11 +77,7 @@ pub fn print(surface: Option<&SurfaceSpec>) -> Print {
         },
         (None, None) => Interface::None,
     };
-    Print {
-        white: s.white_reflectance,
-        black: s.black_reflectance,
-        interface,
-    }
+    Print::new(s.white_reflectance, s.black_reflectance, interface)
 }
 
 /// The feature pitch of a target's pattern, metres: a ring grid's pitch, a board's square; a
@@ -127,11 +111,11 @@ pub fn pitch_m(geometry: &TargetGeometry) -> Option<f64> {
 #[must_use]
 pub fn pattern(geometry: &TargetGeometry, world_se3_target: Isometry3<f64>) -> Option<Pattern> {
     let [w, h] = geometry.extent_m()?;
-    Some(Pattern {
+    Some(Pattern::new(
         world_se3_target,
-        rect_m: [-0.5 * w, -0.5 * h, 0.5 * w, 0.5 * h],
-        pitch_m: pitch_m(geometry)?,
-    })
+        [-0.5 * w, -0.5 * h, 0.5 * w, 0.5 * h],
+        pitch_m(geometry)?,
+    ))
 }
 
 /// The ambient radiance the criterion takes for `scene`: the options' own when it is set
@@ -209,9 +193,10 @@ pub fn view_in_cell(
         resolution: scene.cameras[index].resolution,
         world_se3_camera,
     };
-    let options = Options {
-        ambient_radiance: ambient_radiance(scene, options),
-        ..*options
+    let options = {
+        let mut o = *options;
+        o.ambient_radiance = ambient_radiance(scene, options);
+        o
     };
     let lattice = crate::light_field::Options::default().lattice as usize;
     let walls = cell.map(|c| WallLight::new(c, world_se3_target, pattern.rect_m, lattice));

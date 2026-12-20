@@ -10,7 +10,8 @@
 //! 5. the share of the stripe's power in the pixel at its peak, [`pixel_fraction`];
 //! 6. photons to electrons, dark current, shot and read noise, saturation: [`signal`].
 //!
-//! [`exposure_for_snr`], [`signal_for_snr`] and the saturation limits invert step 6 for a target.
+//! [`exposure_for_snr`], [`signal_for_snr`] and the saturation limits invert step 6 for a target;
+//! the readout to digital numbers is [`readout`](crate::readout).
 //! `etendue_core::head` applies the chain at each point of a head's laser plane. Everything is
 //! SI: watts, metres, seconds, electrons.
 
@@ -34,6 +35,7 @@ pub const DEFAULT_REFLECTANCE: f64 = 0.5;
     derive(Serialize, Deserialize),
     serde(deny_unknown_fields)
 )]
+#[non_exhaustive]
 pub struct SensorNoise {
     /// Quantum efficiency at the laser's wavelength, in `[0, 1]` ([`qe_at`]).
     pub qe: f64,
@@ -46,23 +48,51 @@ pub struct SensorNoise {
     pub dark_current_e_per_s: f64,
 }
 
+impl SensorNoise {
+    /// A sensor of quantum efficiency `qe`, full well (e⁻), read noise (e⁻ RMS) and dark current
+    /// (e⁻/s).
+    #[must_use]
+    pub const fn new(
+        qe: f64,
+        full_well_e: f64,
+        read_noise_e: f64,
+        dark_current_e_per_s: f64,
+    ) -> Self {
+        Self {
+            qe,
+            full_well_e,
+            read_noise_e,
+            dark_current_e_per_s,
+        }
+    }
+}
+
 /// The quantum efficiency at `wavelength_nm`: `curve` (`[[nm, qe], …]`, wavelengths increasing)
-/// interpolated linearly, held at its end values beyond its ends; without a curve, `peak_qe`.
+/// interpolated linearly, held at its end values beyond its ends ([`curve_at`]); without a curve,
+/// `peak_qe`.
 #[must_use]
 pub fn qe_at(peak_qe: Option<f64>, curve: Option<&[[f64; 2]]>, wavelength_nm: f64) -> Option<f64> {
-    let Some(curve) = curve.filter(|c| !c.is_empty()) else {
-        return peak_qe;
-    };
-    let (first, last) = (curve[0], curve[curve.len() - 1]);
-    if wavelength_nm <= first[0] {
+    match curve.filter(|c| !c.is_empty()) {
+        Some(curve) => curve_at(curve, wavelength_nm),
+        None => peak_qe,
+    }
+}
+
+/// A tabulated curve `[[x, y], …]` (`x` increasing; a spectral curve, a datasheet's polar plot)
+/// at `x`: linear between its points, held at its end values beyond its ends; `None` for an
+/// empty curve.
+#[must_use]
+pub fn curve_at(curve: &[[f64; 2]], x: f64) -> Option<f64> {
+    let (first, last) = (*curve.first()?, curve[curve.len() - 1]);
+    if x <= first[0] {
         return Some(first[1]);
     }
-    if wavelength_nm >= last[0] {
+    if x >= last[0] {
         return Some(last[1]);
     }
     curve.windows(2).find_map(|w| {
         let ([x0, y0], [x1, y1]) = (w[0], w[1]);
-        (wavelength_nm <= x1).then(|| y0 + (y1 - y0) * (wavelength_nm - x0) / (x1 - x0))
+        (x <= x1).then(|| y0 + (y1 - y0) * (x - x0) / (x1 - x0))
     })
 }
 
@@ -194,6 +224,19 @@ mod tests {
         assert!((qe_at(None, Some(&curve), 450.0).unwrap() - 0.6).abs() < 1e-15);
         assert!((qe_at(None, Some(&curve), 600.0).unwrap() - 0.5).abs() < 1e-15);
         assert_eq!(qe_at(None, Some(&[]), 600.0), None);
+    }
+
+    #[test]
+    fn a_curve_at_any_point() {
+        // A reflectance curve, a single point, nothing.
+        let curve = [[400.0, 0.2], [500.0, 0.4], [700.0, 0.42]];
+        assert_eq!(curve_at(&curve, 300.0), Some(0.2));
+        assert_eq!(curve_at(&curve, 900.0), Some(0.42));
+        assert!((curve_at(&curve, 450.0).unwrap() - 0.3).abs() < 1e-15);
+        assert!((curve_at(&curve, 600.0).unwrap() - 0.41).abs() < 1e-15);
+        assert_eq!(curve_at(&[[1.0, 7.0]], -3.0), Some(7.0));
+        assert_eq!(curve_at(&[], 1.0), None);
+        assert_eq!(qe_at(None, Some(&curve), 450.0), curve_at(&curve, 450.0));
     }
 
     #[test]

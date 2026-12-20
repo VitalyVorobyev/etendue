@@ -134,12 +134,7 @@ fn on_the_axis_it_is_the_paraxial_camera_equation() {
 /// The same electrons as the P22b chain for a Lambertian patch on the axis, at any distance.
 #[test]
 fn on_the_axis_it_counts_what_the_stripe_chain_counts() {
-    let sensor = SensorNoise {
-        qe: 0.7,
-        full_well_e: 32_000.0,
-        read_noise_e: 6.0,
-        dark_current_e_per_s: 5.0,
-    };
+    let sensor = SensorNoise::new(0.7, 32_000.0, 6.0, 5.0);
     let (wavelength, t) = (532e-9, 2e-3);
     for cam in [thin(), thick([0.0, 0.0])] {
         let rate = electrons_per_radiance_s(&cam, &sensor, wavelength, 1.0);

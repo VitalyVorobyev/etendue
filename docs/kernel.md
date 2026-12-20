@@ -55,9 +55,22 @@ derivation's plane-of-best-focus closed form as an independent check of the hing
 
 A leaf crate on `nalgebra` and `libm` only (serde behind its `serde` feature, which `etendue-core`
 turns on), the ecosystem's single home for light transport and readout, as `etendue-optics` is for
-the lens. Its modules are private and every public item is exported from the crate root; the few
-names too generic for a flat root are exported under a prefix (`fresnel_reflectance`,
-`polygon_area`, `GlareOptions`, `evaluate_glare`, `solve_radiosity`, `BoxFace`, …).
+the lens. Its modules are private and every public item is exported from the crate root; names
+too generic for a flat root carry a prefix in their own definitions (`fresnel_reflectance`,
+`polygon_area`, `GlareOptions`, `evaluate_glare`, `solve_radiosity`, `BoxFace`, …), so their
+Debug output and their names agree. Its data types that may grow are `#[non_exhaustive]` with
+constructors (`SensorNoise::new`, `Emitter::new`, `EmitterShape::annulus`, `Print::new`,
+`Pattern::new`, `GlareCriteria::new`, `BoxCavity::new`, `RectEmitter::new`, `Readout::new`; the
+options by `Default` and field assignment). Beside what moved from `etendue-core` it holds, for
+calib-light (ADR 0013, groups B and C): the exact irradiance of a disc, an annulus and a soft
+annulus on a tilted element (`*_irradiance_at`, `tilted`: Lambert's contour around the circles,
+the horizon cut by an arc and its chord) and of an n-gon (`polygon_irradiance`); s and p Fresnel
+amplitudes and reflectances and a conductor's (`fresnel`); the print over an air gap, with
+absorption and with a glossy front, and the cover's refraction shift (`cover`); the GGX pieces
+(`ggx_ndf`, `smith_g1`); the raised-cosine ramp; `Plane::new`; the camera equation in plain
+numbers (`camera_equation`, which `photometry` calls); a tabulated curve (`curve_at`); point and
+cosine-power LEDs (`led`); the EMVA 1288 readout's mean and variance and the ADC's digitisation
+(`readout`, which `etendue-synth::sensor` calls).
 `etendue-core::radiometry` re-exports everything under the paths below
 (`radiometry::mirror::fresnel::reflectance`, `radiometry::radiosity::{Face, solve}`, …), so they
 name the same items; `radiometry::radiosity::solve` returns `etendue-core`'s error. The mirror
@@ -216,6 +229,12 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     over the inner one, weighted by the ramp's slope (Gauss–Legendre, 16 panels of 8 nodes), and
     with zero widths `annulus_irradiance` bit for bit. Tests: that identity, the area against the
     profile's integral, a two-dimensional quadrature, calib-light's exported power.
+    `disc_irradiance_at`, `annulus_irradiance_at` and `tapered_annulus_irradiance_at` take the
+    element's true normal (ADR 0013, C1): on the whole circle `(−n_z)·E_∥ − 2πLR²ρh n_u/(S(A+S))`,
+    where the element's horizon cuts the disc the arc's three closed integrals and the chord's
+    angle; bit for bit the parallel forms when the normal is exactly `−z`. Tests: that identity,
+    a brute-force quadrature with the cosine clipped (36 cases, tilts 0–60°, worst 1.2e-7, gate
+    1e-4), the cosine law on the axis, continuity where the horizon starts to cut.
   - G24.1, G24.3 and G27.2 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`, `g27_2_soft_table.md`) render them.
   - `radiometry::mirror` (P27): the mirror-footprint glare criterion of one view. The pupil `C`
     mirrored in the cover's top face to `C′`; the visible pattern (the image border
@@ -227,7 +246,8 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     or a rectangle by Sutherland–Hodgman; `polygon`), whether a hard edge lies in it, the
     azimuths it covers. Over an image grid: the mirrored radiance `L_m = R(θ)·L(S)` (`fresnel`:
     unpolarised Fresnel with `sqrt` only), the print's `L_w`, `L_b` under the light's irradiance
-    (`tapered_annulus_irradiance`, a rectangle by Lambert's polygon formula, on a node lattice
+    (exact at the target's true normal, the part below its horizon cut off:
+    `tapered_annulus_irradiance_at`, a rectangle by `polygon_irradiance`; on a node lattice
     interpolated bilinearly), the print under a cover by Saunderson's correction
     (`PrintTransfer`), the gradient `|∇L_m|·pitch/(L_w + L_m)` and the contrast
     `(L_w + L_m)/(L_b + L_m)`. Three tiers (`Tiers`); `Glare` carries the footprint, the overlap
@@ -244,8 +264,8 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     the box's frame; each face cut into equal rectangles (`grid`); view factors between them in
     closed form (`form_factor`: the fourth difference of a primitive for parallel and for
     perpendicular rectangles; a cube's 0.199825 and 0.200044, unit row sums to 1e-12,
-    reciprocity to 1e-15); the direct light exact at a point (`polygon`: Lambert's formula with
-    the polygon cut at the element's horizon) and averaged over a patch by a quadrature refined
+    reciprocity to 1e-15); the direct light exact at a point (`polygon_irradiance`'s contour sum:
+    Lambert's formula with the polygon cut at the element's horizon) and averaged over a patch by a quadrature refined
     towards the strip (`direct`); `B ← ρ(E + F B)` by Jacobi sweeps, stopped at the bound
     `ρ/(1 − ρ)·‖ΔB‖∞ ≤ 1e-10·‖B‖∞`. `Radiosity` gives a patch's radiance, the irradiance of an
     element inside (direct and from the walls), the wall's radiance at a point by a final

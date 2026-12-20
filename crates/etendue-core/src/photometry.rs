@@ -1,5 +1,7 @@
 //! The camera equation (P24c): from the radiance of the scene to the irradiance on a
-//! [`PhysicalCamera`]'s sensor and the electrons a pixel collects, monochromatic.
+//! [`PhysicalCamera`]'s sensor and the electrons a pixel collects, monochromatic. The formulas in
+//! plain numbers are `etendue-radiometry`'s (`sensor_irradiance_per_radiance`,
+//! `electrons_per_radiance_s`); this module gives them the camera's geometry.
 //!
 //! # The geometry
 //!
@@ -15,13 +17,13 @@
 //! - `p` is the pixel's point on the sensor ([`CameraOptics::sensor_point`](crate::optics::CameraOptics::sensor_point));
 //! - `ρ = |E′ − p|`, the distance from the pixel to the centre of the exit pupil;
 //! - `cos θ_p` is the chief ray's obliquity at the pupil: its angle to the lens axis, the pupil's
-//!   normal ([`pupil_solid_angle_sr`]);
+//!   normal ([`pupil_solid_angle_sr`](crate::radiometry::pupil_solid_angle_sr));
 //! - `cos θ_s` is its obliquity at the sensor: its angle to the sensor's normal, which a tilted
 //!   (Scheimpflug) sensor turns away from the axis;
 //! - `D′ = m_p · f / N`, the exit pupil's diameter.
 //!
 //! The pixel collects `Φ = E · pitch²` and, over an exposure `t`, `QE · Φ · t / (h·c/λ)`
-//! electrons ([`signal`]).
+//! electrons ([`signal`](crate::radiometry::signal)).
 //!
 //! # On the axis
 //!
@@ -56,7 +58,10 @@
 use nalgebra::{Point2, Point3};
 
 use crate::optics::PhysicalCamera;
-use crate::radiometry::{SensorNoise, pupil_solid_angle_sr, signal};
+use crate::radiometry::SensorNoise;
+use etendue_radiometry::{
+    electrons_per_radiance_s as plain_electrons, sensor_irradiance_per_radiance,
+};
 
 /// The camera equation's geometry at `pixel`: the irradiance on the sensor there (W/m²) per unit
 /// radiance (W/(m²·sr)) of the scene along the pixel's chief ray, through a lossless lens. It is
@@ -69,10 +74,12 @@ pub fn irradiance_per_radiance(camera: &PhysicalCamera, pixel: &Point2<f64>) -> 
     let rho = ray.norm();
     let cos_pupil = ray.z / rho;
     let cos_sensor = camera.optics().sensor_plane().normal.dot(&ray) / rho;
-    if !(cos_pupil > 0.0 && cos_sensor > 0.0) {
-        return 0.0;
-    }
-    pupil_solid_angle_sr(camera.optics().exit_pupil_diameter_m(), rho, cos_pupil) * cos_sensor
+    sensor_irradiance_per_radiance(
+        camera.optics().exit_pupil_diameter_m(),
+        rho,
+        cos_pupil,
+        cos_sensor,
+    )
 }
 
 /// The relative illumination at `pixel`: its [`irradiance_per_radiance`] over the principal
@@ -89,7 +96,7 @@ fn on_axis(camera: &PhysicalCamera) -> f64 {
 
 /// The electrons per second that the pixel at the principal point collects per unit radiance
 /// (W/(m²·sr)) of the scene, at `wavelength_m`, through a lens of transmission
-/// `lens_transmission`: `QE · T · E₀/L · pitch² / (h·c/λ)`, one second of [`signal`]. Dark
+/// `lens_transmission`: `QE · T · E₀/L · pitch² / (h·c/λ)`, one second of [`signal`](crate::radiometry::signal). Dark
 /// current is not included. Another pixel collects [`relative_illumination`] times this.
 #[must_use]
 pub fn electrons_per_radiance_s(
@@ -98,7 +105,11 @@ pub fn electrons_per_radiance_s(
     wavelength_m: f64,
     lens_transmission: f64,
 ) -> f64 {
-    let pitch = camera.optics().pixel_pitch_m();
-    let power_w = lens_transmission * on_axis(camera) * pitch * pitch;
-    signal(power_w, wavelength_m, 1.0, sensor).signal_e
+    plain_electrons(
+        on_axis(camera),
+        camera.optics().pixel_pitch_m(),
+        lens_transmission,
+        sensor.qe,
+        wavelength_m,
+    )
 }

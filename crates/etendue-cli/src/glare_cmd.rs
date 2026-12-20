@@ -107,14 +107,9 @@ pub fn run(args: &GlareArgs) -> Result<()> {
         .map(|c| c.params.build())
         .collect::<std::result::Result<Vec<_>, _>>()
         .map_err(|e| anyhow!("camera model: {e}"))?;
-    let options = Options {
-        grid_cols: args.grid_cols,
-        criteria: Criteria {
-            max_gradient: args.max_gradient,
-            min_contrast: args.min_contrast,
-        },
-        ..Options::default()
-    };
+    let mut options = Options::default();
+    options.grid_cols = args.grid_cols;
+    options.criteria = Criteria::new(args.max_gradient, args.min_contrast);
     let started = std::time::Instant::now();
     let mut report: GlareReport =
         scenario(&loaded.scene, &models, &baked, &options, args.polygons)?;

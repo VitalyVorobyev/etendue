@@ -20,6 +20,21 @@ pub struct Plane {
 }
 
 impl Plane {
+    /// The plane through `origin` spanned by `ex` and `ey` (any lengths, not parallel): `ex`
+    /// normalised, `ey` made orthogonal to it and normalised (Gram–Schmidt), the normal
+    /// `ex × ey`. Points are `origin + x·ex + y·ey`.
+    #[must_use]
+    pub fn new(origin: Point3<f64>, ex: Vector3<f64>, ey: Vector3<f64>) -> Self {
+        let ex = ex.normalize();
+        let ey = (ey - ex * ex.dot(&ey)).normalize();
+        Self {
+            origin,
+            ex,
+            ey,
+            ez: ex.cross(&ey),
+        }
+    }
+
     /// The plane `z = offset` of the frame `world_se3_frame`.
     #[must_use]
     pub fn of_frame(world_se3_frame: &Isometry3<f64>, offset: f64) -> Self {
@@ -240,6 +255,25 @@ mod tests {
             UnitQuaternion::from_axis_angle(&Vector3::x_axis(), alpha)
                 * UnitQuaternion::from_axis_angle(&Vector3::x_axis(), core::f64::consts::PI),
         )
+    }
+
+    #[test]
+    fn a_plane_from_its_axes_is_the_frames() {
+        let pose = target(0.2, 0.3);
+        let framed = Plane::of_frame(&pose, 0.0);
+        let r = pose.rotation;
+        // Skewed, scaled axes give back the frame's.
+        let made = Plane::new(
+            Point3::from(pose.translation.vector),
+            3.0 * (r * Vector3::x()),
+            r * Vector3::new(0.4, 2.0, 0.0),
+        );
+        let [ax, ay] = made.axes();
+        let [bx, by] = framed.axes();
+        assert!((ax - bx).norm() < 1e-15 && (ay - by).norm() < 1e-15);
+        assert!((made.normal() - framed.normal()).norm() < 1e-15);
+        let p = Point3::new(0.1, -0.2, 0.5);
+        assert!((made.height(&p) - framed.height(&p)).abs() < 1e-15);
     }
 
     #[test]

@@ -129,12 +129,7 @@ fn rel(a: f64, b: f64) -> f64 {
 }
 
 fn imx174(qe: f64) -> SensorNoise {
-    SensorNoise {
-        qe,
-        full_well_e: 32_000.0,
-        read_noise_e: 6.0,
-        dark_current_e_per_s: 0.0,
-    }
+    SensorNoise::new(qe, 32_000.0, 6.0, 0.0)
 }
 
 /// Case 1: a thin lens, a 30 mW red laser parallel to the camera axis 30 mm off it, 20 µs, a point
@@ -179,10 +174,7 @@ fn cases() -> Vec<(&'static str, Case, [f64; 2], Exposure)> {
                 power_w: 0.001,
                 exposure_s: 1e-3,
                 reflectance: 0.3,
-                sensor: SensorNoise {
-                    dark_current_e_per_s: 120.0,
-                    ..imx174(0.55)
-                },
+                sensor: SensorNoise::new(0.55, 32_000.0, 6.0, 120.0),
             },
         ),
         (
@@ -193,10 +185,7 @@ fn cases() -> Vec<(&'static str, Case, [f64; 2], Exposure)> {
                 power_w: 0.2,
                 exposure_s: 5e-3,
                 reflectance: 0.9,
-                sensor: SensorNoise {
-                    full_well_e: 10_000.0,
-                    ..imx174(0.7)
-                },
+                sensor: SensorNoise::new(0.7, 10_000.0, 6.0, 0.0),
             },
         ),
     ]

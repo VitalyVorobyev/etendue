@@ -80,12 +80,12 @@ fn stripe_of(
         power_w: power_mw * 1e-3,
         exposure_s: spec.exposure_s,
         reflectance: spec.reflectance.unwrap_or(DEFAULT_REFLECTANCE),
-        sensor: SensorNoise {
+        sensor: SensorNoise::new(
             qe,
-            full_well_e: s.well_depth_e,
-            read_noise_e: s.read_noise_e,
-            dark_current_e_per_s: s.dark_current_e_per_s.unwrap_or(0.0),
-        },
+            s.well_depth_e,
+            s.read_noise_e,
+            s.dark_current_e_per_s.unwrap_or(0.0),
+        ),
     };
     Ok((head, window, exposure))
 }

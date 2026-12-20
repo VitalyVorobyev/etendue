@@ -26,8 +26,8 @@
 //! rows of `F` sum to at most 1 (to 1 in the box, where every ray ends on a face), so the map
 //! contracts by `ρ_max = max ρᵢ < 1` in the maximum norm and the iterate `k` is within
 //! `ρ_max / (1 − ρ_max) · ‖Bₖ − Bₖ₋₁‖∞` of the solution. The iteration stops when that bound is
-//! below [`TOLERANCE`] times `‖Bₖ‖∞`; [`Radiosity::error_bound`] is the bound it stopped at. It
-//! takes about `ln(TOLERANCE · (1 − ρ)) / ln ρ` sweeps: 50 at ρ = 0.56, 500 at 0.95.
+//! below [`RADIOSITY_TOLERANCE`] times `‖Bₖ‖∞`; [`Radiosity::error_bound`] is the bound it stopped at. It
+//! takes about `ln(RADIOSITY_TOLERANCE · (1 − ρ)) / ln ρ` sweeps: 50 at ρ = 0.56, 500 at 0.95.
 //!
 //! # What is exact
 //!
@@ -65,21 +65,32 @@ use crate::{Error, Result};
 use super::polygon_irradiance::contour_irradiance;
 pub use direct::RectEmitter;
 use grid::Grid;
-pub use grid::{Face, Patch};
+pub use grid::{BoxFace, BoxPatch};
 
 /// The relative accuracy of the solve (the bound of the module's documentation).
-pub const TOLERANCE: f64 = 1e-10;
+pub const RADIOSITY_TOLERANCE: f64 = 1e-10;
 
 /// A box with matte faces.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BoxCavity {
     /// The interior `[x, y, z]`, metres.
     pub size_m: [f64; 3],
-    /// The reflectance of each face in [`Face::ALL`]'s order, in `[0, 1)`; `None` is an open face.
+    /// The reflectance of each face in [`BoxFace::ALL`]'s order, in `[0, 1)`; `None` is an open face.
     pub reflectance: [Option<f64>; 6],
 }
 
 impl BoxCavity {
+    /// A box of interior `size_m` (`[x, y, z]`) with the `reflectance` of each face in
+    /// [`BoxFace::ALL`]'s order (`None`: open).
+    #[must_use]
+    pub const fn new(size_m: [f64; 3], reflectance: [Option<f64>; 6]) -> Self {
+        Self {
+            size_m,
+            reflectance,
+        }
+    }
+
     /// A closed box of one reflectance.
     #[must_use]
     pub const fn closed(size_m: [f64; 3], reflectance: f64) -> Self {
@@ -99,14 +110,21 @@ impl BoxCavity {
 
 /// The irradiance of a surface element in the box, W/m².
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Irradiance {
+#[non_exhaustive]
+pub struct BoxIrradiance {
     /// From the emitters, directly.
     pub direct: f64,
     /// From the walls.
     pub walls: f64,
 }
 
-impl Irradiance {
+impl BoxIrradiance {
+    /// The irradiance `direct` from the emitters and from the `walls`.
+    #[must_use]
+    pub const fn new(direct: f64, walls: f64) -> Self {
+        Self { direct, walls }
+    }
+
     /// Both.
     #[must_use]
     pub fn total(&self) -> f64 {
@@ -117,7 +135,7 @@ impl Irradiance {
 /// What a ray meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum Seen {
+pub enum BoxSeen {
     /// A wall patch, with the radiance of the light it reflects.
     Wall {
         /// The patch.
@@ -136,7 +154,7 @@ pub enum Seen {
     Opening,
 }
 
-impl Seen {
+impl BoxSeen {
     /// The radiance along the ray, W/(m²·sr).
     #[must_use]
     pub fn radiance(&self) -> f64 {
@@ -176,7 +194,7 @@ fn invalid(reason: impl Into<String>) -> Error {
 ///
 /// [`Error::InvalidInput`] for a size that is not positive and finite, a reflectance outside
 /// `[0, 1)`, a zero division, or an emitter without a positive size and a finite radiance `≥ 0`.
-pub fn solve(
+pub fn solve_radiosity(
     cavity: &BoxCavity,
     emitters: &[RectEmitter],
     divisions: [usize; 3],
@@ -187,8 +205,11 @@ pub fn solve(
     if divisions.contains(&0) {
         return Err(invalid("each axis needs at least one patch"));
     }
-    let rho_of = |face: Face| cavity.reflectance[face.index()].unwrap_or(0.0);
-    if !Face::ALL.iter().all(|&f| (0.0..1.0).contains(&rho_of(f))) {
+    let rho_of = |face: BoxFace| cavity.reflectance[face.index()].unwrap_or(0.0);
+    if !BoxFace::ALL
+        .iter()
+        .all(|&f| (0.0..1.0).contains(&rho_of(f)))
+    {
         return Err(invalid("a reflectance must be in [0, 1)"));
     }
     for e in emitters {
@@ -201,7 +222,7 @@ pub fn solve(
     }
     let grid = Grid::new(cavity.size_m, divisions);
     let n = grid.len();
-    let patches: Vec<Patch> = (0..n).map(|i| grid.patch(i)).collect();
+    let patches: Vec<BoxPatch> = (0..n).map(|i| grid.patch(i)).collect();
     let rho: Vec<f64> = patches.iter().map(|p| rho_of(p.face)).collect();
     let rho_max = rho.iter().copied().fold(0.0, f64::max);
 
@@ -251,7 +272,7 @@ pub fn solve(
             break;
         }
         error_bound = scale * step / top;
-        if error_bound <= TOLERANCE {
+        if error_bound <= RADIOSITY_TOLERANCE {
             // One more gather, so the irradiance kept is that of the exitance kept.
             for i in 0..n {
                 let row = &f[i * n..(i + 1) * n];
@@ -290,13 +311,13 @@ impl Radiosity {
 
     /// Patch `index`: its face and rectangle.
     #[must_use]
-    pub fn patch(&self, index: usize) -> Patch {
+    pub fn patch(&self, index: usize) -> BoxPatch {
         self.grid.patch(index)
     }
 
-    /// The index of the patch `(iu, iv)` of `face` (its `u` and `v` axes, [`Face::in_plane`]).
+    /// The index of the patch `(iu, iv)` of `face` (its `u` and `v` axes, [`BoxFace::in_plane`]).
     #[must_use]
-    pub fn index(&self, face: Face, iu: usize, iv: usize) -> usize {
+    pub fn index(&self, face: BoxFace, iu: usize, iv: usize) -> usize {
         self.grid.index(face, iu, iv)
     }
 
@@ -388,7 +409,7 @@ impl Radiosity {
     /// piecewise-constant radiance), each cut at the element's horizon. For an element inside
     /// the box, not on a wall (there: [`Self::gathered_radiance`]).
     #[must_use]
-    pub fn irradiance(&self, p: &Point3<f64>, normal: &Vector3<f64>) -> Irradiance {
+    pub fn irradiance(&self, p: &Point3<f64>, normal: &Vector3<f64>) -> BoxIrradiance {
         self.gather(p, normal, None)
     }
 
@@ -396,13 +417,23 @@ impl Radiosity {
     /// face's own patches lie in its horizon and add nothing (Lambert's formula alone would give
     /// the patch under it a whole hemisphere).
     #[must_use]
-    pub fn irradiance_on(&self, face: Face, p: &Point3<f64>, normal: &Vector3<f64>) -> Irradiance {
+    pub fn irradiance_on(
+        &self,
+        face: BoxFace,
+        p: &Point3<f64>,
+        normal: &Vector3<f64>,
+    ) -> BoxIrradiance {
         self.gather(p, normal, Some(face))
     }
 
     /// [`Self::irradiance`], leaving out the patches of `skip`: the face the element lies on,
     /// whose plane is its horizon.
-    fn gather(&self, p: &Point3<f64>, normal: &Vector3<f64>, skip: Option<Face>) -> Irradiance {
+    fn gather(
+        &self,
+        p: &Point3<f64>,
+        normal: &Vector3<f64>,
+        skip: Option<BoxFace>,
+    ) -> BoxIrradiance {
         let mut direct = 0.0;
         for e in &self.emitters {
             direct += e.irradiance(p, normal);
@@ -415,7 +446,7 @@ impl Radiosity {
                 walls += radiance * contour_irradiance(&self.grid.corners(&patch), p, normal);
             }
         }
-        Irradiance { direct, walls }
+        BoxIrradiance { direct, walls }
     }
 
     /// The radiance of the light the wall reflects at the point `p` of `face` (box frame), by a
@@ -423,7 +454,7 @@ impl Radiosity {
     /// patch's mean, it follows the wall's profile next to a strip (the direct light is exact at
     /// the point). 0 on an open face.
     #[must_use]
-    pub fn gathered_radiance(&self, face: Face, p: &Point3<f64>) -> f64 {
+    pub fn gathered_radiance(&self, face: BoxFace, p: &Point3<f64>) -> f64 {
         let rho = self.cavity.reflectance[face.index()].unwrap_or(0.0);
         rho * self.gather(p, &Grid::normal(face), Some(face)).total() / core::f64::consts::PI
     }
@@ -431,7 +462,7 @@ impl Radiosity {
     /// What a ray from `origin` (box frame, inside the box) along `dir` meets first: the front
     /// of an emitter, or the wall patch behind. `None` for a zero direction.
     #[must_use]
-    pub fn seen(&self, origin: &Point3<f64>, dir: &Vector3<f64>) -> Option<Seen> {
+    pub fn seen(&self, origin: &Point3<f64>, dir: &Vector3<f64>) -> Option<BoxSeen> {
         let (patch, wall_t) = self.grid.exit(origin, dir)?;
         let mut nearest: Option<(usize, f64)> = None;
         for (k, e) in self.emitters.iter().enumerate() {
@@ -443,14 +474,14 @@ impl Radiosity {
             }
         }
         Some(match nearest {
-            Some((index, _)) => Seen::Emitter {
+            Some((index, _)) => BoxSeen::Emitter {
                 index,
                 radiance: self.emitters[index].radiance,
             },
             None if self.cavity.reflectance[self.grid.patch(patch).face.index()].is_none() => {
-                Seen::Opening
+                BoxSeen::Opening
             }
-            None => Seen::Wall {
+            None => BoxSeen::Wall {
                 patch,
                 radiance: self.radiance(patch),
             },

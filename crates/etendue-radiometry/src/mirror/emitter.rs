@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::super::annulus_taper::taper_profile;
 use super::super::polygon_irradiance::polygon_irradiance;
 use super::super::tilted::tapered_annulus_irradiance_at;
-use super::polygon::{Pt, area, clip_convex, disc_area, radius_range};
+use super::polygon::{Pt, clip_convex, polygon_area, polygon_disc_area, polygon_radius_range};
 
 /// Sectors of the polygons an annulus's share of a footprint is drawn with.
 const SECTORS: usize = 96;
@@ -23,6 +23,7 @@ const SECTORS: usize = 96;
     derive(Serialize, Deserialize),
     serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)
 )]
+#[non_exhaustive]
 pub enum EmitterShape {
     /// A ring between `inner_m < outer_m`, its radiance rolling off over `taper_m` =
     /// `[inner, outer]` widths at its edges (`0`: a hard edge; `annulus_taper`).
@@ -42,6 +43,22 @@ pub enum EmitterShape {
 }
 
 impl EmitterShape {
+    /// A ring between `inner_m < outer_m` with ramps of `taper_m` = `[inner, outer]` widths.
+    #[must_use]
+    pub const fn annulus(inner_m: f64, outer_m: f64, taper_m: [f64; 2]) -> Self {
+        Self::Annulus {
+            inner_m,
+            outer_m,
+            taper_m,
+        }
+    }
+
+    /// A hard-edged rectangle of `size_m` = `[x, y]`.
+    #[must_use]
+    pub const fn rectangle(size_m: [f64; 2]) -> Self {
+        Self::Rectangle { size_m }
+    }
+
     /// The radiance at `uv` relative to the shape's full radiance, in `[0, 1]`.
     #[must_use]
     pub fn relative_radiance(&self, uv: Pt) -> f64 {
@@ -62,7 +79,7 @@ impl EmitterShape {
         }
     }
 
-    fn rectangle(size_m: [f64; 2]) -> [Pt; 4] {
+    fn corners(size_m: [f64; 2]) -> [Pt; 4] {
         let [hx, hy] = [0.5 * size_m[0], 0.5 * size_m[1]];
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]
     }
@@ -73,15 +90,16 @@ impl EmitterShape {
         match *self {
             Self::Annulus {
                 inner_m, outer_m, ..
-            } => match radius_range(footprint) {
+            } => match polygon_radius_range(footprint) {
                 // Wholly in the hole or beyond the ring (the sums below would leave rounding).
                 Some([near, far]) if far > inner_m && near < outer_m => {
-                    (disc_area(footprint, outer_m) - disc_area(footprint, inner_m)).abs()
+                    (polygon_disc_area(footprint, outer_m) - polygon_disc_area(footprint, inner_m))
+                        .abs()
                 }
                 _ => 0.0,
             },
             Self::Rectangle { size_m } => {
-                area(&clip_convex(footprint, &Self::rectangle(size_m))).abs()
+                polygon_area(&clip_convex(footprint, &Self::corners(size_m))).abs()
             }
         }
     }
@@ -90,7 +108,7 @@ impl EmitterShape {
     /// into 96 sectors (chords for arcs).
     #[must_use]
     pub fn overlap_pieces(&self, footprint: &[Pt]) -> Vec<Vec<Pt>> {
-        let keep = |p: Vec<Pt>| (p.len() >= 3 && area(&p).abs() > 1e-12).then_some(p);
+        let keep = |p: Vec<Pt>| (p.len() >= 3 && polygon_area(&p).abs() > 1e-12).then_some(p);
         match *self {
             Self::Annulus {
                 inner_m, outer_m, ..
@@ -108,7 +126,7 @@ impl EmitterShape {
                     keep(clip_convex(footprint, &quad))
                 })
                 .collect(),
-            Self::Rectangle { size_m } => keep(clip_convex(footprint, &Self::rectangle(size_m)))
+            Self::Rectangle { size_m } => keep(clip_convex(footprint, &Self::corners(size_m)))
                 .into_iter()
                 .collect(),
         }
@@ -148,7 +166,7 @@ impl EmitterShape {
                 taper_m,
             } => tapered_annulus_irradiance_at(radiance, inner_m, outer_m, taper_m, p, normal),
             Self::Rectangle { size_m } => {
-                let corners = Self::rectangle(size_m).map(|c| Point3::new(c[0], c[1], 0.0));
+                let corners = Self::corners(size_m).map(|c| Point3::new(c[0], c[1], 0.0));
                 polygon_irradiance(radiance, &corners, p, normal)
             }
         }
@@ -220,7 +238,11 @@ mod tests {
         assert!((RING.overlap_area(&square([0.0, 0.0], 1.0)) - whole).abs() < 1e-12);
         // The pieces cover the same area, up to the chords of 96 sectors.
         let f = square([0.1, 0.05], 0.12);
-        let pieces: f64 = RING.overlap_pieces(&f).iter().map(|p| area(p).abs()).sum();
+        let pieces: f64 = RING
+            .overlap_pieces(&f)
+            .iter()
+            .map(|p| polygon_area(p).abs())
+            .sum();
         let exact = RING.overlap_area(&f);
         assert!((pieces / exact - 1.0).abs() < 2e-3, "{pieces} vs {exact}");
     }
@@ -314,7 +336,7 @@ mod tests {
             "{closed} vs {reference}"
         );
         // The uncut formula, as the criterion had it.
-        let v: Vec<Vector3<f64>> = EmitterShape::rectangle([0.4, 0.4])
+        let v: Vec<Vector3<f64>> = EmitterShape::corners([0.4, 0.4])
             .iter()
             .map(|c| Vector3::new(c[0] - p.x, c[1] - p.y, -p.z).normalize())
             .collect();

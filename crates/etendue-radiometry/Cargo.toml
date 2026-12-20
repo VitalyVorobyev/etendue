@@ -1,6 +1,6 @@
 [package]
 name = "etendue-radiometry"
-description = "Light transport and readout of etendue: Fresnel and a print under a cover, Lambertian annuli with soft edges, box radiosity, the mirror image of a light in a cover, and a pixel's signal and noise"
+description = "Light transport and readout of etendue: Fresnel and a print under a cover, the irradiance of rings, polygons and LEDs on tilted surfaces, box radiosity, the mirror image of a light in a cover, and a pixel's signal, noise and readout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -20,10 +20,7 @@ use crate::{Error, Result};
 /// `radiosity::Face::ALL`'s.
 #[must_use]
 pub fn cavity(enclosure: &EnclosureSpec) -> BoxCavity {
-    BoxCavity {
-        size_m: enclosure.size_m,
-        reflectance: enclosure.face_reflectances(),
-    }
+    BoxCavity::new(enclosure.size_m, enclosure.face_reflectances())
 }
 
 /// An `area` light as a strip of the cell at `cell_se3_light`: a one-sided Lambertian rectangle
@@ -108,10 +105,7 @@ impl CellLight {
         let to_cell = self.world_se3_cell.inverse();
         let q = to_cell * p;
         if !self.contains(&q) {
-            return Irradiance {
-                direct: 0.0,
-                walls: 0.0,
-            };
+            return Irradiance::new(0.0, 0.0);
         }
         let n = to_cell.rotation * normal;
         match self.on_face(&q) {
