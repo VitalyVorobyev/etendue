@@ -818,6 +818,12 @@ but not reachable from the studio. Blender stays the confirmation of a chosen se
 4. **Named variants of a cell** with a score table, and their renders kept side by side.
 5. **Search on the light field**: vary chosen parameters, rank, apply; Blender only to confirm.
 
+**Closed (2026-12-20).** The illumination search is closed by [P29's exposure and pitch
+checks](../measurements/p29_exposure_and_pitch.md): on the six-camera rig the markers found are set
+by blur relative to the pattern's pitch, not by light (2.5× exposure finds fewer; a 6 mm pitch finds
+80 % against 69 %). Light-design tooling lives in calib-light (its `docs/illumination_concepts.md`
+and `docs/measurements/cell_yield_refit.md`); etendue judges its results.
+
 ## Next (proposed 2026-11-28, awaiting the user's decision)
 
 **Where etendue stands.** calibration-rs 1.0 owns the real-calibration workflow: projects, run
