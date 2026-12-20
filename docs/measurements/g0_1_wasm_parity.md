@@ -210,3 +210,9 @@ G0.1 wasm/native projection parity
   at three pixels (JSON text, with the 64-point outline) and `blurFocusLine` (33 pixels). Result:
   313 663 values, **0 mismatches** (a flipped bit in the field is reported). The gzipped module is
   1 010 014 B (G2.1, limit 1 572 864).
+- Re-run 2026-12-20 on `376279f` (branch `p30/light-field`), the probe extended by a cell's
+  light field (P30 step 1) on `white_cell_ur5e` at its first capture: `solveCell` (8 patches
+  along each axis, 384 patches), `lightField` (one view, JSON text), `cellPatches`, `mirrorGlare`
+  with the frames (the walls in its contrast) and `cellIrradiance` at two points (4 values,
+  compared bit for bit). Result: 314 051 values, **0 mismatches**. The gzipped module is
+  1 039 691 B (G2.1, limit 1 572 864).
