@@ -1,36 +1,46 @@
 //! The mirror-footprint glare criterion in the session (`etendue_synth::glare`, P27): where a
 //! camera sees a light mirrored in a target's cover, and the contrast the veil leaves, for the
-//! studio to draw while poses and the light change.
+//! studio to draw while poses and the light change. Given the frames, the walls of an enclosure
+//! solved for them (`Session::solve_cell`) enter its contrast tier.
 
 use etendue_core::radiometry::mirror::{Glare, Options};
 use nalgebra::Isometry3;
 use wasm_bindgen::prelude::*;
 
+use crate::light_field::Frames;
 use crate::{Error, EtendueScene, Result, Session, iso3_from_wire, js_error, json_text, parse};
 
 impl Session {
     /// The criterion of camera `camera_id` at `world_se3_camera` (its projection frame, as baked)
     /// on target `target_id` under light `light_id`, each at its world pose; `options` as
-    /// `etendue_core::radiometry::mirror::Options`.
+    /// `etendue_core::radiometry::mirror::Options`. With `frames` (every frame's world pose by
+    /// name), the walls of the kept enclosure solve enter tier 3 when it is the scene's at them
+    /// (`etendue_synth::glare::view_in_cell`).
     ///
     /// # Errors
     ///
-    /// [`Error::Input`] for an unknown id, a light that is not an annulus or an area light, or a
-    /// target that is not planar.
+    /// [`Error::Input`] for an unknown id, a light that is not an annulus or an area light, a
+    /// target that is not planar, or a frame without a pose.
     pub fn mirror_glare(
         &self,
         (camera_id, world_se3_camera): (&str, Isometry3<f64>),
         (target_id, world_se3_target): (&str, Isometry3<f64>),
         (light_id, world_se3_light): (&str, Isometry3<f64>),
         options: &Options,
+        frames: Option<&Frames>,
     ) -> Result<Glare> {
-        etendue_synth::glare::view(
+        let cell = match frames {
+            Some(frames) => self.solved_cell(frames)?.1,
+            None => None,
+        };
+        etendue_synth::glare::view_in_cell(
             &self.scene,
             &self.cameras,
             (camera_id, world_se3_camera),
             (target_id, world_se3_target),
             (light_id, world_se3_light),
             options,
+            cell,
         )
         .map_err(|e| Error::Input(e.to_string()))
     }
@@ -40,7 +50,8 @@ impl Session {
 impl EtendueScene {
     /// The glare criterion of a camera on a target under a light, as JSON text; poses are
     /// `[qx, qy, qz, qw, tx, ty, tz]`, `options_json` the criterion's options (`{}` for the
-    /// defaults). See [`Session::mirror_glare`].
+    /// defaults), `frames_json` (optional) every frame's world pose by name. See
+    /// [`Session::mirror_glare`].
     ///
     /// # Errors
     ///
@@ -56,14 +67,20 @@ impl EtendueScene {
         light_id: &str,
         world_se3_light: &[f64],
         options_json: &str,
+        frames_json: Option<String>,
     ) -> std::result::Result<String, JsValue> {
         let run = || -> Result<Glare> {
             let options: Options = parse("glare options", options_json)?;
+            let frames: Option<Frames> = frames_json
+                .as_deref()
+                .map(|f| parse("frames", f))
+                .transpose()?;
             self.inner.mirror_glare(
                 (camera_id, iso3_from_wire(world_se3_camera)?),
                 (target_id, iso3_from_wire(world_se3_target)?),
                 (light_id, iso3_from_wire(world_se3_light)?),
                 &options,
+                frames.as_ref(),
             )
         };
         json_text(&run().map_err(|e| js_error(&e))?)
@@ -121,6 +138,7 @@ mod tests {
                 (&target, tgt),
                 ("table", Isometry3::identity()),
                 &Options::default(),
+                None,
             )
             .unwrap()
             .contrast_min
@@ -143,7 +161,13 @@ mod tests {
         let light = Isometry3::identity();
         let options = Options::default();
         let g = s
-            .mirror_glare((&camera, cam), (&target, tgt), ("table", light), &options)
+            .mirror_glare(
+                (&camera, cam),
+                (&target, tgt),
+                ("table", light),
+                &options,
+                None,
+            )
             .unwrap();
         let direct = etendue_synth::glare::view(
             s.scene(),
@@ -157,8 +181,14 @@ mod tests {
         assert_eq!(g, direct);
         assert!(g.reflects && g.visible_area_m2 > 0.0, "{g:?}");
         assert!(
-            s.mirror_glare((&camera, cam), (&target, tgt), ("nope", light), &options)
-                .is_err()
+            s.mirror_glare(
+                (&camera, cam),
+                (&target, tgt),
+                ("nope", light),
+                &options,
+                None
+            )
+            .is_err()
         );
     }
 }

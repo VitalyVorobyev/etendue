@@ -392,6 +392,14 @@ impl Radiosity {
         self.gather(p, normal, None)
     }
 
+    /// [`Self::irradiance`] of an element lying on `face`'s plane (a card on the floor): the
+    /// face's own patches lie in its horizon and add nothing (Lambert's formula alone would give
+    /// the patch under it a whole hemisphere).
+    #[must_use]
+    pub fn irradiance_on(&self, face: Face, p: &Point3<f64>, normal: &Vector3<f64>) -> Irradiance {
+        self.gather(p, normal, Some(face))
+    }
+
     /// [`Self::irradiance`], leaving out the patches of `skip`: the face the element lies on,
     /// whose plane is its horizon.
     fn gather(&self, p: &Point3<f64>, normal: &Vector3<f64>, skip: Option<Face>) -> Irradiance {

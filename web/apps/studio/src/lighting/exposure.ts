@@ -8,6 +8,7 @@
 
 import type { BakedScenario, Iso3Schema, LightSpec, TargetSpec } from "@etendue/wasm";
 
+import type { WallsAt } from "./cellLight";
 import { type Emitter, type Vec3, emittersOf } from "./emitters";
 import { targetOptics } from "./material";
 
@@ -111,26 +112,34 @@ function median(values: number[]): number {
   return s.length % 2 ? s[m]! : 0.5 * (s[m - 1]! + s[m]!);
 }
 
+/** The samples the meter reads: every capture of `baked`, or its first sample when it has none. */
+export function meteredSamples(baked: BakedScenario): number[] {
+  const captured = baked.samples.flatMap((s, k) => (s.capture ? [k] : []));
+  return captured.length > 0 ? captured : baked.samples.length > 0 ? [0] : [];
+}
+
 /**
  * The radiance of the brightest target's white, metered at every capture of `baked` (or its
  * first sample when it has none), as the median over them; `null` when no light reaches a
- * target, or the scene has no light (and no `ambient` radiance, W/(m²·sr)) or no target.
+ * target, or the scene has no light (and no `ambient` radiance, W/(m²·sr), and no walls) or no
+ * target. `walls` adds an enclosure's light: its irradiance on a target at a sample (W/m², the
+ * kernel's radiosity, `cellLight.ts`).
  */
 export function meterWhite(
   lights: readonly LightSpec[],
   targets: readonly TargetSpec[],
   baked: BakedScenario,
   ambient = 0,
+  walls?: WallsAt,
 ): number | null {
-  const hasAmbient = ambient > 0;
+  const hasAmbient = ambient > 0 || walls !== undefined;
   if ((lights.length === 0 && !hasAmbient) || targets.length === 0 || baked.samples.length === 0) return null;
   const index = new Map(baked.frames.map((f, i) => [f, i]));
   const lit = lights.map((l) => ({ id: l.id, emitters: emittersOf(l) })).filter((l) => l.emitters.length > 0);
   if (lit.length === 0 && !hasAmbient) return null;
-  const captured = baked.samples.filter((s) => s.capture);
-  const samples = captured.length > 0 ? captured : [baked.samples[0]!];
   const levels: number[] = [];
-  for (const s of samples) {
+  for (const k of meteredSamples(baked)) {
+    const s = baked.samples[k]!;
     const placed = lit.flatMap((l) => {
       const i = index.get(l.id);
       const pose = i === undefined ? undefined : s.world_se3_frame[i];
@@ -141,7 +150,9 @@ export function meterWhite(
       const i = index.get(t.id);
       const pose = i === undefined ? undefined : s.world_se3_frame[i];
       if (!pose) continue;
-      best = Math.max(best, whiteRadiance(placed, pose, targetOptics(t.surface).white, ambient));
+      const white = targetOptics(t.surface).white;
+      const fromWalls = walls ? (white * walls(k, t.id)) / Math.PI : 0;
+      best = Math.max(best, whiteRadiance(placed, pose, white, ambient) + fromWalls);
     }
     levels.push(best);
   }

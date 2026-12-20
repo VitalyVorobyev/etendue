@@ -5,8 +5,9 @@ use etendue_synth::gt::{VisibilitySpec, project_points};
 use etendue_synth::laser::{StripeSurface, stripe};
 use etendue_synth::laser_cover::LaserCover;
 use nalgebra::{Isometry3, Point3};
+use wasm_bindgen::prelude::*;
 
-use crate::{Error, Result, Session};
+use crate::{Error, EtendueScene, Result, Session, iso3_from_wire, js_error};
 
 impl Session {
     /// Laser `laser_id`'s stripe on target `target_id` as camera `camera_id`
@@ -86,6 +87,34 @@ impl Session {
             }
         }
         Ok(out)
+    }
+}
+
+#[wasm_bindgen]
+impl EtendueScene {
+    /// A laser's stripe on a target seen by a camera (`NaN` where not seen
+    /// or broken). Poses are `[qx, qy, qz, qw, tx, ty, tz]`. See
+    /// [`Session::laser_stripe`].
+    ///
+    /// # Errors
+    ///
+    /// Throws an `Error` with `kind: "input"`.
+    #[wasm_bindgen(js_name = laserStripe)]
+    pub fn laser_stripe(
+        &self,
+        camera_id: &str,
+        world_se3_camera: &[f64],
+        laser_id: &str,
+        world_se3_laser: &[f64],
+        target_id: &str,
+        world_se3_target: &[f64],
+    ) -> std::result::Result<Vec<f64>, JsValue> {
+        let camera = iso3_from_wire(world_se3_camera).map_err(|e| js_error(&e))?;
+        let laser = iso3_from_wire(world_se3_laser).map_err(|e| js_error(&e))?;
+        let target = iso3_from_wire(world_se3_target).map_err(|e| js_error(&e))?;
+        self.inner
+            .laser_stripe(camera_id, &camera, laser_id, &laser, target_id, &target)
+            .map_err(|e| js_error(&e))
     }
 }
 

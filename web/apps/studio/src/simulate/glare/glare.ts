@@ -1,12 +1,13 @@
 /**
- * The mirror-footprint glare criterion on the open cell (the kernel's `mirrorGlare`): which light
- * and target it is taken for, each camera's view at a sample, the scenario's shares of views
- * passing each tier, and the veil grid as rectangles to draw over an image.
+ * The mirror-footprint glare criterion (the kernel's `mirrorGlare`): which light and target it is
+ * taken for, each camera's view at a sample, the scenario's shares of views passing each tier, and
+ * the veil grid as rectangles to draw over an image. In an enclosure whose solve is kept, the
+ * walls' light and the veil they mirror enter its contrast tier (given the frames).
  *
  * Geometric, on a clear cover: it ignores the cover's interreflections and the lens's flare.
  */
 
-import type { EtendueScene, Glare, GlareOptions, SceneSpec } from "@etendue/wasm";
+import type { EtendueScene, Frames, Glare, GlareOptions, SceneSpec } from "@etendue/wasm";
 import type { Iso3 } from "@vitavision/three";
 
 /** What the criterion says of itself, wherever it is shown. */
@@ -45,7 +46,10 @@ export interface CameraGlare {
   glare: Glare;
 }
 
-/** Each camera's criterion at sample `k`; a camera the kernel cannot judge is left out. */
+/**
+ * Each camera's criterion at sample `k`; a camera the kernel cannot judge is left out. With
+ * `frames` (every frame's pose at `k`) an enclosure's solved walls count in the contrast tier.
+ */
 export function glareAt(
   session: EtendueScene,
   scene: SceneSpec,
@@ -53,6 +57,7 @@ export function glareAt(
   pose: PoseAt,
   k: number,
   options: GlareOptions,
+  frames?: Frames,
 ): CameraGlare[] {
   const light = pose(subject.light, k);
   const target = pose(subject.target, k);
@@ -64,7 +69,7 @@ export function glareAt(
       return [
         {
           camera: c.id,
-          glare: session.mirrorGlare(c.id, camera, subject.target, target, subject.light, light, options),
+          glare: session.mirrorGlare(c.id, camera, subject.target, target, subject.light, light, options, frames),
         },
       ];
     } catch {

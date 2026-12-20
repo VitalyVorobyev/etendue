@@ -8,7 +8,7 @@ use nalgebra::{Point3, Vector3};
 
 use super::footprint::{MirrorMap, Plane, pixel_ray};
 use super::fresnel::{PrintTransfer, reflectance};
-use super::{Emitter, Options, Pattern, Print, VeilGrid, View};
+use super::{Emitter, Options, Pattern, Print, Surround, VeilGrid, View};
 
 /// What [`sample`] takes.
 pub(super) struct Setup<'a> {
@@ -21,6 +21,8 @@ pub(super) struct Setup<'a> {
     pub plane: &'a Plane,
     /// The uniform ambient radiance, W/(m²·sr) (0: none).
     pub ambient: f64,
+    /// The light of the surroundings (an enclosure's walls), if any.
+    pub surround: Option<&'a dyn Surround>,
     pub emitter: &'a Emitter,
     /// The interface's refractive index.
     pub index: f64,
@@ -72,19 +74,41 @@ impl Setup<'_> {
         }
     }
 
+    /// The radiance of the surroundings mirrored at `p`: `R(θ)` times what is seen from `p`
+    /// along the camera's ray reflected in the plane (0 without surroundings).
+    fn mirrored_surround(&self, p: &Point3<f64>) -> f64 {
+        let Some(surround) = self.surround else {
+            return 0.0;
+        };
+        let d = (p - self.eye()).normalize();
+        let n = self.plane.normal();
+        let reflected = d - 2.0 * d.dot(&n) * n;
+        let l = surround.radiance(p, &reflected);
+        if l > 0.0 {
+            reflectance(self.cos_view(p), self.index) * l
+        } else {
+            0.0
+        }
+    }
+
     /// The cosine of the view's incidence at `p`.
     fn cos_view(&self, p: &Point3<f64>) -> f64 {
         let d = p - self.eye();
         (d.dot(&self.plane.normal()) / d.norm()).abs()
     }
 
-    /// The light's irradiance at `p` on the target's plane.
+    /// The light's irradiance at `p` on the target's plane, and the surroundings'.
     fn irradiance(&self, p: &Point3<f64>) -> f64 {
         let inv = self.emitter.world_se3_light.inverse();
         let normal: Vector3<f64> = inv.rotation * self.plane.normal();
-        self.emitter
+        let e = self
+            .emitter
             .shape
-            .irradiance(self.emitter.radiance, &(inv * p), &normal)
+            .irradiance(self.emitter.radiance, &(inv * p), &normal);
+        match self.surround {
+            Some(surround) => e + surround.irradiance(p, &self.plane.normal()),
+            None => e,
+        }
     }
 
     /// The print's white and black radiance at `p` under the emitter's irradiance `e`, and the
@@ -246,13 +270,18 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
         seen += 1;
         let lm_emitter = s.mirrored(&p);
         let lm_ambient = s.mirrored_ambient(&p);
+        let lm_surround = s.mirrored_surround(&p);
         let around = [
             s.mirrored(&(p + half * ex)),
             s.mirrored(&(p - half * ex)),
             s.mirrored(&(p + half * ey)),
             s.mirrored(&(p - half * ey)),
         ];
-        if lm_emitter <= 0.0 && lm_ambient <= 0.0 && around.iter().all(|&l| l <= 0.0) {
+        if lm_emitter <= 0.0
+            && lm_ambient <= 0.0
+            && lm_surround <= 0.0
+            && around.iter().all(|&l| l <= 0.0)
+        {
             contrasts.push(unveiled);
             if let Some(g) = grid.as_mut() {
                 g[cell] = 0;
@@ -264,9 +293,13 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
         if lm_emitter > 0.0 {
             veiled += 1;
         }
-        // The ambient veil is uniform: it has no edge (the gradient is the emitter's) and it
-        // enters the white's radiance and the contrast.
-        let lm = lm_emitter + lm_ambient;
+        // The ambient veil is uniform and the surroundings' smooth: they have no edge (the
+        // gradient is the emitter's) and they enter the white's radiance and the contrast.
+        let lm = if s.surround.is_some() {
+            lm_emitter + lm_ambient + lm_surround
+        } else {
+            lm_emitter + lm_ambient
+        };
         let bright = lw + lm;
         if bright > 0.0 {
             let (dx, dy) = (around[0] - around[1], around[2] - around[3]);

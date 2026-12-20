@@ -168,6 +168,36 @@ const blurFocusLine = Array.from(session.blurFocusLine(...blurArgs), hex);
 
 session.free();
 
+// P30 step 1: the white cell at its first capture: its enclosure solved on 8 patches a side, the
+// light field of its camera on its card, the walls' patches, the glare criterion with the walls,
+// and the strips' and walls' irradiance at two points in the cell.
+const white = new wasm.EtendueScene(read("examples/white_cell_ur5e/scene.json"), robots);
+const whiteBaked = JSON.parse(white.bake(read("examples/white_cell_ur5e/scenario.json"), false));
+const whiteSample = whiteBaked.samples.find((s) => s.capture);
+const whitePoses = Object.fromEntries(whiteBaked.frames.map((f, i) => [f, whiteSample.world_se3_frame[i]]));
+const whiteFrames = JSON.stringify(whitePoses);
+const whiteWire = ({ rotation: q, translation: t }) => new Float64Array([...q, ...t]);
+const whitePoints = [0.3, 0.1, 0.3, 0, 0, 1, 0.1, 0.25, 0.5, 1, 0, 0];
+const lightField = {
+  frames: whiteFrames,
+  solve: white.solveCell(whiteFrames, 8),
+  field: white.lightField(whiteFrames, "{}"),
+  patches: white.cellPatches(),
+  glare: white.mirrorGlare(
+    "cam",
+    whiteWire(whitePoses.cam),
+    "card",
+    whiteWire(whitePoses.card),
+    "strip_x_min",
+    whiteWire(whitePoses.strip_x_min),
+    "{}",
+    whiteFrames,
+  ),
+  points: whitePoints.map(hex),
+  irradiance: Array.from(white.cellIrradiance(whiteFrames, new Float64Array(whitePoints)), hex),
+};
+white.free();
+
 // A ring of heads (P11): its coverage counts.
 const ring = ringFixture(root);
 const rigLayout = JSON.stringify(ring.layout);
@@ -294,6 +324,7 @@ process.stdout.write(
       kernels: blurKernels,
       focus_line: blurFocusLine,
     },
+    light_field: lightField,
     observe: { scene: observeScene, scenario: observeScenario, noise: observeNoise, observations },
     covered: { scene: coveredScene, observations: coveredObservations },
     occluded: {

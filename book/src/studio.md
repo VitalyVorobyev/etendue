@@ -188,6 +188,17 @@ larger steps), `+` and `−` zoom and `0` resets the view. Click an item to sele
 dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
 beside the 3-D view or robot trajectory tools without leaving **Scene**.
 
+**An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the
+radiosity of its matte walls lit by its `area` strips (G28.2's model, 16 patches along each axis),
+once each edit has settled and again only when the box or its strips change (about half a second;
+moving a robot or a camera does not solve it again). In **Physical** light each wall is then drawn
+patch by patch at its computed radiance, through the view's exposure, and the walls' light on the
+target is added as a uniform fill. The auto exposure meters it: the target's white counts the
+light the walls return to it (**+ walls** beside the exposure; its tooltip gives the irradiance).
+What it leaves out: nothing in the cell shades the walls or takes their light (the robot, the rig
+and the targets: it is the empty cell's light, an upper bound), the walls are matte, and only
+`area` lights bounce (an annulus in an enclosure lights the target directly only).
+
 **Inspector** (right): with **world** selected (scene overview), quick workflow buttons launch **Run
 Simulation & Calibration →**, **Inspect live sensors**, **Plan & jog trajectory**, or **Import
 dataset…**. Selecting any entity keeps dynamic runtime settings at the top, strictly separated from
@@ -354,7 +365,15 @@ emitting area filled (the camera under the pointer drawn stronger); on each tile
 of the image shaded, and the lowest contrast left in view in the tile's header; under the bar the
 share of views over the program passing each tier, and the worst view, a click on which moves the
 timeline there. It follows the playhead and edits of the light. It is a geometric criterion on a
-clear cover: it ignores the cover's inter-reflections and the lens's flare.
+clear cover: it ignores the cover's inter-reflections and the lens's flare. In a solved enclosure
+its contrast counts the walls: the light they return to the print and the veil they mirror in the
+cover (the note under the bar says what that leaves out); until the cell is solved it says the
+walls are not judged.
+
+Each camera's tile header reads the light on the target it sees: its median irradiance in view
+(**E**, W/m²) and, in an enclosure, the share of it from the walls; its tooltip splits it into
+direct, walls and ambient, and gives the print's white and black toward the camera, the veil and
+the contrast range (the kernel's light field, computed at the playhead without rendering).
 
 ### The camera wall: live preview and rendered frames
 

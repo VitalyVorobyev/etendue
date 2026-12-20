@@ -1,18 +1,34 @@
 import { type Page, expect, test } from "@playwright/test";
 
-test("a cell with an enclosure opens, and Reflections says its walls are not judged", async ({ page }) => {
+test("a cell with an enclosure is solved: the meter, Reflections and the tiles count its walls", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?example=white_cell_ur5e");
   await expect(page.getByRole("treeitem", { name: /card/ })).toBeVisible({ timeout: 30_000 });
+  // The strips face the ceiling: the card has only the walls' light, which the meter now counts.
+  const exposure = page.getByTestId("exposure");
+  await expect(exposure.getByTestId("walls-metered")).toBeVisible({ timeout: 30_000 });
+  await expect(exposure).not.toContainText("No direct light on a target");
+  await page.screenshot({ path: test.info().outputPath("cell-walls-lit.png") });
   await page
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Simulate", exact: true })
     .click();
+  // At the first capture the camera's tile reads the card's irradiance, all of it from the walls.
+  await page.getByRole("button", { name: "Next marker" }).click();
+  const badge = page.getByTestId("observations").getByTestId("light-badge-cam");
+  await expect(badge).toContainText(/E \d+(\.\d+)? W\/m² · walls 100 %/, { timeout: 30_000 });
   await page.getByText("Reflections", { exact: true }).first().click();
   const strip = page.getByTestId("glare-strip");
   await expect(strip).toContainText("ignores inter-reflections and lens flare");
-  await expect(strip).toContainText("the enclosure's walls are not judged");
+  await expect(strip.getByTestId("glare-walls-note")).toContainText("walls counted as an empty cell");
+  await expect(strip).not.toContainText("not judged");
+  // The walls' veil costs the card's cover contrast: below the print's own.
+  const glare = page.getByTestId("observations").getByTestId("glare-badge-cam");
+  await expect(glare).toHaveAttribute("data-contrast", /\d/, { timeout: 30_000 });
+  const contrast = Number(await glare.getAttribute("data-contrast"));
+  expect(contrast).toBeGreaterThan(2);
+  expect(contrast).toBeLessThan(25);
   expect(errors).toEqual([]);
 });
 

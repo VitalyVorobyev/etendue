@@ -250,3 +250,19 @@ fn bad_input_is_refused() {
     };
     assert!(solve(&ok, &[flat], [2; 3]).is_err());
 }
+
+#[test]
+fn an_element_on_the_floor_takes_nothing_from_the_floor() {
+    let solved = solve(&BoxCavity::closed(SIZE, 0.8), &strips(), [4, 4, 4]).unwrap();
+    let (on, above) = (Point3::new(0.1, 0.05, 0.0), Point3::new(0.1, 0.05, 1e-7));
+    let lying = solved.irradiance_on(Face::Floor, &on, &Vector3::z());
+    let raised = solved.irradiance(&above, &Vector3::z());
+    assert!(
+        (lying.walls / raised.walls - 1.0).abs() < 1e-5,
+        "{lying:?} {raised:?}"
+    );
+    // Lambert's formula alone gives the floor's patch under it a whole hemisphere, π L.
+    let floor = solved.radiance(solved.index(Face::Floor, 2, 2));
+    let naive = solved.irradiance(&on, &Vector3::z());
+    assert!((naive.walls - lying.walls - PI * floor).abs() < 1e-9 * naive.walls);
+}

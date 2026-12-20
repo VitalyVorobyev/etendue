@@ -26,8 +26,13 @@ export interface LightingState {
   auto: boolean;
   /** The locked exposure, as log₂ of the multiplier. */
   ev: number;
-  /** The metered white radiance of the open cell, or `null` when no light reaches a target. */
+  /** The metered white radiance of the cell (its walls' light included when solved), or `null` when no light reaches a target. */
   metered: number | null;
+  /**
+   * The walls' irradiance on the brightest target, W/m² (the median over the captures), when the
+   * meter counts an enclosure's walls; `null` otherwise.
+   */
+  walls: number | null;
   /** The metered stripe radiance of its lasers (`stripeMeter.ts`), or `null` when no stripe lands. */
   stripe: number | null;
   frame: FrameKind;
@@ -43,6 +48,7 @@ const DEFAULTS: LightingState = {
   auto: true,
   ev: 0,
   metered: null,
+  walls: null,
   stripe: null,
   frame: "laser",
   others: false,

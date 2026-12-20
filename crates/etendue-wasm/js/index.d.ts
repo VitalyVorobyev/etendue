@@ -998,7 +998,9 @@ export class EtendueScene {
    * on target `targetId` under light `lightId` (an annulus or an area light), each at its world
    * pose: where the camera sees the light mirrored in the target's cover, whether an edge of the
    * light crosses the pattern, and the contrast the veil leaves. Geometric, on a clear cover; it
-   * ignores interreflections and lens flare.
+   * ignores interreflections and lens flare. With `frames` (every frame's world pose), the walls
+   * of the kept enclosure solve (`solveCell`) enter the contrast tier when it is the scene's there:
+   * the light they return to the target and the veil they mirror in its cover.
    *
    * @throws {@link EtendueError} `kind: "input"` for an unknown id, another kind of light or a
    * target that is not planar.
@@ -1011,7 +1013,42 @@ export class EtendueScene {
     lightId: string,
     worldSe3Light: Iso3,
     options?: GlareOptions,
+    frames?: Frames | string,
   ): Glare;
+
+  /**
+   * Solve the scene's first enclosure (P30): the radiosity of its matte walls lit by its `area`
+   * strips, at `frames` (the enclosure's and every light's world pose), each axis cut into
+   * `divisions` patches (16, G28.2's reference, when absent), and keep it on the session. A set-up
+   * equal to the kept one is not solved again (`cached`). `null` for a scene without an enclosure.
+   * Nothing in the cell shades the walls (an upper bound for a furnished cell).
+   *
+   * @throws {@link EtendueError} `kind: "input"` for a frame without a pose or a box the solver refuses.
+   */
+  solveCell(frames: Frames | string, divisions?: number): CellSolve | null;
+
+  /**
+   * The light field at `frames` (every frame's world pose): per camera and planar target the
+   * target's irradiance (direct, from the walls, ambient), the veil mirrored in its cover (the
+   * strips', the walls', the ambient light's), the print's white and black toward the camera, the
+   * contrast with the veil. The walls count when the kept solve (`solveCell`) is the scene's at
+   * these frames (`cell.state === "solved"`).
+   *
+   * @throws {@link EtendueError} `kind: "input"` for a frame without a pose.
+   */
+  lightField(frames: Frames | string, options?: LightFieldOptions): LightFieldView;
+
+  /** The kept solve's walls patch by patch, for drawing; `null` before a solve. */
+  cellPatches(): CellPatches | null;
+
+  /**
+   * The strips' and the walls' irradiance at world points (`[x, y, z, nx, ny, nz]` each, W/m²):
+   * `[direct, walls]` per point, or `undefined` when the kept solve is not the scene's at
+   * `frames`. A point outside the box takes nothing.
+   *
+   * @throws {@link EtendueError} `kind: "input"` for a frame without a pose or a length not a multiple of 6.
+   */
+  cellIrradiance(frames: Frames | string, points: Float64Array | readonly number[]): Float64Array | undefined;
 
   /**
    * The image blur of camera `cameraId` (at its projection frame, as baked) over its image of
@@ -1075,6 +1112,90 @@ export class EtendueScene {
   /** Release the wasm memory. */
   free(): void;
   [Symbol.dispose](): void;
+}
+
+/** World poses by frame name. */
+export type Frames = Record<string, Iso3>;
+
+/** What `solveCell` reports. */
+export interface CellSolve {
+  /** The enclosure solved (the scene's first). */
+  enclosure: string;
+  /** Its strips (the scene's `area` lights). */
+  strips: string[];
+  /** The lights its walls do not bounce. */
+  left_out: string[];
+  divisions: [number, number, number];
+  patches: number;
+  /** Jacobi sweeps. */
+  iterations: number;
+  /** The bound on the relative error it stopped at. */
+  error_bound: number;
+  /** The walls' mean radiance, W/(m²·sr). */
+  mean_radiance: number;
+  /** The set-up was the one kept: nothing was computed. */
+  cached: boolean;
+}
+
+/** How finely `lightField` samples (each optional). */
+export interface LightFieldOptions {
+  /** Points per side of the lattice over a pattern where the walls' irradiance is exact (5). */
+  lattice?: number;
+  /** Columns of the image grid the veil and the print are sampled on (32). */
+  grid_cols?: number;
+}
+
+/** A quantity's minimum, median and maximum over the samples. */
+export interface Spread {
+  min: number;
+  median: number;
+  max: number;
+}
+
+/** One camera's light field on one planar target. */
+export interface LightField {
+  camera: string;
+  target: string;
+  /** The print's contrast without a veil (the cover's transfer included). */
+  contrast_unveiled: number;
+  /** `null` when the camera does not see the pattern. */
+  view: {
+    /** Image cells that see the pattern. */
+    samples: number;
+    /** W/m², over the lattice points in view (`points`; 0: over the image cells instead). */
+    irradiance: { points: number; direct: Spread; walls: Spread; ambient: number; total: Spread };
+    /** The radiance mirrored in the cover toward the camera, W/(m²·sr). */
+    veil: { strips: Spread; walls: Spread; ambient: Spread; total: Spread };
+    /** The print's white and black toward the camera through its cover, W/(m²·sr), without the veil. */
+    white: Spread;
+    black: Spread;
+    /** `(L_w + L_m)/(L_b + L_m)`. */
+    contrast: Spread;
+  } | null;
+}
+
+/** The light field at a pose. */
+export interface LightFieldView {
+  /** Whether the walls are counted. */
+  cell: { state: "none" } | { state: "solved"; enclosure: string } | { state: "unsolved"; enclosure: string };
+  /** The enclosure whose walls are counted. */
+  enclosure: string | null;
+  /** Lights not counted at all, and lights counted directly but not bounced by the walls. */
+  left_out: { lights: string[]; unbounced: string[] };
+  views: LightField[];
+}
+
+/** The kept solve's walls: per face, `divisions[0] × divisions[1]` patches along its in-plane axes. */
+export interface CellPatches {
+  enclosure: string;
+  size_m: [number, number, number];
+  faces: {
+    face: "x_min" | "x_max" | "y_min" | "y_max" | "floor" | "ceiling";
+    /** Along `u` and `v`: of x, y, z the two axes the face is not square to, in that order. */
+    divisions: [number, number];
+    /** W/(m²·sr), row by row (`v` then `u`); 0 on an open face. */
+    radiance: number[];
+  }[];
 }
 
 /** How finely `mirrorGlare` samples, and its tiers' thresholds (each optional). */

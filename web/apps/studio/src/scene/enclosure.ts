@@ -4,7 +4,7 @@
  * interior |x| ≤ sx/2, |y| ≤ sy/2, 0 ≤ z ≤ sz.
  */
 
-import type { EnclosureSpec } from "@etendue/wasm";
+import type { CellPatches, EnclosureSpec } from "@etendue/wasm";
 
 export type FaceName = "x_min" | "x_max" | "y_min" | "y_max" | "floor" | "ceiling";
 
@@ -46,5 +46,59 @@ export function wallFaces(e: EnclosureSpec): WallFace[] {
   return out;
 }
 
-/** What the Reflections strip adds to its note when the scene has an enclosure. */
-export const ENCLOSURE_NOTE = "the enclosure's walls are not judged";
+/** What the Reflections strip adds to its note while the enclosure's walls are not solved. */
+export const ENCLOSURE_NOTE = "the enclosure's walls are not judged until the cell is solved";
+
+/** A face's patches as triangles: positions (enclosure frame, m) and each vertex's radiance. */
+export interface PatchMesh {
+  name: FaceName;
+  positions: Float32Array;
+  radiance: Float32Array;
+}
+
+/**
+ * The faces of `e` that are not open, each cut into the solve's patches (`patches`, the kernel's
+ * `cellPatches`), two triangles a patch wound to face into the cell, each vertex carrying its
+ * patch's radiance (W/(m²·sr)). A face the solve does not have is left out.
+ */
+export function patchMeshes(e: EnclosureSpec, patches: CellPatches): PatchMesh[] {
+  const lo = [-e.size_m[0] / 2, -e.size_m[1] / 2, 0];
+  const out: PatchMesh[] = [];
+  for (const { name } of wallFaces(e)) {
+    const face = patches.faces.find((f) => f.face === name);
+    if (!face) continue;
+    const at = FACE_NAMES.indexOf(name);
+    const axis = at >> 1;
+    const [u, v] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1];
+    const plane = lo[axis]! + (at % 2 === 1 ? e.size_m[axis]! : 0);
+    // The triangles (a, b, c) face e_u × e_v; flip them where that is not into the cell.
+    const along = axis === 1 ? -1 : 1;
+    const inward = at % 2 === 1 ? -1 : 1;
+    const flip = along !== inward;
+    const [nu, nv] = face.divisions;
+    const [du, dv] = [e.size_m[u]! / nu, e.size_m[v]! / nv];
+    const positions = new Float32Array(nu * nv * 18);
+    const radiance = new Float32Array(nu * nv * 6);
+    const point = (iu: number, iv: number) => {
+      const p = [0, 0, 0];
+      p[axis] = plane;
+      p[u] = lo[u]! + iu * du;
+      p[v] = lo[v]! + iv * dv;
+      return p;
+    };
+    let k = 0;
+    for (let iv = 0; iv < nv; iv++) {
+      for (let iu = 0; iu < nu; iu++) {
+        const [a, b, c, d] = [point(iu, iv), point(iu + 1, iv), point(iu + 1, iv + 1), point(iu, iv + 1)];
+        const tris = flip ? [a, c, b, a, d, c] : [a, b, c, a, c, d];
+        const l = face.radiance[iv * nu + iu] ?? 0;
+        for (const p of tris) {
+          positions.set(p, 3 * k);
+          radiance[k++] = l;
+        }
+      }
+    }
+    out.push({ name, positions, radiance });
+  }
+  return out;
+}

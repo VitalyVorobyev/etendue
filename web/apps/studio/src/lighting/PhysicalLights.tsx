@@ -117,6 +117,16 @@ export function UniformAmbient({ ambient }: { ambient?: AmbientSpec | null | und
 }
 
 /**
+ * An enclosure's walls' light on the physical layer, as a uniform fill of the irradiance they put
+ * on the target (W/m², the kernel's radiosity, `cellLight.ts`): three.js's ambient of intensity
+ * `I` gives a surface `ρ·I/π`, the walls' irradiance `E` gives it `ρ·E/π`, so `I = E`. A uniform
+ * stand-in for light that comes from every wall: it lights everything in the cell alike.
+ */
+export function WallsFill({ irradiance }: { irradiance: number }) {
+  return <ambientLight intensity={irradiance} />;
+}
+
+/**
  * A faint fill on the gizmo layer, for the 3-D view only (the camera previews never see it):
  * enough to make out what the cell's own light leaves dark, at about `level` of the display's
  * white, whatever the exposure.
