@@ -60,6 +60,8 @@ function LitFaces({ enclosure, patches }: { enclosure: EnclosureSpec; patches: C
         const colors = new Float32Array(3 * m.radiance.length);
         m.radiance.forEach((l, i) => colors.fill(l, 3 * i, 3 * i + 3));
         g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        // Unlit, but the view's ambient occlusion reads each surface's normal (`lighting/occluders.ts`).
+        g.computeVertexNormals();
         return { name: m.name, g };
       }),
     [enclosure, patches],

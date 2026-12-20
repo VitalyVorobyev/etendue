@@ -231,6 +231,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the 3-D view keeps the target frame's exposure and the station at full power; the previews alone
   take the laser frame, and they now dim the walls' light with the strips (it was left at the
   target frame's level, so a laser frame's card read grey instead of black).
+- **Depth cues in the studio's 3-D view**: screen-space ambient occlusion (three.js's GTAO) darkens
+  creases, joints, contact with the floor and room corners, and a one-pixel outline separates a
+  surface from what stands behind it, so a white robot reads against white walls. A display aid of
+  the 3-D view only: the camera previews, the meter and every number are unchanged (previews
+  byte-identical); off on software WebGL. Computed at CSS-pixel resolution and again only when the
+  camera or the scene moves (lighter while moving, refined when still).
 - **Studio, a quiet Results panel**: the Results fold shows three labelled figures (Found,
   Centre error, Reprojection), says which ring centres they are of (one control to re-detect with
   the other), and keeps the per-camera table, bias, scatter and P95 behind "Per camera" and
