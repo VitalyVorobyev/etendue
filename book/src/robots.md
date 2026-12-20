@@ -5,7 +5,9 @@ A robot in etendue is three things in a folder:
 - `robot.urdf`, the kinematic description;
 - `robot.json`, the manifest: its base and tool links, its joints in controller order with their
   limits, and its link meshes;
-- `meshes/<link>.glb`, one mesh per link, in the link's frame.
+- `meshes/<link>.glb`, one mesh per link, in the link's frame. A mesh keeps the materials of its
+  source; a surface whose metalness nothing states (a URDF colour, or no material at all) is
+  written as paint, metalness 0 and roughness 0.6, because glTF would read it as bare metal.
 
 The kinematics — forward and inverse, the Jacobian and manipulability — are described in
 [Robot kinematics](models/kinematics.md), and the timing of moves in [Motion](models/motion.md).

@@ -7,14 +7,19 @@
  *
  * The file's bytes are fetched once too, and shared with the kernel, which tests target points
  * against the same meshes (self-occlusion, `occluders.ts`).
+ *
+ * A material that does not state its metalness is made paint as it loads (`meshPaint.ts`).
  */
 
-import { type MeshLoader, gltfMeshLoader } from "@vitavision/three";
+import type { MeshLoader } from "@vitavision/three";
 import type { Object3D } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+import { paintUnstated } from "./meshPaint";
 
 const cache = new Map<string, Promise<Object3D>>();
 const bytes = new Map<string, Promise<Uint8Array<ArrayBuffer> | null>>();
-let gltf: MeshLoader | undefined;
+let gltf: GLTFLoader | undefined;
 
 /** The bytes of the file at `url`, fetched once; `null` if it does not fetch. */
 export function meshBytes(url: string): Promise<Uint8Array<ArrayBuffer> | null> {
@@ -30,16 +35,12 @@ export function meshBytes(url: string): Promise<Uint8Array<ArrayBuffer> | null> 
 }
 
 async function parse(url: string): Promise<Object3D> {
-  gltf ??= gltfMeshLoader();
+  gltf ??= new GLTFLoader();
   const glb = await meshBytes(url);
   // A file that does not fetch: the loader asks for it and reports why it failed.
-  if (!glb) return gltf.load(url);
-  const blob = URL.createObjectURL(new Blob([glb], { type: "model/gltf-binary" }));
-  try {
-    return await gltf.load(blob);
-  } finally {
-    URL.revokeObjectURL(blob);
-  }
+  const loaded = glb ? await gltf.parseAsync(glb.buffer, "") : await gltf.loadAsync(url);
+  paintUnstated(loaded);
+  return loaded.scene;
 }
 
 /** A glTF loader that downloads each URL once and hands out clones. */
