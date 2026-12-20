@@ -17,9 +17,10 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `optics::camera` (`PhysicalCamera`, ADR 0008), `optics::paraxial`, `from_scene`, `head`, `rig` | the CLI (`load` resolves scenes), `etendue-synth`, `@etendue/wasm`, the studio |
 | `scene` (`LaserEntity`, `TargetEntity`, `MeshTarget`), `laser::{plane, width, intersect, cover}`, `geom` | `etendue-synth::laser`, `laser_cover`, `laser_render` |
 | `assembly` (a rig's lasers against its cameras' image rows, the polygon they close) | the CLI (`real station`, `project check`) |
+| the `etendue-radiometry` crate (the stripe's chain and the sensor's signal, Fresnel and the print under a cover, annuli, the box radiosity, the mirror criterion; ADR 0013), re-exported as `radiometry::*` under its old paths | everything below that names `radiometry`; calib-light (the migration list of ADR 0013) |
 | `radiometry` | `head::radiometry` (the stripe's electrons, noise and SNR), `photometry` |
 | `radiometry::{annulus, annulus_taper, lobe}` | `etendue-synth::job` (an annular light's radiance, a surface's GGX roughness), the G24 gates |
-| `radiometry::mirror` (the mirror-footprint glare criterion) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
+| `radiometry::mirror` (the mirror-footprint glare criterion; `View`, the calibration-rs camera whose pixel rays the crate's criterion takes, is the one part that stays in `etendue-core`) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
 | `radiometry::radiosity` (a matte box lit by strips: wall radiance, irradiance inside, what a ray sees) | `etendue-synth::cell` (a scene's enclosure and its `area` lights), gate G28.2, the white-cell study (P28); `etendue-synth::light_field` (P30) |
 | `radiometry::mirror` and `radiometry::radiosity` together | `etendue-synth::light_field` (a cell's light field at a pose; the wasm `solveCell`, `lightField`, `cellPatches`, `cellIrradiance`; the studio's meter, walls, Reflections and camera read-out) |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
@@ -49,6 +50,21 @@ its camera origin was H′ with the focus distance `s_o` measured from H′ (the
 the image-plane datum S, `D` from S), and its `tau_x` was the negative of calibration-rs's
 `tilt_x`. The physical camera uses calibration-rs's angles throughout. `tests/head.rs` keeps the
 derivation's plane-of-best-focus closed form as an independent check of the hinge rule.
+
+## The radiometry (`etendue-radiometry`, ADR 0013)
+
+A leaf crate on `nalgebra` and `libm` only (serde behind its `serde` feature, which `etendue-core`
+turns on), the ecosystem's single home for light transport and readout, as `etendue-optics` is for
+the lens. Its modules are private and every public item is exported from the crate root; the few
+names too generic for a flat root are exported under a prefix (`fresnel_reflectance`,
+`polygon_area`, `GlareOptions`, `evaluate_glare`, `solve_radiosity`, `BoxFace`, …).
+`etendue-core::radiometry` re-exports everything under the paths below
+(`radiometry::mirror::fresnel::reflectance`, `radiometry::radiosity::{Face, solve}`, …), so they
+name the same items; `radiometry::radiosity::solve` returns `etendue-core`'s error. The mirror
+criterion sees through a `RayView` (the world direction of each pixel's ray), which
+`radiometry::mirror::View` builds from calibration-rs's `CameraModel`
+(`footprint::pixel_ray`): that adaptor and the criterion's end-to-end tests stay in
+`etendue-core`. The closed forms are described below under their `etendue-core` paths.
 
 ## The optics (`etendue-optics`, ADR 0012)
 
@@ -203,7 +219,8 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
   - G24.1, G24.3 and G27.2 (`g24_1_annulus_irradiance.md`, `g24_3_cover.md`, `g27_2_soft_table.md`) render them.
   - `radiometry::mirror` (P27): the mirror-footprint glare criterion of one view. The pupil `C`
     mirrored in the cover's top face to `C′`; the visible pattern (the image border
-    back-projected onto the plane through `CameraModel`, distortion included, clipped to the
+    back-projected onto the plane through the view's pixel rays, `CameraModel`'s in etendue,
+    distortion included, clipped to the
     pattern's rectangle; `field_on_plane`) mapped through `C′` onto the light's plane,
     `S = C′ + (P − C′)·h_C′/(h_C′ − h_P)` (`MirrorMap`, clipped to where that map is defined);
     the footprint's overlap with the light (`EmitterShape`: an annulus's exact disc∩polygon area,

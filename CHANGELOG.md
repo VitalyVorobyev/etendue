@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`etendue-radiometry`** (ADR 0013): the light transport and readout in a leaf crate
+  (`nalgebra` 0.34 and `libm` only, serde behind a feature), the ecosystem's single home for them
+  as `etendue-optics` is for the lens: a pixel's signal and noise, Fresnel and a print under a
+  cover, Lambertian annuli with soft edges, the radiosity of a matte box, and the mirror
+  criterion, which now sees through a camera's pixel rays (`RayView`) instead of calibration-rs's
+  `CameraModel`. Moved from `etendue-core::radiometry`, which re-exports it under every existing
+  path; results are bit-identical (G0.1). ADR 0013 also states the ecosystem's dependency rules
+  (calibration-rs, etendue, calib-light, vision-guidance) and the list of calib-light's copies to
+  replace.
 - **A ring grid's distortion-aware detection in `etendue calibrate` (P29).** `--distortion-aware`,
   or a procedure's `"distortion_aware": true`, runs calibration-rs 1.5.0's
   `detector.ringgrid.distortion_aware` around etendue's procedures: the procedure on the plain

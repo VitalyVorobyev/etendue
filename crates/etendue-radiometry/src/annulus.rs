@@ -27,9 +27,10 @@ pub fn annulus_radiance(power_w: f64, inner_m: f64, outer_m: f64) -> f64 {
 }
 
 /// Strip height (metres) and radial offset (metres) of the recessed LED ring inside an
-/// [`IndirectAnnular`](etendue_scene::LightShape::IndirectAnnular) reflector station.
+/// `IndirectAnnular` reflector station (etendue-scene's `LightShape`).
 /// Kept in sync with `etendue_blender::shapes::indirect_annular_led_band`.
 pub const INDIRECT_LED_BAND_OFFSET_M: f64 = 0.008;
+/// The LED band's height (metres); see [`INDIRECT_LED_BAND_OFFSET_M`].
 pub const INDIRECT_LED_BAND_HEIGHT_M: f64 = 0.012;
 
 /// Total emitting area (m²) of the recessed LED band inside an indirect annular station.

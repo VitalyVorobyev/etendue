@@ -59,5 +59,15 @@ impl From<etendue_optics::Error> for Error {
     }
 }
 
+/// `etendue-radiometry`'s errors are this crate's: an invalid input stays one.
+impl From<etendue_radiometry::Error> for Error {
+    fn from(err: etendue_radiometry::Error) -> Self {
+        match err {
+            etendue_radiometry::Error::InvalidInput { reason } => Self::InvalidInput { reason },
+            other => Self::Numerical(other.to_string()),
+        }
+    }
+}
+
 /// Result type used throughout `etendue-core`.
 pub type Result<T> = std::result::Result<T, Error>;

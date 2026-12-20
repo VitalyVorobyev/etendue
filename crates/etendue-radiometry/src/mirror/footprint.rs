@@ -2,8 +2,7 @@
 //! sees, the camera's entrance pupil mirrored in it, and the central projection from that mirror
 //! image onto the emitter's plane.
 
-use nalgebra::{Isometry3, Point2, Point3, Vector3};
-use vision_calibration_core::CameraModel;
+use nalgebra::{Isometry3, Point3, Vector3};
 
 use super::polygon::Pt;
 
@@ -82,23 +81,15 @@ impl Plane {
     }
 }
 
-/// The world direction of pixel `px`'s ray (calibration-rs's back-projection, distortion and
-/// sensor tilt included) from a camera at `world_se3_camera`, its projection frame.
-#[must_use]
-pub fn pixel_ray(model: &CameraModel, world_se3_camera: &Isometry3<f64>, px: Pt) -> Vector3<f64> {
-    world_se3_camera.rotation
-        * model
-            .backproject_pixel(&Point2::new(px[0], px[1]))
-            .direction
-}
-
 /// The image's border, `per_side` samples along each side (pixel edges, integer pixel centres),
-/// back-projected onto `plane`: plane coordinates, in order around the image. A ray that misses
-/// the plane is put far out along its direction in the plane, so the polygon still bounds
-/// everything the image sees there.
+/// back-projected onto `plane`: plane coordinates, in order around the image. `pixel_ray` gives
+/// the world direction of a pixel's ray from the camera at `world_se3_camera`, its projection
+/// frame (distortion and sensor tilt included: etendue-core gives calibration-rs's
+/// back-projection). A ray that misses the plane is put far out along its direction in the plane,
+/// so the polygon still bounds everything the image sees there.
 #[must_use]
 pub fn field_on_plane(
-    model: &CameraModel,
+    pixel_ray: &dyn Fn(Pt) -> Vector3<f64>,
     resolution: [u32; 2],
     world_se3_camera: &Isometry3<f64>,
     plane: &Plane,
@@ -120,7 +111,7 @@ pub fn field_on_plane(
         for k in 0..n {
             let t = f64::from(k) / f64::from(n);
             let px = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-            let dir = pixel_ray(model, world_se3_camera, px);
+            let dir = pixel_ray(px);
             out.push(match plane.hit(&eye, &dir) {
                 Some(p) => plane.coords(&p),
                 None => {

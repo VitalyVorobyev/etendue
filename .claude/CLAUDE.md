@@ -33,6 +33,7 @@ across the whole workspace.
 | Crate | Features | Notes |
 |---|---|---|
 | `etendue-optics` | `serde` | the lens and blur model (ADR 0012), a leaf on nalgebra and libm only; `serde` = derives on every public data type, with nalgebra's serde (etendue-core turns it on) |
+| `etendue-radiometry` | `serde` | light transport and readout (ADR 0013), a leaf on nalgebra and libm only, as `etendue-optics`; `serde` = the derives etendue-core's documents use (etendue-core turns it on) |
 | `etendue-core` | none | the head optimiser runs on an in-tree deterministic Nelder–Mead (`solver::nelder_mead`), no `getrandom` (G9.3) |
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
@@ -42,9 +43,9 @@ across the whole workspace.
 | `xtask` | none | not published; `emit-schemas`, `check-layering`, `app` (aliases `cargo app`, `cargo app-release`) |
 | `etendue-studio` (`web/apps/studio/src-tauri`) | `custom-protocol` (default) | Tauri shell, its own workspace, not published |
 
-CI job `checks` runs clippy and tests with `--all-features` for `etendue-optics`, `etendue-core`,
-`etendue-scene`, `etendue-kinematics` and `etendue-synth`, and the Blender script's
-pure-Python tests.
+CI job `checks` runs clippy and tests with `--all-features` for `etendue-optics`,
+`etendue-radiometry`, `etendue-core`, `etendue-scene`, `etendue-kinematics` and `etendue-synth`,
+and the Blender script's pure-Python tests.
 
 A crate is added to this table in the same change that creates it.
 
@@ -58,6 +59,7 @@ etendue-synth, etendue-cli ──► calib-targets =0.18.0, ringgrid =0.19.3, ch
 web/apps/studio/src-tauri (Tauri shell, own workspace) ──► etendue-cli (lib)
 etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-scene, etendue-synth ──► etendue-core ──► etendue-scene, vision-calibration-core
 etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
+etendue-core ──► etendue-radiometry ──► nalgebra, libm only (a leaf; calib-light is to consume it, ADR 0013)
 web/apps/studio ──► @etendue/wasm, @vitavision/{ui,workbench,three,three-react,charts,stage2d} (npm, from lab-ui)
 xtask (emit-schemas, check-layering, check-file-size, app)
 ```
@@ -82,6 +84,11 @@ What each part owns, and the invariants that are easy to break:
   calibration-rs or etendue types; other workspaces depend on it from crates.io, so keep its API
   small and plain: private modules, everything exported from the root, `#[non_exhaustive]` on
   types that may grow. `etendue-core` re-exports it as `optics::*`.
+- **`etendue-radiometry`**: the ecosystem's single home for light transport and readout (ADR
+  0013): a pixel's signal and noise, Fresnel and the print under a cover, annuli with soft edges,
+  the box radiosity, the mirror criterion (which sees through pixel rays, `RayView`; etendue-core's
+  `radiometry::mirror::View` adapts calibration-rs's `CameraModel`). Same leaf rules as
+  `etendue-optics`; `etendue-core` re-exports it as `radiometry::*` under the old paths.
 - **`etendue-scene`**: versioned JSON documents (scene frame tree, ADR 0002; scenario; baked
   scenario, ADR 0003; robot manifest; projects, library, procedures). A library rig is a
   `RigLayout` (identical units) and optionally its units `as_built` (a calibrated device, from

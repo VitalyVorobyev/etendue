@@ -117,6 +117,7 @@ impl Irradiance {
 
 /// What a ray meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Seen {
     /// A wall patch, with the radiance of the light it reflects.
     Wall {

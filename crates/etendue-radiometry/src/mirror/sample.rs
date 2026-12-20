@@ -6,13 +6,13 @@ use core::f64::consts::PI;
 
 use nalgebra::{Point3, Vector3};
 
-use super::footprint::{MirrorMap, Plane, pixel_ray};
+use super::footprint::{MirrorMap, Plane};
 use super::fresnel::{PrintTransfer, reflectance};
-use super::{Emitter, Options, Pattern, Print, Surround, VeilGrid, View};
+use super::{Emitter, Options, Pattern, Print, RayView, Surround, VeilGrid};
 
 /// What [`sample`] takes.
 pub(super) struct Setup<'a> {
-    pub view: &'a View<'a>,
+    pub view: &'a RayView<'a>,
     pub pattern: &'a Pattern,
     /// The mirror of the emitter in the specular plane; `None` when the emitter cannot be seen
     /// mirrored there (only the ambient veil is left).
@@ -167,7 +167,7 @@ impl<'a> Irradiance<'a> {
             (l * self.stride).min(self.rows - 1),
         );
         let s = self.setup;
-        let dir = pixel_ray(s.view.model, &s.view.world_se3_camera, pixel(i, j));
+        let dir = (s.view.pixel_ray)(pixel(i, j));
         let e = s.plane.hit(&s.eye(), &dir).map(|p| s.irradiance(&p));
         self.nodes[at] = Some(e);
         e
@@ -240,7 +240,7 @@ pub(super) fn sample(s: &Setup<'_>) -> Sampled {
     let hits: Vec<Option<Hit>> = (0..rows)
         .flat_map(|j| (0..cols).map(move |i| (i, j)))
         .map(|(i, j)| {
-            let dir = pixel_ray(s.view.model, &s.view.world_se3_camera, pixel(i, j));
+            let dir = (s.view.pixel_ray)(pixel(i, j));
             plane.hit(&eye, &dir).map(|point| {
                 let q = target_inv * point;
                 Hit {

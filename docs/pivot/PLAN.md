@@ -898,11 +898,11 @@ working volume left this list on 2026-10-19 (P11). After P8–P13:
 
 ## Publishing
 
-- crates.io: `etendue-{optics,scene,kinematics,synth,core,cli}`; `etendue-wasm` publishes only to npm.
+- crates.io: `etendue-{optics,radiometry,scene,kinematics,synth,core,cli}`; `etendue-wasm` publishes only to npm.
   Every library crate is publishable now that calibration-rs comes from crates.io alone.
 - npm: `@etendue/wasm` from this repo. The 3D and workbench packages are published from lab-ui
   under `@vitavision/*`. One version train per ecosystem.
 - *Status (2026-12-14, v0.4.0):* GitHub release assets (`v0.3.0`, `v0.4.0`) build via `release.yml`,
   including macOS/Windows/Linux desktop bundles and `etendue-cli`. Publishing the workspace crates
-  (starting with `etendue-optics`) to crates.io and `@etendue/wasm` to npm runs separately from
+  (starting with the leaves, `etendue-optics` and `etendue-radiometry`) to crates.io and `@etendue/wasm` to npm runs separately from
   `release.yml` once `calibration-rs` 1.4.0+ is published and crate tokens are configured.

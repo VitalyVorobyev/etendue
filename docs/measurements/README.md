@@ -22,7 +22,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [calibration_rs_1_0.md](calibration_rs_1_0.md) | every gate re-run on 1.0.0-rc.1 | current for the gates rc3 and 1.1.0 did not re-run |
 | | [calibration_rs_0_18.md](calibration_rs_0_18.md), [0_12](calibration_rs_0_12.md), [0_11](calibration_rs_0_11.md), [0_9](calibration_rs_0_9.md) | re-runs on earlier releases | superseded by 1_0 |
 | | [p19d_upstream_adoption.md](p19d_upstream_adoption.md) | what calibration-rs #256, #261, #268 changed | historical |
-| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_5_0, and on P29 step 3a's blur preview) |
+| wasm | [g0_1_wasm_parity.md](g0_1_wasm_parity.md) | G0.1 wasm = native, bit for bit | current (re-run in calibration_rs_1_5_0, on P29 step 3a's blur preview, and on ADR 0013's radiometry crate: the probe's outputs byte-identical to main's) |
 | | [g2_1_wasm_size.md](g2_1_wasm_size.md) | G2.1 size budget | current (re-run in calibration_rs_1_2_0) |
 | | [g2_3_generator.md](g2_3_generator.md) | G2.3 sphere generator time | current |
 | Kinematics | [g1_1_fk.md](g1_1_fk.md), [g1_2_ik.md](g1_2_ik.md), [g1_3_robot_assets.md](g1_3_robot_assets.md), [g1_4_motion.md](g1_4_motion.md) | G1.1–G1.4 | current |
