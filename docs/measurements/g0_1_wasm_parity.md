@@ -223,3 +223,9 @@ G0.1 wasm/native projection parity
   as bit patterns) is byte-identical to the one main writes (`cbce7bc`; first measured on
   `895be28`, before the merge), so the move changed no output. The gzipped module is
   1 039 291 B (G2.1, limit 1 572 864).
+- Re-run 2026-12-20 on `870890a` (branch `eco/radiometry-additions`), after the exact
+  irradiance of a ring and a rectangle on a tilted element (ADR 0013, C1 and B3) and the leaf's
+  additions for calib-light. The probe is unchanged; its light-field block (`white_cell_ur5e`)
+  has no direct light on a tilted target, so the change of tier 3 does not reach it. Result:
+  314 051 values, **0 mismatches**. The probe file is byte-identical to the one main writes
+  (`5545b6e`). The gzipped module is 1 039 925 B (G2.1, limit 1 572 864).
