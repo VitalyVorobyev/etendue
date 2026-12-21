@@ -215,11 +215,44 @@ shadows from the robot, the parts, the rig hardware and the target onto the floo
 faint studio environment that metal (the rig's plates, the reader's holder, the enclosure's frame)
 reflects; the walls' light probe (below) at 40 % on what stands in the cell, so the key light can
 give it form; ambient occlusion and a thin outline; the robot's normals smoothed across its casings'
-soft edges; a studio backdrop, a floor under the lowest thing in the cell (an enclosure's floor, a
-part's mesh, else the robot's base) that fades into a sweep in the theme's shades; the cameras and
-lasers as industrial housings (a 29 mm camera body with its lens, a 16 mm laser module, the posts
-and plate they stand on: typical sizes, since a scene states only optics). The info mark lists them. On software WebGL the
-shadows, the environment and the occlusion are off.
+soft edges; a studio backdrop and a floor that fades into a sweep in the theme's shades; the cameras
+and lasers as industrial housings (a 29 mm camera body with its lens, a 16 mm laser module, the posts
+and plate they stand on: typical sizes, since a scene states only optics). The info mark lists them.
+On software WebGL the shadows, the environment, the occlusion and the surface finish are off.
+
+- **The floor and the machine base.** The floor is the shop floor. A cell whose parts reach well
+  below its mounting plane (the lowest robot base or enclosure floor), such as a frame on its feet,
+  stands on the floor at its lowest part. A cell with nothing below the mounting plane stands on a
+  machine base the view draws: an aluminium top plate sized to the cell's footprint (the robot
+  bases, enclosures, fixed rigs and lights on the plane, with a 0.1 m margin, an opening where a rig
+  reaches through), powder-coated legs, rails and levelling feet, its top at the mounting plane and
+  the floor 0.8 m below. The base is not in the scene document and no camera preview sees it; laser
+  sheets still stop on the mounting plane.
+- **The robot's finish.** A robot whose file states one material is painted in its maker's scheme
+  where the view knows it: a FAIRINO in glossy white, white joint end caps each framed by an orange
+  ring, light-grey sleeves where the upper-arm tubes meet the joints, the tool flange in bare
+  aluminium (from the maker's product photographs; the tones are matched by eye). Any other
+  one-material robot takes a generic cobot scheme (graphite caps and sleeves, bare flange). The caps,
+  rings, sleeves and flange are found on the link meshes from the URDF's joint axes. A robot whose
+  file states several materials (UR5e, ABB) keeps its own colours. All take a fine orange-peel
+  relief and a clear coat.
+- **Materials by name.** A part's glTF material is drawn by its name from the studio's display
+  library (see [Scenes](scenes.md#part-materials)); an unknown name keeps the file's own PBR
+  material. A part's `reflectance` stays what the camera previews and the photometric render use.
+- **Lights' faces.** An annulus is drawn with its soft edges (`edge_taper`) and an `area` light as
+  a glowing rectangle at its size, both at their radiance through the view's exposure.
+
+**View aids in the toolbar**, all off at first and none seen by a camera preview:
+
+- **Annotations** label every part (its id, less the prefix all parts share), light (kind, size
+  and power), rig (its cameras and lasers), target and robot, on leader lines, in two columns
+  beside the cell.
+- **Section** cuts the cell through the fixed rig's axis (else the robot's base), the half nearer
+  the eye removed, the cut faces filled; the robot stays whole.
+- **Service envelope** (with a fixed rig) draws the keep-out about each fixed rig's axis, a
+  translucent cylinder of the radius in the field beside it (150 mm by default), with the access
+  from above: what the sensor needs to be exchanged. A scene does not state it; it is a setting of
+  the view.
 
 **An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the
 radiosity of its matte walls lit by its `area` strips (G28.2's model, 16 patches along each axis),

@@ -54,19 +54,28 @@ function rotate(q: readonly number[], p: readonly number[]): [number, number, nu
   return [px + w * tx + (y * tz - z * ty), py + w * ty + (z * tx - x * tz), pz + w * tz + (x * ty - y * tx)];
 }
 
+/** The world corners of the parts' boxes, each placed at its frame's pose in `frames`. */
+export function partCorners(
+  parts: ReadonlyMap<string, PartBox>,
+  frames: Readonly<Record<string, Iso>>,
+): [number, number, number][] {
+  const corners: [number, number, number][] = [];
+  for (const [id, { min, max }] of parts) {
+    const pose = frames[id];
+    if (!pose) continue;
+    for (let c = 0; c < 8; c++) {
+      const r = rotate(pose.rotation, [c & 1 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 4 ? max[2] : min[2]]);
+      corners.push([r[0] + pose.translation[0]!, r[1] + pose.translation[1]!, r[2] + pose.translation[2]!]);
+    }
+  }
+  return corners;
+}
+
 /**
  * The lowest point (world z) of the parts' boxes, each placed at its frame's pose in `frames`;
  * null when no part with a box has a pose.
  */
 export function lowestPart(parts: ReadonlyMap<string, PartBox>, frames: Readonly<Record<string, Iso>>): number | null {
-  let low = Infinity;
-  for (const [id, { min, max }] of parts) {
-    const pose = frames[id];
-    if (!pose) continue;
-    for (let c = 0; c < 8; c++) {
-      const corner = [c & 1 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 4 ? max[2] : min[2]];
-      low = Math.min(low, rotate(pose.rotation, corner)[2] + pose.translation[2]!);
-    }
-  }
-  return Number.isFinite(low) ? low : null;
+  const corners = partCorners(parts, frames);
+  return corners.length > 0 ? Math.min(...corners.map((c) => c[2])) : null;
 }

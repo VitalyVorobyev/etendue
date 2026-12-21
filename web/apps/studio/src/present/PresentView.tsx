@@ -4,6 +4,7 @@
  * playhead, set captions, or load custom preview scenes cleanly.
  */
 
+import { type ViewAids, setViewAids } from "../scene/viewAids";
 import type { BakedScenario, ScenarioSpec, SceneSpec } from "@etendue/wasm";
 import { useThree } from "@react-three/fiber";
 import type { FrameTreeRuntime } from "@vitavision/three";
@@ -43,6 +44,8 @@ export interface PresentController {
   loadWorkcell: (label: string, scene: SceneSpec, scenario: ScenarioSpec | null, assetBase?: string) => Promise<void>;
   setLightPattern: (lightId: string, sectorWeights: number[] | null) => void;
   sampleCount: () => number;
+  /** Turn the 3-D view's explanatory aids on or off (`scene/viewAids.ts`). */
+  setViewAids: (aids: Partial<ViewAids>) => void;
   /** Every camera's preview at the current sample, through the studio's preview renderer, as PNG data URLs. */
   previewImages: () => Promise<Record<string, string>>;
 }
@@ -123,6 +126,7 @@ export function PresentView() {
       setPose: (k) => playhead.set(k),
       setOrbit: (opts) => setOrbit((o) => ({ ...o, ...opts })),
       setCaption: (next) => setCaption(next),
+      setViewAids: (aids) => setViewAids(aids),
       loadPreview: (label, scene, baked) => {
         const next = bakedFromPreview(label, scene, baked);
         customRef.current?.session.free();

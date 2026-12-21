@@ -21,6 +21,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 
+import { sectionPlanes } from "../scene/SectionView";
 import { OcclusionComposite } from "./occlusionComposite";
 import { hideNonOccluders } from "./occluders";
 import { sameKey, viewKey } from "./viewChange";
@@ -59,6 +60,8 @@ class ViewGTAOPass extends GTAOPass {
   #key: Float64Array | null = null;
   /** Whether the buffers hold the still view's quality (`OCCLUSION.samples`). */
   #refined = false;
+  /** The section cut the buffers were computed with (`scene/SectionView.tsx`). */
+  #section: readonly unknown[] | null = null;
 
   override setSize(width: number, height: number): void {
     super.setSize(Math.max(1, Math.round(width * this.scale)), Math.max(1, Math.round(height * this.scale)));
@@ -68,7 +71,11 @@ class ViewGTAOPass extends GTAOPass {
   override render(...args: Parameters<GTAOPass["render"]>): void {
     // After the scene's render pass, so the matrices are this frame's.
     const key = viewKey(this.scene, this.camera);
-    const still = sameKey(this.#key, key);
+    // A section cut: the depth and normals see only what is left of the cell.
+    const section = sectionPlanes();
+    this.normalMaterial.clippingPlanes = section;
+    const still = sameKey(this.#key, key) && section === this.#section;
+    this.#section = section;
     // A still view keeps its buffers, refined once; a moving one is computed at the lighter setting.
     if (still && this.#refined) return;
     this.#key = key;
