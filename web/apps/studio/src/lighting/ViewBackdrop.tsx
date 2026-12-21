@@ -2,8 +2,9 @@
  * The 3-D view's studio backdrop (`backdropShade.ts`): a floor under the cell, lit like everything
  * else and taking the key light's shadows, that fades into a sweep graded from the horizon up, in
  * the theme's shades. Both are on the gizmo layer: the camera previews do not draw them, and the
- * scene document has no floor. The floor meets the sweep at its edge at the horizon's shade, so
- * nothing ends in a line, and the view's occlusion finds no step between them.
+ * scene document has no floor. The sweep is drawn first, as a sky is, writing no depth (the view's
+ * occlusion leaves it out); the floor reaches past the far plane at the horizon's shade, so it
+ * ends in no line.
  */
 
 import type { BakedScenario, SceneSpec } from "@etendue/wasm";
@@ -24,9 +25,13 @@ import {
 import { sceneBounds } from "./keyLight";
 import { BACKDROP_RADIUS, BACKDROPS, type Backdrop, floorFade, radianceFor, sweepShade } from "./backdropShade";
 
+/** The floor's radius (m), past the view's far plane (100 m). */
+const FLOOR_RADIUS = 150;
+
 /** The sweep's vertex colours: each vertex's radiance (before the exposure) for its height. */
 function sweepGeometry(b: Backdrop): SphereGeometry {
-  const g = new SphereGeometry(BACKDROP_RADIUS, 64, 32);
+  // The upper half only: nothing of it lies under the floor to show through at grazing angles.
+  const g = new SphereGeometry(BACKDROP_RADIUS, 64, 16, 0, 2 * Math.PI, 0, Math.PI / 2);
   g.rotateX(Math.PI / 2);
   const pos = g.getAttribute("position");
   const colors = new Float32Array(pos.count * 3);
@@ -51,9 +56,10 @@ function floorMaterial(fade: Fade): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
     roughness: 1,
     metalness: 0,
+    // A slope factor would push it far back at grazing angles, behind the sweep's rim.
     polygonOffset: true,
-    polygonOffsetFactor: 8,
-    polygonOffsetUnits: 8,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: 4,
   });
   m.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     shader.uniforms["backdropFade"] = fade.colour;
@@ -125,9 +131,15 @@ export function ViewBackdrop({
   const bounds = useMemo(() => sceneBounds(scene, baked, 0), [scene, baked]);
   const fade = useMemo<Fade>(() => ({ colour: { value: new Color() }, inner: { value: 2 }, outer: { value: 8 } }), []);
   const floor = useMemo(() => floorMaterial(fade), [fade]);
-  const floorGeometry = useMemo(() => new CircleGeometry(BACKDROP_RADIUS, 96), []);
+  // Out past the view's far plane: the floor never ends in a step of depth, which the view's
+  // occlusion would outline at the horizon. Past the sweep it draws the horizon's shade, as the
+  // sweep does there.
+  const floorGeometry = useMemo(() => new CircleGeometry(FLOOR_RADIUS, 96), []);
   const sweep = useMemo(() => sweepGeometry(backdrop), [backdrop]);
-  const sweepMaterial = useMemo(() => new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false }), []);
+  const sweepMaterial = useMemo(
+    () => new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, depthWrite: false }),
+    [],
+  );
 
   useEffect(() => () => floor.dispose(), [floor]);
   useEffect(() => () => floorGeometry.dispose(), [floorGeometry]);
@@ -144,7 +156,7 @@ export function ViewBackdrop({
   return (
     <group position={[cx, cy, z - 5e-4]}>
       <mesh ref={onView} geometry={floorGeometry} material={floor} raycast={() => undefined} receiveShadow />
-      <mesh ref={onView} geometry={sweep} material={sweepMaterial} raycast={() => undefined} />
+      <mesh ref={onView} geometry={sweep} material={sweepMaterial} raycast={() => undefined} renderOrder={-1} />
     </group>
   );
 }
