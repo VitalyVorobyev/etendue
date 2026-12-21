@@ -214,7 +214,11 @@ key light from above (where the cell's overhead lights are, else from the front)
 shadows from the robot, the parts, the rig hardware and the target onto the floor and each other; a
 faint studio environment that metal (the rig's plates, the reader's holder, the enclosure's frame)
 reflects; the walls' light probe (below) at 40 % on what stands in the cell, so the key light can
-give it form; ambient occlusion and a thin outline. The info mark lists them. On software WebGL the
+give it form; ambient occlusion and a thin outline; the robot's normals smoothed across its casings'
+soft edges; a studio backdrop, a floor under the lowest thing in the cell (an enclosure's floor, a
+part's mesh, else the robot's base) that fades into a sweep in the theme's shades; the cameras and
+lasers as industrial housings (a 29 mm camera body with its lens, a 16 mm laser module, the posts
+and plate they stand on: typical sizes, since a scene states only optics). The info mark lists them. On software WebGL the
 shadows, the environment and the occlusion are off.
 
 **An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the

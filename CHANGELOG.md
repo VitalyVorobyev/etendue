@@ -232,6 +232,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   aluminium profiles that keeps it legible from outside. The viewer's floor is the enclosure's
   floor, and darker. The camera previews are byte-identical: what the view adds is lifted off the
   scene, or put back in its physical material, for each preview draw.
+- **The studio's 3-D view stands the cell in a studio.** A floor under the lowest thing in the
+  cell (an enclosure's floor, a part's mesh such as a machine frame, else the robot's base) fades
+  into a backdrop graded from the horizon up, in the theme's shades, instead of a grey plane in a
+  black void. The robot's normals are smoothed across its casings' soft edges (faceting and seams
+  gone; the camera previews draw the meshes as loaded). Cameras and lasers are drawn as industrial
+  housings: a finned 29 mm body with a C-mount lens (aperture and knurled focus rings, a recessed
+  front glass) and a cable gland, a finned 16 mm laser module with its line window, on posts from
+  a plate under their glands. A white cell is keyed on its walls' brighter patches again, so the
+  robot's key-lit and shaded sides both stand apart from the walls.
 
 - **The studio's 3-D view has one realistic style**, lit by the cell itself: **Physical**,
   **Presentation** and **Schematic** are gone (a kept choice is forgotten silently). An enclosure's

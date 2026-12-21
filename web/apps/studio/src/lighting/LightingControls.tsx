@@ -120,8 +120,8 @@ export function ViewInfo({
           </span>
           <span>
             {aids
-              ? "Display aids of this view, which change no number, meter or camera preview: a key light from above (where the cell's overhead lights are, else the front) casting soft shadows from the robot, the parts, the rig and the target; a faint studio environment that metal reflects; the robot in a satin paint of its own colours; the enclosure's frame, the reader's body and its holder."
-              : "Display aids of this view, which change no number, meter or camera preview: a key light from above; the robot in a satin paint of its own colours; the enclosure's frame, the reader's body and its holder. No shadows or reflections on software WebGL."}
+              ? "Display aids of this view, which change no number, meter or camera preview: a key light from above (where the cell's overhead lights are, else the front) casting soft shadows from the robot, the parts, the rig and the target; a faint studio environment that metal reflects; the robot in a satin paint of its own colours over smoothed normals; a studio floor and backdrop; the enclosure's frame, the reader's body and its holder, the cameras' and lasers' housings."
+              : "Display aids of this view, which change no number, meter or camera preview: a key light from above; the robot in a satin paint of its own colours over smoothed normals; a studio floor and backdrop; the enclosure's frame, the reader's body and its holder, the cameras' and lasers' housings. No shadows or reflections on software WebGL."}
           </span>
           {occlusion && (
             <span>
