@@ -16,6 +16,7 @@ import { type Baked, bakeScene, bakedFromPreview } from "../kernel/etendue";
 import { bodyPoses, posed } from "../kernel/posed";
 import { Viewport } from "../panels/Viewport";
 import { Studio, initialExample, useStudio } from "../state/studio";
+import { capturePreviews } from "./capturePreviews";
 
 export interface PresentOrbitSpec {
   azimuthDeg: number;
@@ -35,9 +36,15 @@ export interface PresentController {
   setOrbit: (opts: Partial<PresentOrbitSpec>) => void;
   setCaption: (caption: PresentCaption | null) => void;
   loadPreview: (label: string, scene: SceneSpec, baked: BakedScenario) => void;
-  loadWorkcell: (label: string, scene: SceneSpec, scenario: ScenarioSpec | null) => Promise<void>;
+  /**
+   * Load a scene and scenario; `assetBase` (a URL ending in `/`) resolves the meshes the scene
+   * names relative to itself (its parts), which are otherwise not drawn.
+   */
+  loadWorkcell: (label: string, scene: SceneSpec, scenario: ScenarioSpec | null, assetBase?: string) => Promise<void>;
   setLightPattern: (lightId: string, sectorWeights: number[] | null) => void;
   sampleCount: () => number;
+  /** Every camera's preview at the current sample, through the studio's preview renderer, as PNG data URLs. */
+  previewImages: () => Promise<Record<string, string>>;
 }
 
 declare global {
@@ -90,6 +97,10 @@ export function PresentView() {
   const [studio] = useState(() => new Studio(createPlayhead(1, 0.01)));
   const state = useStudio(studio);
   const [runtime, setRuntime] = useState<FrameTreeRuntime | null>(null);
+  const runtimeRef = useRef<FrameTreeRuntime | null>(null);
+  useEffect(() => {
+    runtimeRef.current = runtime;
+  }, [runtime]);
   const [customPreview, setCustomPreview] = useState<Baked | null>(null);
   const customRef = useRef<Baked | null>(null);
   const [orbit, setOrbit] = useState<PresentOrbitSpec>(DEFAULT_ORBIT);
@@ -120,7 +131,7 @@ export function PresentView() {
         playhead.set(0);
         setCustomPreview(next);
       },
-      loadWorkcell: async (label, scene, scenario) => {
+      loadWorkcell: async (label, scene, scenario, assetBase) => {
         const sceneRobots = scene.robots ?? [];
         const robots = await Promise.all(
           sceneRobots.map((r) => {
@@ -130,7 +141,15 @@ export function PresentView() {
             return studio.loadLibraryRobot(match?.manifest ?? r.manifest, r.id);
           }),
         );
-        const next = await bakeScene({ label, scene, scenario, robots, origin: null, scenarioOrigin: null });
+        const next = await bakeScene({
+          label,
+          scene,
+          scenario,
+          robots,
+          origin: null,
+          scenarioOrigin: null,
+          ...(assetBase !== undefined && { assetUrl: (path: string) => new URL(path, assetBase).href }),
+        });
         customRef.current?.session.free();
         customRef.current = next;
         playhead.setTimeline(next.baked.samples.length, next.baked.dt);
@@ -155,6 +174,11 @@ export function PresentView() {
         });
       },
       sampleCount: () => (customRef.current ?? studio.get().current)?.baked.samples.length ?? 0,
+      previewImages: async () => {
+        const current = customRef.current ?? studio.get().current;
+        const tree = runtimeRef.current;
+        return current && tree ? capturePreviews(current, tree, playhead) : {};
+      },
     };
     return () => {
       delete window.__etenduePresent;

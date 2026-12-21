@@ -29,6 +29,11 @@ export interface LightingState {
    * meter counts an enclosure's walls; `null` otherwise.
    */
   walls: number | null;
+  /**
+   * The radiance of the brightest large matte surface the 3-D view shows (`viewExposure.ts`),
+   * W/(m²·sr), or `null` when none is lit. The view's exposure only.
+   */
+  brightest: number | null;
   /** The metered stripe radiance of its lasers (`stripeMeter.ts`), or `null` when no stripe lands. */
   stripe: number | null;
   frame: FrameKind;
@@ -44,6 +49,7 @@ const DEFAULTS: LightingState = {
   ev: 0,
   metered: null,
   walls: null,
+  brightest: null,
   stripe: null,
   frame: "laser",
   others: false,
@@ -130,6 +136,7 @@ export class LightingStore {
       next.auto === this.#state.auto &&
       next.ev === this.#state.ev &&
       next.metered === this.#state.metered &&
+      next.brightest === this.#state.brightest &&
       next.stripe === this.#state.stripe &&
       next.frame === this.#state.frame &&
       next.others === this.#state.others

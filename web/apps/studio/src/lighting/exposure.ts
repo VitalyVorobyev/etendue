@@ -123,7 +123,8 @@ export function meteredSamples(baked: BakedScenario): number[] {
  * first sample when it has none), as the median over them; `null` when no light reaches a
  * target, or the scene has no light (and no `ambient` radiance, W/(m²·sr), and no walls) or no
  * target. `walls` adds an enclosure's light: its irradiance on a target at a sample (W/m², the
- * kernel's radiosity, `cellLight.ts`).
+ * kernel's radiosity, `cellLight.ts`). `albedo` meters a matte surface of that albedo lit as
+ * each target is, in place of the targets' whites (the 3-D view's cap, `viewExposure.ts`).
  */
 export function meterWhite(
   lights: readonly LightSpec[],
@@ -131,6 +132,7 @@ export function meterWhite(
   baked: BakedScenario,
   ambient = 0,
   walls?: WallsAt,
+  albedo?: number,
 ): number | null {
   const hasAmbient = ambient > 0 || walls !== undefined;
   if ((lights.length === 0 && !hasAmbient) || targets.length === 0 || baked.samples.length === 0) return null;
@@ -150,7 +152,7 @@ export function meterWhite(
       const i = index.get(t.id);
       const pose = i === undefined ? undefined : s.world_se3_frame[i];
       if (!pose) continue;
-      const white = targetOptics(t.surface).white;
+      const white = albedo ?? targetOptics(t.surface).white;
       const fromWalls = walls ? (white * walls(k, t.id)) / Math.PI : 0;
       best = Math.max(best, whiteRadiance(placed, pose, white, ambient) + fromWalls);
     }

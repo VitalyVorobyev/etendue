@@ -1,4 +1,12 @@
-import type { CameraSpec, Candidate, EtendueScene, Iso3Schema, MotionReport, SceneSpec } from "@etendue/wasm";
+import type {
+  BakedScenario,
+  CameraSpec,
+  Candidate,
+  EtendueScene,
+  Iso3Schema,
+  MotionReport,
+  SceneSpec,
+} from "@etendue/wasm";
 import { type FrameTreeRuntime, type LightShapeLike, imageBorderPixels } from "@vitavision/three";
 import {
   AtFrame,
@@ -14,17 +22,22 @@ import {
 import type { Playhead } from "@vitavision/workbench";
 import { Axis3d, Box, Globe, Hexagon, Magnet, Move3d, Pyramid, Rotate3d } from "lucide-react";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
+import type { Object3D } from "three";
 
 import { meterWhite } from "../lighting/exposure";
+import { framesAt, useCellState } from "../lighting/cellLight";
+import { PAINT_WHITE, brightestMatte, viewExposure, wallsKey } from "../lighting/viewExposure";
+import { dressInPaint } from "../lighting/viewFinish";
+import { ViewKeyLight, environmentIntensity } from "../lighting/ViewLook";
 import { useCellSolve, useMeterWalls, useWallsProbe } from "../lighting/useCellLight";
 import { ExposureControl, ViewInfo } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
 import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill, WallsLight } from "../lighting/PhysicalLights";
-import { VIEW_GAIN, ViewToneMapping } from "../lighting/viewTone";
+import { ViewToneMapping } from "../lighting/viewTone";
 import { ViewOcclusion } from "../lighting/ViewOcclusion";
 import { hexagonStore, useHexagon } from "../simulate/hexagonStore";
 import { useWallHover } from "../simulate/wallHover";
-import { lighting, targetExposure, useLighting } from "../lighting/store";
+import { lighting, useLighting } from "../lighting/store";
 import { laserPixelAngle, meterStripe } from "../lighting/stripeMeter";
 import { previews } from "../preview/sharedPreviews";
 import { BarDivider, IconToggle } from "./IconToggle";
@@ -52,14 +65,17 @@ import { countRender } from "../state/renders";
 const rayCache = new WeakMap<EtendueScene, Map<string, { key: string; rays: Float64Array }>>();
 
 /**
- * The view's canvas: a dark room around the cell, the cell's light only (no built-in lights, no
- * environment, no shadows), its exposure; `ViewToneMapping` replaces the tone mapping with AgX.
+ * The view's canvas: a dark room around the cell, lit by the cell's light (no built-in lights),
+ * with the view's display aids (`lighting/ViewLook.tsx`): soft shadows from its key light and a
+ * room environment for metal to reflect, both off on software WebGL; its exposure;
+ * `ViewToneMapping` replaces the tone mapping with AgX.
  */
-function canvasProps(exposure: number) {
+function canvasProps(exposure: number, software: boolean) {
   return {
     lighting: "none",
-    shadows: false,
-    environment: "none",
+    shadows: software ? false : "soft",
+    environment: software ? "none" : "room",
+    environmentIntensity: environmentIntensity(exposure),
     background: "rgb(14, 15, 17)",
     toneMapping: "neutral",
     exposure,
@@ -87,28 +103,47 @@ function tablePlane(scene: SceneSpec): number | null {
   return robots.length > 0 ? Math.min(...robots.map((r) => r.parent_se3_self.translation[2])) : null;
 }
 
+/** The viewer's floor: an enclosure's floor (the lowest), else the table, else z = 0. */
+function floorPlane(scene: SceneSpec, baked: BakedScenario): number {
+  const frames = framesAt(baked, 0);
+  const floors = (scene.enclosures ?? []).flatMap((e) => {
+    const z = frames[e.id]?.translation[2];
+    return z === undefined ? [] : [z];
+  });
+  return floors.length > 0 ? Math.min(...floors) : (tablePlane(scene) ?? 0);
+}
+
 /**
  * Meter the cell's light on its targets (`lighting/exposure.ts`) and its lasers' stripes
- * (`lighting/stripeMeter.ts`) for the shared exposure.
+ * (`lighting/stripeMeter.ts`) for the shared exposure, and the brightest matte surface for the
+ * view's own (`lighting/viewExposure.ts`).
  */
 function useMeter(current: Baked) {
   const { scene } = current.loaded;
   useCellSolve(current);
   const walls = useMeterWalls(current);
+  const { patches } = useCellState();
   // While the enclosure's solve is due, the meter keeps what it showed.
-  const metered = useMemo(
-    () =>
-      walls.stale
-        ? undefined
-        : meterWhite(scene.lights ?? [], scene.targets ?? [], current.baked, scene.ambient?.radiance ?? 0, walls.walls),
-    [scene, current.baked, walls],
-  );
+  const metered = useMemo(() => {
+    if (walls.stale) return undefined;
+    const meter = (albedo?: number) =>
+      meterWhite(
+        scene.lights ?? [],
+        scene.targets ?? [],
+        current.baked,
+        scene.ambient?.radiance ?? 0,
+        walls.walls,
+        albedo,
+      );
+    return { white: meter(), brightest: brightestMatte(meter(PAINT_WHITE), wallsKey(patches)) };
+  }, [scene, current.baked, walls, patches]);
   const stripe = useMemo(
     () => meterStripe(scene, sheetTargets(scene, current.session), current.baked),
     [scene, current.session, current.baked],
   );
   useEffect(() => {
-    if (metered !== undefined) lighting.set({ metered, walls: walls.level });
+    if (metered !== undefined)
+      lighting.set({ metered: metered.white, brightest: metered.brightest, walls: walls.level });
   }, [metered, walls.level]);
   useEffect(() => lighting.set({ stripe }), [stripe]);
 }
@@ -158,7 +193,13 @@ function useBorderRays(session: EtendueScene, cameras: readonly CameraSpec[]): M
   }, [session, cameras]);
 }
 
-/** A robot in its meshes' own materials (the URDF's GLB colours), lit as everything else; its TCP's axes with `tcpAxes`. */
+/** The view's finish of a robot's link (`lighting/viewFinish.ts`): satin paint of its colours; the previews keep them as loaded. */
+const paintLink = (_link: string, object: Object3D) => dressInPaint(object);
+
+/**
+ * A robot in its meshes' own materials (the URDF's GLB colours), lit as everything else, in a
+ * painted finish in this view; it casts and takes the key light's shadows. Its TCP's axes with `tcpAxes`.
+ */
 const RobotVisual = memo(function RobotVisual({ robot, tcpAxes }: { robot: LoadedRobot; tcpAxes: boolean }) {
   const tcp = robot.manifest.tcp_link;
   const axes = useMemo(() => (tcpAxes ? [tcp] : []), [tcpAxes, tcp]);
@@ -170,8 +211,9 @@ const RobotVisual = memo(function RobotVisual({ robot, tcpAxes }: { robot: Loade
       loader={cachedMeshLoader}
       axes={axes}
       materials="source"
-      castShadow={false}
-      receiveShadow={false}
+      decorate={paintLink}
+      castShadow
+      receiveShadow
     />
   );
 });
@@ -442,17 +484,18 @@ export function Viewport({
   useMeter(current);
   const walls = useWallsProbe(current);
   const framing = useFraming(current);
-  const table = useMemo(() => tablePlane(scene), [scene]);
-  // The view keeps the target frame's exposure in a laser frame (the cameras' previews take the laser's).
-  const exposure = VIEW_GAIN * targetExposure(lightingState);
-  const props = useMemo(() => canvasProps(exposure), [exposure]);
+  const floor = useMemo(() => floorPlane(scene, baked), [scene, baked]);
+  // The view keeps the target frame's exposure in a laser frame (the cameras' previews take the
+  // laser's), capped below white for its brightest matte surface.
+  const exposure = viewExposure(lightingState);
+  const software = useMemo(() => isSoftwareWebGL(), []);
+  const props = useMemo(() => canvasProps(exposure, software), [exposure, software]);
   const hasAmbient = (scene.ambient?.radiance ?? 0) > 0;
   const hasLights = (scene.lights ?? []).some((l) => l.power_w > 0) || hasAmbient;
   const hasLasers = (scene.lasers ?? []).length > 0;
   const enclosed = (scene.enclosures ?? []).length > 0;
   // A display aid where no walls bounce the light (or before they are solved): never in the previews.
   const fill = walls === null;
-  const software = useMemo(() => isSoftwareWebGL(), []);
 
   return (
     <div className="relative h-full w-full">
@@ -492,7 +535,7 @@ export function Viewport({
           )}
           <BarDivider />
           <ExposureControl hasLights={hasLights} enclosed={enclosed} />
-          <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} />
+          <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} aids={!software} />
         </div>
       )}
       <SceneCanvas
@@ -506,7 +549,8 @@ export function Viewport({
         <ViewToneMapping exposure={exposure} />
         {!software && <ViewOcclusion />}
         {fill && <ViewerFill exposure={exposure} />}
-        <PhysicalFloor z={table ?? 0} />
+        <ViewKeyLight scene={scene} baked={baked} exposure={exposure} shadows={!software} />
+        <PhysicalFloor z={floor} />
         {(!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
         {walls && <WallsLight sh={walls} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>

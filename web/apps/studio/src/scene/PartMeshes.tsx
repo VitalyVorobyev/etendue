@@ -1,9 +1,12 @@
 /**
  * A scene's parts (fixtures, workpieces) drawn from their meshes: the glTF binary each names,
- * relative to the scene file, at the part's frame, in one plain matte grey of the part's stated
- * reflectance (its albedo, as the render takes it: a Lambertian surface), or the renderer's grey
- * mesh material without one. A part whose mesh does not load (not served, a scene that is not a
- * file, no such file) is drawn as its frame's axes instead, without an error.
+ * relative to the scene file, at the part's frame. The camera previews see it in one plain matte
+ * grey of the part's stated reflectance (its albedo, as the render takes it: a Lambertian
+ * surface), or the renderer's grey mesh material without one. The 3-D view draws a mesh whose
+ * file states its materials (`kernel/meshPaint.ts`'s `statesMaterials`) in those materials, its
+ * colours and metal, and one that states none in the same grey (`lighting/viewFinish.ts`). A part
+ * casts and takes the view's key-light shadows. A part whose mesh does not load (not served, a
+ * scene that is not a file, no such file) is drawn as its frame's axes instead, without an error.
  */
 
 import type { PartSpec } from "@etendue/wasm";
@@ -11,7 +14,9 @@ import { AtFrame, FrameAxes, invalidateScene, useFrameTree } from "@vitavision/t
 import { memo, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 
+import { dressForView, undress } from "../lighting/viewFinish";
 import { cachedMeshLoader } from "../kernel/meshCache";
+import { STATED_MATERIALS } from "../kernel/meshPaint";
 
 /** The renderer's grey of a mesh without a stated reflectance (the Blender backend's robot material). */
 export const DEFAULT_PART_GREY = 0.35;
@@ -22,6 +27,31 @@ export function partMaterial(rho: number | null | undefined): THREE.MeshStandard
     color: new THREE.Color().setScalar(rho ?? DEFAULT_PART_GREY),
     roughness: 1,
     metalness: 0,
+  });
+}
+
+type PartMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
+
+/**
+ * Put `material` (the part's grey) on every mesh of `object`, for the camera previews; where the
+ * file states its materials, the view keeps drawing the mesh's own (`own`, kept from the first
+ * call: a clone loads with them). Every mesh casts and takes shadows.
+ */
+export function applyPartMaterial(
+  object: THREE.Object3D,
+  material: THREE.Material,
+  own: WeakMap<THREE.Object3D, THREE.Material | THREE.Material[]>,
+): void {
+  const stated = object.userData[STATED_MATERIALS] === true;
+  object.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh) return;
+    const mesh = o as PartMesh;
+    if (!own.has(mesh)) own.set(mesh, mesh.material);
+    undress(mesh);
+    mesh.material = material;
+    if (stated) dressForView(mesh, own.get(mesh)!);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
   });
 }
 
@@ -57,14 +87,13 @@ const PartMesh = memo(function PartMesh({
   }, [url]);
 
   const object = loaded.url === url ? loaded.object : null;
+  const own = useMemo(() => new WeakMap<THREE.Object3D, THREE.Material | THREE.Material[]>(), []);
   useEffect(() => {
     if (!object) return;
-    object.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
-    });
+    applyPartMaterial(object, material, own);
     // Camera previews draw on their own schedule: they see the part from now on.
     invalidateScene(runtime);
-  }, [object, material, runtime]);
+  }, [object, material, runtime, own]);
 
   return (
     <AtFrame name={part.id}>

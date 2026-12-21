@@ -13,6 +13,11 @@
  *    onto the renderer's canvas, then copied into the preview's own 2-D canvas. In a laser frame the
  *    station's light is dimmed for the draw only (`lighting/previewScale.ts`).
  *
+ * The 3-D view's display aids stay out of the image: its key light and floor are on the gizmo
+ * layer, which a sensor does not see; its room environment is lifted off the scene and what it
+ * dressed in a view finish is put back in its physical material for the length of a draw
+ * (`lighting/viewFinish.ts`); this renderer keeps no shadow map.
+ *
  * A preview redraws only when its playhead's sample, the scene or the lighting changed, and
  * only while it is on screen; a frame draws as many as fit in its budget, the stalest first.
  */
@@ -38,6 +43,7 @@ import {
 } from "three";
 
 import { scaleForPreview } from "../lighting/previewScale";
+import { physicalForPreview } from "../lighting/viewFinish";
 import { exposureOf, lighting, stationScale } from "../lighting/store";
 import { runBeforeDraw } from "./beforeDraw";
 
@@ -289,16 +295,19 @@ class SharedPreviews {
     const size = renderer.getSize(SIZE);
     if (size.x !== lut.width || size.y !== lut.height) renderer.setSize(lut.width, lut.height, false);
 
-    // What the camera sees is the cell's light: no viewer backdrop or fog in its image.
+    // What the camera sees is the cell's light: no viewer backdrop, fog or room reflections in its image.
     const host = scene instanceof Scene ? scene : null;
-    const saved = host ? { background: host.background, fog: host.fog } : null;
+    const saved = host ? { background: host.background, fog: host.fog, environment: host.environment } : null;
     if (host) {
       host.background = null;
       host.fog = null;
+      host.environment = null;
     }
     renderer.setClearColor(view.background);
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = exposureOf(state);
+    // The physical materials first: a laser frame dims the station's as the camera records them.
+    const redress = physicalForPreview(scene);
     const unscale = scaleForPreview(stationScale(state));
     try {
       view.sensor.render(renderer, scene, camera.matrixWorld, view.linear);
@@ -308,9 +317,11 @@ class SharedPreviews {
       view.ctx.drawImage(renderer.domElement, 0, 0);
     } finally {
       unscale();
+      redress();
       if (host && saved) {
         host.background = saved.background;
         host.fog = saved.fog;
+        host.environment = saved.environment;
       }
     }
     view.drawn = [k, signature, this.#version];

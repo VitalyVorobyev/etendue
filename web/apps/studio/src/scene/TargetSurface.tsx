@@ -1,12 +1,22 @@
 import type { EtendueScene, TargetSpec } from "@etendue/wasm";
-import { GIZMO_LAYER, setLayer } from "@vitavision/three";
+import { GIZMO_LAYER, setLayer, setShadowFlags } from "@vitavision/three";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, DoubleSide, type Group, MeshPhysicalMaterial } from "three";
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  type Group,
+  MeshPhysicalMaterial,
+  Quaternion,
+  Vector3,
+} from "three";
 
 import { type FlatMesh, usePrintedMesh } from "../kernel/printMesh";
 import { targetOptics } from "../lighting/material";
-import { deviceSpec } from "./einkDevices";
+import { type EinkDeviceSpec, deviceSpec } from "./einkDevices";
+import { type Flange } from "./readerGeometry";
+import { ReaderDevice } from "./ReaderDevice";
 
 interface PlanarBounds {
   cx: number;
@@ -16,36 +26,61 @@ interface PlanarBounds {
 }
 
 /**
- * What the target is housed in (`TargetSpec.housing`: a machined plate, or an e-paper reader's
- * body with its display at the pattern). A drawing for the 3-D view, on `GIZMO_LAYER`: camera
- * previews show the pattern alone. A cover is not drawn as a sheet: the pattern's material carries
- * its reflection (`lighting/material.ts`).
+ * Where the link a target hangs on (a robot's flange: a parent `robot/link`) is in the target's
+ * frame; `null` for a target that is not on a robot.
+ */
+export function flangeInTarget(target: TargetSpec): Flange | null {
+  if (!target.parent.includes("/")) return null;
+  const { rotation, translation } = target.parent_se3_self;
+  // −Rᵀ·t: the parent's origin seen from the target.
+  const p = new Vector3(...translation).applyQuaternion(new Quaternion(...rotation).invert()).negate();
+  return [p.x, p.y, p.z];
+}
+
+/**
+ * What the target is housed in (`TargetSpec.housing`): an e-paper reader's body round its display
+ * at the pattern (`ReaderDevice.tsx`), or a machined plate. A drawing for the 3-D view, on
+ * `GIZMO_LAYER`: camera previews show the pattern alone. A cover is not drawn as a sheet: the
+ * pattern's material carries its reflection (`lighting/material.ts`).
  */
 function TargetHardware({
   bounds,
   target,
+  white,
   onSelect,
 }: {
   bounds: PlanarBounds;
   target: TargetSpec;
+  white: number;
+  onSelect?: (() => void) | undefined;
+}) {
+  const dev = deviceSpec(target.housing);
+  const flange = useMemo(() => flangeInTarget(target), [target]);
+  if (dev.id !== "plate") {
+    return <ReaderDevice dev={dev} pattern={bounds} flange={flange} white={white} onSelect={onSelect} />;
+  }
+  return <PlateHousing bounds={bounds} dev={dev} onSelect={onSelect} />;
+}
+
+/** A machined calibration plate round the pattern, with a mounting boss behind it. */
+function PlateHousing({
+  bounds,
+  dev,
+  onSelect,
+}: {
+  bounds: PlanarBounds;
+  dev: EinkDeviceSpec;
   onSelect?: (() => void) | undefined;
 }) {
   const hwRef = useRef<Group>(null);
-  const dev = deviceSpec(target.housing);
-  const isDevice = dev.id !== "plate";
-
   useEffect(() => {
-    if (hwRef.current) setLayer(hwRef.current, GIZMO_LAYER);
+    if (!hwRef.current) return;
+    setLayer(hwRef.current, GIZMO_LAYER);
+    setShadowFlags([hwRef.current], { cast: true, receive: true });
   });
-
-  const frameThick = isDevice ? dev.bodyThicknessMm / 1000 : 0.008;
-  const outerW = isDevice ? Math.max(bounds.w + 0.014, dev.bodyWidthMm / 1000) : bounds.w + 0.012;
-  const outerH = isDevice ? Math.max(bounds.h + 0.014, dev.bodyHeightMm / 1000) : bounds.h + 0.012;
-  const bodyX = isDevice ? bounds.cx - dev.activeOffsetMm[0] / 1000 : bounds.cx;
-  const bodyY = isDevice ? bounds.cy - dev.activeOffsetMm[1] / 1000 : bounds.cy;
-  const glassW = isDevice ? dev.activeWidthMm / 1000 : bounds.w + 0.004;
-  const glassH = isDevice ? dev.activeHeightMm / 1000 : bounds.h + 0.004;
-
+  const frameThick = dev.bodyThicknessMm / 1000;
+  const outerW = bounds.w + 0.012;
+  const outerH = bounds.h + 0.012;
   const picking = onSelect
     ? {
         onClick: (e: ThreeEvent<MouseEvent>) => {
@@ -54,69 +89,33 @@ function TargetHardware({
         },
       }
     : {};
-
+  const trim = <meshStandardMaterial color={dev.bezelColor} metalness={0.75} roughness={0.4} />;
   return (
     <group ref={hwRef} {...picking}>
-      {/* Main device or calibration plate body behind z = 0 print plane */}
-      <mesh position={[bodyX, bodyY, -frameThick / 2 - 0.0005]} castShadow receiveShadow>
+      {/* The plate behind the z = 0 print plane */}
+      <mesh position={[bounds.cx, bounds.cy, -frameThick / 2 - 0.0005]}>
         <boxGeometry args={[outerW, outerH, frameThick]} />
-        <meshStandardMaterial
-          color={dev.bodyColor}
-          metalness={isDevice ? 0.18 : 0.55}
-          roughness={isDevice ? 0.55 : 0.42}
-        />
+        <meshStandardMaterial color={dev.bodyColor} metalness={0.55} roughness={0.42} />
       </mesh>
-
-      {/* Active display / board surround bezel frame */}
-      {isDevice ? (
-        <mesh position={[bounds.cx, bounds.cy, -0.0008]} receiveShadow>
-          <boxGeometry args={[glassW + 0.006, glassH + 0.006, 0.0012]} />
-          <meshStandardMaterial color={0xd9dcdf} roughness={0.85} metalness={0.02} />
-        </mesh>
-      ) : null}
-
-      {/* Top/Bottom/Left/Right outer bezel trim strips around active aperture */}
-      <mesh position={[bodyX, bodyY + outerH / 2 - 0.003, -0.0006]} receiveShadow>
+      {/* Trim strips round the pattern */}
+      <mesh position={[bounds.cx, bounds.cy + outerH / 2 - 0.003, -0.0006]}>
         <boxGeometry args={[outerW + 0.002, 0.006, 0.003]} />
-        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
+        {trim}
       </mesh>
-      <mesh position={[bodyX, bodyY - outerH / 2 + 0.003, -0.0006]} receiveShadow>
+      <mesh position={[bounds.cx, bounds.cy - outerH / 2 + 0.003, -0.0006]}>
         <boxGeometry args={[outerW + 0.002, 0.006, 0.003]} />
-        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
+        {trim}
       </mesh>
-      <mesh position={[bodyX - outerW / 2 + 0.003, bodyY, -0.0006]} receiveShadow>
+      <mesh position={[bounds.cx - outerW / 2 + 0.003, bounds.cy, -0.0006]}>
         <boxGeometry args={[0.006, outerH - 0.01, 0.003]} />
-        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
+        {trim}
       </mesh>
-      <mesh position={[bodyX + outerW / 2 - 0.003, bodyY, -0.0006]} receiveShadow>
+      <mesh position={[bounds.cx + outerW / 2 - 0.003, bounds.cy, -0.0006]}>
         <boxGeometry args={[0.006, outerH - 0.01, 0.003]} />
-        <meshStandardMaterial color={dev.bezelColor} metalness={isDevice ? 0.15 : 0.75} roughness={0.4} />
+        {trim}
       </mesh>
-
-      {/* A reader's page-turn buttons, on its side or its chin */}
-      {(dev.buttonLayout === "side_bar" || dev.buttonLayout === "ergo_grip") && (
-        <group position={[bodyX + outerW / 2 - 0.009, bodyY, 0.001]}>
-          {[-0.036, -0.012, 0.012, 0.036].map((dy) => (
-            <mesh key={dy} position={[0, dy, 0]}>
-              <boxGeometry args={[0.0055, 0.016, 0.0018]} />
-              <meshStandardMaterial color={0x1b1e23} metalness={0.35} roughness={0.45} />
-            </mesh>
-          ))}
-        </group>
-      )}
-      {dev.buttonLayout === "chin_bar" && (
-        <group position={[bodyX, bodyY - outerH / 2 + 0.009, 0.001]}>
-          {[-0.027, -0.009, 0.009, 0.027].map((dx) => (
-            <mesh key={dx} position={[dx, 0, 0]}>
-              <boxGeometry args={[0.013, 0.0045, 0.0018]} />
-              <meshStandardMaterial color={0x1b1e23} metalness={0.35} roughness={0.45} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
       {/* A mounting boss on the rear (−Z) face */}
-      <mesh position={[bounds.cx, bounds.cy, -frameThick - 0.0065]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <mesh position={[bounds.cx, bounds.cy, -frameThick - 0.0065]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.028, 0.033, 0.012, 24]} />
         <meshStandardMaterial color={0x64748b} metalness={0.74} roughness={0.32} />
       </mesh>
@@ -216,6 +215,8 @@ export function TargetSurface({
       <mesh
         geometry={built.geometry}
         material={material}
+        castShadow
+        receiveShadow
         {...(onSelect && {
           onClick: (e: ThreeEvent<MouseEvent>) => {
             e.stopPropagation();
@@ -223,7 +224,9 @@ export function TargetSurface({
           },
         })}
       />
-      {isPlanar && built.bounds && <TargetHardware bounds={built.bounds} target={target} onSelect={onSelect} />}
+      {isPlanar && built.bounds && (
+        <TargetHardware bounds={built.bounds} target={target} white={optics.white} onSelect={onSelect} />
+      )}
     </group>
   );
 }

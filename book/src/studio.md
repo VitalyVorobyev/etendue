@@ -166,10 +166,11 @@ where they meet, and the volumes.
 
 ## Scene
 
-The cell itself, rendered on a textured 3-D lab worktable with PBR robot meshes, soft PCF
-shadows, an overhead soft-box `RectAreaLight` rig, solid extruded aluminum rig mounting plates,
-machined target backing + optical cover-glass slabs, brass-collared laser diode emitters, and
-emissive 16-sector 405 nm PTFE stations.
+The cell itself in 3-D, lit by its own lights: the robots in a satin paint of their meshes'
+colours, the parts, the rig hardware (camera bodies, laser modules, mounting plates), the targets
+in their housings (an e-paper reader drawn as the device, held on the flange), the lights (a
+station glows at its radiance) and an enclosure in its frame of aluminium profiles, with soft
+shadows from one key light (a display aid, below).
 
 **Scene tree** (left): the frame hierarchy — the world, robots and their links, rigs, cameras,
 lasers, lights, targets and parts.
@@ -181,9 +182,14 @@ lasers, lights, targets and parts.
 - The bin removes the selected item and everything attached to it.
 
 **Viewport** (centre): the cell in 3-D, with textured robot links, lab table, camera frusta, laser
-fans, lights, enclosure walls and targets. A part is drawn from its mesh in a plain matte grey of
-its `reflectance` (the renderer's grey without one); a part whose mesh does not load (not found, or
-a scene that is not a file) is drawn as its frame's axes. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
+fans, lights, enclosure walls and targets. A part is drawn from its mesh: in the materials its glTF
+file states (a base colour or a metalness on any material), its colours and metal, in the 3-D view;
+in a plain matte grey of its `reflectance` (the renderer's grey without one) in the camera previews,
+which see the physical surface, and in the 3-D view too when its file states no materials. A part
+whose mesh does not load (not found, or a scene that is not a file) is drawn as its frame's axes.
+A robot is drawn in a satin, clear-coated paint of its meshes' own colours, an e-paper target as
+its reader (rounded body, recessed display, buttons, and the holder on the robot's flange) and an
+enclosure in a frame of aluminium profiles. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
 larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. Two bottom
 dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
 beside the 3-D view or robot trajectory tools without leaving **Scene**.
@@ -195,9 +201,21 @@ view's bar holds icon toggles, each with a tooltip: the camera frustums, the fra
 hexagon (in **Simulate**), the auto exposure (locked, a slider appears beside it; its tooltip gives
 the exposure and what the meter counts) and an info mark that says what the view assumes. The 3-D
 view maps light to the screen with a filmic curve (AgX, Blender's default), so bright walls roll off
-instead of clipping; the camera previews keep a sensor's linear response. A cell without an
-enclosure gets a faint fill in the 3-D view only, so what its lights leave dark stays legible; the
-previews never see it. Nothing casts shadows, and the Blender photometric render is the reference.
+instead of clipping; the camera previews keep a sensor's linear response. The 3-D view's exposure is
+capped so the brightest large matte surface (an enclosure's walls at their solved radiance, or white
+paint lit as the target is) lands near 0.8 of the display's white: an e-paper white reflects about
+0.2, so keyed on it alone a white cell and a white robot wash out. The camera previews keep the
+exposure keyed on the target's white. A cell without an enclosure gets a faint fill in the 3-D view
+only, so what its lights leave dark stays legible; the previews never see it. The cell's lights cast
+no shadows, and the Blender photometric render is the reference.
+
+**Display aids of the 3-D view.** None of these reaches a camera preview, a meter or a number: one
+key light from above (where the cell's overhead lights are, else from the front) that casts soft
+shadows from the robot, the parts, the rig hardware and the target onto the floor and each other; a
+faint studio environment that metal (the rig's plates, the reader's holder, the enclosure's frame)
+reflects; the walls' light probe (below) at 40 % on what stands in the cell, so the key light can
+give it form; ambient occlusion and a thin outline. The info mark lists them. On software WebGL the
+shadows, the environment and the occlusion are off.
 
 **An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the
 radiosity of its matte walls lit by its `area` strips (G28.2's model, 16 patches along each axis),

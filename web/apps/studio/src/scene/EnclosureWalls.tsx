@@ -1,7 +1,8 @@
 /**
  * The walls of the scene's enclosures: one quad per face that is not open, seen from inside only
- * (a wall is culled from outside, so an orbiting camera looks in through the near ones), and an
- * outline of the box so the cell reads with every near wall culled. Not pickable.
+ * (a wall is culled from outside, so an orbiting camera looks in through the near ones), and the
+ * frame of profiles that holds them (`EnclosureFrame.tsx`, the view's only), so the cell reads as
+ * a built enclosure with every near wall culled. Not pickable.
  *
  * Once the cell is solved (`lighting/cellLight.ts`), each face is drawn patch by patch at the
  * radiance the kernel's radiosity gives it (W/(m²·sr)), through the display's exposure and tone
@@ -21,23 +22,7 @@ import * as THREE from "three";
 import { useCellState } from "../lighting/cellLight";
 import { onPreviewScale, scaleEmission } from "../lighting/previewScale";
 import { patchMeshes, wallFaces } from "./enclosure";
-
-/** A CSS design token as a three.js colour (any CSS colour syntax, via a canvas), or `fallback`. */
-function tokenColor(name: string, fallback: number): THREE.Color {
-  try {
-    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    const ctx = document.createElement("canvas").getContext("2d");
-    if (value && ctx) {
-      ctx.fillStyle = value;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-      return new THREE.Color().setRGB(r! / 255, g! / 255, b! / 255, THREE.SRGBColorSpace);
-    }
-  } catch {
-    // no DOM or canvas: the fallback
-  }
-  return new THREE.Color(fallback);
-}
+import { EnclosureFrame } from "./EnclosureFrame";
 
 const NO_RAYCAST = () => {};
 
@@ -86,15 +71,6 @@ function LitFaces({ enclosure, patches }: { enclosure: EnclosureSpec; patches: C
 
 function Enclosure({ enclosure, patches }: { enclosure: EnclosureSpec; patches: CellPatches | null }) {
   const faces = useMemo(() => wallFaces(enclosure), [enclosure]);
-  const [sx, sy, sz] = enclosure.size_m;
-  const edges = useMemo(() => {
-    const box = new THREE.BoxGeometry(sx, sy, sz).translate(0, 0, sz / 2);
-    const e = new THREE.EdgesGeometry(box);
-    box.dispose();
-    return e;
-  }, [sx, sy, sz]);
-  const line = useMemo(() => tokenColor("--color-line-strong", 0x888888), []);
-  useEffect(() => () => edges.dispose(), [edges]);
   return (
     <AtFrame name={enclosure.id}>
       {patches && <LitFaces enclosure={enclosure} patches={patches} />}
@@ -119,9 +95,7 @@ function Enclosure({ enclosure, patches }: { enclosure: EnclosureSpec; patches: 
             </mesh>
           );
         })}
-      <lineSegments geometry={edges} raycast={NO_RAYCAST}>
-        <lineBasicMaterial color={line} />
-      </lineSegments>
+      <EnclosureFrame enclosure={enclosure} />
     </AtFrame>
   );
 }

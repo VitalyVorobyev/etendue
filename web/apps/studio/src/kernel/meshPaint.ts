@@ -22,7 +22,13 @@ export const PAINT_ALBEDO = 0.8;
 
 /** The part of a glTF material definition this reads. */
 interface MaterialDef {
-  pbrMetallicRoughness?: { metallicFactor?: number; roughnessFactor?: number; metallicRoughnessTexture?: unknown };
+  pbrMetallicRoughness?: {
+    baseColorFactor?: unknown;
+    baseColorTexture?: unknown;
+    metallicFactor?: number;
+    roughnessFactor?: number;
+    metallicRoughnessTexture?: unknown;
+  };
 }
 
 /** What `paintUnstated` needs of a loaded glTF: its scene and its parser's bookkeeping. */
@@ -36,6 +42,21 @@ export function statesMetalness(def: MaterialDef | undefined): boolean {
   const pbr = def?.pbrMetallicRoughness;
   return pbr?.metallicFactor !== undefined || pbr?.metallicRoughnessTexture !== undefined;
 }
+
+/**
+ * Whether `gltf`'s file states how its surfaces look: any material with a base colour (a factor
+ * or a texture) or a stated metalness. A part drawn from such a file shows its own materials in
+ * the 3-D view (`scene/PartMeshes.tsx`).
+ */
+export function statesMaterials(gltf: Pick<LoadedGltf, "parser">): boolean {
+  return (gltf.parser.json.materials ?? []).some((def) => {
+    const pbr = def.pbrMetallicRoughness;
+    return pbr?.baseColorFactor !== undefined || pbr?.baseColorTexture !== undefined || statesMetalness(def);
+  });
+}
+
+/** The key of a loaded scene's `userData` that records {@link statesMaterials}. */
+export const STATED_MATERIALS = "etendueStatedMaterials";
 
 /** Make every material of `gltf` that does not state its metalness paint: metalness 0 and,
  * unless the file states one, `PAINT_ROUGHNESS`; a mesh without a material is `PAINT_ALBEDO` grey. */

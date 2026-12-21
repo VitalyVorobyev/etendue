@@ -219,6 +219,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The studio's 3-D view looks like the cell, not a sketch.** Its exposure is its own: capped so
+  the brightest large matte surface (an enclosure's walls at their solved radiance, white paint lit
+  as the target is) lands near 0.8 of display white, where a white cell and a white robot's links
+  used to wash out as a pale silhouette; the camera previews keep the exposure keyed on the
+  target's white. Display aids of the view only: one key light casting soft shadows (the robot,
+  parts, rig hardware and target cast and take them), a faint studio environment for metal, the
+  walls' probe at 40 % on what stands in the cell. A robot is drawn in a satin, clear-coated paint
+  of its own colours; a part whose glTF states its materials in those (the previews keep the
+  `reflectance` grey); an e-paper target as its reader (rounded, bevelled body, recessed display
+  under a thin bezel, raised buttons, the holder on the flange); an enclosure in a frame of
+  aluminium profiles that keeps it legible from outside. The viewer's floor is the enclosure's
+  floor, and darker. The camera previews are byte-identical: what the view adds is lifted off the
+  scene, or put back in its physical material, for each preview draw.
+
 - **The studio's 3-D view has one realistic style**, lit by the cell itself: **Physical**,
   **Presentation** and **Schematic** are gone (a kept choice is forgotten silently). An enclosure's
   solved walls now light everything, the robot and the rig included, as a light probe (the walls'

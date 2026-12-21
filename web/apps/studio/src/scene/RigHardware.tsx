@@ -1,7 +1,13 @@
 import type { CameraSpec, LaserSpec, RigSpec } from "@etendue/wasm";
-import { GIZMO_LAYER, setLayer } from "@vitavision/three";
+import { GIZMO_LAYER, setLayer, setShadowFlags } from "@vitavision/three";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+
+/** Put rig hardware on the view's layer (the previews do not draw it), casting and taking the key light's shadows. */
+function onViewLayer(root: THREE.Object3D): void {
+  setLayer(root, GIZMO_LAYER);
+  setShadowFlags([root], { cast: true, receive: true });
+}
 
 /**
  * Machined industrial camera body + lens barrel + Scheimpflug tilt ring collar, placed at the
@@ -21,7 +27,7 @@ export function CameraHousing({
   const ringColor = active ? 0xf59e0b : tilted ? 0xa855f7 : 0x38bdf8;
 
   useEffect(() => {
-    if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
+    if (groupRef.current) onViewLayer(groupRef.current);
   }, [active]);
 
   const picking = onSelect
@@ -76,7 +82,7 @@ export function LaserHousing({
   const beamColor = laser.wavelength_nm < 480 ? 0x8b5cf6 : laser.wavelength_nm < 580 ? 0x22c55e : 0xef4444;
 
   useEffect(() => {
-    if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
+    if (groupRef.current) onViewLayer(groupRef.current);
   }, [active]);
 
   const picking = onSelect
@@ -149,7 +155,7 @@ export function RigMountPlate({
 
   useEffect(() => () => ringStats?.plateGeom.dispose(), [ringStats]);
   useEffect(() => {
-    if (groupRef.current) setLayer(groupRef.current, GIZMO_LAYER);
+    if (groupRef.current) onViewLayer(groupRef.current);
   }, [ringStats]);
 
   if (!ringStats) return null;
