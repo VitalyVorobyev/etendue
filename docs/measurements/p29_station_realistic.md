@@ -1,5 +1,12 @@
 # P29 step 4: the station's illumination set-ups judged on the realistic render
 
+> **Re-judged, 2026-12-21** ([p29_white_cell_rejudged.md](p29_white_cell_rejudged.md)). The
+> ranking below is of the reprojection and the centre error. It is not a ranking of the
+> calibrations: their model error against the truth is the same in every arm here, and it stayed
+> the same when the white cell was varied (where the LEDs sit, the kit's colour, the floor) and
+> rebuilt with the machine and a 150 mm service keep-out. The white cell is not rejected on
+> accuracy; it loses to the soft table on centre error, power and the walls' reflectance.
+
 **In short.**
 - **The owner's figure passes everywhere.** The final mean reprojection error is below 0.1 px for
   every arm of both rigs: three-camera 0.017–0.021 px, six-camera 0.056–0.078 px.
@@ -165,8 +172,10 @@ unlikely to have made. It is not a large-sample certainty.
 What the ranking says for illumination:
 - On these renders, the static soft table gives the lowest reprojection and centre error on both
   rigs.
-- The white cell's veil costs contrast and adds error that a calibration cannot absorb. The dark
-  disc takes back about 40 % of that cost on the six-camera rig.
+- The white cell's veil costs contrast and adds centre error that the calibration leaves in its
+  residual. It does not move the model error against the truth (below). The dark disc takes back
+  about 40 % of that cost on the six-camera rig. (Wording corrected 2026-12-21; see
+  [p29_white_cell_rejudged.md](p29_white_cell_rejudged.md).)
 - The white kit finds the most markers on the six-camera rig, but has the largest residuals there.
 - The model error against the truth, the quantity that matters, barely depends on the light: the
   detector's bias sets it.

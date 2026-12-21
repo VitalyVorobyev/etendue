@@ -1,5 +1,15 @@
 # The white cell against the light table, rendered (P28 step 3)
 
+> **Re-judged, 2026-12-21** ([p29_white_cell_rejudged.md](p29_white_cell_rejudged.md)). This
+> record is kept as measured. Its recommendation tested one cell (strips in ceiling coves, a dark
+> housing) and is not a rejection of white cells on accuracy. With the LEDs' place, the kit's
+> colour, the floor, a 150 mm service keep-out and the machine in the render opened, every set-up
+> calibrates to the same model error against the truth on the six-camera rig (0.089–0.091 px
+> plain, 0.059–0.062 px `distortion_aware`). The light moves the marker-centre error: the soft
+> table 0.048 px, the cells 0.063–0.099 px, set by the cover's veil. The soft table stays the
+> recommendation, for the cleanest images at the lowest power; a white cell loses on centre
+> error, power and its sensitivity to the walls' reflectance.
+
 A characterisation, **no gate**. P28's candidate was a matte white 1 × 1 × 1 m cell, the robot
 inside, lit indirectly by LED strips, so that light reaches the target from everywhere at once:
 "a uniform veil, with no edge for a detector to find". This record renders it against the

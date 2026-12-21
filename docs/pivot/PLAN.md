@@ -661,7 +661,9 @@ cell's size is also less than the light table's ring.
    with TiO₂ paint). Recommendation: keep the soft table; a closed cell, if wanted for other
    reasons, needs a dark floor round the sensor where the target's mirror looks. The cell's
    frames are rendered in a uniform-world surrogate (the full cell's path-traced noise is 20×
-   the sensor's at 256 samples), checked against the full cell.
+   the sensor's at 256 samples), checked against the full cell. **Re-judged in P29**
+   (2026-12-21, [record](../measurements/p29_white_cell_rejudged.md)): this tested one cell; the
+   white cell is not rejected on accuracy (see P29 step 4).
 
 **Gates.**
 - **G28.1** (step 1; [record](../measurements/g28_1_ambient.md)): (a) a Lambertian target of
@@ -759,6 +761,16 @@ realistic enough to rank illumination set-ups against each other.
      procedures, off by default; on step 4's renders it reproduces calibration-rs's run (model
      error 0.015–0.018 / 0.064–0.072 px). Turned on in the station's procedures and the
      three-camera real configurations (local); the six-camera real ones stay plain.
+   - **The white cell re-judged** (done; [record](../measurements/p29_white_cell_rejudged.md)).
+     The ranking above is of the residual; the white cell had been tried in one implementation.
+     Six idealised arms (where the LEDs sit, the kit's colour, the floor), then serviceable
+     set-ups with the machine in the render and a 150 mm service keep-out, six-camera rig, one
+     seed. The light changes the centre error after affine (soft table 0.048 px, cells
+     0.063–0.099 px, set by the cover's veil), not the model against the truth (0.089–0.091 px
+     plain, 0.059–0.062 px `distortion_aware` in every set-up). **The soft table stays the
+     recommendation**: luminous r 160–420 mm (buildable outer 360 mm), 30 mm below the pupils,
+     13.0 W (10.0 W buildable). **The white cell is not rejected on accuracy**; it loses on centre
+     error, power (32–88 W at walls of 0.90) and the walls' reflectance (167–712 W at 0.56).
 
 **Gates.**
 - **G29.1** (step 1a; [record](../measurements/g29_1_cover_shadow.md)): on G24.3's set-up, against
