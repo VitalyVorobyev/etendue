@@ -2,8 +2,8 @@
  * An e-paper reader drawn round its pattern for the 3-D view (`readerGeometry.ts`): a moulded body
  * with rounded corners and softened edges, its display recessed under a thin raised bezel, the
  * display's own white round the pattern, raised page-turn buttons, and on a robot the holder its
- * flange carries (a clamp bar whose jaws wrap the body's edges, an adapter plate, a flange
- * adapter). On the gizmo layer: the camera previews see the pattern alone, as before.
+ * flange carries (a clamp bar whose jaws wrap the body's edges, a cam lever with a red knob
+ * that releases the right-hand jaw, an adapter plate, a flange adapter). On the gizmo layer: the camera previews see the pattern alone, as before.
  */
 
 import { GIZMO_LAYER, setLayer, setShadowFlags } from "@vitavision/three";
@@ -84,6 +84,7 @@ export function ReaderDevice({
     const holder = L.holder;
     const metal: THREE.BufferGeometry[] = [];
     const dark: THREE.BufferGeometry[] = [];
+    const release: THREE.BufferGeometry[] = [];
     if (holder) {
       const { clamp, plate, flange: f } = holder;
       const left = L.body.cx - L.body.w / 2;
@@ -110,6 +111,29 @@ export function ReaderDevice({
         cylinder.translate(f.cx, f.cy, (f.from + f.to) / 2);
         metal.push(cylinder);
       }
+      // The release: a cam lever pivoting on a boss by the right-hand jaw, lying along the bar, its red knob toward the middle.
+      const behind = L.back - clamp.thickness;
+      const pivotX = right - 0.012;
+      const boss = new THREE.CylinderGeometry(0.0042, 0.0042, 0.006, 24);
+      boss.rotateX(Math.PI / 2);
+      boss.translate(pivotX, clamp.y, behind - 0.003);
+      metal.push(boss);
+      // Clear of the adapter plate: the arm ends short of it.
+      const reach = Math.max(0.012, pivotX - (plate.cx + plate.w / 2) - 0.006);
+      const arm = new THREE.BoxGeometry(reach, 0.0065, 0.0035);
+      arm.translate(pivotX - reach / 2, clamp.y, behind - 0.0045);
+      metal.push(arm);
+      const knob = new THREE.CylinderGeometry(0.0052, 0.0052, 0.009, 24);
+      knob.rotateX(Math.PI / 2);
+      knob.translate(pivotX - reach, clamp.y, behind - 0.0065);
+      release.push(knob);
+      // Screws holding the bar to the plate, either side of the flange.
+      for (const sx of [-1, 1]) {
+        const screw = new THREE.CylinderGeometry(0.0024, 0.0024, 0.0016, 16);
+        screw.rotateX(Math.PI / 2);
+        screw.translate(f.cx + sx * 0.028, clamp.y, behind - 0.0008);
+        metal.push(screw);
+      }
       // Socket-head screws at the plate's corners.
       for (const sx of [-1, 1]) {
         for (const sy of [-1, 1]) {
@@ -120,14 +144,14 @@ export function ReaderDevice({
         }
       }
     }
-    return { body, frame, bezel, display, buttons, metal, dark };
+    return { body, frame, bezel, display, buttons, metal, dark, release };
     // The layout depends on these values only (`key`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(
     () => () => {
-      const { body, frame, bezel, display, buttons, metal, dark } = parts;
-      [body, frame, bezel, display, ...buttons, ...metal, ...dark].forEach((g) => g.dispose());
+      const { body, frame, bezel, display, buttons, metal, dark, release } = parts;
+      [body, frame, bezel, display, ...buttons, ...metal, ...dark, ...release].forEach((g) => g.dispose());
     },
     [parts],
   );
@@ -166,6 +190,11 @@ export function ReaderDevice({
       {parts.metal.map((g) => (
         <mesh key={g.uuid} geometry={g}>
           <meshStandardMaterial {...ALUMINIUM} />
+        </mesh>
+      ))}
+      {parts.release.map((g) => (
+        <mesh key={g.uuid} geometry={g}>
+          <meshPhysicalMaterial color={0xc4161c} roughness={0.35} metalness={0} clearcoat={0.6} />
         </mesh>
       ))}
       {parts.dark.map((g) => (

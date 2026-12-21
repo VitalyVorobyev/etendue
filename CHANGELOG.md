@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Studio: a robot, materials and machine you can read in the 3-D view.** All display only; the
+  camera previews are unchanged.
+  - A FAIRINO robot in the maker's scheme (white, orange-ringed joint caps, grey sleeves, bare
+    aluminium flange), found on the link meshes from the URDF's joint axes; other one-material
+    robots in a generic cobot scheme; every robot with an orange-peel paint and a clear coat.
+  - Parts' glTF materials drawn by name from a display library (brushed aluminium extrusion,
+    powder coat, stainless, opal, clear polycarbonate, PCB, LEDs…; the names are in the book).
+  - Light tables drawn with their soft edges and `area` lights as glowing faces, at their radiance.
+  - The floor is the shop floor: a cell standing on its mounting plane gets a machine base 0.8 m
+    high under it (not in the scene); a cell on its own frame stands at its feet.
+  - **Annotations**, a **Section** through the rig's axis and the **Service envelope** (the
+    sensor's keep-out, 150 mm by default) in the 3-D view's toolbar.
+  - The reader's holder on the flange gains a release lever.
+
 - **Book: References.** An annotated bibliography (calibration, targets and defocus, hand-eye,
   sensor and light, kinematics and motion, rendering), each entry checked against its DOI or
   publisher page, linked from the model pages that use the idea.

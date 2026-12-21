@@ -4,12 +4,12 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { faceRadiance, ringProfile } from "../lighting/diffuser";
+import { type Taper, faceRadiance, ringProfile, taperAt, taperedArea } from "../lighting/diffuser";
 import { stationRadiance, tint } from "../lighting/emitters";
 import { onPreviewScale, scaleEmission } from "../lighting/previewScale";
 import { targetExposure, useLighting } from "../lighting/store";
 import { viewExposure } from "../lighting/viewExposure";
-import { dressForView, undress } from "../lighting/viewFinish";
+import { dressForView, dressGeometry, undress, undressGeometry } from "../lighting/viewFinish";
 
 const SEGMENTS = 72;
 const N_SECTORS = 16;
@@ -212,12 +212,18 @@ function IndirectAnnularMesh({
 function FlatAnnulusStationMesh({
   inner,
   outer,
+  taper,
+  viewPeak,
   active,
   onSelect,
   physical,
 }: {
   inner: number;
   outer: number;
+  /** Its soft edges: the view draws the face's radiance profile across them. */
+  taper: Taper | null;
+  /** The view's level of its peak radiance (with soft edges, above the mean). */
+  viewPeak: number;
   active: boolean;
   onSelect?: (() => void) | undefined;
   physical: Physical;
@@ -230,13 +236,24 @@ function FlatAnnulusStationMesh({
     faceRef,
     (own) => {
       const m = own.clone() as THREE.MeshBasicMaterial;
-      m.color.copy(physical.color).multiplyScalar(physical.view[0] ?? 0);
+      m.color.copy(physical.color).multiplyScalar(taper ? viewPeak : (physical.view[0] ?? 0));
       return m;
     },
-    [physical],
+    [physical, taper, viewPeak],
   );
   const faceGeometry = useMemo(() => diffuserRing(Math.max(0.001, inner), outer), [inner, outer]);
   useEffect(() => () => faceGeometry.dispose(), [faceGeometry]);
+  // With soft edges the view draws the face's own profile, ramps and all (the previews keep theirs).
+  useEffect(() => {
+    const mesh = faceRef.current;
+    if (!mesh || !taper) return;
+    const profiled = taperedRing(Math.max(0.001, inner), outer, taper);
+    dressGeometry(mesh, profiled);
+    return () => {
+      undressGeometry(mesh);
+      profiled.dispose();
+    };
+  }, [inner, outer, taper]);
   return (
     <group
       ref={groupRef}
@@ -358,10 +375,15 @@ export function IlluminationStation({
     return <IndirectAnnularMesh shape={light.shape} active={active} onSelect={onSelect} physical={glow} />;
   }
   if (light.shape.type === "annulus") {
+    const { inner_radius_m: inner, outer_radius_m: outer } = light.shape;
+    const taper = light.shape.edge_taper ?? null;
+    const peak = taper ? Math.max(0, light.power_w) / (Math.PI * taperedArea(inner, outer, taper)) : 0;
     return (
       <FlatAnnulusStationMesh
-        inner={light.shape.inner_radius_m}
-        outer={light.shape.outer_radius_m}
+        inner={inner}
+        outer={outer}
+        taper={taper}
+        viewPeak={faceRadiance(peak, view)}
         active={active}
         onSelect={onSelect}
         physical={glow}
@@ -369,4 +391,17 @@ export function IlluminationStation({
     );
   }
   return null;
+}
+
+/** A flat ring whose vertex colours follow an annulus's radiance across its soft edges (`taperAt`). */
+function taperedRing(inner: number, outer: number, taper: Taper): THREE.BufferGeometry {
+  const g = new THREE.RingGeometry(inner, outer, SEGMENTS, 48);
+  const pos = g.getAttribute("position");
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const v = taperAt(Math.hypot(pos.getX(i), pos.getY(i)), inner, outer, taper);
+    colors.set([v, v, v], 3 * i);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return g;
 }

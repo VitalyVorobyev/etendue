@@ -18,6 +18,7 @@ import {
   Color,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   SphereGeometry,
   type WebGLProgramParametersWithUniforms,
 } from "three";
@@ -152,7 +153,11 @@ export function ViewBackdrop({
   );
 
   const [cx, cy] = bounds.centre;
-  const onView = (o: { layers: { set: (l: number) => void } } | null) => o?.layers.set(GIZMO_LAYER);
+  // On the gizmo layer, and never cut by the section view.
+  const onView = (o: Object3D | null) => {
+    o?.layers.set(GIZMO_LAYER);
+    if (o) o.userData.noSection = true;
+  };
   return (
     <group position={[cx, cy, z - 5e-4]}>
       <mesh ref={onView} geometry={floorGeometry} material={floor} raycast={() => undefined} receiveShadow />

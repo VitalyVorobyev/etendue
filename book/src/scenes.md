@@ -45,8 +45,38 @@ another item's id (a rig, a frame), or a robot link, `"<robot>/<link>"` (for exa
 | `lights` | `power_w`, linear RGB `color` (each 0–1), and a `shape`: `point` (`radius_m`), `spot` (`cone_angle`, the full angle; `blend`, the soft edge, 0–1), `area` (`size_m` `[x, y]`, emitting along +Z) or `annulus` (`inner_radius_m`, `outer_radius_m`: a flat ring, a light table, in the light's `z = 0` plane, emitting along +Z; optionally `edge_taper` with `inner_width_m` and `outer_width_m`, the widths over which the radiance rises from zero at each edge as a raised cosine, for a table with soft edges: `power_w` stays the total emitted power). |
 | `ambient` | One object, not a list: a uniform ambient light, `radiance` in W/(m²·sr) over the whole sphere (a surface that sees all of it is irradiated by π times that) and optionally a linear RGB `color` (each 0–1, default white). Absent, there is none. A photometric render lights the scene with it (`--ambient` overrides it); a picture render does not read it. The glare criterion and the studio's view take it as a light. |
 | `targets` | `geometry`: a `printed` target, a `board` or a `rectangle`; optionally `surface`, its optics ([below](#targets)), and `housing`, what the studio draws it in (`plate`, or an e-paper reader: `pocketbook_inkpad_lite`, `pocketbook_inkpad4`, `pocketbook_era`, `pocketbook_verse_pro`). Only the studio reads `housing`. `display` (`pixel_pitch_m`, `resolution_px` along the target's x and y) says the pattern is shown by a one-bit pixel display centred on the target: renders draw each display pixel as ink or paper by its centre, so edges are staircases of the pixel pitch; the ground truth keeps the pattern's own points, and ink that needs a pixel the display does not have is an error. |
-| `parts` | `mesh`: a glTF binary file, relative to the scene, in the part's frame, in metres; optionally `reflectance` (0 up to, not including, 1): the part renders as a matte surface of it instead of the renderer's grey. A robot takes the same optional `reflectance` for its links. |
+| `parts` | `mesh`: a glTF binary file, relative to the scene, in the part's frame, in metres; optionally `reflectance` (0 up to, not including, 1): the part renders as a matte surface of it instead of the renderer's grey. The studio's 3-D view draws its materials by name ([below](#part-materials)). A robot takes the same optional `reflectance` for its links. |
 | `enclosures` | A cell with matte walls around the scene: `size_m` `[x, y, z]`, its interior, and `reflectance`, the diffuse reflectance of its inner surfaces at the working wavelength (0 up to, not including, 1). Its frame has the origin at the centre of the floor and +Z to the ceiling, so an enclosure placed at the world's origin stands on the floor. `faces` changes single faces, named `x_min`, `x_max`, `y_min`, `y_max`, `floor` and `ceiling`: `{"type": "matte", "reflectance": …}` or `{"type": "open"}` (no wall there). It emits nothing: light it with `area` lights inside (LED strips are long thin ones). A render with an enclosure is photometric and follows as many diffuse bounces as its walls need ([Rendering](rendering.md#light-tables-surfaces-and-covers)). The list is optional. |
+
+### Part materials
+
+A part's mesh is drawn in the studio's 3-D view by its glTF materials' names, from a display
+library that gives each a finish of its own (a base colour, metalness, roughness, a clear coat or
+sheen, and a fine relief: brushed grain along the length, or the orange peel of a powder coat).
+Only the view reads them: the camera previews, the meters and the photometric render use the part's
+`reflectance`. A name matches regardless of case, of a copy suffix (`.001`) and of the American
+`aluminum`, and a longer name that starts with a library name and `_` (`stainless_m6`) takes it;
+an unknown name keeps the file's own material.
+
+| Name | Drawn as |
+|---|---|
+| `aluminium_extrusion` | Clear-anodised aluminium profile, brushed along its length. |
+| `aluminium_plate` | Machined aluminium plate, finely brushed. |
+| `aluminium_anodised_black` | Black anodised aluminium, satin. |
+| `aluminium_anodised` | Anodised aluminium in the file's colour. |
+| `steel_powder_coat_grey`, `steel_powder_coat_white`, `powder_coat` | Powder-coated steel in the file's colour, with orange peel. |
+| `paint` | Gloss paint in the file's colour. |
+| `stainless` | Stainless steel, brushed (screws, pins, rods). |
+| `ptfe_panel` | PTFE: a dense, waxy white. |
+| `opal_diffuser` | Opal acrylic diffuser: a smooth milky white. |
+| `rubber` | Black rubber (feet, gaskets, grommets). |
+| `polycarbonate_clear` | Clear polycarbonate, see-through (a door). |
+| `pcb` | A green circuit board. |
+| `led` | An LED's emitter, glowing whatever the view's exposure. |
+| `cable` | A cable's black jacket. |
+| `plastic_dark` | Dark moulded plastic (end caps, cable-chain links, knobs). |
+| `safety_yellow`, `signal_red` | An e-stop's box and its button. |
+| `label` | A printed label. |
 
 A short eye-in-hand scene:
 

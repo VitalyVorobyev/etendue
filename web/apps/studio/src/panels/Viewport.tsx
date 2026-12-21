@@ -1,12 +1,4 @@
-import type {
-  BakedScenario,
-  CameraSpec,
-  Candidate,
-  EtendueScene,
-  Iso3Schema,
-  MotionReport,
-  SceneSpec,
-} from "@etendue/wasm";
+import type { CameraSpec, Candidate, EtendueScene, Iso3Schema, MotionReport, SceneSpec } from "@etendue/wasm";
 import { type FrameTreeRuntime, type LightShapeLike, imageBorderPixels } from "@vitavision/three";
 import {
   AtFrame,
@@ -22,12 +14,12 @@ import {
 import type { Playhead } from "@vitavision/workbench";
 import { Axis3d, Box, Globe, Hexagon, Magnet, Move3d, Pyramid, Rotate3d } from "lucide-react";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
-import type { Object3D } from "three";
 
 import { meterWhite } from "../lighting/exposure";
-import { framesAt, useCellState } from "../lighting/cellLight";
+import { useCellState } from "../lighting/cellLight";
 import { PAINT_WHITE, brightestMatte, viewExposure, wallsKey } from "../lighting/viewExposure";
-import { dressInPaint } from "../lighting/viewFinish";
+import { setGlowExposure } from "../lighting/displayMaterials";
+import { robotDecorator } from "../lighting/robotFinish";
 import { ViewKeyLight, environmentIntensity } from "../lighting/ViewLook";
 import { useCellSolve, useMeterWalls, useWallsProbe } from "../lighting/useCellLight";
 import { ExposureControl, ViewInfo } from "../lighting/LightingControls";
@@ -51,14 +43,23 @@ import type { JogStore } from "../motion/Workspace";
 import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
+import { AreaLightFace } from "../scene/AreaLightFace";
+import { Annotations, annotationItems } from "../scene/Annotations";
+import { groundInput } from "../scene/ground";
+import { groundOf } from "../scene/plinth";
+import { SectionView } from "../scene/SectionView";
+import { ServiceEnvelope } from "../scene/ServiceEnvelope";
+import { useViewAids } from "../scene/viewAids";
+import { ViewAidsBar } from "./ViewAidsBar";
 import { IlluminationStation } from "../scene/IlluminationStation";
+import { MachinePlinth } from "../scene/MachinePlinth";
 import { LaserSheet, type SheetTarget } from "../scene/LaserSheet";
 import { frameVolume, lightObstacles, measuredFrames } from "../scene/framing";
 import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware";
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
 import { EnclosureWalls } from "../scene/EnclosureWalls";
-import { type PartBox, lowestPart, usePartBoxes } from "../scene/partBounds";
+import { usePartBoxes } from "../scene/partBounds";
 import { PartMeshes } from "../scene/PartMeshes";
 import { isSoftwareWebGL } from "../scene/softwareWebGL";
 import { countRender } from "../state/renders";
@@ -106,18 +107,12 @@ function tablePlane(scene: SceneSpec): number | null {
   return robots.length > 0 ? Math.min(...robots.map((r) => r.parent_se3_self.translation[2])) : null;
 }
 
-/**
- * The viewer's floor: an enclosure's floor (the lowest), else the table, else z = 0; lower where
- * a part's mesh reaches lower (a machine's frame, a pedestal: `scene/partBounds.ts`).
- */
-function floorPlane(scene: SceneSpec, baked: BakedScenario, parts: ReadonlyMap<string, PartBox>): number {
-  const frames = framesAt(baked, 0);
-  const floors = (scene.enclosures ?? []).flatMap((e) => {
-    const z = frames[e.id]?.translation[2];
-    return z === undefined ? [] : [z];
-  });
-  const floor = floors.length > 0 ? Math.min(...floors) : (tablePlane(scene) ?? 0);
-  return Math.min(floor, lowestPart(parts, frames) ?? Infinity);
+/** The rigs fixed in the cell: not carried by a robot. */
+function fixedRigIds(scene: SceneSpec): string[] {
+  const robots = (scene.robots ?? []).map((r) => r.id);
+  return (scene.rigs ?? [])
+    .filter((rig) => !robots.some((r) => rig.parent === r || rig.parent.startsWith(`${r}/`)))
+    .map((rig) => rig.id);
 }
 
 /**
@@ -200,9 +195,6 @@ function useBorderRays(session: EtendueScene, cameras: readonly CameraSpec[]): M
   }, [session, cameras]);
 }
 
-/** The view's finish of a robot's link (`lighting/viewFinish.ts`): satin paint of its colours; the previews keep them as loaded. */
-const paintLink = (_link: string, object: Object3D) => dressInPaint(object);
-
 /**
  * A robot in its meshes' own materials (the URDF's GLB colours), lit as everything else, in a
  * painted finish in this view; it casts and takes the key light's shadows. Its TCP's axes with `tcpAxes`.
@@ -210,6 +202,9 @@ const paintLink = (_link: string, object: Object3D) => dressInPaint(object);
 const RobotVisual = memo(function RobotVisual({ robot, tcpAxes }: { robot: LoadedRobot; tcpAxes: boolean }) {
   const tcp = robot.manifest.tcp_link;
   const axes = useMemo(() => (tcpAxes ? [tcp] : []), [tcpAxes, tcp]);
+  // The view's finish (`lighting/robotFinish.ts`): its paint, textured, in its maker's livery
+  // when its files draw it in one colour; the previews keep the meshes as loaded.
+  const decorate = useMemo(() => robotDecorator(robot, isSoftwareWebGL()), [robot]);
   return (
     <Robot
       id={robot.id}
@@ -218,7 +213,7 @@ const RobotVisual = memo(function RobotVisual({ robot, tcpAxes }: { robot: Loade
       loader={cachedMeshLoader}
       axes={axes}
       materials="source"
-      decorate={paintLink}
+      decorate={decorate}
       castShadow
       receiveShadow
     />
@@ -412,7 +407,10 @@ const SceneEntities = memo(function SceneEntities({
           {l.shape.type === "annulus" || l.shape.type === "indirect_annular" ? (
             <IlluminationStation light={l} active={selected === l.id} onSelect={() => onSelect(l.id)} />
           ) : (
-            <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
+            <>
+              <LightGizmo shape={l.shape as LightShapeLike} onSelect={() => onSelect(l.id)} />
+              <AreaLightFace light={l} />
+            </>
           )}
         </AtFrame>
       ))}
@@ -492,12 +490,29 @@ export function Viewport({
   const walls = useWallsProbe(current);
   const framing = useFraming(current);
   const partBoxes = usePartBoxes();
-  const floor = useMemo(() => floorPlane(scene, baked, partBoxes), [scene, baked, partBoxes]);
+  // The shop floor, under a display plinth when nothing in the cell reaches below its mounting plane.
+  const cell = useMemo(() => groundInput(scene, baked, partBoxes), [scene, baked, partBoxes]);
+  const ground = useMemo(() => groundOf(cell), [cell]);
+  const aids = useViewAids();
+  // The section's axis and the envelopes: the cell's fixed rigs (a rig on a robot moves).
+  const fixedRigs = useMemo(() => fixedRigIds(scene), [scene]);
+  const axis = useMemo((): [number, number] => {
+    const r = cell.rigs[0]?.at;
+    if (r) return [r[0], r[1]];
+    const b = cell.bases[0];
+    return b ? [b[0], b[1]] : [0, 0];
+  }, [cell]);
+  const labels = useMemo(
+    () => (aids.annotations ? annotationItems(scene, loaded.robots, partBoxes, new Set(baked.frames)) : []),
+    [aids.annotations, scene, loaded.robots, partBoxes, baked.frames],
+  );
   // The view keeps the target frame's exposure in a laser frame (the cameras' previews take the
   // laser's), capped below white for its brightest matte surface.
   const exposure = viewExposure(lightingState);
   const software = useMemo(() => isSoftwareWebGL(), []);
   const props = useMemo(() => canvasProps(exposure, software), [exposure, software]);
+  // The library's emitters (a part's LEDs) glow at their level under the view's exposure.
+  useEffect(() => setGlowExposure(exposure), [exposure]);
   const hasAmbient = (scene.ambient?.radiance ?? 0) > 0;
   const hasLights = (scene.lights ?? []).some((l) => l.power_w > 0) || hasAmbient;
   const hasLasers = (scene.lasers ?? []).length > 0;
@@ -542,6 +557,8 @@ export function Viewport({
             />
           )}
           <BarDivider />
+          <ViewAidsBar rig={fixedRigs.length > 0} />
+          <BarDivider />
           <ExposureControl hasLights={hasLights} enclosed={enclosed} />
           <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} aids={!software} />
         </div>
@@ -558,11 +575,20 @@ export function Viewport({
         {!software && <ViewOcclusion />}
         {fill && <ViewerFill exposure={exposure} />}
         <ViewKeyLight scene={scene} baked={baked} exposure={exposure} shadows={!software} />
-        <ViewBackdrop scene={scene} baked={baked} z={floor} exposure={exposure} />
+        <ViewBackdrop scene={scene} baked={baked} z={ground.floor} exposure={exposure} />
+        {ground.plinth && <MachinePlinth plinth={ground.plinth} />}
+        {aids.section && <SectionView axis={axis} />}
         {(!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
         {walls && <WallsLight sh={walls} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
           <PoseOverrides overrides={overrides} jogStore={jogStore} bodies={bodies} />
+          {labels.length > 0 && <Annotations items={labels} />}
+          {aids.envelope &&
+            fixedRigs.map((id) => (
+              <AtFrame key={`envelope-${id}`} name={id}>
+                <ServiceEnvelope radius={aids.envelopeRadius} />
+              </AtFrame>
+            ))}
           <SceneEntities
             current={current}
             rays={rays}

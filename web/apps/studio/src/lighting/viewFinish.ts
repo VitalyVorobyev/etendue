@@ -31,6 +31,14 @@ export function dressGeometry(mesh: Shaped, view: BufferGeometry): void {
   mesh.geometry = view;
 }
 
+/** Undo {@link dressGeometry}: `mesh` holds its geometry as loaded again (a no-op if not dressed). */
+export function undressGeometry(mesh: Shaped): void {
+  const own = loadedGeometry.get(mesh);
+  if (own === undefined) return;
+  mesh.geometry = own;
+  loadedGeometry.delete(mesh);
+}
+
 /** The geometry a camera preview draws `mesh` with: as loaded if dressed, else its own. */
 export function physicalGeometry(mesh: Shaped): BufferGeometry {
   return loadedGeometry.get(mesh) ?? mesh.geometry;
