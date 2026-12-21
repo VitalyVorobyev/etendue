@@ -170,36 +170,3 @@ export function ViewerFill({ exposure, level = 0.15 }: { exposure: number; level
     />
   );
 }
-
-/** The viewer's floor: a dark neutral grey (linear albedo 0.06), a lab's floor round the cell. */
-const FLOOR = new Color().setScalar(0.06);
-
-/**
- * A neutral matte floor under the cell, at `z` (world), for the 3-D view only (the gizmo layer:
- * the scene document has no floor, so the camera previews do not see one). It takes the cell's
- * light and the viewer's fill like everything else, and the key light's shadows, so the cell
- * stands on something.
- */
-export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
-  return (
-    <mesh
-      position={[0, 0, z - 5e-4]}
-      ref={(o) => {
-        o?.layers.set(GIZMO_LAYER);
-      }}
-      raycast={() => undefined}
-      receiveShadow
-    >
-      <planeGeometry args={[size, size]} />
-      {/* Pushed back further than an enclosure's walls, so one standing on this floor shows its own. */}
-      <meshStandardMaterial
-        color={FLOOR}
-        roughness={1}
-        metalness={0}
-        polygonOffset
-        polygonOffsetFactor={8}
-        polygonOffsetUnits={8}
-      />
-    </mesh>
-  );
-}

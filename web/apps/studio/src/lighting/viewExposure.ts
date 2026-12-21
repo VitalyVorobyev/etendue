@@ -28,7 +28,7 @@ export const BRIGHT_KEY = 1.06;
 export const PAINT_WHITE = 0.9;
 
 /** The share of the walls' patches (by count) at or below the radiance that keys the view. */
-export const WALLS_PERCENTILE = 0.75;
+export const WALLS_PERCENTILE = 0.9;
 
 /**
  * The radiance (W/(m²·sr)) that keys the view of `patches`' walls: the {@link WALLS_PERCENTILE}

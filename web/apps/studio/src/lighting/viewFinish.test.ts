@@ -1,4 +1,12 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial } from "three";
+import {
+  BoxGeometry,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+} from "three";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +16,9 @@ import {
   onPhysicalForPreview,
   paintFinish,
   physicalForPreview,
+  physicalGeometry,
   physicalMaterial,
+  smoothNormals,
   undress,
 } from "./viewFinish";
 
@@ -72,5 +82,24 @@ describe("view finishes", () => {
     const mesh = link.children[0] as Mesh;
     expect(mesh.material).toBeInstanceOf(MeshPhysicalMaterial);
     expect(physicalMaterial(mesh as Mesh & { material: MeshStandardMaterial })).toBe(loaded);
+  });
+
+  it("smooths a robot's normals in the view only: the previews draw the geometry as loaded", () => {
+    const loaded = new CylinderGeometry(1, 1, 1, 12).toNonIndexed();
+    loaded.computeVertexNormals();
+    const flat = loaded.getAttribute("normal").array.slice();
+    const link = new Group().add(new Mesh(loaded, new MeshStandardMaterial({ metalness: 0 })));
+    dressInPaint(link);
+    const mesh = link.children[0] as Mesh;
+    expect(mesh.geometry).not.toBe(loaded);
+    expect(mesh.geometry).toBe(smoothNormals(loaded));
+    // The loaded geometry's normals are untouched (an unindexed one is copied first).
+    expect(loaded.getAttribute("normal").array).toEqual(flat);
+    expect(mesh.geometry.getAttribute("normal").array).not.toEqual(flat);
+    expect(physicalGeometry(mesh)).toBe(loaded);
+    const restore = physicalForPreview(link);
+    expect(mesh.geometry).toBe(loaded);
+    restore();
+    expect(mesh.geometry).toBe(smoothNormals(loaded));
   });
 });

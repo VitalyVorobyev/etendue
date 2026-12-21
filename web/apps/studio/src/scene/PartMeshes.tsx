@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { dressForView, undress } from "../lighting/viewFinish";
 import { cachedMeshLoader } from "../kernel/meshCache";
 import { STATED_MATERIALS } from "../kernel/meshPaint";
+import { reportPartBox } from "./partBounds";
 
 /** The renderer's grey of a mesh without a stated reflectance (the Blender backend's robot material). */
 export const DEFAULT_PART_GREY = 0.35;
@@ -53,6 +54,21 @@ export function applyPartMaterial(
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   });
+}
+
+/** The box of `object`'s meshes in `object`'s own frame (wherever its parent stands). */
+export function boundsInFrame(object: THREE.Object3D): THREE.Box3 {
+  object.updateMatrixWorld(true);
+  const toObject = object.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.computeBoundingBox();
+    const b = mesh.geometry.boundingBox;
+    if (b) box.union(b.clone().applyMatrix4(toObject.clone().multiply(mesh.matrixWorld)));
+  });
+  return box;
 }
 
 /** What became of a part's mesh. */
@@ -94,6 +110,13 @@ const PartMesh = memo(function PartMesh({
     // Camera previews draw on their own schedule: they see the part from now on.
     invalidateScene(runtime);
   }, [object, material, runtime, own]);
+  // The mesh's bounds in the part's frame, for the view's floor (`partBounds.ts`).
+  useEffect(() => {
+    if (!object) return;
+    const box = boundsInFrame(object);
+    reportPartBox(part.id, box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() });
+    return () => reportPartBox(part.id, null);
+  }, [object, part.id]);
 
   return (
     <AtFrame name={part.id}>
