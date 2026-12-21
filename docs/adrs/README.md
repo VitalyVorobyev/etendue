@@ -23,5 +23,6 @@ Status legend:
 | [0011](0011-calibration-procedures.md) | Calibration procedures | Accepted |
 | [0012](0012-optics-crate.md) | One lens and blur model, in its own crate (`etendue-optics`) | Proposed |
 | [0013](0013-ecosystem-layering.md) | The ecosystem's dependency rules and the radiometry crate (`etendue-radiometry`) | Accepted |
+| [0014](0014-one-studio.md) | One studio for the cell and its light | Accepted |
 
 Gate results referenced by these ADRs are in [`docs/measurements/`](../measurements/).

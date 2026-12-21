@@ -1443,15 +1443,18 @@ dependencies = [
  "anyhow",
  "dunce",
  "etendue-cli",
+ "etendue-core",
  "etendue-kinematics",
  "etendue-scene",
  "etendue-synth",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]

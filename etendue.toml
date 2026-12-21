@@ -5,3 +5,10 @@
 # `blender --version` against it and refuses another version unless
 # `--allow-blender-version` is given. "X.Y" accepts every X.Y.Z (the series), "X.Y.Z" only that one.
 version = "5.2"
+
+[calib_light]
+# The calib-light-server versions whose HTTP API the studio speaks (ADR 0014): the Light workspace
+# frames its pages and the Simulate panel scores the open cell with its `POST /api/cell/score`.
+# The studio refuses a server outside the range. Comparators joined by commas, all of which hold;
+# a bare "X.Y" is the series, as the Blender pin reads.
+version = ">=0.3.1, <0.4"
