@@ -4,6 +4,7 @@ import { Aperture, Info, TriangleAlert } from "lucide-react";
 import { IconToggle } from "../panels/IconToggle";
 import { irradiance } from "../units";
 import { WALLS_NOTE } from "./cellLight";
+import { VIEW_WALLS_LIGHT } from "./PhysicalLights";
 import { EV_RANGE, exposureOf, laserExposed, lighting, targetExposure, useLighting } from "./store";
 import { LASER_EXPOSURE_S, LASER_FRAME_STATION, TARGET_EXPOSURE_S } from "./stripeMeter";
 
@@ -79,30 +80,48 @@ export function ExposureControl({ hasLights, enclosed = false }: { hasLights: bo
 }
 
 /**
- * What the view is, in plain words: the one view style, its light and its approximations, behind
- * an info mark rather than on screen.
+ * What the view is, in plain words: the one view style, its light, its approximations and its
+ * display aids, behind an info mark rather than on screen. `aids`: shadows and reflections are
+ * drawn (off on software WebGL).
  */
-export function ViewInfo({ enclosed, fill, occlusion }: { enclosed: boolean; fill: boolean; occlusion: boolean }) {
+export function ViewInfo({
+  enclosed,
+  fill,
+  occlusion,
+  aids = occlusion,
+}: {
+  enclosed: boolean;
+  fill: boolean;
+  occlusion: boolean;
+  aids?: boolean;
+}) {
   const state = useLighting();
   return (
     <span className="inline-flex size-7 items-center justify-center">
       <InfoHint label="About this view" icon={Info}>
         <span className="flex max-w-80 flex-col gap-1.5" data-testid="view-info">
           <span>
-            The cell lit by its own lights at their stated power, with one exposure for this view and every camera
-            preview. A real-time approximation: the Blender photometric render is the reference.
+            The cell lit by its own lights at their stated power. A real-time approximation: the Blender photometric
+            render is the reference. The camera previews are exposed on the target's white; this view is exposed so the
+            brightest wall or white paint stays below white.
           </span>
           {enclosed && (
             <span>
               The enclosure's walls are drawn at the radiance its radiosity solve gives each patch. Their light reaches
               everything else as a smooth light probe (low-order spherical harmonics) taken where the targets are, the
-              same at every point of the cell. Counted as an empty cell: {WALLS_NOTE}.
+              same at every point of the cell; this view gives it at {Math.round(VIEW_WALLS_LIGHT * 100)} % so shapes
+              read, the previews in full. Counted as an empty cell: {WALLS_NOTE}.
             </span>
           )}
           <span>
-            No shadows: nothing blocks a light. Lights are area lights without interreflection; a cover mirrors them.
-            This view maps light to the screen with a filmic curve so bright walls do not clip; the camera previews keep
-            a sensor's linear response.
+            The cell's lights cast no shadows: nothing blocks them. They are area lights without interreflection; a
+            cover mirrors them. This view maps light to the screen with a filmic curve so bright walls do not clip; the
+            camera previews keep a sensor's linear response.
+          </span>
+          <span>
+            {aids
+              ? "Display aids of this view, which change no number, meter or camera preview: a key light from above (where the cell's overhead lights are, else the front) casting soft shadows from the robot, the parts, the rig and the target; a faint studio environment that metal reflects; the robot in a satin paint of its own colours; the enclosure's frame, the reader's body and its holder."
+              : "Display aids of this view, which change no number, meter or camera preview: a key light from above; the robot in a satin paint of its own colours; the enclosure's frame, the reader's body and its holder. No shadows or reflections on software WebGL."}
           </span>
           {occlusion && (
             <span>

@@ -2,7 +2,7 @@ import { Mesh, MeshStandardMaterial } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
 
-import { PAINT_ALBEDO, PAINT_ROUGHNESS, paintUnstated, statesMetalness } from "./meshPaint";
+import { PAINT_ALBEDO, PAINT_ROUGHNESS, paintUnstated, statesMaterials, statesMetalness } from "./meshPaint";
 
 /** A GLB of one triangle per entry of `materials`; `null` is a primitive without a material. */
 function glb(materials: (Record<string, unknown> | null)[]): ArrayBuffer {
@@ -86,5 +86,15 @@ describe("a mesh's paint", () => {
     expect(statesMetalness({ pbrMetallicRoughness: { metallicFactor: 0 } })).toBe(true);
     expect(statesMetalness({})).toBe(false);
     expect(statesMetalness(undefined)).toBe(false);
+  });
+
+  it("a file states its materials with a base colour or a metalness; none, or empty ones, do not", () => {
+    const of = (materials?: object[]) =>
+      statesMaterials({ parser: { json: materials ? { materials } : {}, associations: new Map() } });
+    expect(of([{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1] } }])).toBe(true);
+    expect(of([{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }])).toBe(true);
+    expect(of([{}, { pbrMetallicRoughness: { metallicFactor: 0.2 } }])).toBe(true);
+    expect(of([{ name: "default" }])).toBe(false);
+    expect(of(undefined)).toBe(false);
   });
 });

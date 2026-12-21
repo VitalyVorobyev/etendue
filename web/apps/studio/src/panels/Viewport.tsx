@@ -535,7 +535,7 @@ export function Viewport({
           )}
           <BarDivider />
           <ExposureControl hasLights={hasLights} enclosed={enclosed} />
-          <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} />
+          <ViewInfo enclosed={enclosed} fill={fill} occlusion={!software} aids={!software} />
         </div>
       )}
       <SceneCanvas
