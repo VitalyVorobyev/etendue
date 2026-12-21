@@ -61,6 +61,7 @@ etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-
 etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
 etendue-core ──► etendue-radiometry ──► nalgebra, libm only (a leaf; calib-light is to consume it, ADR 0013)
 web/apps/studio ──► @etendue/wasm, @vitavision/{ui,workbench,three,three-react,charts,stage2d} (npm, from lab-ui)
+web/apps/studio (Light workspace) ──HTTP──► calib-light-server (a child of the shell on 127.0.0.1, ADR 0014; never a crate)
 xtask (emit-schemas, check-layering, check-file-size, app)
 ```
 
