@@ -32,7 +32,8 @@ import { ViewKeyLight, environmentIntensity } from "../lighting/ViewLook";
 import { useCellSolve, useMeterWalls, useWallsProbe } from "../lighting/useCellLight";
 import { ExposureControl, ViewInfo } from "../lighting/LightingControls";
 import { targetOptics } from "../lighting/material";
-import { PhysicalFloor, PhysicalLight, UniformAmbient, ViewerFill, WallsLight } from "../lighting/PhysicalLights";
+import { PhysicalLight, UniformAmbient, ViewerFill, WallsLight } from "../lighting/PhysicalLights";
+import { ViewBackdrop } from "../lighting/ViewBackdrop";
 import { ViewToneMapping } from "../lighting/viewTone";
 import { ViewOcclusion } from "../lighting/ViewOcclusion";
 import { hexagonStore, useHexagon } from "../simulate/hexagonStore";
@@ -57,6 +58,7 @@ import { CameraHousing, LaserHousing, RigMountPlate } from "../scene/RigHardware
 import { TargetSurface } from "../scene/TargetSurface";
 import { TcpPath, type TcpPathData } from "../scene/TcpPath";
 import { EnclosureWalls } from "../scene/EnclosureWalls";
+import { type PartBox, lowestPart, usePartBoxes } from "../scene/partBounds";
 import { PartMeshes } from "../scene/PartMeshes";
 import { isSoftwareWebGL } from "../scene/softwareWebGL";
 import { countRender } from "../state/renders";
@@ -65,7 +67,8 @@ import { countRender } from "../state/renders";
 const rayCache = new WeakMap<EtendueScene, Map<string, { key: string; rays: Float64Array }>>();
 
 /**
- * The view's canvas: a dark room around the cell, lit by the cell's light (no built-in lights),
+ * The view's canvas: the cell in a studio backdrop (`lighting/ViewBackdrop.tsx`; the canvas's own
+ * colour shows only past it), lit by the cell's light (no built-in lights),
  * with the view's display aids (`lighting/ViewLook.tsx`): soft shadows from its key light and a
  * room environment for metal to reflect, both off on software WebGL; its exposure;
  * `ViewToneMapping` replaces the tone mapping with AgX.
@@ -103,14 +106,18 @@ function tablePlane(scene: SceneSpec): number | null {
   return robots.length > 0 ? Math.min(...robots.map((r) => r.parent_se3_self.translation[2])) : null;
 }
 
-/** The viewer's floor: an enclosure's floor (the lowest), else the table, else z = 0. */
-function floorPlane(scene: SceneSpec, baked: BakedScenario): number {
+/**
+ * The viewer's floor: an enclosure's floor (the lowest), else the table, else z = 0; lower where
+ * a part's mesh reaches lower (a machine's frame, a pedestal: `scene/partBounds.ts`).
+ */
+function floorPlane(scene: SceneSpec, baked: BakedScenario, parts: ReadonlyMap<string, PartBox>): number {
   const frames = framesAt(baked, 0);
   const floors = (scene.enclosures ?? []).flatMap((e) => {
     const z = frames[e.id]?.translation[2];
     return z === undefined ? [] : [z];
   });
-  return floors.length > 0 ? Math.min(...floors) : (tablePlane(scene) ?? 0);
+  const floor = floors.length > 0 ? Math.min(...floors) : (tablePlane(scene) ?? 0);
+  return Math.min(floor, lowestPart(parts, frames) ?? Infinity);
 }
 
 /**
@@ -484,7 +491,8 @@ export function Viewport({
   useMeter(current);
   const walls = useWallsProbe(current);
   const framing = useFraming(current);
-  const floor = useMemo(() => floorPlane(scene, baked), [scene, baked]);
+  const partBoxes = usePartBoxes();
+  const floor = useMemo(() => floorPlane(scene, baked, partBoxes), [scene, baked, partBoxes]);
   // The view keeps the target frame's exposure in a laser frame (the cameras' previews take the
   // laser's), capped below white for its brightest matte surface.
   const exposure = viewExposure(lightingState);
@@ -550,7 +558,7 @@ export function Viewport({
         {!software && <ViewOcclusion />}
         {fill && <ViewerFill exposure={exposure} />}
         <ViewKeyLight scene={scene} baked={baked} exposure={exposure} shadows={!software} />
-        <PhysicalFloor z={floor} />
+        <ViewBackdrop scene={scene} baked={baked} z={floor} exposure={exposure} />
         {(!hasLights || hasAmbient) && <UniformAmbient ambient={scene.ambient} />}
         {walls && <WallsLight sh={walls} />}
         <FrameTree baked={baked} playhead={playhead} onRuntime={onRuntime}>
