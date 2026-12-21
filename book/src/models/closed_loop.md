@@ -207,3 +207,5 @@ tilt at all, though it still projects correctly; see
 
 API: `etendue-synth` `dataset`, `observe`; `etendue-cli` `calibrate`; `@etendue/wasm`
 `EtendueScene.observe`.
+
+**References:** [Zhang 2000](../references.md#zhang2000); [Tsai and Lenz 1989](../references.md#tsai1989); [Park and Martin 1994](../references.md#park1994); [Daniilidis 1999](../references.md#daniilidis1999).

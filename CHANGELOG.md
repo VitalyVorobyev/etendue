@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Book: References.** An annotated bibliography (calibration, targets and defocus, hand-eye,
+  sensor and light, kinematics and motion, rendering), each entry checked against its DOI or
+  publisher page, linked from the model pages that use the idea.
+
 - **`etendue-radiometry`** (ADR 0013): the light transport and readout in a leaf crate
   (`nalgebra` 0.34 and `libm` only, serde behind a feature), the ecosystem's single home for them
   as `etendue-optics` is for the lens: a pixel's signal and noise, Fresnel and a print under a

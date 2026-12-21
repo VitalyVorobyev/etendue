@@ -130,3 +130,5 @@ for every robot.
 
 API: `etendue-kinematics` `RobotModel` (`tcp_pose`, `tcp_jacobian`, `manipulability`, `ik`,
 `ik_opw`); `@etendue/wasm` `robotTcp`, `robotIk`.
+
+**References:** [Nakamura and Hanafusa 1986](../references.md#nakamura1986); [Wampler 1986](../references.md#wampler1986); [Buss 2004](../references.md#buss2004); [Brandstötter et al. 2014](../references.md#brandstotter2014).

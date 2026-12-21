@@ -243,3 +243,5 @@ API: `etendue-core` `photometry` (`irradiance_per_radiance`, `relative_illuminat
 `electrons_per_radiance_s`), `PhysicalCamera::sensor_point`; `etendue-synth` `photometry`
 (`Photometric`, `Exposure`, `CameraPhotometry`, `BrightTail`). Gate G24.2 checks the render path
 against these closed forms.
+
+**References:** [EMVA 1288](../references.md#emva1288); [Saunderson 1942](../references.md#saunderson1942); [Schmalz et al. 2011](../references.md#schmalz2011); [Ha et al. 2015](../references.md#ha2015); [Reh et al. 2014](../references.md#reh2014); [NI lighting guide (vendor note)](../references.md#ni-lighting); [Edmund Optics dome lights (vendor note)](../references.md#edmund-dome).

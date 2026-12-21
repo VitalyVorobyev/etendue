@@ -53,3 +53,4 @@
 
 - [Glossary](glossary.md)
 - [Troubleshooting](troubleshooting.md)
+- [References](references.md)

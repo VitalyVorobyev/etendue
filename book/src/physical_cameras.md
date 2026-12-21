@@ -214,3 +214,5 @@ along +Z. A hand-eye result can then be compared with a mount drawing in either 
 
 API: `etendue-core` `optics::camera::PhysicalCamera`, built on `etendue-optics`'s
 `CameraOptics`; `@etendue/wasm` `deriveOptics`.
+
+**References:** [Steger 2017](references.md#steger2017); [OpenCV `calib3d`](references.md#opencv).

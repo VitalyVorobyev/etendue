@@ -126,3 +126,5 @@ scaling with power, exposure, reflectance, QE and $1/N^2$.
 
 API: `etendue-core` `radiometry` (the closed forms) and `head` (`Head::stripe`, `stripe_map`,
 `summarise_stripes`); `@etendue/wasm` `headStripeMap`, `headStripeSummary`.
+
+**References:** [EMVA 1288](../references.md#emva1288).

@@ -360,3 +360,5 @@ line on the pattern, so its planes close on the truth either way
 
 The power is as the camera responds to it: it counts the same in every colour channel. The stripe
 is as sharp as the pinhole render (no defocus) and has no speckle.
+
+**References:** [Blender Cycles](references.md#cycles); [Walter et al. 2007](references.md#walter2007); [Saunderson 1942](references.md#saunderson1942); [Goral et al. 1984](references.md#goral1984); [EMVA 1288](references.md#emva1288).

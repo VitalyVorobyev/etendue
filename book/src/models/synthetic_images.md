@@ -166,3 +166,5 @@ brightest pixels a little.
 
 API: `etendue-synth` `remap` (`CanonicalCamera`, `remap_lut`), `sensor` (`SensorModel`), `blur`;
 `etendue render`; see [Rendering](../rendering.md) for the commands.
+
+**References:** [EMVA 1288](../references.md#emva1288); [Blender Cycles](../references.md#cycles).

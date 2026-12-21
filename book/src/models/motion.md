@@ -139,3 +139,5 @@ The report also gives the program's total duration and number of captures.
 
 API: `etendue-kinematics` `compile`, `bake`, `report`; `etendue export`; `@etendue/wasm`
 `motionReport`.
+
+**References:** [Berscheid and Kröger 2021 (Ruckig)](../references.md#ruckig).

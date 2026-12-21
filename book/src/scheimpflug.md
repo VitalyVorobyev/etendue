@@ -127,3 +127,5 @@ of H′ (the opposite sign to the physical camera's `principal_gap_m`); with $g 
 worked numbers, both conventions agree.
 
 {{#include ../../docs/derivations/scheimpflug_pobf.md:derivation}}
+
+**References:** [Steger 2017](references.md#steger2017); [OpenCV `calib3d`](references.md#opencv).
