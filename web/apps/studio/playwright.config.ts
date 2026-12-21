@@ -23,6 +23,7 @@ export default defineConfig({
     "render_pose.spec.ts",
     "enclosure.spec.ts",
     "blur.spec.ts",
+    "light.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: process.env.CI ? 90_000 : 60_000,

@@ -353,6 +353,26 @@ export async function installShell(page: Page): Promise<void> {
             );
           case "imported_items":
             return [];
+          // calib-light (ADR 0014): a test sets `__calibLight` (the status `calib_light_status`
+          // reports; not found by default) and `__calibLightStart` (what a start answers), and
+          // `__score` (an answer of `calib_light_score`) or `__scoreError`; requests are kept in
+          // `__scores`.
+          case "calib_light_status":
+          case "calib_light_stop":
+            return (
+              w.__calibLight ?? {
+                state: "not_found",
+                tried: ["/usr/local/bin/calib-light-server"],
+                message: "calib-light-server was not found",
+              }
+            );
+          case "calib_light_start":
+            w.__calibLight = w.__calibLightStart ?? w.__calibLight;
+            return w.__calibLight ?? { state: "not_found", tried: [], message: "calib-light-server was not found" };
+          case "calib_light_score":
+            ((w.__scores ??= []) as unknown[]).push(args.request);
+            if (w.__scoreError) throw new Error(w.__scoreError as string);
+            return w.__score;
           case "plugin:event|listen":
             (w.__listeners as Record<string, number>)[args.event as string] = args.handler as number;
             return args.handler;

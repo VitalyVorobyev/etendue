@@ -14,6 +14,7 @@ import {
   metres,
   mm,
   mW,
+  watts,
   percent,
   px,
   seconds,
@@ -47,6 +48,7 @@ describe("units", () => {
     expect(seconds(12.5)).toBe("12.50 s");
     expect(us(250e-6)).toBe("250 µs");
     expect(mW(0.005)).toBe("5 mW");
+    expect(watts(4.0021)).toBe("4.00 W");
     expect(percent(0.123, 1)).toBe("12.3 %");
   });
 

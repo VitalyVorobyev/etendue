@@ -11,6 +11,15 @@ import { useEffect, useState } from "react";
 import type { OpticsSpec } from "@etendue/wasm";
 
 import type { FileSource } from "../../io/source";
+import { createStore, useStore } from "../../state/externalStore";
+
+/** Bumped when the project's documents change on disk (a station imported): they are read again. */
+const written = createStore({ version: 0 });
+
+/** Say that the project's photometric documents changed on disk. */
+export function documentsChanged(): void {
+  written.set({ version: written.get().version + 1 });
+}
 
 /** A cell's own photometric document, in its folder (`etendue_cli::project::CELL_PHOTOMETRIC`). */
 export const CELL_DOCUMENT = "photometric.json";
@@ -172,18 +181,20 @@ export interface DocPlace {
   cell: string | null;
 }
 
-/** The documents of the cell at `place`, read once per place; null until they are. */
+/** The documents of the cell at `place`, read once per place and again when they change on disk; null until first read. */
 export function useCellDocs(place: DocPlace | null): CellDocs | null {
-  const [found, setFound] = useState<{ place: DocPlace; docs: CellDocs } | null>(null);
+  const { version } = useStore(written);
+  const [found, setFound] = useState<{ place: DocPlace; version: number; docs: CellDocs } | null>(null);
   useEffect(() => {
     if (!place) return;
     let live = true;
     void cellDocs(place.source, place.root, place.cell).then((docs) => {
-      if (live) setFound({ place, docs });
+      if (live) setFound({ place, version, docs });
     });
     return () => {
       live = false;
     };
-  }, [place]);
+  }, [place, version]);
+  // The documents read before a change stay shown until they are read again.
   return found !== null && found.place === place ? found.docs : null;
 }

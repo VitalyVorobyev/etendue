@@ -36,6 +36,7 @@ import { useObservations } from "./observations";
 import type { ViewChoice } from "./ResidualViews";
 import { useResiduals } from "./useResiduals";
 import { KernelError } from "../panels/KernelError";
+import { Predicted } from "../light/Predicted";
 
 export interface CalibrateWorkspace {
   /** The controls panel: the view, the pose render, the dataset, its detections, the calibration. */
@@ -258,16 +259,19 @@ export function useCalibrateWorkspace({
       // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
       results={
         native ? (
-          <DetectionPanel
-            dataset={dataset}
-            detections={datasetRun.detections}
-            running={datasetRun.run !== null}
-            onDetect={
-              dataset?.render && scene && hasRinggrid(scene)
-                ? (photometric) => runner.detect(dataset, photometric)
-                : null
-            }
-          />
+          <div className="flex min-w-0 flex-col gap-2">
+            <DetectionPanel
+              dataset={dataset}
+              detections={datasetRun.detections}
+              running={datasetRun.run !== null}
+              onDetect={
+                dataset?.render && scene && hasRinggrid(scene)
+                  ? (photometric) => runner.detect(dataset, photometric)
+                  : null
+              }
+            />
+            <Predicted current={current} documents={documents} />
+          </div>
         ) : null
       }
       calibrate={calibratePanel}

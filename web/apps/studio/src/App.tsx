@@ -11,7 +11,7 @@ import {
   createPlayhead,
   usePlaybackClock,
 } from "@vitavision/workbench";
-import { Activity, Blocks, Box, Camera, FolderKanban, Minimize2, PlaySquare } from "lucide-react";
+import { Activity, Blocks, Box, Camera, FolderKanban, Lightbulb, Minimize2, PlaySquare } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import library from "virtual:etendue-robots";
 
@@ -36,6 +36,8 @@ import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/Simul
 import { PANEL_SIZE } from "./simulate/SimulatePanel";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
 import { useCellBuilder } from "./cell/CellBuilder";
+import { LightWorkspace } from "./light/LightWorkspace";
+import { lightAvailable } from "./light/store";
 import { CameraGrid } from "./panels/CameraGrid";
 import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
@@ -69,6 +71,7 @@ const MODE_ICONS: Record<Mode, ReactNode> = {
   library: <Blocks className="size-4" />,
   scene: <Box className="size-4" />,
   simulate: <PlaySquare className="size-4" />,
+  light: <Lightbulb className="size-4" />,
 };
 
 /** The workspaces where Undo, Redo and Save act on the open cell. */
@@ -544,18 +547,21 @@ export function App() {
           : null;
 
   const sceneRight = isMotionDock ? motion.right : setup.right;
-  const left =
-    mode === "projects" ? null : mode === "library" ? libraryLeft : mode === "scene" ? setup.left : simulate.left;
+  const aside = mode !== "projects" && mode !== "light";
+  const left = !aside ? null : mode === "library" ? libraryLeft : mode === "scene" ? setup.left : simulate.left;
+  const writableProject =
+    project?.write && project.source.absolute ? project.source.absolute(project.root).replace(/[\\/]+$/, "") : null;
   const main =
     mode === "projects" ? (
       <ProjectsWorkspace studio={studio} state={studioState} onOpened={() => setMode("scene")} />
+    ) : mode === "light" ? (
+      <LightWorkspace project={writableProject} onOpenSimulate={() => setMode("simulate")} />
     ) : mode === "library" ? (
       libraryMain
     ) : (
       sceneMain
     );
-  const right =
-    mode === "projects" ? null : mode === "library" ? libraryRight : mode === "scene" ? sceneRight : simulate.right;
+  const right = !aside ? null : mode === "library" ? libraryRight : mode === "scene" ? sceneRight : simulate.right;
 
   // A pane that fails to render shows why, and starts again in another workspace or document.
   const guarded = (pane: ReactNode) => (
@@ -615,7 +621,7 @@ export function App() {
 
   const navRail = (
     <NavRail value={mode} onValueChange={(v) => setMode(v as Mode)}>
-      {MODES.map((m) => (
+      {MODES.filter((m) => m.value !== "light" || lightAvailable()).map((m) => (
         <NavRailItem key={m.value} value={m.value} label={m.label} icon={MODE_ICONS[m.value]} />
       ))}
     </NavRail>
@@ -623,6 +629,7 @@ export function App() {
   const playbackShown =
     mode !== "projects" &&
     mode !== "library" &&
+    mode !== "light" &&
     viewportCurrent !== null &&
     (mode === "scene" || simulate.source === "synthetic" || simulate.showViewport);
   const firstTarget = scene?.targets?.[0];
