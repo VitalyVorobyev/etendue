@@ -3,8 +3,10 @@
  * relative to the scene file, at the part's frame. The camera previews see it in one plain matte
  * grey of the part's stated reflectance (its albedo, as the render takes it: a Lambertian
  * surface), or the renderer's grey mesh material without one. The 3-D view draws a mesh whose
- * file states its materials (`kernel/meshPaint.ts`'s `statesMaterials`) in those materials, its
- * colours and metal, and one that states none in the same grey (`lighting/viewFinish.ts`). A part
+ * file states its materials (`kernel/meshPaint.ts`'s `statesMaterials`) in those materials: by
+ * name from the view's material library where it has the name (`lighting/displayMaterials.ts`),
+ * else in their own colours and metal; one that states none in the same grey
+ * (`lighting/viewFinish.ts`). A part
  * casts and takes the view's key-light shadows. A part whose mesh does not load (not served, a
  * scene that is not a file, no such file) is drawn as its frame's axes instead, without an error.
  */
@@ -14,7 +16,9 @@ import { AtFrame, FrameAxes, invalidateScene, useFrameTree } from "@vitavision/t
 import { memo, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 
+import { displayMaterial } from "../lighting/displayMaterials";
 import { dressForView, undress } from "../lighting/viewFinish";
+import { isSoftwareWebGL } from "./softwareWebGL";
 import { cachedMeshLoader } from "../kernel/meshCache";
 import { STATED_MATERIALS } from "../kernel/meshPaint";
 import { reportPartBox } from "./partBounds";
@@ -50,7 +54,14 @@ export function applyPartMaterial(
     if (!own.has(mesh)) own.set(mesh, mesh.material);
     undress(mesh);
     mesh.material = material;
-    if (stated) dressForView(mesh, own.get(mesh)!);
+    if (stated) {
+      const file = own.get(mesh)!;
+      const software = isSoftwareWebGL();
+      dressForView(
+        mesh,
+        Array.isArray(file) ? file.map((m) => displayMaterial(m, software)) : displayMaterial(file, software),
+      );
+    }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
   });
