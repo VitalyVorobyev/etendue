@@ -7,15 +7,13 @@
  *
  * AgX draws a mid grey where a linear curve does but compresses everything above it, so the
  * metered white (`exposure.ts`'s `WHITE_KEY`) would read dim: the view is exposed `VIEW_GAIN`
- * brighter than the previews to put the white back near where they draw it.
+ * brighter than the previews to put the white back near where they draw it, and then capped so
+ * the brightest matte surface stays below white (`viewExposure.ts`).
  */
 
 import { useThree } from "@react-three/fiber";
 import { useEffect } from "react";
 import { AgXToneMapping, type WebGLRenderer } from "three";
-
-/** The 3-D view's exposure over the previews' (AgX's white compression undone at the metered white). */
-export const VIEW_GAIN = 1.5;
 
 function applyTone(renderer: WebGLRenderer, exposure: number): void {
   renderer.toneMapping = AgXToneMapping;

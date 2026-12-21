@@ -8,6 +8,8 @@ import { faceRadiance, ringProfile } from "../lighting/diffuser";
 import { stationRadiance, tint } from "../lighting/emitters";
 import { onPreviewScale, scaleEmission } from "../lighting/previewScale";
 import { targetExposure, useLighting } from "../lighting/store";
+import { viewExposure } from "../lighting/viewExposure";
+import { dressForView, undress } from "../lighting/viewFinish";
 
 const SEGMENTS = 72;
 const N_SECTORS = 16;
@@ -51,6 +53,42 @@ function buildLatheSector(
   g.setIndex(indices);
   g.computeVertexNormals();
   return g;
+}
+
+/** One sector of an indirect station's bowl, glowing at its radiance (the view's level in the view). */
+function BowlSector({
+  geometry,
+  color,
+  physical,
+  sector,
+}: {
+  geometry: THREE.BufferGeometry;
+  color: string;
+  physical: Physical;
+  sector: number;
+}) {
+  const ref = useRef<THREE.Mesh>(null);
+  useViewLevel(
+    ref,
+    (own) => {
+      const m = own.clone() as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = physical.view[sector] ?? 0;
+      return m;
+    },
+    [physical, sector],
+  );
+  return (
+    <mesh ref={ref} geometry={geometry}>
+      <meshStandardMaterial
+        color={color}
+        roughness={0.9}
+        metalness={0}
+        emissive={physical.color}
+        emissiveIntensity={physical.radiance[sector] ?? 0}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
 }
 
 function IndirectAnnularMesh({
@@ -113,16 +151,7 @@ function IndirectAnnularMesh({
       {/* Per-sector concave PTFE reflector bowl: active sectors glow violet-indigo in Shot A/B */}
       {bowlGeoms.map((g, i) => (
         // The bowl glows at its sector's radiance (what the reflector sends back).
-        <mesh key={g.uuid} geometry={g}>
-          <meshStandardMaterial
-            color={ptfeColor}
-            roughness={0.9}
-            metalness={0}
-            emissive={physical.color}
-            emissiveIntensity={physical.radiance[i] ?? 0}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
+        <BowlSector key={g.uuid} geometry={g} color={ptfeColor} physical={physical} sector={i} />
       ))}
       {/* Machined brushed-aluminum outer cylindrical chassis */}
       <mesh position={[0, 0, housingH / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
@@ -196,6 +225,16 @@ function FlatAnnulusStationMesh({
   const groupRef = useRef<THREE.Group>(null);
   useStationGroup(groupRef);
   const face = useMemo(() => physical.color.clone().multiplyScalar(physical.radiance[0] ?? 0), [physical]);
+  const faceRef = useRef<THREE.Mesh>(null);
+  useViewLevel(
+    faceRef,
+    (own) => {
+      const m = own.clone() as THREE.MeshBasicMaterial;
+      m.color.copy(physical.color).multiplyScalar(physical.view[0] ?? 0);
+      return m;
+    },
+    [physical],
+  );
   const faceGeometry = useMemo(() => diffuserRing(Math.max(0.001, inner), outer), [inner, outer]);
   useEffect(() => () => faceGeometry.dispose(), [faceGeometry]);
   return (
@@ -211,7 +250,7 @@ function FlatAnnulusStationMesh({
         : {})}
     >
       {/* Frosted diffuser face, at the table's radiance */}
-      <mesh position={[0, 0, 0.001]} geometry={faceGeometry}>
+      <mesh ref={faceRef} position={[0, 0, 0.001]} geometry={faceGeometry}>
         <meshBasicMaterial color={face} vertexColors side={THREE.DoubleSide} />
       </mesh>
       {/* Brushed-aluminum bezel ring */}
@@ -230,11 +269,37 @@ function FlatAnnulusStationMesh({
 
 /**
  * An emissive drawing of the light's own surface, in its tint: its radiance (`stationRadiance`)
- * drawn on the face's shoulder (`faceRadiance`) under the 3-D view's exposure.
+ * drawn on the face's shoulder (`faceRadiance`) under the shared exposure the camera previews
+ * take (`radiance`), and under the 3-D view's own (`view`, `lighting/viewExposure.ts`), which the
+ * view draws it with (`lighting/viewFinish.ts`).
  */
 interface Physical {
   color: THREE.Color;
   radiance: number[];
+  view: number[];
+}
+
+/**
+ * Draw the mesh at `ref` in the view with `make(physical)` (a copy of its material at the view's
+ * level); the camera previews keep its own. Made again when `deps` change.
+ */
+function useViewLevel(
+  ref: RefObject<THREE.Mesh | null>,
+  make: (own: THREE.Material) => THREE.Material,
+  deps: unknown[],
+) {
+  useEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const view = make(mesh.material as THREE.Material);
+    dressForView(mesh, view);
+    return () => {
+      undress(mesh);
+      view.dispose();
+    };
+    // `make` reads only what `deps` names.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref, ...deps]);
 }
 
 /**
@@ -278,14 +343,17 @@ export function IlluminationStation({
   active: boolean;
   onSelect?: (() => void) | undefined;
 }) {
-  const exposure = targetExposure(useLighting());
-  const glow = useMemo<Physical>(
-    () => ({
+  const state = useLighting();
+  const exposure = targetExposure(state);
+  const view = viewExposure(state);
+  const glow = useMemo<Physical>(() => {
+    const radiance = stationRadiance(light);
+    return {
       color: new THREE.Color(...tint(light.color)),
-      radiance: stationRadiance(light).map((l) => faceRadiance(l, exposure)),
-    }),
-    [light, exposure],
-  );
+      radiance: radiance.map((l) => faceRadiance(l, exposure)),
+      view: radiance.map((l) => faceRadiance(l, view)),
+    };
+  }, [light, exposure, view]);
   if (light.shape.type === "indirect_annular") {
     return <IndirectAnnularMesh shape={light.shape} active={active} onSelect={onSelect} physical={glow} />;
   }

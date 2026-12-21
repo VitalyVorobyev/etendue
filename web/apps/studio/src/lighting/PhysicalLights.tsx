@@ -18,6 +18,7 @@ import { type Emitter, type RectEmitter, emittersOf, tint } from "./emitters";
 import { WHITE_KEY } from "./exposure";
 import { PAPER } from "./material";
 import { onPreviewScale, scaleEmission } from "./previewScale";
+import { onPhysicalForPreview } from "./viewFinish";
 
 let rectAreaReady = false;
 /** `RectAreaLight` needs its lookup tables registered once per page. */
@@ -123,13 +124,32 @@ export function UniformAmbient({ ambient }: { ambient?: AmbientSpec | null | und
 }
 
 /**
+ * How much of the walls' light the 3-D view gives what stands in the cell. The probe is one smooth
+ * light from every side (`wallsProbe.ts`), so in a white cell it draws a white robot as a flat
+ * silhouette the colour of the walls; the view turns it down by this much and lets its key light
+ * (`ViewLook.tsx`) give the form instead. A display aid: the camera previews take it in full.
+ */
+export const VIEW_WALLS_LIGHT = 0.4;
+
+/**
  * An enclosure's walls' light on the physical layer: the solved walls as a light probe
  * (`wallsProbe.ts`, radiance in W/(m²·sr), so it brightens with the strips under the same
- * exposure). Every lit surface takes it by the direction it faces, the camera previews included;
- * a laser frame's previews dim it with the strips (`previewScale.ts`).
+ * exposure). Every lit surface takes it by the direction it faces, the camera previews in full,
+ * the 3-D view at {@link VIEW_WALLS_LIGHT}; a laser frame's previews dim it with the strips
+ * (`previewScale.ts`).
  */
 export function WallsLight({ sh }: { sh: SphericalHarmonics3 }) {
-  const probe = useMemo(() => new LightProbe(sh, 1), [sh]);
+  const probe = useMemo(() => new LightProbe(sh, VIEW_WALLS_LIGHT), [sh]);
+  useEffect(
+    () =>
+      onPhysicalForPreview(() => {
+        probe.intensity = 1;
+        return () => {
+          probe.intensity = VIEW_WALLS_LIGHT;
+        };
+      }),
+    [probe],
+  );
   useEffect(() => onPreviewScale((scale) => scaleEmission(probe, scale)), [probe]);
   return <primitive object={probe} />;
 }
@@ -151,10 +171,14 @@ export function ViewerFill({ exposure, level = 0.15 }: { exposure: number; level
   );
 }
 
+/** The viewer's floor: a dark neutral grey (linear albedo 0.06), a lab's floor round the cell. */
+const FLOOR = new Color().setScalar(0.06);
+
 /**
  * A neutral matte floor under the cell, at `z` (world), for the 3-D view only (the gizmo layer:
  * the scene document has no floor, so the camera previews do not see one). It takes the cell's
- * light and the viewer's fill like everything else, so the cell stands on something.
+ * light and the viewer's fill like everything else, and the key light's shadows, so the cell
+ * stands on something.
  */
 export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
   return (
@@ -164,11 +188,12 @@ export function PhysicalFloor({ z, size = 8 }: { z: number; size?: number }) {
         o?.layers.set(GIZMO_LAYER);
       }}
       raycast={() => undefined}
+      receiveShadow
     >
       <planeGeometry args={[size, size]} />
       {/* Pushed back further than an enclosure's walls, so one standing on this floor shows its own. */}
       <meshStandardMaterial
-        color={0xc4c7ca}
+        color={FLOOR}
         roughness={1}
         metalness={0}
         polygonOffset

@@ -8,14 +8,16 @@
  * The file's bytes are fetched once too, and shared with the kernel, which tests target points
  * against the same meshes (self-occlusion, `occluders.ts`).
  *
- * A material that does not state its metalness is made paint as it loads (`meshPaint.ts`).
+ * A material that does not state its metalness is made paint as it loads (`meshPaint.ts`), and
+ * the scene records whether its file states its materials at all (`STATED_MATERIALS` in its
+ * `userData`, which a clone copies).
  */
 
 import type { MeshLoader } from "@vitavision/three";
 import type { Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-import { paintUnstated } from "./meshPaint";
+import { STATED_MATERIALS, paintUnstated, statesMaterials } from "./meshPaint";
 
 const cache = new Map<string, Promise<Object3D>>();
 const bytes = new Map<string, Promise<Uint8Array<ArrayBuffer> | null>>();
@@ -40,6 +42,7 @@ async function parse(url: string): Promise<Object3D> {
   // A file that does not fetch: the loader asks for it and reports why it failed.
   const loaded = glb ? await gltf.parseAsync(glb.buffer, "") : await gltf.loadAsync(url);
   paintUnstated(loaded);
+  loaded.scene.userData[STATED_MATERIALS] = statesMaterials(loaded);
   return loaded.scene;
 }
 
