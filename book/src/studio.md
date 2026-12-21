@@ -664,6 +664,53 @@ estimate, overall and per parameter group, with progress and **Cancel**. It is k
 `real/<dataset>/split_half.json`. Planning new poses for a real cell needs its robot model and
 candidate poses, which a dataset does not have.
 
+## Light
+
+**Light** (desktop app) holds calib-light's studio, the light designer: station design, light-field
+maps and levels, the search (ADR 0014). For now it shows calib-light's own pages in a frame,
+opened on their **Station** tab, so they keep calib-light's look; they move into the studio's own
+views in a later release.
+
+The pages are served by `calib-light-server`, an optional tool as Blender is. The app looks for
+it in **Where the server is found ▸ Server**, else in `$ETENDUE_CALIB_LIGHT`, on `PATH` and in
+`~/.cargo/bin` (install it from calib-light with
+`cargo install --path crates/calib-light-server`). Its version must be one `etendue.toml`'s
+`[calib_light] version` names: the API the studio speaks. The workspace starts the server when it
+first opens, on a free port of `127.0.0.1`, and the header says what it found: **not found** (and
+where it looked), **version … (the studio speaks to …)**, **starting…**, **running …**, or
+**stopped** with the server's last lines. **Stop** stops it; the app stops it when it closes, and
+never stops a server it did not start. A server built without its pages (calib-light's default
+build) still scores cells; for the frame, build calib-light's web app (`cd web && bun run build`)
+and give its `web/dist` folder in **Pages**.
+
+**Import a station document into this project…** takes a design to the cell. The framed pages
+cannot hand a document to the studio yet, so the hand-off is a file: export the station document
+with `calib-light station-design --export <file>`, then pick it here. The app runs
+[`etendue station import`](cli.md) into the open project's folder (it must be open for writing):
+`lights.json`, a `photometric_<rig>.json` per rig, `levels.json` and `import_report.json`. It asks
+before replacing files the project has, then offers to open **Simulate**, where **Render this
+pose** and **Generate** find the new photometric documents.
+
+### Predicted: calib-light's score of the cell
+
+Under the rendered detection figures, Simulate's results show **Predicted**: calib-light's
+prediction of the share of the ring grid's markers found, for the open cell as edited, its
+scenario and its photometric document (with the blur fold's edits). **Score with calib-light**
+sends them to the running server (`POST /api/cell/score`); it scores only when asked, and a
+prediction of an earlier edit is shown faded, marked stale. **Predicted found** is the share over
+every view of every capture (the markers expected found, of those wholly in view), **Weakest
+capture** the capture with the smallest share, and the bars under them each capture's share;
+**Validated** says whether the cell lies inside the region the yield model was validated in, and
+the notes list each departure and calib-light's remarks. The model is calib-light's refitted
+yield model, validated on a soft light table without an enclosure and on a 1 m white box
+(reflectance 0.9) lit by four up-facing strips, 6.9–40 W radiant; outside that it extrapolates.
+It counts markers wholly in view, where the rendered **Found** counts markers in view: compare
+them as trends, not digit by digit.
+
+The row says what keeps a cell from being scored: no scenario, a target that no robot carries,
+a camera without physical optics (lens and sensor), no photometric document, or a document that
+meters its exposure automatically (calib-light predicts at a fixed exposure).
+
 ## In a browser
 
 A build from source runs in a browser ([Installation](installation.md#in-a-browser)). There:
@@ -679,5 +726,8 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   import and twinning), the camera wall's **Rendered** frames and **Render this pose…** are the
   desktop app's; per-file
   exports in the File menu work in a browser.
+- **Light** is absent, unless the build was given a calib-light server
+  (`VITE_CALIB_LIGHT_URL=http://127.0.0.1:3030 bun run build`); then it frames that server's
+  pages. Scoring a cell and importing a station need the desktop app.
 
 **References:** [Goral et al. 1984](references.md#goral1984).

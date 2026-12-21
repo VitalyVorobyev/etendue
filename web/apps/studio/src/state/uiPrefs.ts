@@ -1,3 +1,4 @@
+import { lightAvailable } from "../light/store";
 import type { Mode } from "../panels/Header";
 import type { SimulateSource } from "../simulate/Workspace";
 
@@ -64,6 +65,13 @@ export function parseInitialState(): {
       return { mode: "simulate", libraryTab: "components", sceneDock: "none", simSource: "real" };
     case "simulate":
       return { mode: "simulate", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
+    case "light":
+      return {
+        mode: lightAvailable() ? "light" : "scene",
+        libraryTab: "components",
+        sceneDock: "none",
+        simSource: "synthetic",
+      };
     default:
       return { mode: "scene", libraryTab: "components", sceneDock: "none", simSource: "synthetic" };
   }

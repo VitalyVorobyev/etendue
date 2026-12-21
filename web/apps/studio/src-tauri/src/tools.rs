@@ -49,7 +49,7 @@ pub struct ExportRequest {
 /// If a robot manifest is found nowhere, the scenario does not compile, the
 /// robot is unknown or ambiguous, or a file cannot be written.
 pub fn export_motion(request: &ExportRequest, library: Option<&Path>) -> Result<Vec<String>> {
-    let scratch = Scratch::new()?;
+    let scratch = Scratch::new("etendue-export")?;
     let mut scene = request.scene.clone();
     docs::rebase_paths(
         &mut scene,
@@ -74,15 +74,15 @@ pub fn export_motion(request: &ExportRequest, library: Option<&Path>) -> Result<
 }
 
 /// A scratch folder under the system's temporary folder, removed on drop.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
-    fn new() -> Result<Self> {
+    /// A new folder named `<prefix>-<pid>-<nanos>`.
+    pub(crate) fn new(prefix: &str) -> Result<Self> {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let dir =
-            std::env::temp_dir().join(format!("etendue-export-{}-{nanos}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("{prefix}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         Ok(Self(dir))
     }

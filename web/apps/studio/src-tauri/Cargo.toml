@@ -35,9 +35,15 @@ etendue-cli = { path = "../../../../crates/etendue-cli" }
 etendue-kinematics = { path = "../../../../crates/etendue-kinematics" }
 etendue-scene = { path = "../../../../crates/etendue-scene" }
 etendue-synth = { path = "../../../../crates/etendue-synth", features = ["images"] }
+# calib-light's server over loopback HTTP (ADR 0014): tauri's own client, no new crate in the lock.
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# etendue.toml's `[calib_light]` range, as etendue-cli reads its Blender pin.
+toml = "1"
 
 [dev-dependencies]
 tempfile = "3"
+# The live calib-light test gives a scene camera physical optics and their derived pinhole.
+etendue-core = { path = "../../../../crates/etendue-core" }
 
 [features]
 # `tauri dev` enables what it needs; `tauri build` bundles the frontend.

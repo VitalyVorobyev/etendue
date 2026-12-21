@@ -59,6 +59,8 @@ export const us = (s: number, digits = 0): string => withUnit(s * 1e6, digits, "
 export const nm = (v: number, digits = 0): string => withUnit(v, digits, "nm");
 /** Watts, shown in mW. */
 export const mW = (w: number, digits = 0): string => withUnit(w * 1e3, digits, "mW");
+/** A power in watts. */
+export const watts = (w: number, digits = 2): string => withUnit(w, digits, "W");
 /** A share (0–1), shown in %. */
 export const percent = (share: number, digits = 0): string => withUnit(share * 100, digits, "%");
 

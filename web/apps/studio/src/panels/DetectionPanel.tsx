@@ -126,7 +126,7 @@ export function centresOf(dataset: Dataset, detections: Detections): Centres | n
 }
 
 /** One headline figure: a plain label, the value, and a note under it; the full meaning on hover. */
-function Figure({
+export function Figure({
   label,
   title,
   value,

@@ -25,9 +25,13 @@
 //!   the planner's split-half check, kept in the datasets folder; and the
 //!   `replay` module's, a real run replayed under a light table (P24e);
 //! - a ring grid's printed mesh, codewords included (`prints`), which the
-//!   browser kernel draws with blank code bands.
+//!   browser kernel draws with blank code bands;
+//! - calib-light as a service (ADR 0014, `calib_light`): its server started on
+//!   a loopback port and stopped with the app, the open cell scored by it, a
+//!   station document imported into the project. HTTP only, no calib-light crate.
 
 mod access;
+mod calib_light;
 mod datasets;
 mod docs;
 mod imports;
@@ -566,6 +570,7 @@ pub fn run() {
         .manage(Runs::default())
         .manage(Access::default())
         .manage(datasets::DatasetCache::default())
+        .manage(calib_light::Server::default())
         .setup(|app| {
             // The examples, the robot library (meshes) and the datasets folder.
             let root = DataRoot::find(app.handle());
@@ -630,9 +635,21 @@ pub fn run() {
             replay::real_replay,
             replay::real_replay_images,
             prints::ring_print_mesh,
+            calib_light::calib_light_status,
+            calib_light::calib_light_start,
+            calib_light::calib_light_stop,
+            calib_light::calib_light_pick,
+            calib_light::calib_light_score,
+            calib_light::calib_light_import_station,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the etendue studio");
+        .build(tauri::generate_context!())
+        .expect("error while building the etendue studio")
+        .run(|app, event| {
+            // The server the shell started goes with the app (ADR 0014).
+            if let tauri::RunEvent::Exit = event {
+                app.state::<calib_light::Server>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]
