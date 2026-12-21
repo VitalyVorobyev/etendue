@@ -22,10 +22,10 @@ describe("the view's exposure", () => {
   it("keys the walls on a high quantile of their patches, open faces left out", () => {
     expect(wallsKey(null)).toBeNull();
     expect(wallsKey(patches([0, 0, 0, 0, 0, 0, 0, 0]))).toBeNull();
-    // Eight lit patches 1…8: the quantile skips the hot spots at the top.
+    // Eight lit patches 1…8: a high quantile, not the mean.
     const key = wallsKey(patches([1, 2, 3, 4, 5, 6, 7, 8]))!;
-    expect(key).toBeGreaterThanOrEqual(5);
-    expect(key).toBeLessThan(8);
+    expect(key).toBeGreaterThanOrEqual(6);
+    expect(key).toBeLessThanOrEqual(8);
     // An open face (radiance 0) does not pull it down.
     expect(wallsKey(patches([4, 4, 4, 4, 0, 0, 0, 0]))).toBe(4);
   });

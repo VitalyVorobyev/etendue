@@ -8,16 +8,57 @@
  *
  * The view's finishes: a robot's paint as a satin, clear-coated paint of the same colour
  * ({@link paintFinish}), which takes the view's key light and room reflections (`ViewLook.tsx`)
- * as painted metal does; a part in the materials its mesh file states.
+ * as painted metal does, over smooth normals ({@link smoothNormals}); a part in the materials its
+ * mesh file states. A mesh's geometry can be dressed the same way ({@link dressGeometry}): the
+ * previews draw the geometry as loaded.
  */
 
-import { type Material, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D } from "three";
+import { type BufferGeometry, type Material, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D } from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 type Materials = Material | Material[];
 type Dressable = Object3D & { material: Materials };
+type Shaped = Object3D & { geometry: BufferGeometry };
 
 /** The physical material of each mesh dressed for the view. */
 const physical = new WeakMap<Object3D, Materials>();
+/** The geometry, as loaded, of each mesh whose geometry is dressed for the view. */
+const loadedGeometry = new WeakMap<Object3D, BufferGeometry>();
+
+/** Draw `mesh` with `view`'s geometry in the 3-D view, keeping its current one for the camera previews. */
+export function dressGeometry(mesh: Shaped, view: BufferGeometry): void {
+  if (!loadedGeometry.has(mesh)) loadedGeometry.set(mesh, mesh.geometry);
+  mesh.geometry = view;
+}
+
+/** The geometry a camera preview draws `mesh` with: as loaded if dressed, else its own. */
+export function physicalGeometry(mesh: Shaped): BufferGeometry {
+  return loadedGeometry.get(mesh) ?? mesh.geometry;
+}
+
+/**
+ * Normals are averaged across an edge whose faces meet within this angle (radians) and kept split
+ * across a sharper one: a mesh exported with flat or seam-split normals draws smooth on its curved
+ * casings and keeps its machined edges.
+ */
+export const CREASE_ANGLE = (40 * Math.PI) / 180;
+
+const smoothed = new WeakMap<BufferGeometry, BufferGeometry>();
+
+/**
+ * `geometry` with its normals recomputed under {@link CREASE_ANGLE}, made once per geometry (the
+ * positions are the same; three's `toCreasedNormals` returns the triangles unindexed).
+ */
+export function smoothNormals(geometry: BufferGeometry): BufferGeometry {
+  let made = smoothed.get(geometry);
+  if (!made) {
+    // An unindexed geometry would be changed in place: the previews' own must stay as loaded.
+    made = toCreasedNormals(geometry.index ? geometry : geometry.clone(), CREASE_ANGLE);
+    made.name = `${geometry.name || "mesh"} (view)`;
+    smoothed.set(geometry, made);
+  }
+  return made;
+}
 
 /** Draw `mesh` in `view` in the 3-D view, keeping its current material for the camera previews. */
 export function dressForView(mesh: Dressable, view: Materials): void {
@@ -62,15 +103,24 @@ export function onPhysicalForPreview(fn: PhysicalFor): () => void {
 export function physicalForPreview(root: Object3D): () => void {
   const undo = [...restorers].map((fn) => fn());
   const swapped: [Dressable, Materials][] = [];
+  const reshaped: [Shaped, BufferGeometry][] = [];
   root.traverse((o) => {
     const own = physical.get(o);
-    if (own === undefined) return;
-    const mesh = o as Dressable;
-    swapped.push([mesh, mesh.material]);
-    mesh.material = own;
+    if (own !== undefined) {
+      const mesh = o as Dressable;
+      swapped.push([mesh, mesh.material]);
+      mesh.material = own;
+    }
+    const loaded = loadedGeometry.get(o);
+    if (loaded !== undefined) {
+      const mesh = o as Shaped;
+      reshaped.push([mesh, mesh.geometry]);
+      mesh.geometry = loaded;
+    }
   });
   return () => {
     for (const [mesh, view] of swapped) mesh.material = view;
+    for (const [mesh, view] of reshaped) mesh.geometry = view;
     undo.forEach((u) => u());
   };
 }
@@ -112,13 +162,19 @@ export function paintFinish(source: Material): Material {
   return made;
 }
 
-/** Dress every mesh under `root` in the view's finish of its material ({@link paintFinish}). */
+/**
+ * Dress every mesh under `root` in the view's finish of its material ({@link paintFinish}), over
+ * smooth normals ({@link smoothNormals}).
+ */
 export function dressInPaint(root: Object3D): void {
   root.traverse((o) => {
-    const mesh = o as Partial<Dressable> & Object3D;
+    const mesh = o as Partial<Dressable & Shaped> & Object3D;
     if (!(o as { isMesh?: boolean }).isMesh || mesh.material === undefined) return;
     const own = mesh.material;
     const view = Array.isArray(own) ? own.map(paintFinish) : paintFinish(own);
     if (view !== own) dressForView(mesh as Dressable, view);
+    if (mesh.geometry?.getAttribute("position") !== undefined && !loadedGeometry.has(o)) {
+      dressGeometry(mesh as Shaped, smoothNormals(mesh.geometry));
+    }
   });
 }
