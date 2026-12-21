@@ -118,3 +118,5 @@ not determine.
   images](synthetic_images.md).
 
 API: calibration-rs `vision-calibration-core` (`CameraParams`, `CameraModel`).
+
+**References:** [Zhang 2000](../references.md#zhang2000); [Brown 1966](../references.md#brown1966); [Conrady 1919](../references.md#conrady1919); [Steger 2017](../references.md#steger2017); [OpenCV `calib3d`](../references.md#opencv).

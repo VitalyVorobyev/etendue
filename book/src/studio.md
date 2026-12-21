@@ -657,3 +657,5 @@ A build from source runs in a browser ([Installation](installation.md#in-a-brows
   import and twinning), the camera wall's **Rendered** frames and **Render this pose…** are the
   desktop app's; per-file
   exports in the File menu work in a browser.
+
+**References:** [Goral et al. 1984](references.md#goral1984).

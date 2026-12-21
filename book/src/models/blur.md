@@ -344,3 +344,5 @@ API: `etendue-optics` (re-exported by `etendue-core::optics`) `CameraOptics::coc
 `airy_diameter_m`, `depth_of_field`, `defocus_footprint` (with a `PupilWeighting`),
 `plane_of_best_focus`, `blur_budget`, `physical_tilt_from_model`;
 `etendue-core` `rig::sharpness`.
+
+**References:** [Bell, Xu and Zhang 2016](../references.md#bell2016); [Cai et al. 2017](../references.md#cai2017); [Schmalenberg and Zelek 2024](../references.md#schmalenberg2024); [Mallon and Whelan 2007](../references.md#mallon2007); [Heikkilä 2000](../references.md#heikkila2000); [Ahn, Warnecke and Kotowski 1999](../references.md#ahn1999).

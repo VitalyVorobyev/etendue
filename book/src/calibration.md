@@ -378,3 +378,5 @@ what each calibrated from (exact, detected, or the noise) and how it came out (P
 exact data, the reprojection RMS otherwise); **Show** brings one back, its 3-D estimate included.
 On the command line, compare the `rows` or `row_stats` of the runs' `report.json` files: for
 example two noise levels, or detections against exact observations of the same dataset.
+
+**References:** [Zhang 2000](references.md#zhang2000); [Tsai and Lenz 1989](references.md#tsai1989); [Park and Martin 1994](references.md#park1994); [Daniilidis 1999](references.md#daniilidis1999); [Heikkilä 2000](references.md#heikkila2000); [Mallon and Whelan 2007](references.md#mallon2007).
