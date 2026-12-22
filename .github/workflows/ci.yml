@@ -187,7 +187,7 @@ jobs:
 
   # web/ (bun workspace): the studio and the book's widgets. Declared imports,
   # types generated from schemas/, typecheck, lint, unit and browser tests
-  # (Chromium), build, the studio's Playwright e2e suite, and the book with its
+  # (Chromium), build, and the book with its
   # widgets. Gate G2.2
   # (perf) needs a GPU and runs locally (docs/measurements/g2_2_perf.md).
   web:
@@ -265,7 +265,7 @@ jobs:
 
   # The studio's Tauri shell (ADR 0007): its own cargo workspace, so the jobs
   # above do not see it. Rust only; its frontend is the studio the `web` job
-  # tests (the Dataset panel's e2e runs there against a mocked shell).
+  # builds (its e2e suite, with a mocked shell, runs locally).
   studio-tauri:
     runs-on: ubuntu-latest
 

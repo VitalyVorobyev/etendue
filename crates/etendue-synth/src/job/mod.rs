@@ -97,6 +97,20 @@ pub struct RenderSettings {
     /// enclosure ignores it.
     #[serde(default, skip_serializing_if = "EnclosureLight::is_final_gather")]
     pub enclosure_light: EnclosureLight,
+    /// Also write each light's part of the image as a pass of its own ([`light_group`],
+    /// [`AMBIENT_GROUP`]), so the image at other powers can be made without rendering.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub light_groups: bool,
+}
+
+/// The Cycles light group of the ambient light.
+pub const AMBIENT_GROUP: &str = "ambient";
+
+/// The Cycles light group of the job's `i`-th light. Not its id: Blender rewrites a dot in a
+/// group's name.
+#[must_use]
+pub fn light_group(i: usize) -> String {
+    format!("light{i}")
 }
 
 /// How light reaches a pattern under a transparent cover (P29, gate G29.1). Camera rays refract
@@ -176,6 +190,7 @@ impl Default for RenderSettings {
             diffuse_bounces: None,
             cover_light: CoverLight::NextEvent,
             enclosure_light: EnclosureLight::FinalGather,
+            light_groups: false,
         }
     }
 }

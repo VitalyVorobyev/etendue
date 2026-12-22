@@ -171,6 +171,7 @@ pub fn g4_1(args: &ProbeArgs) -> Result<()> {
                     diffuse_bounces: None,
                     cover_light: CoverLight::NextEvent,
                     enclosure_light: EnclosureLight::FinalGather,
+                    light_groups: false,
                 },
                 meshes: vec![],
                 targets: vec![],

@@ -13,7 +13,9 @@ interface Baked {
 test("loads, bakes and shows the default example", async ({ page }) => {
   await loaded(page);
   const baked = JSON.parse(readFileSync(BAKED, "utf8")) as Baked;
-  await expect(page.getByText(`0/${baked.samples.length - 1}`)).toBeVisible();
+  // At the first capture, where the cameras see the target.
+  const first = baked.samples.findIndex((s) => s.capture);
+  await expect(page.getByText(`${first}/${baked.samples.length - 1}`)).toBeVisible();
   const captures = baked.samples.filter((s) => s.capture).length;
   await expect(page.getByRole("button", { name: /capture/i })).toHaveCount(captures);
   await expect(page.getByRole("group", { name: "Scene viewport" }).locator("canvas")).toBeVisible();
@@ -500,6 +502,7 @@ test("Simulate shows the 3D view beside a wall of every camera, and the laser he
   await expect(hexagon.getByTestId("laser-hexagon-metrics")).toContainText("side spread 0.0 %");
   // The lasers fire one at a time: the others' stripes are only a diagnostic, off (in the controls panel).
   const panel = page.getByTestId("simulate-panel");
+  await panel.getByRole("radio", { name: "Laser frame" }).click();
   // (The chip says "Other lasers"; that no camera captures them is its tooltip, so the chips keep to one line.)
   const others = panel.getByRole("switch", { name: "Other lasers" });
   await expect(others).toBeVisible();

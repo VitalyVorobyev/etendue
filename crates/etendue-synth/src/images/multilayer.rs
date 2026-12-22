@@ -17,7 +17,27 @@ use super::LinearImage;
 /// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read, has no `Combined.{R,G,B}` channels, or
 /// its view layers' `Combined` passes differ in size.
 pub fn read_exr_combined(path: &Path) -> Result<LinearImage> {
-    use exr::prelude::{AnyChannel, FlatSamples, ReadChannels, ReadLayers, read};
+    read_passes(path, &[("Combined".to_owned(), [1.0; 3])])
+}
+
+/// Read a Blender multilayer EXR as the weighted sum of its light groups (`Combined_<group>`), each
+/// weighted per channel, over the render's view layers as [`read_exr_combined`].
+///
+/// # Errors
+///
+/// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read, a group is
+/// missing, or the passes differ in size.
+pub fn read_exr_weighted(path: &Path, groups: &[(String, [f32; 3])]) -> Result<LinearImage> {
+    let passes: Vec<_> = groups
+        .iter()
+        .map(|(group, weight)| (format!("Combined_{group}"), *weight))
+        .collect();
+    read_passes(path, &passes)
+}
+
+/// The weighted sum of the RGB passes named in `passes`, over every view layer.
+fn read_passes(path: &Path, passes: &[(String, [f32; 3])]) -> Result<LinearImage> {
+    use exr::prelude::{ReadChannels, ReadLayers, read};
     let bad = |m: String| crate::Error::InvalidInput(format!("{}: {m}", path.display()));
     let image = read()
         .no_deep_data()
@@ -28,62 +48,45 @@ pub fn read_exr_combined(path: &Path) -> Result<LinearImage> {
         .from_file(path)
         .map_err(|e| bad(e.to_string()))?;
     let mut sum: Option<LinearImage> = None;
-    for layer in &image.layer_data {
-        let (w, h) = (layer.size.width(), layer.size.height());
-        // A part per pass (Blender 5), or every pass of a view layer in one part: each view
-        // layer's Combined channels once.
-        let mut prefixes: Vec<String> = Vec::new();
-        for ch in &layer.channel_data.list {
-            let name = ch.name.to_string();
-            if let Some(prefix) = name.strip_suffix("Combined.R") {
-                prefixes.push(prefix.to_owned());
-            }
-        }
-        for prefix in prefixes {
-            let find = |c: &str| {
-                let want = format!("{prefix}Combined.{c}");
-                layer
-                    .channel_data
-                    .list
-                    .iter()
-                    .find(|ch| ch.name.to_string() == want)
-            };
-            let (Some(r), Some(g), Some(b)) = (find("R"), find("G"), find("B")) else {
-                continue;
-            };
-            let values = |ch: &AnyChannel<FlatSamples>| -> Vec<f32> {
-                ch.sample_data.values_as_f32().collect()
-            };
-            let (r, g, b) = (values(r), values(g), values(b));
-            match sum.as_mut() {
-                None => {
-                    let mut rgb = Vec::with_capacity(3 * w * h);
-                    for i in 0..w * h {
-                        rgb.extend_from_slice(&[r[i], g[i], b[i]]);
+    for (pass, weight) in passes {
+        let mut found = false;
+        // A part per pass (Blender 5), or every pass of a view layer in one part.
+        for layer in &image.layer_data {
+            let (w, h) = (layer.size.width(), layer.size.height());
+            for (c, name) in ["R", "G", "B"].into_iter().enumerate() {
+                let suffix = format!("{pass}.{name}");
+                for ch in &layer.channel_data.list {
+                    let channel = ch.name.to_string();
+                    if !channel
+                        .strip_suffix(&suffix)
+                        .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'))
+                    {
+                        continue;
                     }
-                    sum = Some(LinearImage {
+                    found = true;
+                    let total = sum.get_or_insert_with(|| LinearImage {
                         width: w as u32,
                         height: h as u32,
-                        rgb,
+                        rgb: vec![0.0; 3 * w * h],
                     });
-                }
-                Some(total) => {
                     if (total.width, total.height) != (w as u32, h as u32) {
                         return Err(bad(format!(
-                            "view layers' Combined passes of {}×{} and {w}×{h}",
+                            "{pass} passes of {}×{} and {w}×{h}",
                             total.width, total.height
                         )));
                     }
-                    for (i, px) in total.rgb.chunks_exact_mut(3).enumerate() {
-                        px[0] += r[i];
-                        px[1] += g[i];
-                        px[2] += b[i];
+                    let values = ch.sample_data.values_as_f32();
+                    for (px, v) in total.rgb.chunks_exact_mut(3).zip(values) {
+                        px[c] += weight[c] * v;
                     }
                 }
             }
         }
+        if !found {
+            return Err(bad(format!("no {pass}.R/G/B channels")));
+        }
     }
-    sum.ok_or_else(|| bad("no Combined.R/G/B channels".into()))
+    sum.ok_or_else(|| bad("no pass to read".into()))
 }
 
 /// The passes of a Blender multilayer EXR that laser images are composited

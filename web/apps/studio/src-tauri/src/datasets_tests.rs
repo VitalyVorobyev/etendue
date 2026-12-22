@@ -26,6 +26,7 @@ fn ground_truth(dir: &Path) {
         ringgrid_photometric: false,
         detector: None,
         scratch: false,
+        reuse: None,
         photometric: None,
         cameras: vec![],
         cpu: false,

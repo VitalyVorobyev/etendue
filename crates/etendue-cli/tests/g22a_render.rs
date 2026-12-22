@@ -74,6 +74,7 @@ fn measure(example: &str, tally: &mut Tally) {
             photometric: None,
             laser_ambient: DEFAULT_LASER_AMBIENT,
             enclosure_light: etendue_cli::render::EnclosureLight::FinalGather,
+            reuse: None,
         };
         let quiet = |_: etendue_cli::progress::Progress| {};
         render::run(

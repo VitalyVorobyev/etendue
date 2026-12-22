@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 /**
  * End-to-end tests of the studio against a production build (`vite build` + `vite preview`).
- * WebGL runs on SwiftShader so the suite behaves the same on every CI runner.
+ * WebGL runs on SwiftShader, the same on every machine; `ETENDUE_E2E_GPU=1` runs it on a Mac's GPU,
+ * many times faster. The suite runs locally only: CI does not have it.
  */
 export default defineConfig({
   testDir: "e2e",
@@ -35,7 +36,11 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5179",
     viewport: { width: 1600, height: 1000 },
-    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+    launchOptions: {
+      args: process.env.ETENDUE_E2E_GPU
+        ? ["--use-angle=metal", "--enable-gpu"]
+        : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
   },
   webServer: {
     command: "bun run build && bun x vite preview",

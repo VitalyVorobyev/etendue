@@ -101,6 +101,7 @@ fn g24_1_the_light_tables_irradiance() {
             diffuse_bounces: None,
             cover_light: CoverLight::NextEvent,
             enclosure_light: etendue_synth::job::EnclosureLight::FinalGather,
+            light_groups: false,
         },
         vec![target],
         vec![table_light("table", a, b, power)],

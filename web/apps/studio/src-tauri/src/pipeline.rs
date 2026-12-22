@@ -9,7 +9,7 @@ use anyhow::{Context, Result, anyhow};
 use etendue_cli::detect::{self, CameraSummary};
 use etendue_cli::gt::{self, GtSummary};
 use etendue_cli::progress::{Cancelled, Control, Stage};
-use etendue_cli::render::{self, Blender, RenderOptions, RenderSummary};
+use etendue_cli::render::{self, Blender, NeedsBlender, RenderOptions, RenderSummary, Reuse};
 use etendue_cli::{load, read_json};
 use etendue_scene::ScenarioSpec;
 use etendue_synth::sensor::SensorModel;
@@ -68,10 +68,24 @@ pub struct DatasetRequest {
     /// It replaces `sensor`.
     #[serde(default)]
     pub photometric: Option<PhotometricRequest>,
+    /// Keep the render to make others from, and make it from a kept one where it can be
+    /// ([`render::Reuse`]).
+    #[serde(default)]
+    pub reuse: Option<ReuseRequest>,
     /// The data root (set by the shell, not the webview): where else to look
     /// for the Blender pin, after the scene's folder, and the robot library.
     #[serde(skip)]
     pub pin_dir: Option<PathBuf>,
+}
+
+/// The kept renders a render may be made from.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReuseRequest {
+    /// Their dataset folders, first match first.
+    pub from: Vec<PathBuf>,
+    /// End with [`Outcome::NeedsRender`] rather than start Blender.
+    pub only: bool,
 }
 
 /// Detect again in a dataset that is already rendered.
@@ -167,6 +181,8 @@ pub enum Outcome {
     Ok(Dataset),
     /// Stopped by `cancel_run`.
     Cancelled,
+    /// No kept render can be made into it, and the request allows nothing else.
+    NeedsRender,
     /// Failed; the error chain.
     Failed {
         /// Human-readable error.
@@ -179,6 +195,7 @@ pub fn generate(request: &DatasetRequest, ctl: &Control) -> Outcome {
     match run(request, ctl) {
         Ok(d) => Outcome::Ok(d),
         Err(e) if e.downcast_ref::<Cancelled>().is_some() => Outcome::Cancelled,
+        Err(e) if e.downcast_ref::<NeedsBlender>().is_some() => Outcome::NeedsRender,
         Err(e) => Outcome::Failed {
             message: format!("{e:#}"),
         },
@@ -310,6 +327,10 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             photometric,
             laser_ambient: render::DEFAULT_LASER_AMBIENT,
             enclosure_light: render::EnclosureLight::FinalGather,
+            reuse: request.reuse.as_ref().map(|r| Reuse {
+                from: r.from.clone(),
+                only: r.only,
+            }),
         },
         ctl,
     )?;
@@ -442,6 +463,7 @@ mod tests {
             ringgrid_photometric: false,
             detector: None,
             scratch: false,
+            reuse: None,
             photometric: None,
             cameras: vec![],
             cpu: false,

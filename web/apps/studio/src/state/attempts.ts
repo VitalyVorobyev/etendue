@@ -25,6 +25,8 @@ export interface Attempt {
   generation: number;
   /** The cameras rendered; every one if empty. */
   cameras: string[];
+  /** Its light and exposure (`lightKey`): a change of them may show without a render. */
+  light: string;
   /** What the detector found, by camera. */
   found: Readonly<Record<string, Found>>;
   /** What it was made with, by name, in the words the studio shows. */

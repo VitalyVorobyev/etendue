@@ -5,7 +5,7 @@
  */
 
 import type { Playhead } from "@vitavision/workbench";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import library, { type LibraryRobot } from "virtual:etendue-robots";
 
 import type { useCellBuilder } from "../cell/CellBuilder";
@@ -167,10 +167,15 @@ export function useSetupWorkspace({
     if (ok) onSelect(null);
   }, [current, selected, studio, onSelect]);
   const openRobotLibrary = useCallback(() => setRobotLibrary(true), []);
+  // The builder is made anew by every render; the tree is not to be, so it gets one callback.
+  const startBuilder = useRef(cellBuilder.start);
+  useEffect(() => {
+    startBuilder.current = cellBuilder.start;
+  });
   const startCellBuilder = useCallback(() => {
     onSelect(null);
-    cellBuilder.start();
-  }, [onSelect, cellBuilder]);
+    startBuilder.current();
+  }, [onSelect]);
 
   // The selection's handle: an entity on its frame, a robot on its base.
   const shownScene = editing?.doc.scene ?? current?.loaded.scene;

@@ -126,7 +126,8 @@ test("the wall shows a rendered dataset's frames and detections at the nearest c
   await expect(bar.getByTestId("rendered-dataset")).toHaveText("closed_loop_ur5e");
   await expect(page.getByTestId("camera-wall-source")).toHaveText("Blender render (synthetic)");
 
-  // The playhead starts before the first capture: its frame, labelled with the distance.
+  await page.getByRole("button", { name: "Jump to start" }).click();
+  // Before the first capture: its frame, labelled with the distance.
   await expect(bar.getByTestId("rendered-capture")).toHaveText(ids[0]!);
   await expect(bar.getByTestId("rendered-offset")).toContainText("nearest capture");
   const frame = page.getByTestId("rendered-frame-cam_left");

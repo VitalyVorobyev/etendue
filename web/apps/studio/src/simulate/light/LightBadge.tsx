@@ -34,14 +34,15 @@ export function useLightFacts(camera: string): { text: string; title: string; ir
   return { text, title, irradiance: e.total.median };
 }
 
-export function LightBadge({ camera }: { camera: string }) {
+/** `quiet`: the tile's header has other figures to show, and the light is left to a screen reader. */
+export function LightBadge({ camera, quiet = false }: { camera: string; quiet?: boolean }) {
   const facts = useLightFacts(camera);
   const glare = useGlareState().on;
   if (!facts) return null;
   return (
     <span
       // With the Reflections badge on, the light is in its tooltip: this one is for a screen reader.
-      className={glare ? "sr-only" : "font-mono text-[11px] whitespace-nowrap text-fg-muted"}
+      className={glare || quiet ? "sr-only" : "font-mono text-[11px] whitespace-nowrap text-fg-muted"}
       title={facts.title}
       data-testid={`light-badge-${camera}`}
       data-irradiance={facts.irradiance}

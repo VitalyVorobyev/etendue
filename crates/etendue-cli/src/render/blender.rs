@@ -4,8 +4,9 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, anyhow, bail};
 use etendue_synth::job::RenderJob;
@@ -175,8 +176,38 @@ fn pinned_version(search: &[&Path]) -> Result<Option<(String, PathBuf)>> {
     Ok(None)
 }
 
-/// `Blender X.Y.Z` from `blender --version`.
+/// Write `job` to `out`'s `job.json`, and give its path.
+pub(super) fn write_job(job: &RenderJob, out: &Path) -> Result<PathBuf> {
+    std::fs::create_dir_all(out)?;
+    let path = out.join("job.json");
+    std::fs::write(&path, serde_json::to_string_pretty(job)? + "\n")?;
+    Ok(path)
+}
+
+/// The version of `exe`, asked once per process while the file is the same: starting Blender takes
+/// longer than some renders made from a kept one.
 fn blender_version(exe: &Path) -> Result<String> {
+    static ASKED: Mutex<Vec<(PathBuf, SystemTime, String)>> = Mutex::new(Vec::new());
+    // A bare name is looked up in the path each time.
+    let modified = std::fs::metadata(exe).and_then(|m| m.modified()).ok();
+    let known = |list: &[(PathBuf, SystemTime, String)]| {
+        list.iter()
+            .find(|(e, t, _)| e == exe && Some(*t) == modified)
+            .map(|(_, _, version)| version.clone())
+    };
+    if let Some(version) = ASKED.lock().ok().and_then(|list| known(&list)) {
+        return Ok(version);
+    }
+    let version = ask_version(exe)?;
+    if let (Some(modified), Ok(mut list)) = (modified, ASKED.lock()) {
+        list.retain(|(e, _, _)| e != exe);
+        list.push((exe.to_owned(), modified, version.clone()));
+    }
+    Ok(version)
+}
+
+/// `Blender X.Y.Z` from `blender --version`.
+fn ask_version(exe: &Path) -> Result<String> {
     let out = Command::new(exe)
         .arg("--version")
         .output()
@@ -207,9 +238,7 @@ fn blender_version(exe: &Path) -> Result<String> {
 /// If Blender does not start or fails, a file cannot be written, or the run
 /// is cancelled ([`Cancelled`]).
 pub fn run_blender(exe: &Path, job: &RenderJob, out: &Path, ctl: &Control) -> Result<()> {
-    std::fs::create_dir_all(out)?;
-    let job_path = out.join("job.json");
-    std::fs::write(&job_path, serde_json::to_string_pretty(job)? + "\n")?;
+    let job_path = write_job(job, out)?;
     let scripts = out.join(".etendue_blender");
     std::fs::create_dir_all(&scripts)?;
     for (name, text) in SCRIPTS {

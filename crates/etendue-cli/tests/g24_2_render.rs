@@ -60,6 +60,7 @@ fn g24_2_camera_equation_on_blender_renders() {
         photometric: Some(settings.clone()),
         laser_ambient: 0.1,
         enclosure_light: etendue_cli::render::EnclosureLight::FinalGather,
+        reuse: None,
     };
     let quiet = |_: etendue_cli::progress::Progress| {};
     render::run(

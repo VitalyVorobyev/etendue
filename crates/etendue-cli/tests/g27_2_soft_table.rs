@@ -127,6 +127,7 @@ fn g27_2_the_soft_edged_tables_irradiance() {
             diffuse_bounces: None,
             cover_light: CoverLight::NextEvent,
             enclosure_light: etendue_synth::job::EnclosureLight::FinalGather,
+            light_groups: false,
         },
         vec![target],
         vec![light],

@@ -193,6 +193,33 @@ test("renders the playhead's pose with the document and the overrides, and shows
   await attempts.getByTestId("attempt-1").getByText("Compare").click();
   await expect(page.getByTestId("compare")).toHaveCount(0);
 
+  // A change of the exposure is asked of the kept renders by itself, without Blender.
+  const requested = (n: number) =>
+    page.waitForFunction((n) => ((window as unknown as W).__requests as unknown[]).length === n, n);
+  const finish = (outcome: unknown) =>
+    page.evaluate((outcome) => {
+      const w = window as unknown as W;
+      w.__runOutcome = outcome;
+      (w.__finishRun as () => void)();
+    }, outcome);
+  await exposure.getByRole("spinbutton").fill("15");
+  await exposure.getByRole("spinbutton").press("Enter");
+  await requested(2);
+  const instant = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
+  expect(instant).toMatchObject({ reuse: { from: [OUTPUT], only: true }, photometric: { exposureS: 0.015 } });
+  // They cannot show it: nothing fails, and it is not asked again.
+  await finish({ kind: "needs_render" });
+  await expect(strip.getByTestId("render-pose-start")).toBeEnabled();
+  await expect(strip.getByTestId("render-pose-failure")).toHaveCount(0);
+  await expect(attempts.getByTestId("attempt-3")).toHaveCount(0);
+  // The next change they can: an attempt of its own.
+  await power.getByRole("spinbutton").fill("3");
+  await power.getByRole("spinbutton").press("Enter");
+  await requested(3);
+  await finish(undefined);
+  await expect(attempts.getByTestId("attempt-3")).toContainText("ring_light 2.5 W → 3 W");
+  await attempts.getByTestId("attempt-2").getByRole("button").first().click();
+
   // An edit of the cell keeps the image, and says it is of the cell before.
   await expect(page.getByTestId("attempt-stale")).toHaveCount(0);
   await page.getByRole("treeitem", { name: /ring_light/ }).click();
@@ -210,7 +237,7 @@ test("renders the playhead's pose with the document and the overrides, and shows
   await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute("data-capture", "preview");
 });
 
-test("a light turned off leaves the render's scene, and a failed render says why", async ({ page }) => {
+test("a light turned off is rendered at no power, and a failed render says why", async ({ page }) => {
   test.slow();
   await installShell(page);
   await openCell(page);
@@ -220,7 +247,7 @@ test("a light turned off leaves the render's scene, and a failed render says why
   await strip.getByRole("radio", { name: /^Final/ }).click();
   await strip.getByTestId("render-pose-start").click();
   const request = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
-  expect((request!.scene as { lights: unknown[] }).lights).toEqual([]);
+  expect((request!.scene as { lights: unknown[] }).lights).toMatchObject([{ id: "ring_light", power_w: 0 }]);
   expect(request).toMatchObject({ samples: 256 });
   await page.evaluate(() => {
     const w = window as unknown as W;

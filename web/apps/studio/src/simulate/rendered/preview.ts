@@ -34,16 +34,28 @@ export const NO_OVERRIDES: Overrides = {
   lights: {},
 };
 
-/** The scene with `lights` applied: a light off is left out, a power replaced. */
+/** The scene with `lights` applied: a power replaced, a light off at none (its housing stays). */
 export function litScene(scene: SceneSpec, lights: Overrides["lights"]): SceneSpec {
   if (Object.keys(lights).length === 0) return scene;
-  const out = (scene.lights ?? [])
-    .filter((l) => lights[l.id] !== "off")
-    .map((l) => {
-      const power = lights[l.id];
-      return typeof power === "number" ? { ...l, power_w: power } : l;
-    });
+  const out = (scene.lights ?? []).map((l) => {
+    const power = lights[l.id];
+    return power === undefined ? l : { ...l, power_w: power === "off" ? 0 : power };
+  });
   return { ...scene, lights: out };
+}
+
+/** Everything of a pose's image that a kept render can show changed, as one comparable text. */
+export function lightKey(scene: SceneSpec, overrides: Overrides, document: string | null): string {
+  const lit = litScene(scene, overrides.lights);
+  return JSON.stringify([
+    document,
+    overrides.exposureS,
+    overrides.gainDnPerElectron,
+    overrides.laserExposureS,
+    overrides.laserGain,
+    (lit.lights ?? []).map((l) => [l.id, l.power_w, l.color]),
+    lit.ambient ?? null,
+  ]);
 }
 
 /** The program of one capture at `joints` (per robot, in the bake's robot order). */
@@ -82,6 +94,7 @@ export function previewRequest({
   detector = null,
   overrides,
   quality,
+  reuse,
   blur = {},
 }: {
   scene: SceneSpec;
@@ -98,6 +111,8 @@ export function previewRequest({
   detector?: DetectorSection | null;
   overrides: Overrides;
   quality: Quality;
+  /** Kept renders this one may be made from. */
+  reuse?: DatasetRequest["reuse"];
   /** The blur fold's edits of the document's blur and optics (`blurRequest`). */
   blur?: Pick<PhotometricRequest, "blur" | "optics">;
 }): DatasetRequest {
@@ -122,6 +137,7 @@ export function previewRequest({
     allowBlenderVersion: false,
     photometric,
     ...(detector && { detector }),
+    ...(reuse && { reuse }),
   };
 }
 

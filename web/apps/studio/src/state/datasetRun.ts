@@ -52,6 +52,7 @@ export interface PoseRender {
   request: DatasetRequest;
   joints: number[][];
   slot: number;
+  light: string;
   settings: Record<string, string>;
 }
 
@@ -59,7 +60,7 @@ export interface PoseRender {
 export interface RunnerState {
   run: Run | null;
   /** What the run in flight is. */
-  purpose: "dataset" | "preview" | null;
+  purpose: "dataset" | "preview" | "instant" | null;
   /** Why the last run failed. */
   failure: string | null;
   /** The detections of the dataset generated last. */
@@ -161,7 +162,7 @@ export class DatasetRunner {
           }
         } else if (outcome.kind === "cancelled") {
           toast({ title: "Dataset generation cancelled", tone: "info", duration: 2500 });
-        } else {
+        } else if (outcome.kind === "failed") {
           failure = outcome.message;
         }
       })
@@ -176,18 +177,21 @@ export class DatasetRunner {
 
   /**
    * Render one pose (one capture, its output a scratch folder) and detect in it, as a new attempt;
-   * ignored while a run is going.
+   * ignored while a run is going. Asked to use kept renders only, it may make none.
    */
-  readonly renderPose = ({ cell, request, joints, slot, settings }: PoseRender): void => {
+  readonly renderPose = ({ cell, request, joints, slot, light, settings }: PoseRender): void => {
     const generation = this.#studio.generation();
-    this.#attempt(async (id) => {
-      const outcome = await generateDataset(id, request, (p) => this.#progress(p));
-      if (outcome.kind !== "ok") return outcome;
-      const { output, gt, render, detector = null, detection } = outcome;
-      const dataset = { output, gt, render, detector, detection, run: id };
-      const { cameras, detector: asked = null } = request;
-      return { cell, dataset, slot, joints, generation, cameras, settings, detector: asked };
-    });
+    this.#attempt(
+      async (id) => {
+        const outcome = await generateDataset(id, request, (p) => this.#progress(p));
+        if (outcome.kind !== "ok") return outcome;
+        const { output, gt, render, detector = null, detection } = outcome;
+        const dataset = { output, gt, render, detector, detection, run: id };
+        const { cameras, detector: asked = null } = request;
+        return { cell, dataset, slot, light, joints, generation, cameras, settings, detector: asked };
+      },
+      request.reuse?.only ? "instant" : "preview",
+    );
   };
 
   /**
@@ -196,7 +200,7 @@ export class DatasetRunner {
    */
   readonly redetect = (detector: DetectorSection, text: string): void => {
     if (this.#latest !== null) {
-      this.#queued = this.#state.purpose === "preview" ? () => this.redetect(detector, text) : null;
+      this.#queued = this.#state.purpose !== "dataset" ? () => this.redetect(detector, text) : null;
       return;
     }
     const from = attemptOf(this.#state, this.#state.shown);
@@ -211,18 +215,21 @@ export class DatasetRunner {
   };
 
   /** Run `make` and keep what it made as an attempt, unless another cell was opened since. */
-  #attempt(make: (id: string) => Promise<Made | Exclude<Outcome, { kind: "ok" }>>): void {
+  #attempt(
+    make: (id: string) => Promise<Made | Exclude<Outcome, { kind: "ok" }>>,
+    purpose: "preview" | "instant" = "preview",
+  ): void {
     if (this.#latest !== null) return;
     const id = `pose-${Date.now()}`;
     this.#latest = { id, step: null, log: [] };
-    this.#publish({ run: this.#latest, purpose: "preview", attemptFailure: null });
+    this.#publish({ run: this.#latest, purpose, attemptFailure: null });
     let failure: string | null = null;
     let made: Partial<RunnerState> = {};
     void make(id)
       .then(async (m) => {
         if ("kind" in m) {
           if (m.kind === "failed") failure = m.message;
-          else toast({ title: "Cancelled", tone: "info", duration: 2500 });
+          else if (m.kind === "cancelled") toast({ title: "Cancelled", tone: "info", duration: 2500 });
           return;
         }
         // Its marks are read now: a later detection rewrites the folder's.

@@ -15,6 +15,7 @@ import { CameraWall } from "../simulate/CameraWall";
 import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
 import { DetectorPanel } from "../simulate/rendered/DetectorPanel";
 import { useScratchFolder } from "../simulate/rendered/useScratchFolder";
+import { InstantLight } from "../simulate/rendered/InstantLight";
 import { RenderPose } from "../simulate/rendered/RenderPose";
 import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
 import { type PanelScope, SimulatePanel } from "../simulate/SimulatePanel";
@@ -206,19 +207,30 @@ export function useCalibrateWorkspace({
       : observeError === null
         ? "At a capture, a dot is what the calibration observes (an outlier larger, in red) and a cross the truth; a cross without a dot was dropped."
         : null;
+  const pose = {
+    current,
+    playhead,
+    runner,
+    project: documents,
+    output: previewOutput,
+    lastEdit: studio.get().undo.at(-1) ?? null,
+  };
   const observationsPane = (
-    <CameraWall
-      current={current}
-      runtime={runtime}
-      poses={poses}
-      playhead={playhead}
-      dataset={dataset}
-      datasetFailure={disk.failure}
-      runner={scope === "cell" ? runner : null}
-      generation={studio.generation()}
-      observedAt={showResiduals ? undefined : observedAt}
-      residualsAt={showResiduals ? residualsAt : undefined}
-    />
+    <>
+      {native && scope === "cell" && <InstantLight {...pose} />}
+      <CameraWall
+        current={current}
+        runtime={runtime}
+        poses={poses}
+        playhead={playhead}
+        dataset={dataset}
+        datasetFailure={disk.failure}
+        runner={scope === "cell" ? runner : null}
+        generation={studio.generation()}
+        observedAt={showResiduals ? undefined : observedAt}
+        residualsAt={showResiduals ? residualsAt : undefined}
+      />
+    </>
   );
   const panel = (
     <SimulatePanel
@@ -246,18 +258,7 @@ export function useCalibrateWorkspace({
           />
         ),
       }}
-      pose={
-        native && (
-          <RenderPose
-            current={current}
-            playhead={playhead}
-            runner={runner}
-            project={documents}
-            output={previewOutput}
-            lastEdit={studio.get().undo.at(-1) ?? null}
-          />
-        )
-      }
+      pose={native && <RenderPose {...pose} />}
       detector={native ? <DetectorPanel scene={current.loaded.scene} cell={cellKey} runner={runner} /> : null}
       blur={<BlurFold current={current} playhead={playhead} poses={poses} project={documents} />}
       datasetSection={

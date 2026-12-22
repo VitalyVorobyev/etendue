@@ -342,6 +342,20 @@ def veil_layer(sc, covers):
     return veil
 
 
+def light_groups(sc, lights):
+    """Each light's part of the image as a pass of its own (job ``render.light_groups``): the
+    ``i``-th light in the group ``light<i>``, the world in ``ambient``. The Combined pass stays their
+    sum. Every view layer has the groups, so the covers' mirror branch is kept apart too."""
+    names = [f"light{i}" for i in range(len(lights))] + ["ambient"]
+    for layer in sc.view_layers:
+        for name in names:
+            layer.lightgroups.add(name=name)
+    for name, obj in zip(names, lights):
+        for part in (obj, *obj.children_recursive):
+            part.lightgroup = name
+    sc.world.lightgroup = "ambient"
+
+
 def camera(entry, clip):
     data = bpy.data.cameras.new(entry["id"])
     data.type = "PERSP"
@@ -388,8 +402,10 @@ def main():
             posed.append((walls[-1], e["frame"], None))
         else:
             posed.append((enclosure(e), e["frame"], None))
+    lights = []
     for l in job.get("lights", []):
         obj, to_matrix = light(l)
+        lights.append(obj)
         posed.append((obj, l["frame"], to_matrix))
     for s in job.get("spheres", []):
         sphere(s)
@@ -397,6 +413,9 @@ def main():
     cams = {c["id"]: (camera(c, clip), c) for c in job["cameras"]}
     split = materials.splits_camera_rays(job.get("targets", []), cover_light)
     veil = veil_layer(sc, covers) if split else None
+
+    if job["render"].get("light_groups"):
+        light_groups(sc, lights)
 
     samples = sc.cycles.samples
     for shot in job["shots"]:
