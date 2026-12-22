@@ -1,6 +1,6 @@
 # Rendering
 
-`etendue render`, and **Generate** in the studio's **Simulate** workspace (**Active 3D Scene**),
+`etendue render`, and **Generate** in the studio's **Evaluate** workspace,
 render every capture with
 [Blender](https://www.blender.org)'s Cycles path tracer. Blender only ever renders an ideal
 pinhole camera; etendue maps that render onto the real camera model itself. Rendering needs

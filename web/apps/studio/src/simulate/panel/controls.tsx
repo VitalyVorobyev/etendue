@@ -1,5 +1,5 @@
 /**
- * The Simulate panel's small controls, beside `Rows`/`RowLabel` (the inspector's idiom): a path
+ * The controls panel's small controls, beside `Rows`/`RowLabel` (the inspector's idiom): a path
  * that shows its end, a switch on one line with its explanation behind a hint, and a trailing
  * hint for a row.
  */

@@ -1,37 +1,30 @@
 import { type FrameTreeRuntime, type Iso3, invertIso3 } from "@vitavision/three";
-import { Button, ConfirmDialog, Empty, SegmentedControl } from "@vitavision/ui";
+import { ConfirmDialog, Empty } from "@vitavision/ui";
 import {
   AppShell,
   NavRail,
   NavRailItem,
-  PlaybackBar,
   type PlaybackMarker,
   StatusBar,
   Toaster,
   createPlayhead,
-  usePlaybackClock,
 } from "@vitavision/workbench";
-import { Activity, Blocks, Box, Camera, FolderKanban, Lightbulb, Minimize2, PlaySquare } from "lucide-react";
+import { Blocks, Box, ClipboardCheck, FolderKanban, Lightbulb } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import library from "virtual:etendue-robots";
 
-import type { LibraryItem, TargetSpec } from "@etendue/wasm";
+import type { TargetSpec } from "@etendue/wasm";
 import type { Cell } from "./io/project";
 import { targetKind } from "./io/targetKind";
-import { fileUrl, isTauri } from "./io/tauri";
+import { isTauri } from "./io/tauri";
 import { type Bodies, type PoseOverride, bodyPoses, posed } from "./kernel/posed";
 import { pickAnyImport, readText } from "./kernel/real";
-import { StationPresetsPanel } from "./library/ComponentEditors";
-import { useLibraryWorkspace } from "./library/Workspace";
+import { useLibraryPane } from "./library/LibraryPane";
 import { useMotionWorkspace } from "./motion/Workspace";
-import { useOpticsWorkspace } from "./optics/Workspace";
-import { useRigsWorkspace } from "./rigs/Workspace";
-import {
-  addComponentToScene as addComponent,
-  addStationToScene as addStation,
-  importPoses as importPosesInto,
-} from "./scene/place";
+import { importPoses as importPosesInto } from "./scene/place";
 import { useSetupWorkspace } from "./setup/Workspace";
+import { CellSide } from "./shell/CellSide";
+import { PlaybackDock } from "./shell/PlaybackDock";
 import { Footprints } from "./simulate/glare/Footprints";
 import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/SimulateSplit";
 import { PANEL_SIZE } from "./simulate/SimulatePanel";
@@ -39,7 +32,6 @@ import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace"
 import { useCellBuilder } from "./cell/CellBuilder";
 import { LightWorkspace } from "./light/LightWorkspace";
 import { lightAvailable } from "./light/store";
-import { CameraGrid } from "./panels/CameraGrid";
 import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
 import { exportsOf } from "./panels/exports";
@@ -54,7 +46,14 @@ import { DatasetRunner } from "./state/datasetRun";
 import { useUnsavedGuard } from "./state/guard";
 import { useEditShortcuts } from "./state/shortcuts";
 import { Studio, initialExample, useStudio } from "./state/studio";
-import { type LibraryTab, type SceneDock, parseInitialState, rememberLibraryTab, rememberMode } from "./state/uiPrefs";
+import {
+  type CellDock,
+  type CellTab,
+  type LibraryTab,
+  parseInitialState,
+  rememberLibraryTab,
+  rememberMode,
+} from "./state/uiPrefs";
 import { countRender } from "./state/renders";
 import { KernelError } from "./panels/KernelError";
 
@@ -70,13 +69,13 @@ const NO_CELLS: readonly Cell[] = [];
 const MODE_ICONS: Record<Mode, ReactNode> = {
   projects: <FolderKanban className="size-4" />,
   library: <Blocks className="size-4" />,
-  scene: <Box className="size-4" />,
-  simulate: <PlaySquare className="size-4" />,
+  cell: <Box className="size-4" />,
+  evaluate: <ClipboardCheck className="size-4" />,
   light: <Lightbulb className="size-4" />,
 };
 
 /** The workspaces where Undo, Redo and Save act on the open cell. */
-const SCENE_MODES: readonly Mode[] = ["scene", "simulate"];
+const SCENE_MODES: readonly Mode[] = ["cell", "evaluate"];
 
 /** A target in a few words: its kind, and the reader that shows it if it has one. */
 function targetLabel(target: TargetSpec): string {
@@ -115,9 +114,11 @@ export function App() {
     setLibraryTabState(t);
     rememberLibraryTab(t);
   };
-  const [sceneDock, setSceneDock] = useState<SceneDock>(initialUi.sceneDock);
-  const [simSource, setSimSource] = useState<SimulateSource>(initialUi.simSource);
-  const [simLayout, setSimLayout] = useSimLayout();
+  const [dock, setDock] = useState<CellDock>(initialUi.dock);
+  const [cellTab, setCellTab] = useState<CellTab>("element");
+  const [simSource, setSimSource] = useState<SimulateSource>(initialUi.source);
+  const [evaluateLayout, setEvaluateLayout] = useSimLayout("evaluate");
+  const [cellLayout, setCellLayout] = useSimLayout("cell");
   const [importRefreshKey, setImportRefreshKey] = useState(0);
   const [cellDialog, setCellDialog] = useState(false);
   const [projectCheck, setProjectCheck] = useState<CheckResult | null>(null);
@@ -125,16 +126,15 @@ export function App() {
   const [mode, setModeState] = useState<Mode>(initialUi.mode);
   const [selection, setSelection] = useState<Scoped<string | null>>({ opened: 0, value: null });
   const [runtime, setRuntime] = useState<FrameTreeRuntime | null>(null);
-  const [focusCamera, setFocusCamera] = useState<string | null>(null);
-  const [insetOpen, setInsetOpen] = useState(true);
-  const [speed, setSpeed] = useState(1);
-  const [loop, setLoop] = useState(false);
+  const inCell = mode === "cell";
+  const inMotion = inCell && dock === "motion";
+  const evaluating = mode === "evaluate";
 
   const setMode = (m: Mode) => {
     setModeState(m);
     rememberMode(m);
   };
-  // The cell builder (Scene): while it is open its steps replace the Navigator and the Inspector.
+  // The cell builder (Cell): while it is open its steps replace the Navigator and the Inspector.
   const cellBuilder = useCellBuilder(studio, studioState, library, () => {
     setLibraryTab("head");
     setMode("library");
@@ -149,14 +149,20 @@ export function App() {
           current?.loaded.scene.robots?.some((r) => r.id === selection.value)
         ? selection.value
         : null;
-  const setSelected = useCallback((id: string | null) => setSelection({ opened, value: id }), [opened]);
+  const setSelected = useCallback(
+    (id: string | null) => {
+      setSelection({ opened, value: id });
+      // What was just picked is what to look at.
+      if (id !== null) setCellTab("element");
+    },
+    [opened],
+  );
   // The frame tree's runtime: a new one for every bake.
   const onRuntime = useCallback((r: FrameTreeRuntime) => setRuntime(r), []);
   const robots = current?.baked.robots ?? [];
   const selectedRobot = robots.find((r) => r.id === selected || (selected !== null && selected.startsWith(`${r.id}/`)));
-  // Motion is active only when the Scene bottom dock is on the Motion tab.
   const motion = useMotionWorkspace({
-    active: mode === "scene" && sceneDock === "motion",
+    active: inMotion,
     studio,
     current,
     opened,
@@ -177,7 +183,6 @@ export function App() {
     }
     return out;
   }, [current]);
-  const liveJogEnabled = mode === "scene" && sceneDock === "motion";
   const poses = useMemo(
     () =>
       runtime
@@ -185,15 +190,13 @@ export function App() {
             runtime,
             editOverrides,
             bodies,
-            liveJogEnabled ? () => motion.jogStore.get()?.overrides ?? NO_OVERRIDES : undefined,
+            inMotion ? () => motion.jogStore.get()?.overrides ?? NO_OVERRIDES : undefined,
           )
         : null,
-    [runtime, editOverrides, bodies, liveJogEnabled, motion.jogStore],
+    [runtime, editOverrides, bodies, inMotion, motion.jogStore],
   );
   // What an editor shows and moves: bodies, not projection frames.
   const bodyPose = useMemo(() => (poses ? bodyPoses(poses, bodies) : null), [poses, bodies]);
-
-  usePlaybackClock({ playhead, playing, speed, loop, onEnd: () => studio.setPlaying(false) });
 
   useEffect(() => {
     studio.start(initialExample());
@@ -216,20 +219,11 @@ export function App() {
   const scene = current?.loaded.scene;
   const cameras = scene?.cameras ?? [];
   const { shownRobot } = motion;
-  // The generated image of a camera at sample `k`, if `k` is a capture it rendered.
-  const renderedAt = useCallback(
-    (camera: string, k: number): string | null => {
-      const capture = current?.baked.samples[k]?.capture?.id;
-      if (!dataset?.render?.cameras.includes(camera) || capture === undefined) return null;
-      // Per run: a regenerated image has the same path, and the webview would show the cached one.
-      return `${fileUrl(`${dataset.output}/images/${camera}/${capture}.png`)}?run=${dataset.run}`;
-    },
-    [current, dataset],
-  );
-  // The unified Simulate workspace (Active 3D Scene & Real Dataset / Replay + Desktop Imports).
+  // The cameras' images: of the open cell (Cell, Evaluate), or a real dataset (Evaluate).
   const simulate = useSimulateWorkspace({
-    active: mode === "simulate",
-    source: simSource,
+    active: inCell || evaluating,
+    scope: inCell ? "cell" : "evaluate",
+    source: inCell ? "synthetic" : simSource,
     onSource: setSimSource,
     calibrateArgs: {
       studio,
@@ -247,14 +241,15 @@ export function App() {
     realRunner,
     onOpenScenePath: (path) => {
       studio.openPaths([path]);
-      setMode("scene");
+      setMode("cell");
     },
     importRefreshKey,
-    toolbarExtra: <SimLayoutControls layout={simLayout} onLayout={setSimLayout} />,
+    toolbarExtra: <SimLayoutControls layout={evaluateLayout} onLayout={setEvaluateLayout} />,
   });
   const { estimate } = simulate;
-  // Simulate on the open cell: its 3-D view and camera wall, with the side panels foldable.
-  const simulating = mode === "simulate" && simulate.source === "synthetic";
+  // Evaluate on the open cell: its 3-D view and camera wall, with the controls panel foldable.
+  const simulating = evaluating && simulate.source === "synthetic";
+  const real = evaluating && simulate.source === "real";
 
   const importPoses = (path: string) => importPosesInto(studio, scene, selectedRobot?.id, path);
 
@@ -277,13 +272,13 @@ export function App() {
           if (!picked) return;
           setImportRefreshKey((n) => n + 1);
           if (picked.kind === "project") {
-            void studio.openProjectAt(picked.path).then(() => setMode("scene"));
+            void studio.openProjectAt(picked.path).then(() => setMode("cell"));
           } else if (picked.kind === "scene") {
             studio.openPaths([picked.path]);
-            setMode("scene");
+            setMode("cell");
           } else {
             simulate.importItem(picked);
-            setMode("simulate");
+            setMode("evaluate");
           }
         });
       }
@@ -291,9 +286,9 @@ export function App() {
 
   const setupActions = useMemo(
     () => ({
-      onOpenCameras: () => setSceneDock("images"),
-      onOpenMotion: () => setSceneDock("motion"),
-      onRunSimulation: () => setMode("simulate"),
+      onOpenCameras: () => setCellLayout({ wall: true }),
+      onOpenMotion: () => setDock("motion"),
+      onRunSimulation: () => setMode("evaluate"),
       onOpenLibrary: () => {
         setLibraryTab("components");
         setMode("library");
@@ -304,9 +299,9 @@ export function App() {
     [native],
   );
 
-  // The Scene workspace (frame tree, Inspector, gizmo).
+  // The Cell workspace's tree, Inspector and handle.
   const setup = useSetupWorkspace({
-    active: mode === "scene" && sceneDock !== "motion",
+    active: inCell && !inMotion,
     studio,
     current,
     editing,
@@ -315,13 +310,13 @@ export function App() {
     selected,
     onSelect: setSelected,
     cellBuilder,
-    poses: mode === "scene" && sceneDock !== "motion" ? bodyPose : null,
+    poses: inCell && !inMotion ? bodyPose : null,
     playhead,
     actions: setupActions,
   });
-  const gizmo = mode === "scene" ? (motion.gizmo ?? setup.gizmo) : null;
+  const gizmo = inCell ? (motion.gizmo ?? setup.gizmo) : null;
 
-  const viewportCurrent = mode === "simulate" && simulate.source === "real" ? simulate.realPreview : current;
+  const viewportCurrent = real ? simulate.realPreview : current;
   const viewport = viewportCurrent ? (
     <Viewport
       current={viewportCurrent}
@@ -330,108 +325,48 @@ export function App() {
       onSelect={setSelected}
       onRuntime={onRuntime}
       candidates={motion.candidates}
-      overrides={mode === "simulate" && simulate.source === "real" ? NO_OVERRIDES : editOverrides}
-      jogStore={liveJogEnabled ? motion.jogStore : undefined}
+      overrides={real ? NO_OVERRIDES : editOverrides}
+      jogStore={inMotion ? motion.jogStore : undefined}
       bodies={bodies}
-      poses={mode === "simulate" && simulate.source === "real" ? null : bodyPose}
+      poses={real ? null : bodyPose}
       gizmo={gizmo}
-      paths={mode === "scene" && sceneDock === "motion" ? motion.paths : undefined}
+      paths={inMotion ? motion.paths : undefined}
       estimate={estimate}
     >
-      {mode === "simulate" && <Footprints />}
+      <Footprints />
     </Viewport>
   ) : null;
 
-  const isImagesDock = mode === "scene" && sceneDock === "images";
-  const isMotionDock = mode === "scene" && sceneDock === "motion";
-
-  const sceneMain = current ? (
-    <div className={mode === "simulate" ? "flex h-full min-h-0 flex-col" : "relative flex h-full min-h-0 flex-col"}>
-      {mode === "simulate" && simulate.toolbar}
-      {mode === "simulate" ? (
-        simulate.source === "synthetic" ? (
-          <SimulateSplit
-            layout={simLayout}
-            viewport={viewport}
-            current={current}
-            poses={poses}
-            playhead={playhead}
-            estimate={estimate}
-            loading={loading}
-            wall={simulate.main}
-          />
-        ) : simulate.showViewport && viewport ? (
-          <div className="relative min-h-0 flex-1" data-testid="viewport">
-            {viewport}
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1">{simulate.main}</div>
-        )
-      ) : (
-        <div
-          className={
-            isImagesDock && insetOpen
-              ? "grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-              : "relative flex min-h-0 flex-1 flex-col"
-          }
-        >
-          {isImagesDock && (
-            <div className="min-h-0 min-w-0 flex-1">
-              <CameraGrid
-                session={current.session}
-                runtime={runtime}
-                poses={poses}
-                cameras={cameras}
-                targets={scene?.targets ?? []}
-                lasers={scene?.lasers ?? []}
-                playhead={playhead}
-                renderedAt={renderedAt}
-                focus={focusCamera}
-                onFocus={setFocusCamera}
-              />
-            </div>
-          )}
-          <div
-            className={
-              isImagesDock
-                ? insetOpen
-                  ? "relative min-h-0 min-w-0 border-l border-line"
-                  : "hidden"
-                : "relative min-h-0 flex-1"
-            }
-            data-testid="viewport"
-          >
-            {viewport}
-            {loading && <div className="absolute top-2 left-2 text-xs text-fg-muted">Loading…</div>}
-            {isImagesDock && insetOpen && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="absolute top-2 left-2 z-10 bg-surface/85"
-                icon={<Minimize2 className="size-3.5" />}
-                aria-label="Hide the 3D view"
-                onClick={() => setInsetOpen(false)}
-              />
-            )}
-          </div>
-          {isImagesDock && !insetOpen && (
-            <Button
-              size="sm"
-              className="absolute right-3 bottom-3 z-10 shadow-lg"
-              icon={<Box className="size-4" />}
-              onClick={() => setInsetOpen(true)}
-            >
-              3D view
-            </Button>
-          )}
-          {isMotionDock && motion.chart}
-        </div>
-      )}
-    </div>
-  ) : mode === "simulate" && simulate.source === "real" ? (
+  const split = current && (inCell || simulating) && (
+    <SimulateSplit
+      owner={inCell ? "cell" : "evaluate"}
+      // The Motion dock takes the cameras' place: its chart goes under the 3-D view.
+      layout={inCell ? (inMotion ? { ...cellLayout, view3d: true, wall: false } : cellLayout) : evaluateLayout}
+      viewport={viewport}
+      current={current}
+      poses={poses}
+      playhead={playhead}
+      estimate={estimate}
+      loading={loading}
+      wall={simulate.main}
+    />
+  );
+  const cellMain = real ? (
     <div className="flex h-full min-h-0 flex-col">
       {simulate.toolbar}
-      <div className="min-h-0 flex-1">{simulate.main}</div>
+      {simulate.showViewport && viewport ? (
+        <div className="relative min-h-0 flex-1" data-testid="viewport">
+          {viewport}
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1">{simulate.main}</div>
+      )}
+    </div>
+  ) : split ? (
+    <div className="flex h-full min-h-0 flex-col">
+      {evaluating && simulate.toolbar}
+      {split}
+      {inMotion && motion.chart}
     </div>
   ) : (
     <div className="grid h-full place-items-center p-6">
@@ -443,129 +378,50 @@ export function App() {
     </div>
   );
 
-  // Library sub-designers & quick Add-to-Scene placement.
-  const placeParent = selected !== null && current?.baked.frames.includes(selected) ? selected : "world";
-  const onPlaced = (id: string) => {
-    setMode("scene");
-    setSelected(id);
-  };
-  const optics = useOpticsWorkspace({
+  const libraryPane = useLibraryPane({
+    active: mode === "library",
+    tab: libraryTab,
+    onTab: setLibraryTab,
     studio,
-    project,
-    current,
-    loading,
-    parent: placeParent,
-    onPlaced,
-    active: mode === "library" && libraryTab === "head",
-  });
-  const rigs = useRigsWorkspace({
-    studio,
-    project,
-    current,
-    loading,
-    parent: placeParent,
-    onPlaced,
-    active: mode === "library" && libraryTab === "rig",
+    state: studioState,
+    selected,
+    onPlaced: (id) => {
+      setMode("cell");
+      setSelected(id);
+    },
   });
 
-  const addComponentToScene = (item: LibraryItem) => {
-    const id = addComponent(studio, project, placeParent, item);
-    if (id) onPlaced(id);
-  };
-  const addStationToScene = (kind: "indirect_station" | "light_table") => {
-    const id = addStation(studio, kind);
-    if (id) onPlaced(id);
-  };
-
-  const libraryActions = useMemo(
-    () => ({
-      onOpenDesigner: (kind: "head" | "rig") => setLibraryTab(kind),
-      onAddToScene: addComponentToScene,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `studio` and `setSelected`/`setMode` are stable; only called in library actions
-    [placeParent],
+  const cellRight = inMotion ? (
+    motion.right
+  ) : cellBuilder.active ? (
+    setup.right
+  ) : (
+    <CellSide tab={cellTab} onTab={setCellTab} element={setup.right} image={simulate.right} />
   );
-  const libraryPanels = useLibraryWorkspace(studio, studioState, libraryActions, mode === "library");
-
-  const librarySubBar = (
-    <div
-      className="flex shrink-0 items-center gap-3 border-b border-line bg-surface px-3 py-1.5"
-      data-testid="library-tabs"
-    >
-      <SegmentedControl
-        aria-label="Library view"
-        size="sm"
-        value={libraryTab}
-        options={[
-          { value: "components", label: "Components" },
-          { value: "head", label: "Head Designer" },
-          { value: "rig", label: "Rig Designer" },
-          { value: "stations", label: "Stations & Robots" },
-        ]}
-        onValueChange={(v) =>
-          (v === "components" || v === "head" || v === "rig" || v === "stations") && setLibraryTab(v)
-        }
-      />
-    </div>
-  );
-
-  const libraryLeft =
-    libraryTab === "components"
-      ? libraryPanels.list
-      : libraryTab === "head"
-        ? optics.left
-        : libraryTab === "rig"
-          ? rigs.left
-          : null;
-
-  const libraryMain = (
-    <div className="flex h-full min-h-0 flex-col">
-      {librarySubBar}
-      <div className="min-h-0 flex-1 overflow-auto">
-        {libraryTab === "components" ? (
-          libraryPanels.detail
-        ) : libraryTab === "head" ? (
-          optics.main
-        ) : libraryTab === "rig" ? (
-          rigs.main
-        ) : (
-          <div className="space-y-4">
-            <StationPresetsPanel canAddToScene={current !== null} onAddStation={addStationToScene} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  const libraryRight =
-    libraryTab === "components"
-      ? libraryPanels.layers
-      : libraryTab === "head"
-        ? optics.right
-        : libraryTab === "rig"
-          ? rigs.right
-          : null;
-
-  const sceneRight = isMotionDock ? motion.right : setup.right;
-  const aside = mode !== "projects" && mode !== "light";
-  const left = !aside ? null : mode === "library" ? libraryLeft : mode === "scene" ? setup.left : simulate.left;
+  const left = mode === "library" ? libraryPane.left : inCell ? setup.left : evaluating ? simulate.left : null;
+  const right = mode === "library" ? libraryPane.right : inCell ? cellRight : evaluating ? simulate.right : null;
   const writableProject =
     project?.write && project.source.absolute ? project.source.absolute(project.root).replace(/[\\/]+$/, "") : null;
   const main =
     mode === "projects" ? (
-      <ProjectsWorkspace studio={studio} state={studioState} onOpened={() => setMode("scene")} />
+      <ProjectsWorkspace studio={studio} state={studioState} onOpened={() => setMode("cell")} />
     ) : mode === "light" ? (
-      <LightWorkspace project={writableProject} onOpenSimulate={() => setMode("simulate")} />
+      <LightWorkspace
+        project={writableProject}
+        onOpenCell={() => {
+          setCellTab("image");
+          setMode("cell");
+        }}
+      />
     ) : mode === "library" ? (
-      libraryMain
+      libraryPane.main
     ) : (
-      sceneMain
+      cellMain
     );
-  const right = !aside ? null : mode === "library" ? libraryRight : mode === "scene" ? sceneRight : simulate.right;
 
   // A pane that fails to render shows why, and starts again in another workspace or document.
   const guarded = (pane: ReactNode) => (
-    <ErrorBoundary area="This pane" resetKey={`${mode}/${libraryTab}/${sceneDock}/${simSource}/${opened}`}>
+    <ErrorBoundary area="This pane" resetKey={`${mode}/${libraryTab}/${dock}/${simSource}/${opened}`}>
       {pane}
     </ErrorBoundary>
   );
@@ -626,12 +482,7 @@ export function App() {
       ))}
     </NavRail>
   );
-  const playbackShown =
-    mode !== "projects" &&
-    mode !== "library" &&
-    mode !== "light" &&
-    viewportCurrent !== null &&
-    (mode === "scene" || simulate.source === "synthetic" || simulate.showViewport);
+  const playbackShown = viewportCurrent !== null && (inCell || simulating || (real && simulate.showViewport));
   const firstTarget = scene?.targets?.[0];
   const statusBar = (
     <StatusBar
@@ -655,28 +506,16 @@ export function App() {
         header={header}
         rail={navRail}
         left={simulating ? null : guarded(left)}
-        leftSize={mode === "simulate" ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
-        leftLabel={
-          mode === "library"
-            ? libraryTab === "components"
-              ? "Library items"
-              : "Design"
-            : mode === "simulate"
-              ? simulate.source === "synthetic"
-                ? "Simulate"
-                : "Datasets"
-              : "Scene frames"
-        }
+        leftSize={evaluating ? { defaultSize: 380, minSize: 280, maxSize: "48%" } : undefined}
+        leftLabel={mode === "library" ? libraryPane.leftLabel : evaluating ? "Datasets" : "Scene frames"}
         main={guarded(main)}
-        right={simulating && (!simLayout.panel || right === null) ? null : guarded(right)}
+        right={simulating && (!evaluateLayout.panel || right === null) ? null : guarded(right)}
         rightLabel={
           mode === "library"
-            ? libraryTab === "components"
-              ? "Layers"
-              : "Figures"
-            : isMotionDock
+            ? libraryPane.rightLabel
+            : inMotion
               ? "Program"
-              : mode === "simulate"
+              : evaluating
                 ? simulating
                   ? "Controls"
                   : "Results"
@@ -685,47 +524,34 @@ export function App() {
         rightSize={simulating ? PANEL_SIZE : { defaultSize: 380, minSize: 260, maxSize: "50%" }}
         bottom={
           <div className="flex flex-col">
-            {playbackShown && (
-              <div className="flex items-center border-t border-line bg-surface">
-                <div className="min-w-0 flex-1">
-                  <PlaybackBar
-                    playhead={playhead}
-                    playing={playing}
-                    onPlayingChange={studio.setPlaying}
-                    speed={speed}
-                    onSpeedChange={setSpeed}
-                    loop={loop}
-                    onLoopChange={setLoop}
-                    markers={markers}
-                  />
-                </div>
-                {mode === "scene" && (
-                  <div className="flex shrink-0 items-center gap-1 pr-2">
-                    <Button
-                      size="sm"
-                      variant={isImagesDock ? "primary" : "ghost"}
-                      icon={<Camera className="size-3.5" />}
-                      onClick={() => setSceneDock((d) => (d === "images" ? "none" : "images"))}
-                    >
-                      Camera Views
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={isMotionDock ? "primary" : "ghost"}
-                      icon={<Activity className="size-3.5" />}
-                      onClick={() => setSceneDock((d) => (d === "motion" ? "none" : "motion"))}
-                    >
-                      Motion
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
+            <PlaybackDock
+              shown={playbackShown}
+              studio={studio}
+              playhead={playhead}
+              playing={playing}
+              markers={markers}
+              cell={
+                inCell
+                  ? {
+                      cameras: !inMotion && cellLayout.wall,
+                      motion: inMotion,
+                      onCameras: () => {
+                        setDock("none");
+                        setCellLayout({ wall: inMotion || !cellLayout.wall });
+                      },
+                      onMotion: () => setDock(inMotion ? "none" : "motion"),
+                      layout: !inMotion && (
+                        <SimLayoutControls layout={cellLayout} onLayout={setCellLayout} panel={false} />
+                      ),
+                    }
+                  : null
+              }
+            />
             {statusBar}
           </div>
         }
       />
-      {libraryPanels.dialogs}
+      {libraryPane.dialogs}
       {project && (
         <CellDialog
           open={cellDialog}

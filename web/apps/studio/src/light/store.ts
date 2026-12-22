@@ -1,7 +1,7 @@
 /**
  * The calib-light server as the studio knows it (ADR 0014): its state, asked of the shell, and
  * the settings that find it (the executable, and the folder of its pages when the build does not
- * carry them), remembered across sessions. The Light workspace and the Simulate panel's
+ * carry them), remembered across sessions. The Light workspace and the controls panel's
  * Predicted rows share it. In a browser there is no shell: a server is given by
  * `VITE_CALIB_LIGHT_URL`, or there is none.
  */

@@ -10,6 +10,8 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { installShell } from "./shell";
 
+import { cellTab, workspace } from "./loaded";
+
 const OUTPUT = "/proj/datasets/_preview/cover";
 const DOCUMENT = {
   sensor: {
@@ -50,10 +52,7 @@ async function openCell(page: Page, files: Record<string, string> = {}): Promise
   );
   await page.goto("/");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await cellTab(page, "Camera image");
 }
 
 test("renders the playhead's pose with the document and the overrides, and shows it there", async ({ page }) => {
@@ -65,7 +64,6 @@ test("renders the playhead's pose with the document and the overrides, and shows
   // No dataset yet: nothing rendered to show.
   await expect(panel.getByRole("radio", { name: "Rendered" })).toBeDisabled();
 
-  await panel.getByText("This pose", { exact: true }).click();
   const strip = page.getByTestId("render-pose");
   await expect(strip.getByRole("combobox", { name: "Photometric document" })).toContainText("photometric_cover.json");
   await expect(strip.getByTestId("render-pose-doc")).toHaveText("blur of 1 cameras · 8 bit");
@@ -191,7 +189,6 @@ test("a light turned off leaves the render's scene, and a failed render says why
   test.slow();
   await installShell(page);
   await openCell(page);
-  await page.getByTestId("simulate-panel").getByText("This pose", { exact: true }).click();
   const strip = page.getByTestId("render-pose");
   await strip.getByTestId("light-ring_light").getByRole("switch").click();
   await expect(strip.getByTestId("light-ring_light")).toContainText("override: off");
@@ -215,8 +212,6 @@ test("a cell's own photometric document wins, in Render this pose and in Generat
   await openCell(page, {
     "/proj/cover/photometric.json": JSON.stringify({ ...DOCUMENT, wavelength_nm: 525, bits: 10 }),
   });
-  const panel = page.getByTestId("simulate-panel");
-  await panel.getByText("This pose", { exact: true }).click();
   const strip = page.getByTestId("render-pose");
   const picker = strip.getByRole("combobox", { name: "Photometric document" });
   await expect(picker).toContainText("photometric.json (the cell's)");
@@ -235,6 +230,7 @@ test("a cell's own photometric document wins, in Render this pose and in Generat
   await page.getByRole("option", { name: "photometric_cover.json" }).click();
   await expect(strip.getByTestId("render-pose-doc-why")).toHaveText("chosen here");
 
+  await workspace(page, "Evaluate");
   // Generate renders with the cell's document too, and says so; a picture is a choice.
   const dataset = page.getByTestId("dataset-panel");
   const images = dataset.getByRole("combobox", { name: "Images" });
@@ -291,6 +287,7 @@ test("Generate asks before it replaces a dataset, and says what is there", async
       },
     };
   }, written);
+  await workspace(page, "Evaluate");
   const dataset = page.getByTestId("dataset-panel");
   const requests = () => page.evaluate(() => ((window as unknown as W).__requests as unknown[]).length);
   await dataset.getByRole("button", { name: "Generate" }).click();
@@ -312,13 +309,7 @@ test("Generate asks before it replaces a dataset, and says what is there", async
 test("in a browser, rendering a pose is the desktop app's", async ({ page }) => {
   await page.goto("/?example=ringgrid_cover_ur5e");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
-  const fold = page.getByTestId("simulate-panel").getByText("This pose", { exact: true });
-  await expect(fold).toBeVisible();
-  await fold.click();
+  await cellTab(page, "Camera image");
   await expect(page.getByTestId("render-pose-browser")).toContainText("desktop app");
   await expect(page.getByTestId("render-pose")).toHaveCount(0);
 });

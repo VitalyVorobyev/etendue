@@ -18,6 +18,8 @@ import type { SplitHalfView, TwinReport } from "../src/kernel/real";
 import { residual } from "../src/units";
 import { installShell } from "./shell";
 
+import { workspace } from "./loaded";
+
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")) as T;
 const KUKA = fixture<TwinReport>("real_twin_kuka_1.json");
@@ -44,11 +46,8 @@ async function openReal(page: Page): Promise<void> {
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
-  await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
+  await workspace(page, "Evaluate");
+  await page.getByRole("radio", { name: "Real data" }).click();
   await expect(page.getByTestId("real-panel")).toBeVisible();
 }
 
@@ -72,11 +71,8 @@ async function twin(page: Page, id: string): Promise<Locator> {
 test("a browser's Real workspace edits a replay's cell only", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
-  await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
+  await workspace(page, "Evaluate");
+  await page.getByRole("radio", { name: "Real data" }).click();
   await expect(page.getByTestId("replay-panel")).toBeVisible();
   // No real datasets, twins or the switch to them.
   await expect(page.getByTestId("real-panel")).toHaveCount(0);
@@ -94,14 +90,8 @@ test("a twin shows progress, can be cancelled, and runs again", async ({ page })
   await expect(panel.getByRole("progressbar", { name: "Real run" })).toBeVisible();
   await expect(panel.getByText("Twin trials: 4 of 20")).toBeVisible();
   // The run outlives the workspace: away and back, it still shows.
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Scene", exact: true })
-    .click();
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Cell");
+  await workspace(page, "Evaluate");
   await panel.getByRole("button", { name: "Cancel" }).click();
   await expect(panel.getByRole("button", { name: "Twin" })).toBeEnabled();
   await expect(page.getByTestId("twin-report")).toHaveCount(0);

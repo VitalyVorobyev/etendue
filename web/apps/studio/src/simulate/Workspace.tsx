@@ -1,5 +1,7 @@
 /**
- * The unified Simulate workspace: guides the user cleanly from source selection (Active 3D Scene
+ * What Cell and Evaluate show of the open cell's cameras, and Evaluate's other source, a real
+ * dataset. In Cell (`scope: "cell"`) that is the camera wall and the controls of its image; in
+ * Evaluate the dataset, its calibration and the results: it guides the user cleanly from source selection (Active 3D Scene
  * or Imported Real Dataset) through Generation / Cell Lighting -> Calibration Twin / Replay ->
  * Visual Results & Live 3D Rig Preview.
  */
@@ -15,6 +17,7 @@ import { type ImportedItem, realScenePreview } from "../kernel/real";
 import { useRealRun } from "../state/realRun";
 import { useRealWorkspace } from "../real/Workspace";
 import { countRender } from "../state/renders";
+import type { PanelScope } from "./SimulatePanel";
 import { ImportDrawer, useImportedList } from "./ImportDrawer";
 
 export type SimulateSource = "synthetic" | "real";
@@ -39,10 +42,11 @@ export interface SimulateWorkspace {
   importItem: (item: ImportedItem) => void;
 }
 
-type CalibrateArgs = Omit<Parameters<typeof useCalibrateWorkspace>[0], "active">;
+type CalibrateArgs = Omit<Parameters<typeof useCalibrateWorkspace>[0], "active" | "scope">;
 
 export function useSimulateWorkspace({
   active,
+  scope,
   source,
   onSource,
   calibrateArgs,
@@ -52,6 +56,8 @@ export function useSimulateWorkspace({
   toolbarExtra,
 }: {
   active: boolean;
+  /** Cell shows only the open cell (`source` "synthetic"). */
+  scope: PanelScope;
   source: SimulateSource;
   onSource: (s: SimulateSource) => void;
   calibrateArgs: CalibrateArgs;
@@ -71,6 +77,7 @@ export function useSimulateWorkspace({
   const calibrate = useCalibrateWorkspace({
     ...calibrateArgs,
     active: active && source === "synthetic",
+    scope,
   });
 
   const real = useRealWorkspace(realRunner, calibrateArgs.project, active && source === "real");
@@ -146,15 +153,15 @@ export function useSimulateWorkspace({
   const toolbar = (
     <div
       className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line bg-surface px-3 py-2 text-xs"
-      data-testid="simulate-bar"
+      data-testid="evaluate-bar"
     >
       <SegmentedControl
-        aria-label="Simulation source"
+        aria-label="What to evaluate"
         size="sm"
         value={source}
         options={[
-          { value: "synthetic", label: "Active 3D Scene" },
-          { value: "real", label: "Real Dataset & Replay" },
+          { value: "synthetic", label: "This cell" },
+          { value: "real", label: "Real data" },
         ]}
         onValueChange={(v) => (v === "synthetic" || v === "real") && onSource(v)}
       />
@@ -169,7 +176,7 @@ export function useSimulateWorkspace({
               </span>
             </Badge>
           ) : (
-            <span>Simulate active workcell · generate datasets &amp; run solver in the controls panel</span>
+            <span>Generate a dataset of the open cell and calibrate it in the controls panel</span>
           )}
         </div>
       ) : (
@@ -207,7 +214,7 @@ export function useSimulateWorkspace({
           icon={<Layers className="size-3.5" />}
           onClick={() => void imports.pickFile(handleOpenItem)}
         >
-          Import Dataset / Scene…
+          Import…
         </Button>
       )}
       {source === "synthetic" && toolbarExtra && <div className={native ? "" : "ml-auto"}>{toolbarExtra}</div>}

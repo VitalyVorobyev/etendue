@@ -83,7 +83,7 @@ test("the Head Designer inside Library designs a laser head: Scheimpflug, handle
   // Placed in the cell: a physical camera with the laser on its body, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
   await expect(
-    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Scene", exact: true }),
+    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Cell", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /head_cam/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /head_laser/ })).toBeVisible();
@@ -132,7 +132,7 @@ test("the Rig Designer inside Library lays out a stereo pair and a ring of heads
   // Placed in the cell: a rig frame with its expanded cameras and lasers, one undoable edit.
   await page.getByRole("button", { name: "Place in cell" }).click();
   await expect(
-    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Scene", exact: true }),
+    page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Cell", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /stereo_pair_cam2/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /stereo_pair_laser2/ })).toBeVisible();

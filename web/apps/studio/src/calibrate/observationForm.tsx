@@ -1,7 +1,7 @@
 /**
  * What a calibration observes and how the studio previews it: exact, with controlled noise, or
  * (after a render) the detector's; the noise form in display units, and its fields as the
- * Simulate panel lays them out (rows of the caller's `Rows`, two fields a row).
+ * controls panel lays them out (rows of the caller's `Rows`, two fields a row).
  */
 
 import { NumberInput, SegmentedControl } from "@vitavision/ui";

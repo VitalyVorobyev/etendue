@@ -8,7 +8,7 @@ etendue designs camera and laser sensors, lays them out on robots, and generates
 calibration datasets with exact ground truth — then calibrates them and tells you how close the
 calibration came to the truth.
 
-![etendue studio: the closed-loop calibration example in the Scene workspace, with textured UR5e arm, worktable, calibration rig, and target](docs/media/workcell-hero.webp)
+![etendue studio: the closed-loop calibration example in the Cell workspace, with textured UR5e arm, worktable, calibration rig, and target](docs/media/workcell-hero.webp)
 
 <table>
 <tr>
@@ -27,12 +27,12 @@ calibration came to the truth.
   targets, robots, illumination stations, and calibration procedures across built-ins, your shared
   bank, and the active project — with visual editors, the **Head Designer** (Scheimpflug,
   optimiser, lens search), and the **Rig Designer** (stereo/ring volumetric coverage).
-- **Scene & Motion**: assemble a textured 3-D workcell around a Universal Robots UR5e, ABB IRB 1200
+- **Cell & Motion**: assemble a textured 3-D workcell around a Universal Robots UR5e, ABB IRB 1200
   or igus ReBeL with soft-shadow overhead soft-box lighting, machined rig mounts/housings, and
   per-sector 405 nm PTFE illumination bowls; inspect dynamic scene controls (interactive 16-sector
-  LED ring, cover-glass state, poses) separately from collapsed **Hardware specs**; program
-  jerk-limited point-to-point and linear moves, jog in joints/Cartesian, preview non-overlapping
-  side-by-side **Camera Views**, or generate and rank calibration viewpoints on spheres around the
+  LED ring, cover-glass state, poses) with every
+  camera's image in sight; program
+  jerk-limited point-to-point and linear moves, jog in joints/Cartesian, or generate and rank calibration viewpoints on spheres around the
   target.
 - **Ground truth & Synthetic images**: every camera's true model and pose, the hand-eye transform,
   and the pixel of every target corner and laser-stripe point in every view as
@@ -42,7 +42,7 @@ calibration came to the truth.
   multi-sector bowl stations — mapped onto physical sensor noise.
 - **Targets**: chessboards, ChArUco boards, marker boards, PuzzleBoards and coded RingGrids
   (`PuzzlePole`), drawn, ground-truthed and detected, every label checked against the truth.
-- **Simulate (Synthetic & Real Replay)**: generate synthetic datasets, calibrate from exact, noisy
+- **Evaluate (synthetic and real data)**: generate synthetic datasets, calibrate from exact, noisy
   or detected observations with staged procedures, compare estimates in 3-D beside the truth, or
   import real `calibration-rs` datasets, exports (`calibration.json`), and standalone scenes directly
   in the desktop app to twin, blur-fit, and photometrically replay your cell.
@@ -75,14 +75,11 @@ has the details and how to build from source.
    (visual editors for optics, targets, mounts, and procedures with collapsible secondary folds and
    a sticky action bar), **Head Designer**, **Rig Designer**, and **Stations & Robots** — add any
    component or rig directly into the active cell.
-3. **Scene** shows the textured 3-D workcell. Edit dynamic controls (joint angles, capture poses,
-   target cover state, and the interactive 16-sector 405 nm illumination LED ring) separately from
-   collapsed **Hardware specs**, or open the bottom **Camera Views** (side-by-side live sensor
-   split) and **Motion** docks (`Program`, `Jog`, `Generate poses`).
-4. **Simulate** places the 2-step **Simulation Workflow** in the left dock beside a vertical
-   **3-D Viewport / Observations** stack, unifying synthetic dataset generation & calibration
-   (**Active 3D Scene**) with **Real Dataset & Replay** (importing real datasets,
-   `calibration.json` exports, or replays with live 3-D rig preview).
+3. **Cell** shows the 3-D cell with every camera's image under it. Select an element to move it or
+   change its settings; **Camera image** renders the pose with Blender (desktop app) and sets the blur;
+   **Motion** programs and jogs the robot.
+4. **Evaluate** generates the cell's dataset and calibrates it against the truth, or looks at real
+   datasets, `calibration.json` exports and replays.
 
 ## Quick start: the command line
 

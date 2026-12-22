@@ -27,6 +27,7 @@ import {
   type BufferGeometry,
   Color,
   type ColorRepresentation,
+  DoubleSide,
   HalfFloatType,
   Light,
   type Material,
@@ -115,6 +116,14 @@ function materialId(m: Material): number {
 }
 
 /**
+ * Whether drawing `m` changes its version: three.js draws a transparent double-sided material in
+ * two passes and marks it changed for each, so its version counts frames, not changes.
+ */
+function countsFrames(m: Material): boolean {
+  return m.transparent && m.side === DoubleSide && !m.forceSinglePass;
+}
+
+/**
  * A cheap fingerprint of what a scene draws: its objects, their geometries and materials (and
  * their versions), its lights' strengths. A mesh loaded, a material changed or a light edited
  * changes it; a pose set by the playhead does not (the sample is checked on its own).
@@ -133,7 +142,7 @@ export function sceneSignature(root: Object3D): number {
       const m = mesh.material;
       for (const x of Array.isArray(m) ? m : [m]) {
         mix(materialId(x));
-        mix(x.version);
+        if (!countsFrames(x)) mix(x.version);
       }
     } else if (o instanceof Light) {
       mix(Math.round(o.intensity * 1e6));

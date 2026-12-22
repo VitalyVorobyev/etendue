@@ -1,5 +1,5 @@
 /**
- * "Render this pose", a fold of the Simulate controls panel: the playhead's pose rendered with Blender for
+ * "Render this pose", a fold of the camera wall's controls panel: the playhead's pose rendered with Blender for
  * every camera (target frame, and each camera's laser frame with its own laser only), with the
  * cell's photometric document and the scene's lights, then detected; the wall shows it while the
  * playhead stays at that pose. Every value is the document's or the scene's until changed here,

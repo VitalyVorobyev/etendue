@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+import { workspace } from "./loaded";
+
 test("Reflections shows where the light mirrors in the cover, and the worst capture", async ({ page }) => {
   await page.goto("/?example=ringgrid_cover_ur5e");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   const wall = page.getByTestId("observations");
   // The chip is in the controls panel's View fold, the summary in its Results fold.
   const panel = page.getByTestId("simulate-panel");

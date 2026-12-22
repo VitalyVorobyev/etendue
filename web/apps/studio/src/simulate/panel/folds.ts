@@ -1,5 +1,5 @@
 /**
- * Which folds of the Simulate controls panel are open: the reader's choices, remembered across
+ * Which folds of the camera wall's controls panel are open: the reader's choices, remembered across
  * reloads. A fold nobody opened or closed takes its default.
  */
 

@@ -12,6 +12,8 @@ import { expect, test } from "@playwright/test";
 import { CALIBRATION, ROOT } from "./global-setup";
 import { installShell } from "./shell";
 
+import { workspace } from "./loaded";
+
 /**
  * A real run of `etendue calibrate` over 3 trials with noise, trimmed to the residuals of 4
  * captures (both cameras) and as many errors per trial; otherwise as the CLI wrote it:
@@ -36,10 +38,7 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Import tool poses…" })).toBeEnabled();
   await page.keyboard.press("Escape");
 
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   const panel = page.getByTestId("dataset-panel");
   // The Blender found is a dot and its version in the Dataset fold's header line.
   const blender = page.getByTestId("simulate-fold-dataset").getByTestId("blender-status");
@@ -59,15 +58,8 @@ test("generates a dataset through the native pipeline", async ({ page }) => {
   await expect(panel.getByTestId("dataset-log")).toContainText("etendue: rendered exr/cam_left/cap_000.exr");
   await expect(panel.getByRole("button", { name: "Cancel" })).toBeVisible();
   // The run outlives the panel: away and back, it still shows, and cannot start twice.
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Scene", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Camera Views" }).click();
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Cell");
+  await workspace(page, "Evaluate");
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" })).toBeDisabled();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -181,10 +173,7 @@ test("a calibration with noise over trials shows its parameters, residuals per v
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   await page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -257,10 +246,7 @@ test("a calibration runs a library procedure, edited, by value", async ({ page }
   }, run);
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   await page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -341,10 +327,7 @@ test("a plain browser previews what a calibration observes", async ({ page }) =>
   await page.keyboard.press("Escape");
 
   // No dataset generation or calibration here: the observations of the open scene.
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   // The controls panel's Dataset fold holds the preview (open: there is no dataset).
   const preview = page.getByTestId("simulate-panel").getByTestId("observation-preview");
   await expect(preview).toContainText("desktop app");
@@ -414,10 +397,7 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   };
   expect(rig.rig.layout).toMatchObject({ count: 2, image_x: "common" });
   expect(rig.rig.layout.camera.optics).toBeDefined();
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Scene", exact: true })
-    .click();
+  await workspace(page, "Cell");
 
   // The next session opens the project and its cell.
   await page.goto("/");
@@ -428,10 +408,7 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   await page.keyboard.press("Escape");
 
   // Its datasets go into the project (ADR 0009), as do the calibration runs.
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   await expect(page.getByTestId("dataset-panel").getByRole("textbox", { name: "Output folder" })).toHaveValue(
     "/proj/datasets/bench",
   );
@@ -568,10 +545,7 @@ test("a Library draft survives another workspace, and another item asks before d
   await focal.fill("35");
 
   // Another workspace and back: the draft is still there.
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Scene", exact: true })
-    .click();
+  await workspace(page, "Cell");
   await page
     .getByRole("navigation", { name: "Workspaces" })
     .getByRole("button", { name: "Library", exact: true })
@@ -671,10 +645,7 @@ test("a rendered ring grid is detected again with either kind of centre, and the
   await installShell(page);
   await page.goto("/?example=ringgrid_cover_ur5e");
   await expect(page.getByRole("treeitem", { name: /^board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   const panel = page.getByTestId("dataset-panel");
   await panel.getByRole("switch", { name: /Photometric ring centres/ }).click();
   await panel.getByRole("button", { name: "Generate" }).click();

@@ -7,7 +7,7 @@ generates and calibrates datasets.
 To install it, see [Installation](installation.md#the-desktop-app). A build from source also runs
 in a browser, with [some limits](#in-a-browser).
 
-![The studio in the Scene workspace with the hand-eye calibration example (closed_loop_ur5e) at a capture](images/workcell-hero.webp)
+![The studio in the Cell workspace with the hand-eye calibration example (closed_loop_ur5e) at a capture](images/workcell-hero.webp)
 
 ## The window
 
@@ -16,7 +16,7 @@ in a browser, with [some limits](#in-a-browser).
   button beside the **File** menu, and the light/dark theme.
 - **The rail** on the left switches the workspace:
   - **Projects** starts with what the open project is for, what came out and what is open, then
-    shows a card per cell (a cell opens in **Scene**): its title, what it holds and, in the desktop
+    shows a card per cell (a cell opens in **Cell**): its title, what it holds and, in the desktop
     app, an image and the results of its dataset. **Edit summary** changes the texts, the cells'
     titles and the cell to look at first, in a project opened for writing. The desktop
     app also lists the projects it finds: the folders of `local/projects/` in its data root that
@@ -25,12 +25,11 @@ in a browser, with [some limits](#in-a-browser).
   - **Library** organises the reusable components (**Components**), the optical triangulation
     **Head Designer**, the volumetric **Rig Designer**, and **Stations & Robots** presets. See
     [Projects and the library](library.md#in-the-studio).
-  - **Scene** holds the 3-D workcell (lit by its own lights, with machined hardware housings and
-    glowing stations), dynamic state controls separated from collapsed **Hardware specs**, and
-    bottom docks for **Camera Views** and **Motion**.
-  - **Simulate** puts a 2-step **Simulation Workflow** deck on the left above **3-D Viewport /
-    Observations** on the right, unifying **Active 3D Scene** generation/calibration with **Real
-    Dataset & Replay** (desktop dataset/export/scene import and live 3-D rig preview).
+  - **Cell** is where an idea is tried: the 3-D cell, lit by its own lights, with every camera's
+    image under it; the scene tree at the left; at the right the selected element's settings, or how
+    the cameras' image is made and rendered. The **Motion** dock programs and jogs the robot.
+  - **Evaluate** generates the cell's dataset, detects and calibrates it against the truth, and
+    looks at real datasets.
 - **The playback bar** along the bottom plays, pauses, scrubs and loops the scenario at a chosen
   speed. Captures are marked on the timeline.
 - **The status bar** under it names the open project, the first target and the cell's cameras,
@@ -56,7 +55,7 @@ Everything that opens, saves or exports is in the **File** menu.
 | **New project…** | Make a project in an empty folder, with a copy of the examples' library and its defaults, and no cells yet. |
 | **Reopen _name_** | (Browser) Open the project of an earlier session again, once the browser allows it. |
 | **Open scene…** | Pick a scene file, and optionally its scenario in the same dialog. Robots are found by the scene's paths, else in the app's robot library. |
-| **Import…** | (Desktop app) Register a private `dataset.toml`, `calibration.json` export, or `scene.json` persistently in the **Simulate** importer drawer. |
+| **Import…** | (Desktop app) Register a private `dataset.toml`, `calibration.json` export, or `scene.json` persistently in **Evaluate**. |
 | **Open files…** | (Browser) Choose a scene, an optional scenario and the robot files it needs. Dropping files on the window does the same. |
 | **Import tool poses…** | Replace the scenario with a stop-and-shoot one built from a file of tool poses, as [`etendue scenario from-poses`](cli.md#scenario-from-poses) does. |
 | **Save**, **Save as…** | Write the scene, and its scenario as `scenario.json` next to it. Robot paths are rewritten relative to where it is saved. A built-in example is never overwritten: saving it asks where. In a browser, **Download scene** downloads both files. |
@@ -167,7 +166,7 @@ them, a chart shows the volume seen by two cameras, and the volume measured, aga
 **Figures** (right): the baseline or neighbour distance, the tilt, the angle between the axes,
 where they meet, and the volumes.
 
-## Scene
+## Cell
 
 The cell itself in 3-D, lit by its own lights: the robots in a satin paint of their meshes'
 colours, the parts, the rig hardware (camera bodies, laser modules, mounting plates), the targets
@@ -193,15 +192,14 @@ whose mesh does not load (not found, or a scene that is not a file) is drawn as 
 A robot is drawn in a satin, clear-coated paint of its meshes' own colours, an e-paper target as
 its reader (rounded body, recessed display, buttons, and the holder on the robot's flange) and an
 enclosure in a frame of aluminium profiles. Drag to orbit; with the viewport focused, the arrow keys orbit (Shift for
-larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. Two bottom
-dock buttons (**Camera Views** and **Motion**) expand non-overlapping live multi-camera feeds
-beside the 3-D view or robot trajectory tools without leaving **Scene**.
+larger steps), `+` and `−` zoom and `0` resets the view. Click an item to select it. **Camera Views** and **Motion**, at the
+right of the playback bar, show the cameras' images or the robot's program.
 
 **How the view is lit.** There is one view style, shared by the 3-D view and every camera preview:
 the cell lit by its own lights at their stated power, with one exposure. The exposure is metered on
 the target's white over the program's captures, or locked so a change of a light's power shows. The
 view's bar holds icon toggles, each with a tooltip: the camera frustums, the frames' axes, the laser
-hexagon (in **Simulate**), the auto exposure (locked, a slider appears beside it; its tooltip gives
+hexagon (beside the cameras), the auto exposure (locked, a slider appears beside it; its tooltip gives
 the exposure and what the meter counts) and an info mark that says what the view assumes. The 3-D
 view maps light to the screen with a filmic curve (AgX, Blender's default), so bright walls roll off
 instead of clipping; the camera previews keep a sensor's linear response. The 3-D view's exposure is
@@ -271,14 +269,14 @@ What it leaves out: nothing in the cell shades the walls or takes their light (t
 and the targets: it is the empty cell's light, an upper bound), the walls are matte, and only
 `area` lights bounce (an annulus in an enclosure lights the target directly only).
 
-**Inspector** (right): with **world** selected (scene overview), quick workflow buttons launch **Run
-Simulation & Calibration →**, **Inspect live sensors**, **Plan & jog trajectory**, or **Import
+**Inspector** (right): with **world** selected (scene overview), buttons lead to **Generate a
+dataset & calibrate →**, **Show the cameras**, **Plan & jog trajectory**, or **Import
 dataset…**. Selecting any entity keeps dynamic runtime settings at the top, strictly separated from
 hardware definitions:
 - **Dynamic state** (expanded): interactive 16-sector SVG LED ring and **Uniform / Shot A / Shot
   B** illumination switcher (**Illumination station**), target cover state (`As printed` /
   `Clear cover` / `Anti-glare`), robot initial/live joints, and attachment `Placement` (mm and °).
-- **World** and **Hardware specs** (collapsed by default with live summaries and an **Open
+- **World** and **Hardware specs** (a light's are open, others folded with a summary; with an **Open
   component library…** link): camera image size/intrinsics/distortion/optics, laser
   wavelength/fan/waist, target print layout and surface reflectance, and annular geometry
   (`bowl_rise_m`, `side_wall_height_m`, `baffle_height_m`).
@@ -333,7 +331,7 @@ into the open project's library when it can be written.
 
 ### Motion dock
 
-Open **Motion** from the bottom bar of **Scene** to switch between **Program**, **Jog** and
+Open **Motion** from the bottom bar of **Cell** to switch between **Program**, **Jog** and
 **Generate poses**.
 
 ### Program
@@ -411,35 +409,30 @@ move the playhead there.
 **Acceleration** over the scenario; the last two are in percent of each joint's limit, with the
 limits drawn at ±100 %.
 
-### Camera Views dock
+### The cameras' images
 
-Open **Camera Views** from the bottom bar of **Scene** to split the canvas into a non-overlapping
-side-by-side **Camera Views / 3-D Viewport** layout showing what every camera sees at the playhead
-with the targets projected through each camera's full model. A corner the robot's own arm hides from
-robot's own arm hides from a camera is drawn as a dot in the defect colour instead of a cross
-([self-occlusion](models/closed_loop.md#self-occlusion)); the studio loads each robot link's mesh for
-this, and without the built meshes nothing is hidden. The observation preview and **Suggest poses**
-leave hidden corners out, as the command line does. The expand button on a camera shows it alone.
-After a dataset has been generated in **Simulate**, a camera can show the rendered **dataset
-image** at a capture instead of the live view.
+Every camera's image stands under the 3-D view, or beside it, so an edit and what the cameras see of
+it are in sight together. The buttons at the right of the playback bar arrange them: hide the 3-D
+view, turn the split, or hide the cameras (**Camera Views**); drag the divider to resize.
+**Camera image**, above the Inspector, holds what makes the image: what the views show (**View**), the
+render of the pose (**Render**), **Blur**, and the predicted score. **Element** goes back to the
+selected element; selecting one does too.
 
-## Simulate
+A corner the robot's own arm hides from a camera is drawn as a dot in the defect colour instead of a
+cross ([self-occlusion](models/closed_loop.md#self-occlusion)); the studio loads each robot link's mesh
+for this, and without the built meshes nothing is hidden. The observation preview and **Suggest poses**
+leave hidden corners out, as the command line does.
 
-**Simulate** places a structured **Simulation Workflow** deck in the left pane alongside the vertical
-**3-D Viewport / Observations** stack, combining **Active 3D Scene** (synthetic dataset rendering
-and closed-loop calibration) and **Real Dataset & Replay** (real/private datasets, exports, and
-photometric cell replays).
-
-**Reflections**, on the camera wall's bar, shows where each camera sees the cell's light mirrored
+**Reflections**, in **View**, shows where each camera sees the cell's light mirrored
 in the target's cover ([the mirror footprint](models/photometry.md#checking-a-cell-the-mirror-footprint)):
 in the 3-D view each camera's footprint on the light, in the camera's colour, its part on the
 emitting area filled (the camera under the pointer drawn stronger); on each tile the veiled part
-of the image shaded, and the lowest contrast left in view in the tile's header; under the bar the
+of the image shaded, and the lowest contrast left in view in the tile's header; in the panel the
 share of views over the program passing each tier, and the worst view, a click on which moves the
 timeline there. It follows the playhead and edits of the light. It is a geometric criterion on a
 clear cover: it ignores the cover's inter-reflections and the lens's flare. In a solved enclosure
 its contrast counts the walls: the light they return to the print and the veil they mirror in the
-cover (the note under the bar says what that leaves out); until the cell is solved it says the
+cover (the note with them says what that leaves out); until the cell is solved it says the
 walls are not judged.
 
 Each camera's tile header reads the light on the target it sees: its median irradiance in view
@@ -449,7 +442,7 @@ the contrast range (the kernel's light field, computed at the playhead without r
 
 ### The camera wall: live preview and rendered frames
 
-The camera wall under the 3-D view shows each camera's image. **Live preview** draws it in real
+**Live preview** draws it in real
 time from the scene (an approximation, for orientation); in a laser frame each preview is the
 camera's short snap, exposed for its stripe, with the station's light (and the walls' light it makes)
 scaled down by the two exposures' ratio, while the 3-D view keeps the target frame's exposure and
@@ -473,7 +466,7 @@ the true stripe, with their RMS. If the dataset has a calibration (`calibration.
 the ground truth), the header adds each camera's reprojection RMS (`cal`). Everything is labelled
 **synthetic render**: the detector's accuracy on renders says nothing of a real camera's images.
 
-**Render this pose…** (desktop app) renders the playhead's pose with Blender, for every camera:
+**Render** (desktop app) renders the playhead's pose with Blender, for every camera:
 the target frame, and on a cell with lasers each camera's laser frame with its own laser only,
 then detects in them. It uses the cell's photometric document: the cell's own
 (`photometric.json` in its folder) if it has one, else the project's (`photometric*.json`, which
@@ -528,16 +521,43 @@ enlarged: the shape of the blur, with the pixel as a cross, the centroid's offse
 the principal axes of the blur as lines, and its numbers beside it.
 
 The preview is the kernel's blur model without a render. The settings also reach the renders
-started from the studio this session, **Render this pose…** and **Generate** with that document:
+started from the studio this session, **Render** and **Generate** with that document:
 they are applied over the document's `blur` and `optics` before the render (blur off removes the
 camera's entry). They are not written to the file: **Copy JSON** copies the camera's `blur` and
 `optics` entries, to keep them in the document, which is what the command line reads. A document that
 states no `margin_px` gets a margin as wide as the blur reaches; one that states it is held to it,
 and a blur reaching farther is refused by the render, which says what to raise. A cell with no flat target (a pole) has no preview.
 
+### Predicted: calib-light's score of the cell
+
+Under **Camera image**, **Predicted** shows calib-light's
+prediction of the share of the ring grid's markers found, for the open cell as edited, its
+scenario and its photometric document (with the blur fold's edits). **Score with calib-light**
+sends them to the running server (`POST /api/cell/score`); it scores only when asked, and a
+prediction of an earlier edit is shown faded, marked stale. **Predicted found** is the share over
+every view of every capture (the markers expected found, of those wholly in view), **Weakest
+capture** the capture with the smallest share, and the bars under them each capture's share;
+**Validated** says whether the cell lies inside the region the yield model was validated in, and
+the notes list each departure and calib-light's remarks. The model is calib-light's refitted
+yield model, validated on a soft light table without an enclosure and on a 1 m white box
+(reflectance 0.9) lit by four up-facing strips, 6.9–40 W radiant; outside that it extrapolates.
+It counts markers wholly in view, where the rendered **Found** counts markers in view: compare
+them as trends, not digit by digit.
+
+The row says what keeps a cell from being scored: no scenario, a target that no robot carries,
+a camera without physical optics (lens and sensor), no photometric document, or a document that
+meters its exposure automatically (calib-light predicts at a fixed exposure).
+
+## Evaluate
+
+**Evaluate** asks how good the measurements from a cell are. **This cell** generates the open cell's
+dataset and calibrates it, with the cameras' images beside the 3-D view and one controls panel at the
+right (**View**, **Dataset**, **Results**, **Calibrate**); **Real data** looks at real datasets, their
+exports and replays.
+
 ### Generate a dataset
 
-Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of the active cell
+**Dataset** creates a dataset of the active cell
 (desktop app; in a browser the workspace [previews the observations](#in-a-browser)):
 
 | Setting | Meaning |
@@ -546,7 +566,7 @@ Under **Active 3D Scene**, step **1. Generate & Render** creates a dataset of th
 | Render with Blender | Off: the ground truth only (`dataset.json`, `gt.json`). |
 | Samples | Render samples per pixel of Blender's render. |
 | Supersampling | Blender's render pixels per camera pixel, along each axis; 4 gives converged corner positions. |
-| Images | The cell's photometric document, as **Render this pose…** finds it (the line under it says which): the camera equation with the document's sensor, exposure and blur, lit by the scene's lights and its ambient light. Or **Picture (no photometry)**: the scene's lights and a white world of radiance 1 (the scene's ambient is not used). Without a document, a picture. |
+| Images | The cell's photometric document, as **Render** finds it (the line under it says which): the camera equation with the document's sensor, exposure and blur, lit by the scene's lights and its ambient light. Or **Picture (no photometry)**: the scene's lights and a white world of radiance 1 (the scene's ambient is not used). Without a document, a picture. |
 | Sensor model | For a picture: a sensor model file gives linear raw images with noise and quantisation; none gives sRGB images. The examples that have one select it. See [Rendering](rendering.md#sensor-model). |
 | Cameras | Which cameras to render. |
 | Render on the CPU | Bit-identical images between runs, and slower. |
@@ -574,7 +594,7 @@ both have run, the pane sets them side by side.
 
 ### Calibrate and compare
 
-Under **Active 3D Scene**, step **2. Detect & Calibrate** calibrates the dataset natively, as
+**Calibrate** calibrates the dataset natively, as
 [`etendue calibrate`](cli.md#calibrate) does, and compares every result with the truth.
 [Calibration](calibration.md) explains the problems, the noise and the report in full.
 
@@ -651,14 +671,14 @@ capture, the shown run's residuals (see **Per view** above) or, with **Observati
 calibration with the form's settings observes: a dot for each observed point (an outlier larger,
 in red) and a cross for the truth, so a cross without a dot was dropped.
 
-### Real Dataset & Replay
+### Real data
 
-Switch the source toggle in **Simulate** to **Real Dataset & Replay** to inspect a real calibration
+Switch **Evaluate** to **Real data** to inspect a real calibration
 against its **twin** or preview a photometric replay (see [`etendue real twin`](cli.md#real-twin)
 and [Replaying a real calibration](replay.md)).
 
 **Importing private datasets, exports, and scenes.** In the desktop app, click **Import…** (or
-**Import Dataset / Scene…**, also under **File › Import…**) to register:
+**Import…** in **Real data**, also under **File › Import…**) to register:
 - a calibration-rs `dataset.toml` (images, robot poses, target),
 - a calibration-rs `calibration.json` export (`vcal run` output), or
 - a standalone `scene.json` (plus optional `scenario.json`).
@@ -724,42 +744,21 @@ cannot hand a document to the studio yet, so the hand-off is a file: export the 
 with `calib-light station-design --export <file>`, then pick it here. The app runs
 [`etendue station import`](cli.md) into the open project's folder (it must be open for writing):
 `lights.json`, a `photometric_<rig>.json` per rig, `levels.json` and `import_report.json`. It asks
-before replacing files the project has, then offers to open **Simulate**, where **Render this
-pose** and **Generate** find the new photometric documents.
-
-### Predicted: calib-light's score of the cell
-
-Under the rendered detection figures, Simulate's results show **Predicted**: calib-light's
-prediction of the share of the ring grid's markers found, for the open cell as edited, its
-scenario and its photometric document (with the blur fold's edits). **Score with calib-light**
-sends them to the running server (`POST /api/cell/score`); it scores only when asked, and a
-prediction of an earlier edit is shown faded, marked stale. **Predicted found** is the share over
-every view of every capture (the markers expected found, of those wholly in view), **Weakest
-capture** the capture with the smallest share, and the bars under them each capture's share;
-**Validated** says whether the cell lies inside the region the yield model was validated in, and
-the notes list each departure and calib-light's remarks. The model is calib-light's refitted
-yield model, validated on a soft light table without an enclosure and on a 1 m white box
-(reflectance 0.9) lit by four up-facing strips, 6.9–40 W radiant; outside that it extrapolates.
-It counts markers wholly in view, where the rendered **Found** counts markers in view: compare
-them as trends, not digit by digit.
-
-The row says what keeps a cell from being scored: no scenario, a target that no robot carries,
-a camera without physical optics (lens and sensor), no photometric document, or a document that
-meters its exposure automatically (calib-light predicts at a fixed exposure).
+before replacing files the project has, then offers to open **Cell**, where **Render** finds the new photometric documents.
 
 ## In a browser
 
 A build from source runs in a browser ([Installation](installation.md#in-a-browser)). There:
-- **Library** (`Components`, `Head Designer`, `Rig Designer`, `Stations & Robots`) and **Scene**
-  (**Camera Views** and **Motion** docks) work as in the app;
+- **Library** (`Components`, `Head Designer`, `Rig Designer`, `Stations & Robots`) and **Cell**
+  (the live camera images and the **Motion** dock) work as in the app;
 - files are opened with **Open files…** or by dropping them, and saved with **Download scene**;
 - projects open in browsers that can open folders (Chrome, Edge);
-- **Simulate ▸ Active 3D Scene** previews the observations: choose **Exact** or **With noise**, set
+- **Evaluate ▸ This cell** previews the observations: choose **Exact** or **With noise**, set
   the noise, and step through the captures. It totals the captures, views, points, outliers and
   stripe pixels a calibration with that seed would use. Generating and calibrating need the
   desktop app or the command line.
-- **Check _project_…**, **Motion to a folder**, **Real Dataset & Replay** (persistent dataset
-  import and twinning), the camera wall's **Rendered** frames and **Render this pose…** are the
+- **Check _project_…**, **Motion to a folder**, **Real data** (persistent dataset
+  import and twinning), the camera wall's **Rendered** frames and **Render** are the
   desktop app's; per-file
   exports in the File menu work in a browser.
 - **Light** is absent, unless the build was given a calib-light server

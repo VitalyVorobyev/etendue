@@ -65,7 +65,7 @@ Paths are relative to the project folder and use `/`. The schema is
 
 A photometric document (`etendue render --photometric`, see [Rendering](rendering.md)) gives a
 render its sensor, exposure and blur; [`etendue station import`](cli.md#station-import) writes
-one. The studio's **Render this pose…** and **Generate** render a cell with:
+one. The studio's **Render** and **Generate** render a cell with:
 
 1. the cell's own, `photometric.json` in the cell's folder, if it has one;
 2. else one of the project's `photometric*.json` (in the project folder): the one naming exactly
@@ -80,7 +80,7 @@ cameras, as a render of all of them would.
 ## Datasets and runs
 
 In a project the studio can write to:
-- **Generate** in the **Simulate** workspace (**Active 3D Scene**) writes the open cell's dataset
+- **Generate** in the **Evaluate** workspace writes the open cell's dataset
   to `datasets/<cell>/` by default;
 - every calibration is kept in `runs/<name>/`, named after the dataset, the time and the
   observations (for example `closed_loop_ur5e-20261019-181522-noise-s1x8`).
@@ -218,7 +218,7 @@ Choose an item to see and edit it visually:
 - **Procedures** have the procedure editor ([The studio](studio.md#calibrate-and-compare)): their
   stages, each with its workflow, fixed parameters, seeds, options and solver.
 - **Add to scene** inserts compatible components, heads, targets, or rigs directly into the active
-  cell in the **Scene** workspace.
+  cell in the **Cell** workspace.
 - **Built-in items are read-only.** Duplicate one into your bank or the project to change it.
 
 The actions:
