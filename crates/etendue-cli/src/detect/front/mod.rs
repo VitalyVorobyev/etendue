@@ -85,6 +85,37 @@ impl Corners {
             Self::RadonLocator => json!({ "refiner": { "radon_locator": {} } }),
         }
     }
+
+    /// The setting a `[detector]` section names, for the detectors that take only these four.
+    ///
+    /// # Errors
+    ///
+    /// The section sets anything else.
+    pub(super) fn from_section(section: &Value) -> Result<Self> {
+        [
+            Self::Chess,
+            Self::Radon,
+            Self::SaddlePoint,
+            Self::RadonLocator,
+        ]
+        .into_iter()
+        .find(|c| *section == json!({ "chess_corners": c.chess_corners() }))
+        .ok_or_else(|| {
+            anyhow!(
+                "this target's detector takes only how corners are found and placed (ChESS, \
+                     Radon, saddle point or Radon locator, each at its defaults), not {section}"
+            )
+        })
+    }
+}
+
+/// The thresholds calibration-rs's corner pass starts from: calib-targets' for ChESS,
+/// chess-corners' for Radon.
+pub(super) fn default_thresholds() -> super::DefaultThresholds {
+    super::DefaultThresholds {
+        chess: default_chess_config().threshold,
+        radon: DetectorConfig::radon().threshold,
+    }
 }
 
 impl std::str::FromStr for Corners {

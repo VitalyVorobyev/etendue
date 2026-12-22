@@ -12,7 +12,7 @@ import { installShell } from "./shell";
 
 import { cellTab, workspace } from "./loaded";
 
-const OUTPUT = "/proj/datasets/_preview/cover";
+const OUTPUT = "/proj/datasets/_preview/cover/0";
 const DOCUMENT = {
   sensor: {
     pixel_pitch_m: 6.9e-6,
@@ -162,10 +162,10 @@ test("renders the playhead's pose with the document and the overrides, and shows
     (w.__finishRun as () => void)();
   }, OUTPUT);
 
-  await expect(strip.getByTestId("render-pose-status")).toHaveText("The wall shows this pose's render.");
+  await expect(strip.getByTestId("render-pose-status")).toHaveText("Attempt 1 is shown.");
   await expect(panel.getByRole("radio", { name: "Rendered" })).toBeChecked();
   const bar = page.getByTestId("rendered-bar");
-  await expect(bar.getByTestId("rendered-dataset")).toContainText("this pose (cover");
+  await expect(bar.getByTestId("rendered-dataset")).toContainText("this pose (0");
   const facts = panel.getByTestId("rendered-facts");
   await expect(facts.getByTestId("rendered-exposure")).toHaveText("exposure 10.0 ms · 0.00776 DN/e⁻ · 8 bit");
   await expect(facts.getByTestId("rendered-lights")).toHaveText("ring_light 2.50 W · 32 spp");
@@ -176,6 +176,31 @@ test("renders the playhead's pose with the document and the overrides, and shows
   );
   await expect(page.getByTestId("detection-counts-cam")).toHaveText("found 2/3");
   await expect(page.getByTestId("detection-error-cam")).toHaveText("centre error 0.20 px");
+
+  // The attempt, in the strip. A detector setting detects again in the same image, as another one.
+  const attempts = page.getByTestId("attempts");
+  await expect(attempts.getByTestId("attempt-1")).toContainText("1. found 2/3 · 0.20 px");
+  const detector = panel.getByTestId("detector-panel");
+  await detector.getByRole("radio", { name: "Photometric" }).click();
+  await expect(attempts.getByTestId("attempt-2")).toContainText("detector ellipse centres → photometric centres");
+  const detects = await page.evaluate(() => (window as unknown as W).__detects);
+  expect(detects).toEqual([{ output: OUTPUT, detector: { ringgrid: { center_method: "photometric" } } }]);
+  expect(await page.evaluate(() => ((window as unknown as W).__requests as unknown[]).length)).toBe(1);
+  // Side by side, over the same image.
+  await attempts.getByTestId("attempt-1").getByText("Compare").click();
+  await expect(page.getByTestId("compare-1").locator("img")).toHaveAttribute("src", /preview\.png/);
+  await expect(page.getByTestId("compare-2").getByTestId("detections-cam")).toHaveAttribute("data-found", "2");
+  await attempts.getByTestId("attempt-1").getByText("Compare").click();
+  await expect(page.getByTestId("compare")).toHaveCount(0);
+
+  // An edit of the cell keeps the image, and says it is of the cell before.
+  await expect(page.getByTestId("attempt-stale")).toHaveCount(0);
+  await page.getByRole("treeitem", { name: /ring_light/ }).click();
+  await cellTab(page, "Element");
+  await page.getByRole("button", { name: "Remove ring_light" }).click();
+  await expect(page.getByTestId("attempt-stale")).toHaveText("before your last change");
+  await expect(page.getByTestId("rendered-frame-cam")).toHaveAttribute("data-capture", "preview");
+  await cellTab(page, "Camera image");
 
   // Elsewhere on the timeline it is not this pose's: the wall says so, and goes back on request.
   await page.getByRole("button", { name: "Next marker" }).click();
@@ -304,6 +329,24 @@ test("Generate asks before it replaces a dataset, and says what is there", async
   await dataset.getByTestId("dataset-replace").getByRole("button", { name: "Replace" }).click();
   await expect(dataset.getByRole("button", { name: "Cancel" })).toBeVisible();
   expect(await requests()).toBe(1);
+});
+
+test("a cell without a project or a document renders without any set-up", async ({ page }) => {
+  await installShell(page);
+  await page.goto("/?example=ringgrid_cover_ur5e");
+  await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
+  await cellTab(page, "Camera image");
+  const strip = page.getByTestId("render-pose");
+  await expect(strip.getByTestId("render-pose-typical")).toContainText("A typical camera");
+  await strip.getByTestId("render-pose-start").click();
+  const request = await page.evaluate(() => ((window as unknown as W).__requests as Record<string, unknown>[]).at(-1));
+  expect(request).toMatchObject({
+    cameras: ["cam"],
+    scratch: true,
+    photometric: {},
+    detector: { ringgrid: { center_method: "ellipse" } },
+  });
+  expect(request!.output).toMatch(/^\/repo\/target\/studio\/_preview\/[\w-]+\/0$/);
 });
 
 test("in a browser, rendering a pose is the desktop app's", async ({ page }) => {

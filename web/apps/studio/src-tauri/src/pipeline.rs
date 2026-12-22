@@ -55,6 +55,14 @@ pub struct DatasetRequest {
     /// ([`detect::RingCentres::Photometric`]) and not from the fitted ellipses, its default.
     #[serde(default)]
     pub ringgrid_photometric: bool,
+    /// calibration-rs's `[detector]` section given whole ([`detect::run_with_settings`]). It
+    /// replaces `ringgrid_photometric`.
+    #[serde(default)]
+    pub detector: Option<serde_json::Value>,
+    /// The output is a scratch folder used again: the images an earlier render left in it, of
+    /// cameras this one may not render, are removed first.
+    #[serde(default)]
+    pub scratch: bool,
     /// Render photometrically (the camera equation, `photometric_report.json`):
     /// the cell's photometric document, with the studio's exposure and gain.
     /// It replaces `sensor`.
@@ -75,6 +83,22 @@ pub struct DetectRequest {
     /// As [`DatasetRequest::ringgrid_photometric`].
     #[serde(default)]
     pub ringgrid_photometric: bool,
+    /// As [`DatasetRequest::detector`].
+    #[serde(default)]
+    pub detector: Option<serde_json::Value>,
+}
+
+/// Detect in the dataset in `out` with the settings of a request.
+fn detect_in(
+    out: &Path,
+    detector: Option<&serde_json::Value>,
+    ringgrid_photometric: bool,
+    ctl: &Control,
+) -> Result<detect::Features> {
+    match detector {
+        Some(section) => detect::run_with_settings(out, section, ctl),
+        None => detect::run_with_options(out, None, ring_centres(ringgrid_photometric), ctl),
+    }
 }
 
 /// How a request estimates a ring grid's centres.
@@ -99,6 +123,9 @@ pub struct Dataset {
     /// The detector that ran (after a render), as `features.json` names it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detector: Option<String>,
+    /// The `[detector]` section it ran with, as [`DetectResult::detector_settings`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detector_settings: Option<serde_json::Value>,
     /// Detection per camera (after a render).
     pub detection: Vec<CameraSummary>,
 }
@@ -111,6 +138,8 @@ pub struct DetectResult {
     pub output: PathBuf,
     /// The detector that ran, as `features.json` names it.
     pub detector: String,
+    /// The `[detector]` section it ran with; none for a detector that takes none.
+    pub detector_settings: Option<serde_json::Value>,
     /// Detection per camera.
     pub detection: Vec<CameraSummary>,
 }
@@ -164,17 +193,24 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         None => None,
     };
     let photometric = match &request.photometric {
-        Some(p) if request.sensor.is_some() => {
+        Some(_) if request.sensor.is_some() => {
             return Err(anyhow!(
-                "a photometric render ({}) has no sensor model besides",
-                p.document().display()
+                "a photometric render has no sensor model besides its document's"
             ));
         }
-        Some(p) => Some(p.resolve()?),
+        Some(p) => p.resolve()?,
         None => None,
     };
     let out = &request.output;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    if request.scratch {
+        for left in ["images", "exr"].map(|d| out.join(d)) {
+            if left.is_dir() {
+                std::fs::remove_dir_all(&left)
+                    .with_context(|| format!("clearing {}", left.display()))?;
+            }
+        }
+    }
     let mut scene = request.scene.clone();
     docs::rebase_paths(
         &mut scene,
@@ -185,6 +221,19 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
     let scene_path = out.join("scene.json");
     docs::write_json(&scene_path, &scene)?;
     let loaded = load(&scene_path)?;
+    let photometric = match &request.photometric {
+        Some(p) if photometric.is_none() => {
+            let typical = p.resolve_typical(&loaded, &request.cameras)?;
+            if typical.is_none() {
+                ctl.log(
+                    "no photometry for this cell (a camera without a lens, or no light): a picture"
+                        .to_owned(),
+                );
+            }
+            typical
+        }
+        _ => photometric,
+    };
     let baked = etendue_kinematics::bake(&loaded.scene, &request.scenario, &loaded.models)
         .map_err(|e| anyhow!("scenario: {e}"))?;
     let blender = if request.render {
@@ -240,6 +289,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             gt,
             render: None,
             detector: None,
+            detector_settings: None,
             detection: vec![],
         });
     };
@@ -263,8 +313,12 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         },
         ctl,
     )?;
-    let features =
-        detect::run_with_options(out, None, ring_centres(request.ringgrid_photometric), ctl)?;
+    let features = detect_in(
+        out,
+        request.detector.as_ref(),
+        request.ringgrid_photometric,
+        ctl,
+    )?;
     let detection = features.summary();
     for line in detect::summary_table(&detection) {
         ctl.log(line);
@@ -274,6 +328,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         gt,
         render: Some(render),
         detector: Some(features.detector),
+        detector_settings: features.detector_settings,
         detection,
     })
 }
@@ -297,8 +352,12 @@ fn run_detect(request: &DetectRequest, ctl: &Control) -> Result<DetectResult> {
             out.display()
         ));
     }
-    let features =
-        detect::run_with_options(out, None, ring_centres(request.ringgrid_photometric), ctl)?;
+    let features = detect_in(
+        out,
+        request.detector.as_ref(),
+        request.ringgrid_photometric,
+        ctl,
+    )?;
     let detection = features.summary();
     for line in detect::summary_table(&detection) {
         ctl.log(line);
@@ -306,6 +365,7 @@ fn run_detect(request: &DetectRequest, ctl: &Control) -> Result<DetectResult> {
     Ok(DetectResult {
         output: out.clone(),
         detector: features.detector,
+        detector_settings: features.detector_settings,
         detection,
     })
 }
@@ -380,6 +440,8 @@ mod tests {
             supersample: 4.0,
             sensor: None,
             ringgrid_photometric: false,
+            detector: None,
+            scratch: false,
             photometric: None,
             cameras: vec![],
             cpu: false,

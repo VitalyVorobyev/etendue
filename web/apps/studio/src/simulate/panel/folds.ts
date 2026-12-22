@@ -5,9 +5,9 @@
 
 import { createStore, stored, useStore } from "../../state/externalStore";
 
-export type FoldId = "view" | "pose" | "blur" | "dataset" | "results" | "calibrate";
+export type FoldId = "view" | "pose" | "detector" | "blur" | "dataset" | "results" | "calibrate";
 
-export const FOLD_IDS: readonly FoldId[] = ["view", "pose", "blur", "dataset", "results", "calibrate"];
+export const FOLD_IDS: readonly FoldId[] = ["view", "pose", "detector", "blur", "dataset", "results", "calibrate"];
 
 export type FoldChoices = Partial<Record<FoldId, boolean>>;
 

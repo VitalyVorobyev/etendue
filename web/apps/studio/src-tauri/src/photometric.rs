@@ -4,9 +4,10 @@
 //! the readout, the blur) is the document's.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Result, bail};
+use etendue_cli::load::Loaded;
 use etendue_cli::render::photometric;
 use etendue_scene::OpticsSpec;
 use etendue_synth::photometry::{CameraBlur, Exposure, LaserFrame, Photometric};
@@ -16,8 +17,9 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PhotometricRequest {
-    /// The photometric document.
-    pub document: PathBuf,
+    /// The photometric document; none: a typical camera ([`typical`]).
+    #[serde(default)]
+    pub document: Option<PathBuf>,
     /// The target frame's exposure, seconds (a fixed exposure).
     #[serde(default)]
     pub exposure_s: Option<f64>,
@@ -40,21 +42,75 @@ pub struct PhotometricRequest {
 }
 
 impl PhotometricRequest {
-    /// The document as read, with the overrides applied.
+    /// The document as read, with the overrides applied; none without a document.
     ///
     /// # Errors
     ///
     /// If the document does not read, or an override is not positive and finite.
-    pub fn resolve(&self) -> Result<Photometric> {
-        let mut settings = photometric::read(&self.document)?;
+    pub fn resolve(&self) -> Result<Option<Photometric>> {
+        let Some(document) = &self.document else {
+            return Ok(None);
+        };
+        self.over(photometric::read(document)?).map(Some)
+    }
+
+    /// [`typical`] for the `cameras` of `loaded` (all if empty), with the overrides applied.
+    ///
+    /// # Errors
+    ///
+    /// If an override is not positive and finite.
+    pub fn resolve_typical(
+        &self,
+        loaded: &Loaded,
+        cameras: &[String],
+    ) -> Result<Option<Photometric>> {
+        typical(loaded, cameras)?.map(|t| self.over(t)).transpose()
+    }
+
+    fn over(&self, mut settings: Photometric) -> Result<Photometric> {
         apply(&mut settings, self)?;
         Ok(settings)
     }
+}
 
-    /// Where the document is (for the shell's access check).
-    pub fn document(&self) -> &Path {
-        &self.document
+/// The photometry of a cell that states none, so that a pose renders without any set-up: a
+/// typical machine-vision sensor of the cameras' pixel pitch (900 e⁻/µm² full well, 5 e⁻ read
+/// noise, quantum efficiency 0.6), 520 nm, 8 bit, each camera exposed automatically between
+/// 10 µs and 1 s. None when the cell does not say enough for an exposure to mean something: a
+/// rendered camera without optics, cameras of different pixel pitches, or no light.
+pub fn typical(loaded: &Loaded, cameras: &[String]) -> Result<Option<Photometric>> {
+    if loaded.scene.lights.is_empty() && loaded.scene.ambient.is_none() {
+        return Ok(None);
     }
+    let mut pitch: Option<f64> = None;
+    let rendered = |id: &String| cameras.is_empty() || cameras.contains(id);
+    let mut resolution = [0, 0];
+    for c in loaded.scene.cameras.iter().filter(|c| rendered(&c.id)) {
+        let Some(optics) = loaded.optics.get(&c.id) else {
+            return Ok(None);
+        };
+        let p = optics.sensor.pixel_pitch_m;
+        if pitch.is_some_and(|first| (first - p).abs() > 1e-12 * first) {
+            return Ok(None);
+        }
+        pitch = Some(p);
+        resolution = c.resolution;
+    }
+    let Some(pitch) = pitch else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::from_value(serde_json::json!({
+        "sensor": {
+            "pixel_pitch_m": pitch,
+            "resolution": resolution,
+            "well_depth_e": (900.0 * (pitch * 1e6).powi(2)).round(),
+            "read_noise_e": 5.0,
+            "qe_curve": [[400.0, 0.6], [1000.0, 0.6]],
+        },
+        "wavelength_nm": 520.0,
+        "exposure": {"type": "auto", "min_s": 1e-5, "max_s": 1.0},
+        "bits": 8,
+    }))?))
 }
 
 fn positive(name: &str, value: Option<f64>) -> Result<Option<f64>> {
@@ -102,6 +158,8 @@ fn apply(settings: &mut Photometric, over: &PhotometricRequest) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     fn document(dir: &Path, laser_frame: bool) -> PathBuf {
@@ -126,7 +184,7 @@ mod tests {
 
     fn request(document: PathBuf) -> PhotometricRequest {
         PhotometricRequest {
-            document,
+            document: Some(document),
             exposure_s: None,
             gain_dn_per_electron: None,
             laser_exposure_s: None,
@@ -142,7 +200,7 @@ mod tests {
         let path = document(dir.path(), true);
         assert_eq!(
             request(path.clone()).resolve().unwrap(),
-            photometric::read(&path).unwrap()
+            Some(photometric::read(&path).unwrap())
         );
     }
 
@@ -153,7 +211,7 @@ mod tests {
         over.exposure_s = Some(0.01);
         over.gain_dn_per_electron = Some(0.02);
         over.laser_gain = Some(2.0);
-        let settings = over.resolve().unwrap();
+        let settings = over.resolve().unwrap().unwrap();
         assert_eq!(settings.exposure, Exposure::Fixed { exposure_s: 0.01 });
         assert_eq!(settings.gain_dn_per_electron, Some(0.02));
         assert_eq!(
@@ -178,7 +236,7 @@ mod tests {
         );
         over.laser_exposure_s = Some(1e-4);
         assert_eq!(
-            over.resolve().unwrap().laser_frame,
+            over.resolve().unwrap().unwrap().laser_frame,
             Some(LaserFrame {
                 exposure_s: 1e-4,
                 gain: 4.0
@@ -201,7 +259,10 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         doc["blur"] = serde_json::json!({"a": {}, "b": {"floor_sigma_px": 0.5}});
         std::fs::write(&path, doc.to_string()).unwrap();
-        assert_eq!(request(path.clone()).resolve().unwrap().blur.len(), 2);
+        assert_eq!(
+            request(path.clone()).resolve().unwrap().unwrap().blur.len(),
+            2
+        );
 
         // As the studio sends it: "a" off, "b" with a new floor, "c" on with stated optics.
         let optics = serde_json::json!({
@@ -218,7 +279,7 @@ mod tests {
             .unwrap(),
         );
         over.optics = Some(serde_json::from_value(serde_json::json!({"c": optics})).unwrap());
-        let settings = over.resolve().unwrap();
+        let settings = over.resolve().unwrap().unwrap();
         assert_eq!(
             settings.blur.keys().collect::<Vec<_>>(),
             vec![&"b".to_string(), &"c".to_string()]
@@ -230,5 +291,42 @@ mod tests {
             serde_json::json!({"document": "/x.json", "blur": {"c": {}}, "optics": {"c": optics}});
         let parsed: PhotometricRequest = serde_json::from_value(wire).unwrap();
         assert!(parsed.blur.unwrap().contains_key("c"));
+    }
+
+    /// A cell that says nothing of its photometry renders as a typical camera when its cameras
+    /// have optics and it has light, and else as a picture.
+    #[test]
+    fn a_cell_without_a_document_takes_a_typical_camera_where_it_can() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../examples");
+        let mut loaded =
+            etendue_cli::load::load(&root.join("ringgrid_cover_ur5e/scene.json")).unwrap();
+        let mut over = request(PathBuf::new());
+        over.document = None;
+        assert!(over.resolve().unwrap().is_none());
+        loaded.optics.clear();
+        assert!(over.resolve_typical(&loaded, &[]).unwrap().is_none());
+
+        let optics: OpticsSpec = serde_json::from_value(serde_json::json!({
+            "focus_distance_m": 0.3,
+            "lens": {"f_number": 2.8, "focal_length_m": 0.0135},
+            "sensor": {"pixel_pitch_m": 5.86e-6}
+        }))
+        .unwrap();
+        let id = loaded.scene.cameras[0].id.clone();
+        loaded.optics.insert(id.clone(), optics);
+        let settings = over
+            .resolve_typical(&loaded, std::slice::from_ref(&id))
+            .unwrap()
+            .unwrap();
+        assert!(matches!(settings.exposure, Exposure::Auto { .. }));
+        assert_eq!(settings.sensor.pixel_pitch_m, 5.86e-6);
+        photometric::check(&loaded, &settings).unwrap();
+        over.exposure_s = Some(0.01);
+        let settings = over.resolve_typical(&loaded, &[id]).unwrap().unwrap();
+        assert_eq!(settings.exposure, Exposure::Fixed { exposure_s: 0.01 });
+
+        loaded.scene.lights.clear();
+        loaded.scene.ambient = None;
+        assert!(over.resolve_typical(&loaded, &[]).unwrap().is_none());
     }
 }

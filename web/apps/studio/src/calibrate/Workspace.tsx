@@ -13,6 +13,8 @@ import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { BlurFold } from "../simulate/blur/BlurFold";
 import { CameraWall } from "../simulate/CameraWall";
 import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
+import { DetectorPanel } from "../simulate/rendered/DetectorPanel";
+import { useScratchFolder } from "../simulate/rendered/useScratchFolder";
 import { RenderPose } from "../simulate/rendered/RenderPose";
 import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
 import { type PanelScope, SimulatePanel } from "../simulate/SimulatePanel";
@@ -91,6 +93,7 @@ export function useCalibrateWorkspace({
   const [residualScale, setResidualScale] = useState(10);
   const [layer, setLayer] = useState<"observations" | "residuals">("residuals");
 
+  const native = isTauri();
   const scene = current?.loaded.scene;
   const cameras = scene?.cameras ?? [];
   // What a calibration of the open scene observes: exact, or with the form's noise; a detector's
@@ -112,7 +115,14 @@ export function useCalibrateWorkspace({
   const cellName = isCell ? example.split("/").at(-1) : undefined;
   const projectDatasets = projectFolder && cellName ? `${projectFolder}/datasets/${cellName}` : null;
   // "Render this pose" writes apart from the designed datasets.
-  const previewOutput = projectFolder && cellName ? `${projectFolder}/datasets/${PREVIEW_FOLDER}/${cellName}` : null;
+  // A cell of no such project renders into the studio's own datasets folder.
+  const scratch = useScratchFolder(native && active);
+  const previewOutput =
+    projectFolder && cellName
+      ? `${projectFolder}/datasets/${PREVIEW_FOLDER}/${cellName}`
+      : scratch && current
+        ? `${scratch}/${PREVIEW_FOLDER}/${current.loaded.label.replaceAll(/[^\w-]+/g, "_")}`
+        : null;
   // The cell's photometric documents: its own (in its folder), and the project's.
   const documents = useMemo(
     () => (project ? { source: project.source, root: project.root, cell: isCell ? example : null } : null),
@@ -163,9 +173,9 @@ export function useCalibrateWorkspace({
     setLayer("residuals");
   };
 
+  const cellKey = current ? (current.loaded.origin ?? `label:${current.loaded.label}`) : "";
   if (!current) return { panel: null, observations: null, estimate: null };
   const lasers = (scene?.lasers ?? []).length > 0;
-  const native = isTauri();
   const calibratePanel = dataset && (
     <section aria-label="Calibrate">
       <CalibratePanel
@@ -204,7 +214,8 @@ export function useCalibrateWorkspace({
       playhead={playhead}
       dataset={dataset}
       datasetFailure={disk.failure}
-      preview={datasetRun.preview?.generation === studio.generation() ? datasetRun.preview : null}
+      runner={scope === "cell" ? runner : null}
+      generation={studio.generation()}
       observedAt={showResiduals ? undefined : observedAt}
       residualsAt={showResiduals ? residualsAt : undefined}
     />
@@ -243,9 +254,11 @@ export function useCalibrateWorkspace({
             runner={runner}
             project={documents}
             output={previewOutput}
+            lastEdit={studio.get().undo.at(-1) ?? null}
           />
         )
       }
+      detector={native ? <DetectorPanel scene={current.loaded.scene} cell={cellKey} runner={runner} /> : null}
       blur={<BlurFold current={current} playhead={playhead} poses={poses} project={documents} />}
       datasetSection={
         native ? (

@@ -179,7 +179,10 @@ pub fn station_files(
     dir: &Path,
     library: Option<&Path>,
 ) -> Result<StationFiles> {
-    let settings = request.photometric.resolve()?;
+    let settings = request
+        .photometric
+        .resolve()?
+        .context("calib-light needs a photometric document of the cell")?;
     let photometric = explicit_photometric(&settings)?;
     let robot = target_robot(&request.scene)?;
     let mut scene = request.scene.clone();

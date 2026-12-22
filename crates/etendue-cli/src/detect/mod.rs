@@ -208,6 +208,39 @@ impl Detector {
         corners: Option<Corners>,
         ring_centres: RingCentres,
     ) -> Result<Self> {
+        Self::build(geometry, corners, |kind| {
+            let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
+            unified::preset(kind, corners, ring_centres)
+        })
+    }
+
+    /// The detector for a scene target with calibration-rs's `[detector]` section given whole:
+    /// what it leaves out is calibration-rs's default, not etendue's choice for the kind.
+    /// [`Self::settings`] gives the section a detector runs with, to start from.
+    ///
+    /// A target calibration-rs has no detector for (a marker board, a PuzzlePole, a ChArUco
+    /// board with another marker border) takes the sections that name one of the [`Corners`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::with_options`], and if a setting is unknown, or not one the target's detector
+    /// takes.
+    pub fn with_settings(geometry: &TargetGeometry, section: &serde_json::Value) -> Result<Self> {
+        let corners = if unified::manifest_target(geometry).is_some() {
+            None
+        } else {
+            Some(Corners::from_section(section)?)
+        };
+        Self::build(geometry, corners, |_| section.clone())
+    }
+
+    /// The detector for `geometry`: calibration-rs's with the `[detector]` section `section`
+    /// gives for the kind, calib-targets' with `corners` (`None`: the kind's default).
+    fn build(
+        geometry: &TargetGeometry,
+        corners: Option<Corners>,
+        section: impl Fn(&str) -> serde_json::Value,
+    ) -> Result<Self> {
         if matches!(geometry, TargetGeometry::Rectangle { .. }) {
             return Err(anyhow!(
                 "the target is a plain rectangle: it has no features to detect"
@@ -229,8 +262,7 @@ impl Detector {
                 _ => etendue_synth::board::layout(geometry)?.ok_or_else(unsupported)?,
             };
             let points = layout.points.clone();
-            let corners = corners.unwrap_or_else(|| Corners::default_for(kind));
-            let detector = unified::Calibration::new(kind, target, layout, corners, ring_centres)?;
+            let detector = unified::Calibration::new(kind, target, layout, &section(kind))?;
             return Ok(Self {
                 kind,
                 points,
@@ -331,7 +363,8 @@ impl Detector {
     }
 
     /// calibration-rs's `[detector]` section, for the targets its detector reads (`None` for
-    /// calib-targets' detectors): `features.json`'s `detector_settings`.
+    /// calib-targets' detectors): `features.json`'s `detector_settings`. [`Self::with_settings`]
+    /// takes it back.
     #[must_use]
     pub fn settings(&self) -> Option<serde_json::Value> {
         match &self.backend {
@@ -378,6 +411,46 @@ impl Detector {
             Backend::Charuco(d) => d.detect(&image),
         }
     }
+}
+
+/// What etendue detects a target with when nothing else is asked ([`Detector::new`]).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultSettings {
+    /// The target's kind.
+    pub kind: String,
+    /// The `[detector]` section, which [`Detector::with_settings`] takes back.
+    pub settings: serde_json::Value,
+    /// The detector takes only how corners are found and placed (one of the [`Corners`]), not
+    /// the thresholds: calibration-rs has no detector for the target.
+    pub corners_only: bool,
+    /// The corner response threshold when the section gives none, under each strategy.
+    pub thresholds: DefaultThresholds,
+}
+
+/// The corner detectors' own response thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct DefaultThresholds {
+    /// ChESS: an absolute response.
+    pub chess: f32,
+    /// Radon: a share of the frame's strongest response.
+    pub radon: f32,
+}
+
+/// The settings [`Detector::new`] gives a scene target.
+///
+/// # Errors
+///
+/// As [`Detector::new`].
+pub fn default_settings(geometry: &TargetGeometry) -> Result<DefaultSettings> {
+    let detector = Detector::new(geometry)?;
+    let kind = detector.kind();
+    Ok(DefaultSettings {
+        kind: kind.to_owned(),
+        settings: unified::preset(kind, Corners::default_for(kind), RingCentres::default()),
+        corners_only: unified::manifest_target(geometry).is_none(),
+        thresholds: front::default_thresholds(),
+    })
 }
 
 /// The calib-targets release the marker board and PuzzlePole detectors are: calibration-rs's
@@ -473,11 +546,34 @@ pub fn run_with_options(
     ring_centres: RingCentres,
     ctl: &Control,
 ) -> Result<Features> {
+    run_detector(dir, ctl, |target| {
+        Detector::with_options(target, corners, ring_centres)
+    })
+}
+
+/// [`run`] with calibration-rs's `[detector]` section given whole ([`Detector::with_settings`]).
+///
+/// # Errors
+///
+/// As [`run`], and if the target's detector does not take the settings.
+pub fn run_with_settings(
+    dir: &Path,
+    section: &serde_json::Value,
+    ctl: &Control,
+) -> Result<Features> {
+    run_detector(dir, ctl, |target| Detector::with_settings(target, section))
+}
+
+fn run_detector(
+    dir: &Path,
+    ctl: &Control,
+    detector: impl FnOnce(&TargetGeometry) -> Result<Detector>,
+) -> Result<Features> {
     let path = dir.join("gt.json");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let gt: GroundTruth = serde_json::from_str(&text).context("parsing gt.json")?;
-    let detector = Detector::with_options(&dataset_target(dir, &gt)?, corners, ring_centres)?;
+    let detector = detector(&dataset_target(dir, &gt)?)?;
     // Features index gt.json's points, which closed_loop.py reads: they must
     // be the layout's, in its order.
     if detector.points() != gt.target.points.as_slice() {
@@ -583,5 +679,68 @@ mod tests {
         .err()
         .unwrap();
         assert!(err.to_string().contains("rectangle"), "{err}");
+    }
+
+    fn printed(target: serde_json::Value) -> TargetGeometry {
+        TargetGeometry::Printed {
+            target: serde_json::from_value(target).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_detector_takes_back_its_settings_and_refuses_what_it_does_not_read() {
+        use serde_json::json;
+        let chessboard = printed(json!({
+            "kind": "chessboard", "inner_rows": 6, "inner_cols": 9, "square_size_mm": 25.0
+        }));
+        let ringgrid = TargetGeometry::Board {
+            board: vision_calibration_dataset::TargetSpec::ringgrid(
+                0.008, 6, 8, 0.0048, 0.0032, 0.001_152,
+            ),
+        };
+        for geometry in [&chessboard, &ringgrid] {
+            let preset = Detector::new(geometry).unwrap();
+            let default = default_settings(geometry).unwrap();
+            assert!(!default.corners_only);
+            let section = preset.settings().unwrap();
+            assert_eq!(section, default.settings);
+            let again = Detector::with_settings(geometry, &section).unwrap();
+            assert_eq!(again.describe(), preset.describe());
+        }
+        let set = json!({ "ringgrid": { "center_method": "photometric", "min_confidence": 0.17 } });
+        let detector = Detector::with_settings(&ringgrid, &set).unwrap();
+        assert_eq!(detector.settings().unwrap(), set);
+        let set =
+            json!({ "chess_corners": { "threshold_value": 20.0, "min_corner_strength": 0.0 } });
+        let detector = Detector::with_settings(&chessboard, &set).unwrap();
+        assert_eq!(detector.settings().unwrap(), set);
+        let misspelt = json!({ "chess_corners": { "treshold_value": 20.0 } });
+        let err = Detector::with_settings(&chessboard, &misspelt)
+            .err()
+            .unwrap();
+        assert!(format!("{err:#}").contains("treshold_value"), "{err:#}");
+    }
+
+    #[test]
+    fn a_target_without_a_calibration_rs_detector_takes_the_corner_settings_only() {
+        use serde_json::json;
+        // A marker border of 2 bits: calibration-rs's ChArUco target cannot state it.
+        let board = printed(json!({
+            "kind": "charuco", "rows": 7, "cols": 5, "square_size_mm": 20.0,
+            "marker_size_rel": 0.7, "dictionary": "DICT_4X4_50", "border_bits": 2
+        }));
+        let default = default_settings(&board).unwrap();
+        assert!(default.corners_only);
+        Detector::with_settings(&board, &default.settings).unwrap();
+        let radon = json!({ "chess_corners": { "strategy": "radon" } });
+        let detector = Detector::with_settings(&board, &radon).unwrap();
+        assert!(
+            detector.describe().contains("corners radon"),
+            "{}",
+            detector.describe()
+        );
+        let threshold = json!({ "chess_corners": { "threshold_value": 20.0 } });
+        let err = Detector::with_settings(&board, &threshold).err().unwrap();
+        assert!(err.to_string().contains("takes only how corners"), "{err}");
     }
 }

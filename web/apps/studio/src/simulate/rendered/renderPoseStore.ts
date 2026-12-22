@@ -12,9 +12,14 @@ export interface PoseSettings {
   chosen: string | null;
   overrides: Overrides;
   quality: Quality;
+  /** The camera to render, `ALL_CAMERAS`, or null for the one the wall shows alone, else the first. */
+  camera: string | null;
 }
 
-const FRESH: PoseSettings = { chosen: null, overrides: NO_OVERRIDES, quality: "quick" };
+/** Every camera, in {@link PoseSettings.camera}: no id is empty. */
+export const ALL_CAMERAS = "";
+
+const FRESH: PoseSettings = { chosen: null, overrides: NO_OVERRIDES, quality: "quick", camera: null };
 
 const store = createStore<{ cell: string | null; settings: PoseSettings }>({ cell: null, settings: FRESH });
 

@@ -125,7 +125,7 @@ export function SimulateSplit({
         <SplitPane
           key={layout.orientation}
           orientation={layout.orientation}
-          defaultSize={owner === "cell" ? "58%" : "40%"}
+          defaultSize={owner === "cell" ? "45%" : "40%"}
           minSize="20%"
           maxSize="80%"
           // v2: the wall's share grew from half to 60 %; a size kept from before would hide that.

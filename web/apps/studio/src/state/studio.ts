@@ -560,6 +560,12 @@ export class Studio {
   /** Which load is current: it changes whenever a scene or scenario opens. */
   readonly generation = (): number => this.#generation;
 
+  /** The open cell: its scene file, else its label; null before one is open. */
+  readonly openCell = (): string | null => {
+    const loaded = this.#state.current?.loaded;
+    return loaded ? (loaded.origin ?? `label:${loaded.label}`) : null;
+  };
+
   /** Record `dataset` if load `generation` is still the current one; whether it was. */
   readonly setDatasetFor = (generation: number, dataset: Dataset): boolean => {
     if (generation !== this.#generation) return false;
@@ -745,7 +751,13 @@ export class Studio {
       }
       this.#state.current?.session.free();
       this.playhead.setTimeline(next.baked.samples.length, next.baked.dt);
-      this.playhead.set(0);
+      // At the first capture: before it, the cameras need not see anything.
+      this.playhead.set(
+        Math.max(
+          0,
+          next.baked.samples.findIndex((s) => s.capture),
+        ),
+      );
       this.#undo = [];
       this.#redo = [];
       this.#saved = docOf(next);

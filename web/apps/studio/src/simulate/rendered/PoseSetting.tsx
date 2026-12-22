@@ -34,6 +34,7 @@ export function Setting({
   min,
   onValue,
   disabled,
+  placeholder = "not set",
 }: {
   /** The value's name: the field's accessible name and its test id. */
   name: string;
@@ -47,6 +48,8 @@ export function Setting({
   min: number;
   onValue: (v: number | null) => void;
   disabled: boolean;
+  /** What an empty field says. */
+  placeholder?: string;
 }) {
   const shown = value ?? document;
   return (
@@ -60,6 +63,7 @@ export function Setting({
         min={min}
         onValue={onValue}
         disabled={disabled}
+        placeholder={placeholder}
       />
       <span className="flex items-center justify-end gap-1">
         {value === null ? (
@@ -93,6 +97,7 @@ export function SettingField({
   min,
   onValue,
   disabled,
+  placeholder = "not set",
 }: {
   name: string;
   unit: string;
@@ -101,6 +106,8 @@ export function SettingField({
   min: number;
   onValue: (v: number) => void;
   disabled: boolean;
+  /** What an empty field says. */
+  placeholder?: string;
 }) {
   return (
     <span className="min-w-0">
@@ -109,7 +116,7 @@ export function SettingField({
         value={shown === null ? null : Number((shown * scale).toPrecision(4))}
         min={min}
         unit={unit}
-        placeholder="not set"
+        placeholder={placeholder}
         onValueChange={(v) => onValue(v / scale)}
         disabled={disabled}
         className="h-6 text-xs tabular-nums"
