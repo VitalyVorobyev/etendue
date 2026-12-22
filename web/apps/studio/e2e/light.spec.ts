@@ -37,6 +37,11 @@ const SCORE = {
     { capture: 0, camera: 0, whole: 600, found: 500, white_dn: 70, black_dn: 16, veil_dn: 0, blur_px: 2.7 },
     { capture: 1, camera: 0, whole: 400, found: 159, white_dn: 60, black_dn: 14, veil_dn: 0, blur_px: 3.1 },
   ],
+  light_maps: [0, 1].map((k) => ({
+    size: [3, 2],
+    extent_m: [0.3, 0.2],
+    irradiance: [10, 20, 30, 20, 30, 40 + 10 * k],
+  })),
   outside_validated: [],
   notes: ["only target `board` is scored"],
 };
@@ -90,6 +95,9 @@ test("predicts the open cell, and says what limits it", async ({ page }) => {
   await expect(predicted.getByTestId("predicted-captures").locator("div")).toHaveCount(2);
   await predicted.getByText("Each camera at capture 1").click();
   await expect(predicted.getByTestId("predicted-views").locator("tbody tr")).toHaveText(["cam83 %701602.7"]);
+  await predicted.getByText("Light on the target at capture 1").click();
+  await expect(predicted.getByTestId("light-map").locator("rect")).toHaveCount(6);
+  await expect(predicted.getByTestId("light-map")).toContainText("25 % of the brightest");
   expect((await asked(page))[0]).toMatchObject({ photometric: {} });
 });
 

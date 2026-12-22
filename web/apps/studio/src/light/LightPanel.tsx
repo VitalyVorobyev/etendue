@@ -17,6 +17,7 @@ import { percent, withUnit } from "../units";
 import { type CellRequest, type Score, limit, weakest } from "./predict";
 import { askScore, usePredict } from "./predictStore";
 import { Suggest } from "./Suggest";
+import { LightMapView } from "./LightMapView";
 import { ViewTable } from "./ViewTable";
 
 /** An edit is settled this long after its last step (ms). */
@@ -48,6 +49,7 @@ function CaptureBars({ score }: { score: Score }) {
 function Result({ score, capture }: { score: Score; capture: number }) {
   const low = weakest(score.captures);
   const why = limit(score);
+  const map = score.light_maps[capture];
   const notes = [...score.outside_validated.map((n) => `Not checked against renders: ${n}.`), ...score.notes];
   return (
     <>
@@ -83,6 +85,11 @@ function Result({ score, capture }: { score: Score; capture: number }) {
       <Disclosure summary={`Each camera at capture ${capture + 1}`} defaultOpen={false}>
         <ViewTable score={score} capture={capture} />
       </Disclosure>
+      {map && (
+        <Disclosure summary={`Light on the target at capture ${capture + 1}`} defaultOpen={false}>
+          <LightMapView map={map} />
+        </Disclosure>
+      )}
       {notes.length > 0 && (
         <Disclosure summary="What the prediction leaves out" count={notes.length} defaultOpen={false}>
           <ul className="list-disc pl-4 text-[11px] text-fg-muted" data-testid="predicted-notes">

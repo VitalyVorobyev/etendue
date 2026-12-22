@@ -31,7 +31,7 @@ that path short. In order; one pull request each.
 | 3. The Cell workspace | Change the light, the cell and the exposure with the 3-D view and a camera's image side by side; everything about data and calibration is in **Evaluate** | done |
 | 4. Try, render, detect | Render one camera in seconds, change the detector's settings on that image, compare attempts | done |
 | 5. Instant light changes | Change a light's power, exposure or gain and see the image in a few seconds, without a render; a cell with an enclosure still renders | done |
-| 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; calib-light's own studio is retired | done, but for the irradiance map and the material view |
+| 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; calib-light's own studio is retired | done, but for the material view |
 
 **Decisions behind it** (the owner's, 2026-12-22):
 - One **Cell** workspace replaces Scene, Simulate and Light.

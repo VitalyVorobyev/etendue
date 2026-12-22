@@ -26,6 +26,7 @@ const score = (change: Partial<Score>): Score => ({
   mirrored_views: 0,
   veil_step_views: 0,
   veil_step_share: 0,
+  light_maps: [],
   radiant_power_w: 10,
   captures: [],
   cameras: [],

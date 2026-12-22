@@ -36,6 +36,13 @@ export interface ViewShare {
   blur_px: number;
 }
 
+/** Irradiance over the print at one capture, W/m²: row by row from its top, as one looks at it. */
+export interface LightMap {
+  size: [number, number];
+  extent_m: [number, number];
+  irradiance: number[];
+}
+
 export interface Score {
   whole: number;
   found: number;
@@ -56,6 +63,8 @@ export interface Score {
   captures: Share[];
   cameras: Share[];
   by_view: ViewShare[];
+  /** By capture; empty in a suggestion's score. */
+  light_maps: LightMap[];
   outside_validated: string[];
   notes: string[];
 }

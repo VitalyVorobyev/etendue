@@ -109,18 +109,18 @@ fn write(path: &Path, text: String) -> Result<()> {
 fn run_score(cell: &Cell, output: Option<&Path>, markers: Option<&Path>) -> Result<()> {
     let station = station(cell)?;
     let start = Instant::now();
-    let options = Options {
-        markers: markers.is_some(),
-        ..Options::default()
-    };
-    let views = etendue_light::predict(&station, FINE, &options)?;
-    let score = etendue_light::score::aggregate(&station, &views);
+    let score = etendue_light::score(&station)?;
     print(&score);
     println!("in {:.2} s", start.elapsed().as_secs_f64());
     if let Some(path) = output {
         write(path, serde_json::to_string_pretty(&score)?)?;
     }
     if let Some(path) = markers {
+        let options = Options {
+            markers: true,
+            ..Options::default()
+        };
+        let views = etendue_light::predict(&station, FINE, &options)?;
         write(path, serde_json::to_string(&views)?)?;
     }
     Ok(())
