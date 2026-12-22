@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - **Polarising films in the cell.** A `film` on a flat light and on a camera, in the scene file and in
@@ -1171,6 +1173,8 @@ calibration datasets with exact ground truth. The 0.1.0 desktop app is replaced 
 - `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --all --check`, and `cargo test --workspace` all clean.
 
-[Unreleased]: https://github.com/VitalyVorobyev/etendue/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/VitalyVorobyev/etendue/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/VitalyVorobyev/etendue/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/VitalyVorobyev/etendue/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/VitalyVorobyev/etendue/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/VitalyVorobyev/etendue/releases/tag/v0.2.0
