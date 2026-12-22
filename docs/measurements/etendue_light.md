@@ -74,7 +74,7 @@ With that rule, about 2000 set-ups each, at most 4 lights:
 | Six cameras, light table | 65.9 % | 66.9 % | no | 54 s |
 | Three cameras, white enclosure | 95.1 % | 97.0 % | no (under 3 points) | 39 s |
 | Six cameras, white enclosure | 66.0 % | 66.1 %, noise 0.0216 → 0.0182 px | by noise only | 37 s |
-| Three cameras, table dimmed to 0.12 W | 0.0 % | 96.4 % | yes; rendered: 0 → 94.1 % | 6 s |
+| Three cameras, table dimmed to 0.12 W | 0.0 % | 96.4 % | yes; rendered: 0 → 94.1 % | not timed |
 
 The lab's light tables are already as good as this search gets. In the six-camera cells the lens blur
 (2.8 px) limits the detection, not the light.
