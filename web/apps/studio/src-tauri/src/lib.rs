@@ -424,6 +424,9 @@ async fn generate_dataset(
         request.origin = Some(access.readable(origin)?);
     }
     request.output = access.writable(&request.output)?;
+    for kept in request.reuse.iter_mut().flat_map(|r| &mut r.from) {
+        *kept = access.writable(kept)?;
+    }
     if let Some(sensor) = &request.sensor {
         request.sensor = Some(access.readable(sensor)?);
     }

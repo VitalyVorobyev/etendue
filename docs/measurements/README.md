@@ -31,6 +31,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g12_robot.md](g12_robot.md) | G12.1–G12.2 jogging | current |
 | | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
 | | [p23_studio_gaps.md](p23_studio_gaps.md) | G23.1–G23.7 re-renders, drafts, kernel errors, units, export and project check, URDF mimic, byte-stable robot build | current |
+| | [instant_light.md](instant_light.md) | roadmap step 5: a render re-weighted to other light powers against fresh renders; the wait for a change of light | current: PASS |
 | | [try_render_detect.md](try_render_detect.md) | roadmap step 4: the wait for a render, a new detection and a comparison in the Cell workspace, on the six-camera station | characterisation |
 | Synthesis | [g22a_occlusion.md](g22a_occlusion.md) | G22a robot self-occlusion: analytic shadows, ground truth against Blender, the planner | current |
 | | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
@@ -115,6 +116,7 @@ cargo test --release -p etendue-cli --test g25_time -- --ignored --nocapture    
 cargo test -p etendue-synth --lib occlusion -- --nocapture                    # G22a(1)
 
 # Blender (local; the pinned version is in etendue.toml)
+cargo test --release -p etendue-cli --test remix -- --ignored --nocapture     # a render re-weighted to other light powers against fresh renders
 cargo run --release -p etendue-cli -- measure g4-1 -o target/g4_1             # G4.1, Blender side
 (cd web/apps/studio && bun x vitest run --project browser)                    # G4.1, web side
 cargo run --release -p etendue-cli -- measure g4-2 -o target/g4_2             # G4.2

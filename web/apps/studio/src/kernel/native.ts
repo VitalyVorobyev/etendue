@@ -68,6 +68,9 @@ export interface DatasetRequest {
   scratch?: boolean;
   /** calibration-rs's `[detector]` section given whole; it replaces `ringgridPhotometric`. */
   detector?: DetectorSection;
+  /** Make the render from one of these folders' where it differs only in the light or the exposure, and keep it to
+   * make others from; `only`: end with `needs_render` rather than start Blender. */
+  reuse?: { from: string[]; only: boolean };
   /** Render photometrically with this document and these overrides (no `sensor` then). */
   photometric?: PhotometricRequest;
 }
@@ -139,6 +142,8 @@ export interface GtSummary {
 export interface RenderSummary {
   images: number;
   cameras: string[];
+  /** Made from a kept render, without Blender. */
+  reused?: boolean;
 }
 
 /** `etendue_cli::detect::CameraSummary`. */
@@ -193,7 +198,12 @@ export interface Dataset extends DatasetSummary {
 }
 
 /** The end of a run (`Outcome`). */
-export type Outcome = ({ kind: "ok" } & DatasetSummary) | { kind: "cancelled" } | { kind: "failed"; message: string };
+export type Outcome =
+  | ({ kind: "ok" } & DatasetSummary)
+  | { kind: "cancelled" }
+  /** `DatasetRequest.reuse.only`: no kept render can show it. */
+  | { kind: "needs_render" }
+  | { kind: "failed"; message: string };
 
 /** Blender as the shell finds it (`BlenderStatus`). */
 export interface BlenderStatus {

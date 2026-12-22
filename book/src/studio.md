@@ -496,6 +496,14 @@ cell about a minute). The render needs Blender at the pinned version; a failure 
 controls. Its files go to the project's `datasets/_preview/<cell>`, apart from the cell's dataset, or
 to a temporary folder when no project is open for writing.
 
+**The light, the exposure and the gain show by themselves.** Once a pose is rendered, changing a
+light's power or colour, switching it off, or changing the ambient light, the exposure or the gain
+updates the image without a render, as a new attempt. It works from the **Render** fold and from the
+light's own settings under **Element**. Light adds up, so the render keeps each light's part of the
+image apart and the studio weighs them anew. These need **Render** again: anything that moves or
+changes size or surface, a light that was off when the pose was rendered, and any light in a cell with
+an enclosure, whose walls mix the lights.
+
 ### Attempts: change something, compare
 
 Every render is kept as an **attempt**, in the strip under the images: how many of the points the

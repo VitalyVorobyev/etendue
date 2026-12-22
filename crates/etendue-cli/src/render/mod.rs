@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow, bail};
 use etendue_scene::{BakedScenario, LaserSpec, SceneSpec};
 use etendue_synth::images::{
-    LinearImage, read_exr_combined, read_exr_passes, remap_image_box, write_png_raw, write_png_srgb,
+    LinearImage, read_exr_passes, remap_image_box, write_png_raw, write_png_srgb,
 };
 use etendue_synth::job::{
     Device, JobMesh, LaserView, OutputKind, ROBOT_PASS_INDEX, RenderSettings, add_laser_views,
@@ -29,9 +29,11 @@ use crate::progress::{Control, Stage};
 
 mod blender;
 mod blur;
+mod kept;
 mod laser_cover;
 pub mod photometric;
 
+use blender::write_job;
 pub use blender::{Blender, blender_path, run_blender};
 pub use etendue_synth::job::EnclosureLight;
 
@@ -77,7 +79,33 @@ pub struct RenderOptions {
     /// How a scene's enclosure is lit: by final gather (the default) or by brute-force path
     /// tracing, the reference (P29, G29.2).
     pub enclosure_light: EnclosureLight,
+    /// Keep the render to make others from, and make this one from a kept one where it can be: the
+    /// output directories of earlier renders of this kind. One that differs from this render only
+    /// in its lights' power and colour, or in what follows Blender, is taken in its place. `None`:
+    /// render, and write no light's part apart.
+    pub reuse: Option<Reuse>,
 }
+
+/// How a render uses kept ones.
+#[derive(Clone, Debug, Default)]
+pub struct Reuse {
+    /// Where to look, first match first.
+    pub from: Vec<PathBuf>,
+    /// Fail with [`NeedsBlender`] rather than start Blender.
+    pub only: bool,
+}
+
+/// No kept render can be made into the one asked for ([`Reuse::only`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NeedsBlender;
+
+impl std::fmt::Display for NeedsBlender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this change needs a new render")
+    }
+}
+
+impl std::error::Error for NeedsBlender {}
 
 /// Default Cycles samples per canonical pixel.
 pub const DEFAULT_SAMPLES: u32 = 64;
@@ -152,6 +180,8 @@ pub struct RenderSummary {
     pub laser_images: usize,
     /// Cameras rendered.
     pub cameras: Vec<String>,
+    /// Made from a kept render, without Blender ([`Reuse`]).
+    pub reused: bool,
 }
 
 /// The lasers camera `camera` images: those linked to it, and those linked
@@ -238,6 +268,9 @@ pub fn run(
             device: if args.cpu { Device::Cpu } else { Device::Gpu },
             photometric: args.photometric.is_some(),
             enclosure_light: args.enclosure_light,
+            // An enclosure's walls are baked with every light in them, so its light cannot be told
+            // apart afterwards.
+            light_groups: args.reuse.is_some() && scene.enclosures.is_empty(),
             ..RenderSettings::default()
         }
         .lit_by(scene, args.ambient),
@@ -313,19 +346,38 @@ pub fn run(
             }
         }
     }
-    ctl.log(format!(
-        "rendering {n} image(s) with Blender {}: {} shot(s) × {} camera(s), {} samples{}",
-        blender.version,
-        job.shots.len(),
-        canonical.len(),
-        args.samples,
-        if views.is_empty() {
-            String::new()
-        } else {
-            format!(", and {} laser view(s) per shot", views.len())
+    let version = &blender.version;
+    let taken = match &args.reuse {
+        Some(reuse) => kept::take(&job, version, &reuse.from, out)?,
+        None => None,
+    };
+    let reused = taken.is_some();
+    let mix = if let Some(mix) = taken {
+        write_job(&job, out)?;
+        ctl.log(format!("{n} image(s) from a kept render, without Blender"));
+        mix
+    } else {
+        if args.reuse.as_ref().is_some_and(|r| r.only) {
+            return Err(NeedsBlender.into());
         }
-    ));
-    run_blender(&blender.exe, &job, out, ctl)?;
+        ctl.log(format!(
+            "rendering {n} image(s) with Blender {}: {} shot(s) × {} camera(s), {} samples{}",
+            blender.version,
+            job.shots.len(),
+            canonical.len(),
+            args.samples,
+            if views.is_empty() {
+                String::new()
+            } else {
+                format!(", and {} laser view(s) per shot", views.len())
+            }
+        ));
+        run_blender(&blender.exe, &job, out, ctl)?;
+        if args.reuse.is_some() {
+            kept::record(&job, version, out)?;
+        }
+        kept::Mix::default()
+    };
     let taps = args.supersample.ceil() as u32;
     let lut_of = |camera: &str| {
         canonical
@@ -343,7 +395,7 @@ pub fn run(
             .flat_map(|s| s.outputs.iter().filter(images))
         {
             ctl.check()?;
-            let render = read_exr_combined(&out.join(&o.path))?;
+            let render = mix.read(&out.join(&o.path))?;
             photo.survey(
                 &o.camera,
                 remap_image_box(&render, lut_of(&o.camera).1, taps),
@@ -399,7 +451,7 @@ pub fn run(
             ctl.check()?;
             let (cam, lut) = lut_of(&o.camera);
             let exr = out.join(&o.path);
-            let render = read_exr_combined(&exr)?;
+            let render = mix.read(&exr)?;
             // A blurred camera: its depth, and the flat targets in its frame.
             let blurred = match blurs.as_ref().and_then(|b| Some((b, b.get(&o.camera)?))) {
                 Some((blurs, camera)) => {
@@ -478,6 +530,7 @@ pub fn run(
         images: n,
         laser_images,
         cameras: canonical.into_iter().map(|(id, _, _)| id).collect(),
+        reused,
     })
 }
 

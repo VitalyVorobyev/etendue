@@ -86,7 +86,7 @@ cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml       # both nee
 # web/ and etendue-wasm (after node crates/etendue-wasm/scripts/build-npm.mjs):
 cd web && bun run generate:types:check && bun run check:deps && bun run typecheck \
   && bun run lint && bun run format:check && bun run test && bun run build \
-  && (cd apps/studio && bun run test:e2e)
+  && (cd apps/studio && bun run test:e2e)            # not in CI; on a Mac, ETENDUE_E2E_GPU=1 is many times faster
 bun run --filter @etendue/book-demos build && mdbook build ../book && (cd apps/book-demos && bun run test:e2e)
 ```
 

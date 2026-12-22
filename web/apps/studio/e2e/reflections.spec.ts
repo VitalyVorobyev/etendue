@@ -20,6 +20,7 @@ test("Reflections shows where the light mirrors in the cover, and the worst capt
   await expect(worst).toContainText(/worst \S+ · \S+ · C \d+\.\d\d/);
   // A click moves the timeline to that capture; there the camera's tile gives its contrast.
   const [camera, , contrast] = (await worst.innerText()).replace("worst ", "").split(" · ");
+  await page.getByRole("button", { name: "Jump to start" }).click();
   const position = page.getByText(/^\d+\/\d+$/);
   const before = await position.textContent();
   await worst.click();

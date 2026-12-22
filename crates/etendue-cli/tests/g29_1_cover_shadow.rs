@@ -145,6 +145,7 @@ fn render(
             diffuse_bounces: None,
             cover_light: mode,
             enclosure_light: etendue_synth::job::EnclosureLight::FinalGather,
+            light_groups: false,
         },
         targets,
         lights,

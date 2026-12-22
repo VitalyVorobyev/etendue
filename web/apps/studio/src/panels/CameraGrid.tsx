@@ -155,7 +155,7 @@ export function CameraGrid({
                   {badge(camera.id)}
                 </span>
               )}
-              <LightBadge camera={camera.id} />
+              <LightBadge camera={camera.id} quiet={badge !== undefined} />
               <GlareBadge camera={camera.id} />
               {!(wall && badge) && (
                 <span className="font-mono text-[11px] text-fg-muted" data-testid={`image-size-${camera.id}`}>

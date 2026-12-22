@@ -79,7 +79,8 @@ impl PhotometricRequest {
 /// 10 µs and 1 s. None when the cell does not say enough for an exposure to mean something: a
 /// rendered camera without optics, cameras of different pixel pitches, or no light.
 pub fn typical(loaded: &Loaded, cameras: &[String]) -> Result<Option<Photometric>> {
-    if loaded.scene.lights.is_empty() && loaded.scene.ambient.is_none() {
+    // Lights that are all off give nothing to expose for.
+    if loaded.scene.lights.iter().all(|l| l.power_w == 0.0) && loaded.scene.ambient.is_none() {
         return Ok(None);
     }
     let mut pitch: Option<f64> = None;

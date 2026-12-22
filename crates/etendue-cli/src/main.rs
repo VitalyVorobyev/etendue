@@ -687,6 +687,7 @@ fn run(cli: Cli) -> Result<()> {
                     photometric,
                     laser_ambient,
                     enclosure_light: enclosure_light.into(),
+                    reuse: None,
                 },
                 &console(),
             )?;

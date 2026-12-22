@@ -30,7 +30,7 @@ that path short. In order; one pull request each.
 | 2. Projects that explain themselves | Open a project and read what it is for and what came out, in plain language | done |
 | 3. The Cell workspace | Change the light, the cell and the exposure with the 3-D view and a camera's image side by side; everything about data and calibration is in **Evaluate** | done |
 | 4. Try, render, detect | Render one camera in seconds, change the detector's settings on that image, compare attempts | done |
-| 5. Instant light changes | Change a light's power, exposure or gain and see the image at once, without a render | |
+| 5. Instant light changes | Change a light's power, exposure or gain and see the image in a few seconds, without a render; a cell with an enclosure still renders | done |
 | 6. Light design in etendue | See a predicted score for the open cell and ask for a better light; calib-light's own studio is retired | |
 
 **Decisions behind it** (the owner's, 2026-12-22):
