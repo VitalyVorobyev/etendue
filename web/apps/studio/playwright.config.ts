@@ -27,6 +27,7 @@ export default defineConfig({
     "enclosure.spec.ts",
     "blur.spec.ts",
     "light.spec.ts",
+    "material.spec.ts",
   ],
   globalSetup: "./e2e/global-setup.ts",
   timeout: process.env.CI ? 90_000 : 60_000,

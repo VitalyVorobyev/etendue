@@ -27,6 +27,7 @@ import { RobotDetails } from "./RobotDetails";
 import { RigBuilder } from "./RigBuilder";
 import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
 import { SurfaceEditor } from "./SurfaceEditor";
+import { MaterialButton } from "../material/MaterialButton";
 import { TargetEditor } from "./TargetEditor";
 import { countRender } from "../state/renders";
 import { KernelError } from "./KernelError";
@@ -463,6 +464,7 @@ export function Inspector({
                 }}
               />
             </Rows>
+            <MaterialButton target={target} set={setTarget} />
           </Fold>
         );
       }

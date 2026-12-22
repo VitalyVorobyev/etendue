@@ -31,18 +31,20 @@ that path short. In order; one pull request each.
 | 3. The Cell workspace | Change the light, the cell and the exposure with the 3-D view and a camera's image side by side; everything about data and calibration is in **Evaluate** | done |
 | 4. Try, render, detect | Render one camera in seconds, change the detector's settings on that image, compare attempts | done |
 | 5. Instant light changes | Change a light's power, exposure or gain and see the image in a few seconds, without a render; a cell with an enclosure still renders | done |
-| 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; calib-light's own studio is retired | done, but for the material view |
+| 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; see how a target reflects, with polarising films on the light and the camera | done |
+| 7. Polarisation in the cell | Put a polarising film on a light and on a camera, render the image through them, and see the predicted score follow | next |
 
 **Decisions behind it** (the owner's, 2026-12-22):
 - One **Cell** workspace replaces Scene, Simulate and Light.
 - calib-light's light predictor and search move into etendue as a crate. That reverses the split of
   2026-12-20 (ADR 0013 for light design, and ADR 0014); ADR 0015 says so.
+  calib-light's crates stay an active repository.
 
 **How steps 4 and 5 are judged:** the time from a change to the image and the detection, measured on
 the six-camera station cell; and a re-mixed image equals a fresh render at the same powers, within
 the render's noise.
 
-## Paused until step 6 is done
+## Paused until step 7 is done
 
 - More work on the render's noise, and the blur gates still open (G25.x, in the history).
 - calibration-rs 1.6.0: adopted when it is released.

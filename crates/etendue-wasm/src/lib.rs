@@ -24,6 +24,7 @@ mod head;
 mod laser_stripe;
 mod library;
 mod light_field;
+mod material;
 mod occlusion;
 mod optics;
 pub mod rig;
@@ -39,7 +40,7 @@ pub use head::{
     HEAD_MAP_FIELDS, SearchSpec, SectionOptions, SettingSpec, head_apply, head_map, head_optimise,
     head_scheimpflug, head_section,
 };
-pub use library::{procedure_rules_js, validate_library_item};
+pub use library::{pole_circumferences, procedure_rules_js, validate_library_item};
 pub use light_field::{
     CellPatches, CellSolve, CellState, DEFAULT_DIVISIONS, Frames, LightFieldView,
 };
@@ -804,18 +805,6 @@ impl IkSpec {
 
 pub(crate) fn json_text<T: serde::Serialize>(value: &T) -> std::result::Result<String, JsValue> {
     serde_json::to_string(value).map_err(|e| js_error(&Error::Input(e.to_string())))
-}
-
-/// The PuzzlePole circumferences calib-targets supports, with their seam
-/// rows: `[{squares, start_row}]` as JSON text.
-#[wasm_bindgen(js_name = poleCircumferences)]
-#[must_use]
-pub fn pole_circumferences() -> String {
-    let periods: Vec<serde_json::Value> = etendue_synth::board::pole_periods()
-        .into_iter()
-        .map(|(squares, start_row)| serde_json::json!({"squares": squares, "start_row": start_row}))
-        .collect();
-    serde_json::Value::Array(periods).to_string()
 }
 
 /// A loaded scene (JS side of [`Session`]). Documents go in and come out as

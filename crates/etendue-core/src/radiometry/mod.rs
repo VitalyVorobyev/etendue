@@ -12,6 +12,7 @@
 //! `etendue_core::head` applies the stripe's chain at each point of a head's laser plane.
 //! Everything is SI: watts, metres, seconds, electrons.
 
+pub mod material;
 pub mod mirror;
 
 pub use etendue_radiometry::{

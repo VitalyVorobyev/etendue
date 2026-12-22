@@ -36,7 +36,9 @@ calib-light's server beside etendue's. In use the seam cost more than the split 
 Not carried over: the sector masks, the fleet and sweep tools, the earlier optimisers, and the
 structured-light term of the centre error, which was twice too large on white cells.
 
-calib-light's repository stays as the record of how the model was fitted.
+calib-light goes on: its crates (radiometry, sources, materials and polarisation, sensor, detector
+evaluation, the station and volume studies) are most of it and stay its own. What moved is the cell
+predictor, its search and the views on them; its copy of those is not developed further.
 
 ## Consequences
 
