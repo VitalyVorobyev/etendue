@@ -1,5 +1,5 @@
 //! A cell's light, solved once per set-up and then read per point and per ray in microseconds:
-//! the walls ([`walls`]), and the discs that lie in them, each lit by the walls and the lights,
+//! the walls (`walls`), and the discs that lie in them, each lit by the walls and the lights,
 //! hiding what is behind it and shaded by the target above it.
 
 mod walls;

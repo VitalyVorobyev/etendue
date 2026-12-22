@@ -1,9 +1,9 @@
-//! One camera at one capture. Every marker the camera sees gets its light ([`light`]), its
+//! One camera at one capture. Every marker the camera sees gets its light (`light`), its
 //! levels through the measured sensor, its blur through the tilted lens, the bound on its
-//! centre's precision ([`crate::marker`]) and the chance it is found ([`crate::yield_model`]).
+//! centre's precision (`marker`) and the chance it is found (`yield_model`).
 //!
-//! It is done in three passes. [`Sight`] is where the markers are seen, which no light changes, so
-//! a search keeps it. [`View::new`] lights them. [`View::develop`] reads them at an exposure,
+//! It is done in three passes. `Sight` is where the markers are seen, which no light changes, so
+//! a search keeps it. `View::new` lights them. `View::develop` reads them at an exposure,
 //! which an automatic camera chooses over its whole run.
 
 mod light;

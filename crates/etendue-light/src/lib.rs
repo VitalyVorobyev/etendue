@@ -5,7 +5,7 @@
 //!   them ([`Station`]).
 //! - [`solve`]: the light of a set-up, solved once and then read per point and per ray.
 //! - [`view`]: one camera at one capture: levels, veil, blur, and the chance each marker is found.
-//! - [`score`]: the aggregate over every view, and where a cell leaves the validated range.
+//! - [`mod@score`]: the aggregate over every view, and where a cell leaves the validated range.
 //! - [`search`]: other lights for the same cell, judged by the same predictor.
 //!
 //! The predictor came from calib-light, where it was fitted on etendue's own renders; the model
