@@ -17,14 +17,49 @@
       "$ref": "#/$defs/ProjectDefaults",
       "default": {}
     },
+    "goal": {
+      "description": "What the project is to find out or to build, for whoever opens it. This and the four\nfields after it need no version bump: a manifest without them reads, and is written, as\nbefore.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "name": {
       "description": "What the project is.",
       "type": "string"
+    },
+    "next": {
+      "description": "What is still open.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "description": "What came out of it so far.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recommended": {
+      "description": "The cell to look at first, one of `cells`: the project's current answer.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "robots": {
       "description": "Robots that come with the project: folders holding `robot.json`.",
       "type": "array",
       "items": {
+        "type": "string"
+      }
+    },
+    "titles": {
+      "description": "What people call a cell, by its folder in `cells`; a cell without a title goes by its\nfolder.",
+      "type": "object",
+      "additionalProperties": {
         "type": "string"
       }
     },

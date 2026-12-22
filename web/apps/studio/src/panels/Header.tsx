@@ -280,7 +280,7 @@ export function Header({
               icon={e.id === example ? <Check className="size-4" /> : undefined}
               onSelect={() => onExample(e.id)}
             >
-              {e.id}
+              {e.title}
             </MenuItem>
           ))}
         </DropdownMenu>

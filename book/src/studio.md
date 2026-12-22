@@ -15,7 +15,10 @@ in a browser, with [some limits](#in-a-browser).
   **Redo** (⌘Z and ⇧⌘Z; Ctrl+Z and Ctrl+⇧Z on Windows and Linux), a quick desktop **Import…**
   button beside the **File** menu, and the light/dark theme.
 - **The rail** on the left switches the workspace:
-  - **Projects** shows the open project and its cells (a cell opens in **Scene**). The desktop
+  - **Projects** starts with what the open project is for, what came out and what is open, then
+    shows a card per cell (a cell opens in **Scene**): its title, what it holds and, in the desktop
+    app, an image and the results of its dataset. **Edit summary** changes the texts, the cells'
+    titles and the cell to look at first, in a project opened for writing. The desktop
     app also lists the projects it finds: the folders of `local/projects/` in its data root that
     hold an `etendue-project.json`, the examples, and the projects imported before
     (**Import folder…**). See [Projects and the library](library.md).

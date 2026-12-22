@@ -17,6 +17,7 @@ import library from "virtual:etendue-robots";
 
 import type { LibraryItem, TargetSpec } from "@etendue/wasm";
 import type { Cell } from "./io/project";
+import { targetKind } from "./io/targetKind";
 import { fileUrl, isTauri } from "./io/tauri";
 import { type Bodies, type PoseOverride, bodyPoses, posed } from "./kernel/posed";
 import { pickAnyImport, readText } from "./kernel/real";
@@ -79,8 +80,7 @@ const SCENE_MODES: readonly Mode[] = ["scene", "simulate"];
 
 /** A target in a few words: its kind, and the reader that shows it if it has one. */
 function targetLabel(target: TargetSpec): string {
-  const g = target.geometry;
-  const kind = g.type === "board" ? g.board.kind : g.type === "printed" ? g.target.kind : "rectangle";
+  const kind = targetKind(target);
   return target.housing && target.housing !== "plate" ? `${kind} on ${deviceSpec(target.housing).shortLabel}` : kind;
 }
 

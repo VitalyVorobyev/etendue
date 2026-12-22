@@ -1,6 +1,18 @@
 {
   "version": 1,
   "name": "etendue examples",
+  "goal": "Working cells to start from: open one, move things, change the light, and see what the cameras and the calibration make of it.",
+  "recommended": "ringgrid_cover_ur5e",
+  "titles": {
+    "closed_loop_ur5e": "Hand-eye calibration, two cameras on the wrist",
+    "eye_in_hand_ur5e": "Stereo rig on the wrist, board on the table",
+    "eye_to_hand_ur5e": "Stereo rig on a stand, board on the wrist",
+    "laser_scheimpflug_ur5e": "Laser line with tilted sensors",
+    "laser_ur5e": "Laser line and two cameras",
+    "rig3_laser_ur5e": "Ring of three cameras and three lasers",
+    "ringgrid_cover_ur5e": "Ring light over a glass-covered ring grid",
+    "white_cell_ur5e": "White cell with four LED strips"
+  },
   "cells": [
     "closed_loop_ur5e",
     "eye_in_hand_ur5e",

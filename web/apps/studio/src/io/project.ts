@@ -12,11 +12,13 @@ import {
   type BankManifest,
   type LibraryItem,
   type ProjectManifest,
+  type SceneSpec,
   libraryItemHash,
   validateLibraryItem,
 } from "@etendue/wasm";
 
 import type { FileSource } from "./source";
+import { targetKind } from "./targetKind";
 
 /** The manifest's file name. */
 export const PROJECT_FILE = "etendue-project.json";
@@ -42,12 +44,24 @@ export const LIBRARY_FOLDERS = {
 
 export type LibraryKind = keyof typeof LIBRARY_FOLDERS;
 
+/** How many of each a cell's scene holds, and its first target's kind. */
+export interface CellContents {
+  cameras: number;
+  lasers: number;
+  lights: number;
+  target: string | null;
+}
+
 /** A cell of the project: a folder with a scene and usually a scenario. */
 export interface Cell {
   /** Its folder, relative to the project. */
   id: string;
+  /** What people call it: the manifest's title, else the folder. */
+  title: string;
   /** The scene's description. */
   description: string;
+  /** What is in the scene. */
+  contents: CellContents;
   /** Source paths. */
   scene: string;
   scenario: string | null;
@@ -90,6 +104,46 @@ export interface Project {
 
 const join = (root: string, path: string) => (root === "" ? path : `${root.replace(/\/$/, "")}/${path}`);
 
+function cellOf(manifest: ProjectManifest, id: string, doc: SceneSpec, scene: string, scenario: string | null): Cell {
+  const target = doc.targets?.[0];
+  const contents: CellContents = {
+    cameras: doc.cameras?.length ?? 0,
+    lasers: doc.lasers?.length ?? 0,
+    lights: doc.lights?.length ?? 0,
+    target: target ? targetKind(target) : null,
+  };
+  return { id, title: manifest.titles?.[id] ?? id, description: doc.description ?? "", contents, scene, scenario };
+}
+
+/** What a project tells about itself: the manifest's fields for people. */
+export type ProjectStory = Pick<ProjectManifest, "name" | "goal" | "outcome" | "next" | "recommended" | "titles">;
+
+/** The project with `story` in its manifest, written; an empty text or title leaves the manifest. */
+export async function tellProject(project: Project, story: ProjectStory): Promise<Project> {
+  const write = writable(project);
+  const told = (v: string | null | undefined) => v?.trim() || undefined;
+  const titles = Object.fromEntries(
+    Object.entries(story.titles ?? {}).flatMap(([id, t]) => (told(t) ? [[id, t.trim()]] : [])),
+  );
+  // The texts first, as a reader of the file meets them; what is empty is left out.
+  const { version, name, cells, robots, defaults } = project.manifest;
+  const [goal, outcome, next, recommended] = [story.goal, story.outcome, story.next, story.recommended].map(told);
+  const manifest: ProjectManifest = {
+    version,
+    name: told(story.name) ?? name,
+    ...(goal ? { goal } : {}),
+    ...(outcome ? { outcome } : {}),
+    ...(next ? { next } : {}),
+    ...(recommended ? { recommended } : {}),
+    ...(Object.keys(titles).length > 0 ? { titles } : {}),
+    ...(cells ? { cells } : {}),
+    ...(robots ? { robots } : {}),
+    ...(defaults ? { defaults } : {}),
+  };
+  await write(PROJECT_FILE, text(manifest));
+  return { ...project, manifest, cells: project.cells.map((c) => ({ ...c, title: titles[c.id] ?? c.id })) };
+}
+
 /**
  * Read the project at `root` in `source`. A cell or library item that does not read is left out
  * and reported in `problems`; a missing or unreadable manifest rejects.
@@ -110,10 +164,10 @@ export async function loadProject(
       (manifest.cells ?? []).map(async (id): Promise<Cell | null> => {
         const scene = join(root, `${id}/scene.json`);
         try {
-          const doc = JSON.parse(await source.readText(scene)) as { description?: string | null };
+          const doc = JSON.parse(await source.readText(scene)) as SceneSpec;
           const scenarioPath = join(root, `${id}/scenario.json`);
           const scenario = (await source.has(scenarioPath)) ? scenarioPath : null;
-          return { id, description: doc.description ?? "", scene, scenario };
+          return cellOf(manifest, id, doc, scene, scenario);
         } catch (e) {
           problems.push({ path: scene, message: e instanceof Error ? e.message : String(e) });
           return null;
@@ -447,13 +501,13 @@ export async function addCell(project: Project, id: string, scene: unknown, scen
   if (scenario != null) await write(`${id}/scenario.json`, text(scenario));
   const manifest = { ...project.manifest, cells: [...(project.manifest.cells ?? []), id] };
   await write(PROJECT_FILE, text(manifest));
-  const description = (scene as { description?: string | null }).description ?? "";
-  const cell: Cell = {
+  const cell = cellOf(
+    manifest,
     id,
-    description,
-    scene: join(project.root, `${id}/scene.json`),
-    scenario: scenario != null ? join(project.root, `${id}/scenario.json`) : null,
-  };
+    scene as SceneSpec,
+    join(project.root, `${id}/scene.json`),
+    scenario != null ? join(project.root, `${id}/scenario.json`) : null,
+  );
   return { ...project, manifest, cells: [...project.cells, cell] };
 }
 

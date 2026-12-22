@@ -317,13 +317,22 @@ export async function installShell(page: Page): Promise<void> {
             if (!marks) throw new Error(`no capture ${args.capture as string}`);
             return marks;
           }
+          case "cell_results":
+            return [];
           case "discover_local_projects":
             return [
               {
                 name: "etendue examples",
                 path: "/repo/examples",
                 source: "examples",
-                cells: ["closed_loop_ur5e", "eye_in_hand_ur5e"],
+                cells: 8,
+              },
+              {
+                name: "Ring lights",
+                path: "/repo/local/projects/rings",
+                source: "local",
+                cells: 2,
+                goal: "Which ring light suits a covered board.",
               },
             ];
           case "export_motion": {

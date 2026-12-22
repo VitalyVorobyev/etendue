@@ -128,7 +128,7 @@ test("an invalid scene reports its issues and keeps the loaded one", async ({ pa
 test("the eye-to-hand example loads from the picker", async ({ page }) => {
   await loaded(page);
   await page.getByRole("button", { name: "File" }).click();
-  await page.getByRole("menuitem", { name: "eye_to_hand_ur5e" }).click();
+  await page.getByRole("menuitem", { name: "Stereo rig on a stand, board on the wrist" }).click();
   await expect(page.getByText("examples/eye_to_hand_ur5e")).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible();
 });
@@ -201,7 +201,7 @@ test("unsaved changes stay until discarded, and undo acts only where the cell sh
   // Opening another cell asks first; Cancel keeps the edited one.
   const open = async () => {
     await page.getByRole("button", { name: "File" }).click();
-    await page.getByRole("menuitem", { name: "eye_to_hand_ur5e" }).click();
+    await page.getByRole("menuitem", { name: "Stereo rig on a stand, board on the wrist" }).click();
     const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
     await expect(ask).toContainText("eye_in_hand_ur5e");
     return ask;
@@ -602,11 +602,17 @@ test("the Projects workspace lists the open project's cells and opens one", asyn
   await rail.getByRole("button", { name: "Projects", exact: true }).click();
   const projects = page.getByTestId("projects-workspace");
   await expect(projects.getByTestId("open-project")).toContainText("etendue examples");
-  await expect(projects.getByRole("button", { name: /^eye_in_hand_ur5e/ })).toHaveAttribute("aria-current", "true");
+  await expect(projects.getByRole("button", { name: "Stereo rig on the wrist, board on the table" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  // The project says what it is for, before its cells; the examples are read-only.
+  await expect(projects.getByTestId("project-story")).toContainText("Working cells to start from");
+  await expect(projects.getByRole("button", { name: /summary/ })).toHaveCount(0);
   // A browser lists no folders of the computer.
   await expect(projects).toContainText("In a browser, open a project folder");
 
-  await projects.getByRole("button", { name: /^laser_ur5e/ }).click();
+  await projects.getByRole("button", { name: "Laser line and two cameras" }).click();
   await expect(rail.getByRole("button", { name: "Scene", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("treeitem", { name: /^laser/ })).toBeVisible({ timeout: 30_000 });
   const status = page.getByRole("group", { name: "Status" });

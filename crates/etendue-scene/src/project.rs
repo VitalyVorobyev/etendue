@@ -8,6 +8,8 @@
 //! Every path is relative to the project folder and uses `/`. A library reference names an item
 //! by its folder and id: `cameras/imx174_lm25hc` is `library/cameras/imx174_lm25hc.json`.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::library::KINDS;
@@ -44,6 +46,24 @@ pub struct ProjectManifest {
     pub version: u32,
     /// What the project is.
     pub name: String,
+    /// What the project is to find out or to build, for whoever opens it. This and the four
+    /// fields after it need no version bump: a manifest without them reads, and is written, as
+    /// before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// What came out of it so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// What is still open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// The cell to look at first, one of `cells`: the project's current answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<String>,
+    /// What people call a cell, by its folder in `cells`; a cell without a title goes by its
+    /// folder.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub titles: BTreeMap<String, String>,
     /// The cell folders, each holding `scene.json` and usually `scenario.json`.
     #[serde(default)]
     pub cells: Vec<String>,
@@ -115,6 +135,18 @@ impl ProjectManifest {
                 }
             }
         }
+        if let Some(r) = &self.recommended
+            && !self.cells.contains(r)
+        {
+            issues.push("recommended", format!("`{r}` is not one of `cells`"));
+        }
+        for (cell, title) in &self.titles {
+            if !self.cells.contains(cell) {
+                issues.push(format!("titles.{cell}"), "is not one of `cells`".to_owned());
+            } else if title.trim().is_empty() {
+                issues.push(format!("titles.{cell}"), "must not be empty".to_owned());
+            }
+        }
         for (field, value, kind) in [
             ("camera", &self.defaults.camera, "camera"),
             ("laser", &self.defaults.laser, "laser"),
@@ -168,6 +200,11 @@ mod tests {
         let m = ProjectManifest {
             version: 2,
             name: " ".into(),
+            goal: None,
+            outcome: None,
+            next: None,
+            recommended: Some("gone".into()),
+            titles: [("other".to_owned(), "Other".to_owned())].into(),
             cells: vec!["../elsewhere".into()],
             robots: vec![],
             defaults: ProjectDefaults {
@@ -183,6 +220,27 @@ mod tests {
             .into_iter()
             .map(|i| i.path)
             .collect();
-        assert_eq!(paths, ["version", "name", "cells[0]", "defaults.camera"]);
+        assert_eq!(
+            paths,
+            [
+                "version",
+                "name",
+                "cells[0]",
+                "recommended",
+                "titles.other",
+                "defaults.camera"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_summary_is_optional_and_round_trips() {
+        let plain = r#"{"version":1,"name":"a","cells":["c"],"defaults":{}}"#;
+        let m: ProjectManifest = serde_json::from_str(plain).unwrap();
+        assert_eq!(serde_json::to_string(&m).unwrap(), plain);
+        let told = r#"{"version":1,"name":"a","goal":"g","outcome":"o","next":"n","recommended":"c","titles":{"c":"Cell"},"cells":["c"],"defaults":{}}"#;
+        let m: ProjectManifest = serde_json::from_str(told).unwrap();
+        m.validate().unwrap();
+        assert_eq!(serde_json::to_string(&m).unwrap(), told);
     }
 }
