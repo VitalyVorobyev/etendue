@@ -587,6 +587,8 @@ edit of the cell and the values tried in **Render**, usually within a second.
   contrast, or not the light at all but the blur or the viewing angle.
 - **Each camera at capture …** lists the levels around a marker, the veil that the target's front
   mirrors, and the blur, at the playhead's capture.
+- **Light on the target at capture …** maps the irradiance over the print, from the lights and the
+  walls, as you look at it: how even the light is, and where it falls short.
 
 The prediction was fitted on rendered images of coded ring grids, not on photographs, and checked
 on a soft light table in an open room and in a white 1 m box lit by narrow strips that face its

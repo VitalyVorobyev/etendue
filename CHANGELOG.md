@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Light design in etendue (ADR 0015).** **Predicted**, under Cell's **Camera image**, follows every
   edit with the share of a coded ring grid's markers the detector is expected to find, by capture and
-  by camera, and says what limits it. **Suggest lighting** searches for better lights in the same cell,
+  by camera, and says what limits it; a map shows where the light falls on the target. **Suggest lighting** searches for better lights in the same cell,
   applied as one undoable edit. `etendue light score` and `etendue light suggest` do the same on the
   command line. The predictor is calib-light's, moved into the new crate `etendue-light`.
 

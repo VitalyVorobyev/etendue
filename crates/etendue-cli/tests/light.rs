@@ -5,6 +5,7 @@ use std::path::Path;
 
 use etendue_light::{Request, score, suggest};
 use etendue_scene::CameraSpec;
+use nalgebra::{Point3, Vector3};
 use serde_json::{Value, json};
 
 /// calib-light's (0.3.1, revision cd2021c, `cell markers`) expected markers found, by capture.
@@ -79,6 +80,38 @@ fn a_public_cell_scores_as_calib_light_scored_it() {
             "{}: {} against {expected}",
             got.id,
             got.found
+        );
+    }
+}
+
+/// The map's light is what the photometric sensor's own light model puts on the target.
+#[test]
+fn the_light_map_is_the_lights_irradiance_on_the_print() {
+    let station = station("map");
+    let score = score(&station).unwrap();
+    assert_eq!(score.light_maps.len(), 9);
+    let map = &score.light_maps[0];
+    assert_eq!(map.irradiance.len(), map.size[0] * map.size[1]);
+    // The corners of the print, centred on the target's frame: the map's rows run down it, from +Y to −Y.
+    let light = &station.cell().lights[0].emitter;
+    let pose = station.captures[0].world_se3_target;
+    let normal = light.world_se3_light.rotation.inverse() * (pose.rotation * Vector3::z());
+    let [nx, ny] = map.size;
+    let ambient = std::f64::consts::PI * station.cell().ambient;
+    for (i, j) in [(0, 0), (nx - 1, 0), (0, ny - 1), (nx - 1, ny - 1)] {
+        let off = |n: usize, m: usize, e: f64| ((n as f64 + 0.5) / m as f64 - 0.5) * e;
+        let p = pose
+            * Point3::new(
+                off(i, nx, map.extent_m[0]),
+                -off(j, ny, map.extent_m[1]),
+                0.0,
+            );
+        let p = light.world_se3_light.inverse_transform_point(&p);
+        let expected = light.shape.irradiance(light.radiance, &p, &normal) + ambient;
+        let got = map.irradiance[j * nx + i];
+        assert!(
+            (got / expected - 1.0).abs() < 1e-9,
+            "{got} against {expected}"
         );
     }
 }

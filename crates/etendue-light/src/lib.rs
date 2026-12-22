@@ -21,6 +21,7 @@ mod cell;
 mod cover;
 mod error;
 mod glare;
+mod light_map;
 mod marker;
 mod mesh;
 pub mod score;
@@ -34,6 +35,7 @@ mod yield_model;
 
 pub use cell::{Absorber, Cell, Disc, Enclosure, Light};
 pub use error::{Error, Result};
+pub use light_map::LightMap;
 pub use mesh::{MeshPiece, mesh_pieces};
 pub use score::{Score, predict, score};
 pub use search::{Progress, Request, Suggestion, Suggestions, suggest};

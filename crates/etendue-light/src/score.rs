@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::cell::Cell;
 use crate::cover::covered;
 use crate::error::Result;
+use crate::light_map::{LightMap, light_maps};
 use crate::solve::{FINE, SolvedCell};
 use crate::station::Station;
 use crate::validated::{STEP_SHARE, outside_validated};
@@ -113,6 +114,9 @@ pub struct Score {
     pub cameras: Vec<Share>,
     /// Every view that sees the target.
     pub by_view: Vec<ViewShare>,
+    /// Where the light falls on the target, capture by capture (only [`score`] fills it).
+    #[serde(default)]
+    pub light_maps: Vec<LightMap>,
     /// What of the cell the prediction was not checked for (none: within the range).
     pub outside_validated: Vec<String>,
     /// What it leaves out or approximates.
@@ -129,6 +133,13 @@ pub fn predict(station: &Station, divisions: usize, options: &Options) -> Result
     let all: Vec<usize> = (0..station.captures.len()).collect();
     let sights = sights(station, &all, options.stride);
     light_up(station, &station.cells, &sights, divisions, options)
+}
+
+fn solve_all(cells: &[Cell], divisions: usize) -> Result<Vec<SolvedCell>> {
+    cells
+        .par_iter()
+        .map(|c| SolvedCell::new(c, divisions))
+        .collect()
 }
 
 /// Where every camera sees the markers at the captures `chosen`: `(capture, camera, sight)`.
@@ -162,10 +173,17 @@ pub(crate) fn light_up(
     divisions: usize,
     options: &Options,
 ) -> Result<Vec<ScoredView>> {
-    let cells = cells
-        .par_iter()
-        .map(|c| SolvedCell::new(c, divisions))
-        .collect::<Result<Vec<_>>>()?;
+    let cells = solve_all(cells, divisions)?;
+    Ok(look(station, &cells, sights, options))
+}
+
+/// The `sights` of `station` in the solved `cells`.
+fn look(
+    station: &Station,
+    cells: &[SolvedCell],
+    sights: &Sights,
+    options: &Options,
+) -> Vec<ScoredView> {
     let views: Vec<(usize, usize, View<'_>)> = sights
         .par_iter()
         .map(|(k, c, sight)| {
@@ -179,14 +197,14 @@ pub(crate) fn light_up(
     for (_, c, view) in &views {
         brightest[*c] = brightest[*c].max(view.brightest());
     }
-    Ok(views
+    views
         .par_iter()
         .map(|(k, c, view)| ScoredView {
             capture: *k,
             camera: *c,
             view: view.develop(station.cameras[*c].exposure_s(brightest[*c]), options),
         })
-        .collect())
+        .collect()
 }
 
 /// Score `station`.
@@ -195,8 +213,15 @@ pub(crate) fn light_up(
 ///
 /// As [`predict`].
 pub fn score(station: &Station) -> Result<Score> {
-    let views = predict(station, FINE, &Options::default())?;
-    Ok(aggregate(station, &views))
+    let all: Vec<usize> = (0..station.captures.len()).collect();
+    let options = Options::default();
+    let sights = sights(station, &all, options.stride);
+    let cells = solve_all(&station.cells, FINE)?;
+    let views = look(station, &cells, &sights, &options);
+    Ok(Score {
+        light_maps: light_maps(station, &cells),
+        ..aggregate(station, &views)
+    })
 }
 
 fn median(mut v: Vec<f64>) -> f64 {

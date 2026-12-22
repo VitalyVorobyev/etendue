@@ -138,7 +138,7 @@ export function RenderPose(props: PoseRenderProps) {
             unit="DN/e⁻"
             scale={1}
             document={doc?.gainDnPerElectron ?? null}
-            placeholder={doc ? "not set" : "full range"}
+            placeholder={doc ? "not set" : "auto"}
             value={overrides.gainDnPerElectron}
             min={1e-6}
             onValue={(gainDnPerElectron) => setTarget({ gainDnPerElectron })}
