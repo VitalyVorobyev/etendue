@@ -26,7 +26,11 @@ calib-light's server beside etendue's. In use the seam cost more than the split 
    finishes and ranks a white kit wrongly, so the enclosure and the kit stay as they are.
 4. **It says what it does not know**: a target other than a coded ring grid is refused, and a cell
    outside the range checked against renders is named as such, in the score and in each suggestion.
-5. **The Light workspace, the server management and the version pin are removed.** The CLI's
+5. **A light is opaque to the search, though not to the predictor.** The predictor adds the lights as
+   if each were transparent. A search that did not know found a faint ring over a bright one, predicted
+   97.8 % and rendered black. Set-ups with one light in another's way are therefore not allowed, and a
+   user's own cell with one is named as outside the range.
+6. **The Light workspace, the server management and the version pin are removed.** The CLI's
    `station import` stays: it reads designs made before.
 
 Not carried over: the sector masks, the fleet and sweep tools, the earlier optimisers, and the

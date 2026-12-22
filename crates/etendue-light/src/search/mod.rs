@@ -4,7 +4,7 @@
 //! What is minimised is what the predictor was checked on: the markers expected to be lost (100
 //! for all of them) and the noise of a ring centre (1 for a thousandth of a pixel), with heavy
 //! penalties for a mirrored light that puts an edge across a marker, for saturation, and for a
-//! light in the cameras' or the robot's way; and mild ones for a high veil and for power over
+//! light in the cameras', the robot's or another light's way; and mild ones for a high veil and for power over
 //! the cap. The search runs on a coarse solve of a part of the markers; the best distinct few are
 //! scored in full and moved a little, to show whether they need to be placed exactly.
 
@@ -22,6 +22,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::cell::Cell;
+use crate::cover::covered;
 use crate::error::{Error, Result};
 use crate::score::{Score, Sights, aggregate_in, light_up, sights};
 use crate::solve::{COARSE, FINE};
@@ -69,6 +70,8 @@ pub struct Request {
     pub suggestions: usize,
     /// Points sampled over the whole space, before the best are refined.
     pub samples: usize,
+    /// Set-ups tried from each of the best samples, to refine it.
+    pub refine: usize,
     /// The seed: the same one gives the same suggestions.
     pub seed: u64,
 }
@@ -81,6 +84,7 @@ impl Default for Request {
             clear_radius_m: 0.15,
             suggestions: 3,
             samples: 512,
+            refine: 300,
             seed: 29,
         }
     }
@@ -264,11 +268,20 @@ pub fn suggest(
     let effort = Effort {
         samples: request.samples,
         polishes: 6,
-        polish_evals: 300,
+        polish_evals: request.refine,
         seed: request.seed,
     };
     let planned = effort.samples + effort.polishes * effort.polish_evals;
     let tried = AtomicUsize::new(0);
+    let targets = station.target_points();
+    // A light may not stand in another one's way, a nudge off its place either.
+    let in_the_way = |lights: &[LightSpec]| -> f64 {
+        let cells = station.cells_lit_by(lights);
+        covered(&cells[0].lights, &targets, NUDGE_M)
+            .iter()
+            .map(|(_, _, share)| share)
+            .sum()
+    };
     let judge = |lights: &[LightSpec]| {
         let cells = station.cells_lit_by(lights);
         score_in(station, &cells, &some, COARSE, &judged)
@@ -277,8 +290,13 @@ pub fn suggest(
     let f = |u: &[f64]| {
         let d = space.decode(u);
         // What is not allowed is not worth solving: the way back is all that counts.
-        if d.violation > 0.0 {
-            return NOT_ALLOWED + near_hard(d.violation);
+        let broken = if d.violation > 0.0 {
+            1.0 + d.violation
+        } else {
+            in_the_way(&d.lights)
+        };
+        if broken > 0.0 {
+            return NOT_ALLOWED + near_hard(broken);
         }
         let n = tried.fetch_add(1, Ordering::Relaxed) + 1;
         if n.is_multiple_of(32) {
@@ -287,7 +305,10 @@ pub fn suggest(
         judge(&d.lights)
     };
     let starts: Vec<Vec<f64>> = space.encode(&station.lights).into_iter().collect();
-    let allowed = |u: &[f64]| space.decode(u).violation == 0.0;
+    let allowed = |u: &[f64]| {
+        let d = space.decode(u);
+        d.violation == 0.0 && in_the_way(&d.lights) == 0.0
+    };
     let evaluated = minimise(&f, &allowed, space.dim(), &effort, &starts, stop);
     let mut picked: Vec<Vec<LightSpec>> = Vec::new();
     // Distinct set-ups near the best, not the search's leftovers.

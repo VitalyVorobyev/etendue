@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::cell::Cell;
+use crate::cover::covered;
 use crate::error::Result;
 use crate::solve::{FINE, SolvedCell};
 use crate::station::Station;
@@ -23,6 +24,9 @@ const LOST_SHARE: f64 = 0.8;
 
 /// The least whole markers a view needs to count as lost.
 const LOST_MARKERS: usize = 20;
+
+/// A light that blocks less than this share of another's ways out is not worth a word.
+const COVERED_MIN: f64 = 0.02;
 
 /// One view.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -274,6 +278,14 @@ pub(crate) fn aggregate_in(station: &Station, cell: &Cell, views: &[ScoredView])
             0.0
         }
     });
+    for (other, light, share) in covered(&cell.lights, &station.target_points(), 0.0) {
+        if share >= COVERED_MIN {
+            s.outside_validated.push(format!(
+                "`{}` stands in the way of `{}`'s light, which the prediction lets through",
+                other.id, light.id
+            ));
+        }
+    }
     if s.veil_step_share > STEP_SHARE {
         s.outside_validated.push(format!(
             "a mirrored light puts an edge of {:.0} % of a marker's contrast across it, not under {:.0} %",

@@ -591,13 +591,14 @@ edit of the cell and the values tried in **Render**, usually within a second.
 The prediction was fitted on rendered images of coded ring grids, not on photographs, and checked
 on a soft light table in an open room and in a white 1 m box lit by narrow strips that face its
 ceiling, 6.9 to 40 W of light in all. Outside that range **What the prediction leaves out** says so.
-For another target there is no prediction. The rendered **Found** counts all markers in view, so
+It also says when one of the cell's lights stands in another one's way: the prediction lets light pass
+through a light, so it is too bright there. For another target there is no prediction. The rendered **Found** counts all markers in view, so
 compare the two as trends.
 
 **Suggest lighting** searches for lights that let the detector find more, in the same cell: the
 enclosure, the paint and everything that stands in it stay. It tries ring tables about the rig's axis
-and rectangular panels, and keeps them out of the cameras' views and away from the robot at every
-capture. Under **What it may use** you set the number of lights, the radius about the rig's axis that
+and rectangular panels, and keeps them out of the cameras' views, away from the robot at every
+capture, and out of each other's way. Under **What it may use** you set the number of lights, the radius about the rig's axis that
 stays free, and the power of all lights together. A search takes about half a minute to two minutes;
 **Stop** ends it with what it has. Each suggestion shows its share found, its lights, and the
 share when the lights are a centimetre off or 10 % brighter or darker. **Apply** replaces

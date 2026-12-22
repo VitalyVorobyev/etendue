@@ -18,6 +18,7 @@
 #![warn(missing_docs)]
 
 mod cell;
+mod cover;
 mod error;
 mod glare;
 mod marker;

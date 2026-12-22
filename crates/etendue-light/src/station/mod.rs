@@ -252,6 +252,17 @@ impl Station {
             .collect()
     }
 
+    /// The target's corners and centre at every capture, in the world.
+    pub(crate) fn target_points(&self) -> Vec<Point3<f64>> {
+        self.captures
+            .iter()
+            .flat_map(|c| {
+                let [a, b, d, e] = self.target.plate(&c.world_se3_target);
+                [a, b, d, e, nalgebra::center(&a, &d)]
+            })
+            .collect()
+    }
+
     /// What lights it and stands around it, at its first capture.
     #[must_use]
     pub fn cell(&self) -> &Cell {

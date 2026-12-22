@@ -861,7 +861,7 @@ etendue light suggest <scene> <scenario> --photometric <document> [-o <suggestio
 ```
 
 Searches for lights that let the detector find more in the same cell, judged by `light score`. Only
-the lights change. They keep out of the cameras' views, away from the robot at every capture, and
+the lights change. They keep out of the cameras' views and each other's way, away from the robot at every capture, and
 `--clear-radius` metres from the rig's axis. `--max-power` is the lights' radiant power together
 (default: what the cell has, at least 21 W). The same seed gives the same suggestions. `-o` writes
 them; each one's `lights` can replace a scene's.
