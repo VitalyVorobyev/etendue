@@ -1,8 +1,9 @@
 /**
- * The Simulate workspace's one controls panel, right of the 3-D view and the camera wall: what
- * the wall shows (View), the render of the playhead's pose (This pose), the blur of each camera (Blur), the dataset (Dataset),
- * its detections against the truth and the Reflections summary (Results), and its calibration
- * (Calibrate). Each a fold whose open state is remembered (`panel/folds.ts`); a fold's content is
+ * The controls panel of the camera wall: what the wall shows (View) and, in the Cell workspace, how
+ * its image is made: the render of the playhead's pose (Render), each camera's blur (Blur) and the
+ * predicted figures; in Evaluate the dataset (Dataset), its detections against the truth
+ * (Results) and its calibration (Calibrate). The Reflections summary goes with the results of
+ * either. Each a fold whose open state is remembered (`panel/folds.ts`); a fold's content is
  * mounted only while it is open (its state lives in stores), but Calibrate's, which keeps an
  * edited procedure, stays.
  *
@@ -28,6 +29,9 @@ import { type FoldId, useFold } from "./panel/folds";
 import { useBlenderStatus } from "./panel/useBlenderStatus";
 import { type ViewExtras, ViewControls } from "./panel/ViewControls";
 import { useWallFacts } from "./wallStore";
+
+/** Whose panel it is: the cell's image, or the evaluation of its dataset. */
+export type PanelScope = "cell" | "evaluate";
 
 /** The panel's width in the shell: room for the controls, the rest for the images. */
 export const PANEL_SIZE = { defaultSize: 340, minSize: 300, maxSize: "40%" } as const;
@@ -58,6 +62,7 @@ function Section({
 }
 
 export function SimulatePanel({
+  scope,
   current,
   playhead,
   dataset,
@@ -69,6 +74,7 @@ export function SimulatePanel({
   results,
   calibrate,
 }: {
+  scope: PanelScope;
   current: Baked;
   playhead: Playhead;
   dataset: Dataset | null;
@@ -100,28 +106,34 @@ export function SimulatePanel({
         <Section id="view" title="View" fallback summary={rendering ? "rendered" : "live"}>
           <ViewControls hasLasers={hasLasers} playhead={playhead} extras={view} />
         </Section>
-        <Section id="pose" title="This pose" fallback={false}>
-          {native ? (
-            pose
-          ) : (
-            <p className="text-xs text-fg-muted" data-testid="render-pose-browser">
-              Rendering is the desktop app's: it runs Blender.
-            </p>
-          )}
-        </Section>
-        <Section id="blur" title="Blur" fallback={false}>
-          {blur}
-        </Section>
-        <Section
-          id="dataset"
-          title="Dataset"
-          fallback={dataset === null || generated}
-          summary={<DatasetSummary blender={blender} native={native} captures={dataset?.gt.captures ?? null} />}
-        >
-          {datasetSection}
-        </Section>
+        {scope === "cell" && (
+          <>
+            <Section id="pose" title="Render" fallback>
+              {native ? (
+                pose
+              ) : (
+                <p className="text-xs text-fg-muted" data-testid="render-pose-browser">
+                  Rendering is the desktop app's: it runs Blender.
+                </p>
+              )}
+            </Section>
+            <Section id="blur" title="Blur" fallback={false}>
+              {blur}
+            </Section>
+          </>
+        )}
+        {scope === "evaluate" && (
+          <Section
+            id="dataset"
+            title="Dataset"
+            fallback={dataset === null || generated}
+            summary={<DatasetSummary blender={blender} native={native} captures={dataset?.gt.captures ?? null} />}
+          >
+            {datasetSection}
+          </Section>
+        )}
         {(results !== null || reflections) && (
-          <Section id="results" title="Results" fallback>
+          <Section id="results" title={scope === "cell" ? "Predicted" : "Results"} fallback>
             <div className="flex min-w-0 flex-col gap-3">
               {reflections && <GlareStrip playhead={playhead} light={glareLight} />}
               {results !== null && <div className="min-w-0 overflow-x-auto">{results}</div>}

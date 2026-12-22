@@ -143,11 +143,11 @@ function StartButton() {
 
 export function LightWorkspace({
   project,
-  onOpenSimulate,
+  onOpenCell,
 }: {
   /** The open project's folder, if it can be written. */
   project: string | null;
-  onOpenSimulate: () => void;
+  onOpenCell: () => void;
 }) {
   const light = useLight();
   const native = isTauri();
@@ -198,7 +198,7 @@ export function LightWorkspace({
             </Button>
           )}
           <span className="ml-auto" />
-          {native && <ImportStation project={project} onOpenSimulate={onOpenSimulate} />}
+          {native && <ImportStation project={project} onOpenCell={onOpenCell} />}
         </div>
         {native && (
           <p className="text-[11px] text-fg-muted">
@@ -229,7 +229,7 @@ export function LightWorkspace({
                 <Callout tone="warning" title="The server serves no pages">
                   This calib-light-server was built without its pages (no <code>embed-web</code>). Build
                   calib-light&apos;s web app (<code>cd web &amp;&amp; bun run build</code>), point Pages above at its{" "}
-                  <code>web/dist</code>, stop the server and start it again. Scoring from Simulate works without pages.
+                  <code>web/dist</code>, stop the server and start it again. Scoring from Cell works without pages.
                 </Callout>
               )}
               <NotRunning status={status} />

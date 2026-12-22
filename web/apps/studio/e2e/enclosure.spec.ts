@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
+import { workspace } from "./loaded";
+
 test("a cell with an enclosure is solved: the meter, Reflections and the tiles count its walls", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -10,10 +12,7 @@ test("a cell with an enclosure is solved: the meter, Reflections and the tiles c
   await expect(exposure.getByTestId("auto-exposure")).toHaveAttribute("data-walls", /\d/, { timeout: 30_000 });
   await expect(exposure.getByTestId("no-light")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("cell-walls-lit.png") });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   // At the first capture the camera's tile reads the card's irradiance, all of it from the walls.
   await page.getByRole("button", { name: "Next marker" }).click();
   const badge = page.getByTestId("observations").getByTestId("light-badge-cam");
@@ -44,10 +43,7 @@ async function openBoth(page: Page, fetched: number[]): Promise<string[]> {
   await page.goto("/?example=white_cell_ur5e");
   await expect(page.getByRole("treeitem", { name: /stand/ })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => fetched.length).toBeGreaterThan(0);
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   await expect(page.getByRole("group", { name: "Scene viewport" }).locator("canvas")).toBeVisible();
   return errors;
 }

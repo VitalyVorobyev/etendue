@@ -1,5 +1,5 @@
 /**
- * The Simulate workspace's camera wall: every camera of the cell at once, beside the 3-D view
+ * The camera wall: every camera of the cell at once, beside the 3-D view
  * and larger. Its source is the live preview (the shared renderer, a real-time approximation)
  * or, with a rendered dataset (the desktop app), the dataset's Blender frames (`rendered/`): each
  * tile shows the capture nearest the playhead, with the detector's output over it against the

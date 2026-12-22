@@ -612,7 +612,13 @@ export function Inspector({
   }
 
   const hardwareSpecsFold = hardwareBody ? (
-    <Fold key={selected} title="Hardware specs" summary={hardwareSummary} defaultOpen={false} testId="hardware-specs">
+    <Fold
+      key={selected}
+      title="Hardware specs"
+      summary={hardwareSummary}
+      defaultOpen={scene.lights?.some((l) => l.id === selected) ?? false}
+      testId="hardware-specs"
+    >
       {hardwareBody}
       {onOpenLibrary && (
         <div className="pt-1">
@@ -658,13 +664,13 @@ export function Inspector({
               <div className="flex flex-col gap-1.5">
                 {onRunSimulation && (
                   <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRunSimulation}>
-                    Run Simulation &amp; Calibration →
+                    Generate a dataset &amp; calibrate →
                   </Button>
                 )}
                 <div className="flex flex-wrap gap-1.5">
                   {onOpenCameras && (
                     <Button size="sm" variant="ghost" icon={<Camera className="size-3.5" />} onClick={onOpenCameras}>
-                      Inspect live sensors
+                      Show the cameras
                     </Button>
                   )}
                   {onOpenMotion && (

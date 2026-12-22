@@ -1,5 +1,5 @@
 /**
- * The Simulate panel's Predicted rows (desktop app, ADR 0014): calib-light's prediction of the
+ * The controls panel's Predicted rows (desktop app, ADR 0014): calib-light's prediction of the
  * share of markers found for the open cell, overall and by capture, beside the rendered figures.
  * It says plainly what the cell lacks before it can be scored (the server, a scenario, a
  * photometric document at a fixed exposure, a target on a robot, cameras with optics), scores on

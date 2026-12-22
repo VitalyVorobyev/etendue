@@ -1,7 +1,7 @@
 /**
  * calib-light as a service (ADR 0014): the server's state as the shell reports it
  * (`src-tauri/src/calib_light`), the address of its pages for the Light workspace's frame, and
- * the answer of its `POST /api/cell/score` as the Simulate panel shows it. Pure: no I/O here.
+ * the answer of its `POST /api/cell/score` as the controls panel shows it. Pure: no I/O here.
  */
 
 /** The server as the shell reports it (`calib_light::Status`). */
@@ -48,7 +48,7 @@ export interface Found {
   share: number | null;
 }
 
-/** calib-light's prediction for the open cell, as the Simulate panel shows it. */
+/** calib-light's prediction for the open cell, as the controls panel shows it. */
 export interface Predicted {
   /** Over every view of every capture: the server's `expected_yield`. */
   overall: Found;
@@ -132,7 +132,7 @@ export function weakest(p: Predicted): (Found & { capture: number }) | null {
   return low;
 }
 
-/** What the Simulate panel says the prediction is, on hover. */
+/** What the controls panel says the prediction is, on hover. */
 export const PREDICTED_ABOUT =
   "calib-light's yield model (refitted on etendue's rendered arms, docs/measurements/cell_yield_refit.md in " +
   "calib-light): each marker wholly in view is found with a probability that falls with its blur relative to its " +

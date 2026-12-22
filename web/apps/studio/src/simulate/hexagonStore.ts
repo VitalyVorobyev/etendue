@@ -1,6 +1,6 @@
 /**
  * Whether the laser hexagon inset is open (`LaserHexagon.tsx`), and whether the cell has one to
- * show: the inset sits in the Simulate split, its toggle in the 3-D view's bar (`panels/Viewport.tsx`).
+ * show: the inset sits in the split with the cameras, its toggle in the 3-D view's bar (`panels/Viewport.tsx`).
  */
 
 import { createStore, useStore } from "../state/externalStore";

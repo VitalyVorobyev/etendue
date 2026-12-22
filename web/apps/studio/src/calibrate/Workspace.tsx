@@ -1,5 +1,5 @@
 /**
- * The Calibrate workspace: the dataset (generated in the desktop app, previewed in a browser), its
+ * What Cell and Evaluate compute of the open cell's images: the dataset (generated in the desktop app, previewed in a browser), its
  * calibration against the truth, and what a calibration observes in each camera, or the residuals
  * of the last one: the camera wall beside the studio's 3-D view (this draws the estimate in it),
  * and the one controls panel (`SimulatePanel`) that sets them.
@@ -15,7 +15,7 @@ import { CameraWall } from "../simulate/CameraWall";
 import { PREVIEW_FOLDER } from "../simulate/rendered/preview";
 import { RenderPose } from "../simulate/rendered/RenderPose";
 import { useDiskDataset } from "../simulate/rendered/useDiskDataset";
-import { SimulatePanel } from "../simulate/SimulatePanel";
+import { type PanelScope, SimulatePanel } from "../simulate/SimulatePanel";
 
 import { type Bank, type Project, itemsOf } from "../io/project";
 import { isTauri } from "../io/tauri";
@@ -49,6 +49,7 @@ export interface CalibrateWorkspace {
 
 export function useCalibrateWorkspace({
   active,
+  scope,
   studio,
   current,
   dataset,
@@ -63,6 +64,8 @@ export function useCalibrateWorkspace({
 }: {
   /** Whether the workspace shows: what it computes is computed only then. */
   active: boolean;
+  /** Whose panel: Cell's (the image) or Evaluate's (the dataset and its calibration). */
+  scope: PanelScope;
   studio: Studio;
   current: Baked | null;
   dataset: Dataset | null;
@@ -208,6 +211,7 @@ export function useCalibrateWorkspace({
   );
   const panel = (
     <SimulatePanel
+      scope={scope}
       current={current}
       playhead={playhead}
       dataset={dataset}
@@ -258,23 +262,22 @@ export function useCalibrateWorkspace({
       }
       // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
       results={
-        native ? (
-          <div className="flex min-w-0 flex-col gap-2">
-            <DetectionPanel
-              dataset={dataset}
-              detections={datasetRun.detections}
-              running={datasetRun.run !== null}
-              onDetect={
-                dataset?.render && scene && hasRinggrid(scene)
-                  ? (photometric) => runner.detect(dataset, photometric)
-                  : null
-              }
-            />
-            <Predicted current={current} documents={documents} />
-          </div>
-        ) : null
+        !native ? null : scope === "cell" ? (
+          <Predicted current={current} documents={documents} />
+        ) : (
+          <DetectionPanel
+            dataset={dataset}
+            detections={datasetRun.detections}
+            running={datasetRun.run !== null}
+            onDetect={
+              dataset?.render && scene && hasRinggrid(scene)
+                ? (photometric) => runner.detect(dataset, photometric)
+                : null
+            }
+          />
+        )
       }
-      calibrate={calibratePanel}
+      calibrate={scope === "evaluate" ? calibratePanel : null}
     />
   );
   return { panel, observations: observationsPane, estimate };

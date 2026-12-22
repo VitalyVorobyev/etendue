@@ -13,7 +13,7 @@ cells, and for the people who calibrate them. With it you can answer questions s
 - How well does a calibration recover a cell I know exactly, with this much pixel noise, or from
   rendered images?
 
-![The studio in the Scene workspace with the textured UR5e hand-eye calibration cell at a capture](images/workcell-hero.webp)
+![The studio in the Cell workspace with the textured UR5e hand-eye calibration cell at a capture](images/workcell-hero.webp)
 
 ## The workflow
 
@@ -45,9 +45,8 @@ The datasets are in calibration-rs's format, so you can also calibrate them with
 - **etendue studio**, the desktop app, organised into four workspaces: **Projects** (the open
   project's cells, and the projects on this computer), **Library** (component
   library with visual editors, **Head Designer**, **Rig Designer**, and **Stations & Robots**),
-  **Scene** (the textured 3-D workcell, dynamic controls vs collapsed hardware specs, plus
-  **Camera Views** and **Motion** docks), and **Simulate** (synthetic dataset generation,
-  closed-loop calibration, and **Real Dataset & Replay** with desktop dataset/scene import). See
+  **Cell** (the 3-D cell with every camera's image beside it: edit, move, light, render a pose,
+  program the robot), and **Evaluate** (datasets, closed-loop calibration and real data). See
   [The studio](studio.md).
 - **`etendue`**, the command line: validation, baking, ground truth, rendering, detection,
   calibration, motion export and pose generation, for scripts and batch runs. See

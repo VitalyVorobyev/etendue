@@ -13,7 +13,7 @@ import {
 
 describe("simulate layout", () => {
   it("starts with the 3-D view beside the wall and the controls panel open", () => {
-    expect(DEFAULT_LAYOUT).toEqual({ orientation: "horizontal", panel: true, view3d: true });
+    expect(DEFAULT_LAYOUT).toEqual({ orientation: "horizontal", panel: true, view3d: true, wall: true });
     expect(parseLayout(null)).toEqual(DEFAULT_LAYOUT);
   });
 
@@ -25,8 +25,9 @@ describe("simulate layout", () => {
       orientation: "vertical",
       panel: false,
       view3d: false,
+      wall: true,
     });
-    expect(parseLayout('{"orientation":"diagonal","panel":"yes","view3d":1}')).toEqual(DEFAULT_LAYOUT);
+    expect(parseLayout('{"orientation":"diagonal","panel":"yes","view3d":1,"wall":0}')).toEqual(DEFAULT_LAYOUT);
   });
 
   it("an old layout's two side panels become the one panel: shown unless both were folded", () => {
@@ -34,6 +35,7 @@ describe("simulate layout", () => {
       orientation: "vertical",
       panel: true,
       view3d: true,
+      wall: true,
     });
     expect(parseLayout('{"orientation":"horizontal","left":true,"right":true}').panel).toBe(true);
     expect(parseLayout('{"left":false,"right":true}').panel).toBe(true);

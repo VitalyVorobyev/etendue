@@ -187,7 +187,7 @@ this does to detection and calibration over the recommended table.
 
 The formulas above describe one view. To check a whole program (every camera at every capture)
 etendue has a fast geometric test, `etendue glare` on the command line and **Reflections** on the
-Simulate workspace's camera wall.
+camera images.
 
 ![The mirror footprint](mirror_footprint.svg)
 

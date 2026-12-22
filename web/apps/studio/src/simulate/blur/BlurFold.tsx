@@ -1,5 +1,5 @@
 /**
- * "Blur", a fold of the Simulate controls panel: whether each camera's image is blurred (the
+ * "Blur", a fold of the camera wall's controls panel: whether each camera's image is blurred (the
  * photometric document's `blur.<camera>`), its floor, and the optics the blur takes (focus
  * distance, f-number, the entrance pupil's place, the sensor's tilt), with a preview of the blur
  * over the camera's image at the playhead's pose (`BlurMap`). The values are the camera's own (its

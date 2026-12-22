@@ -207,7 +207,7 @@ The cameras are named `<rig>_cam<i>` and the lasers `<rig>_laser<i>`. Each laser
 camera, so a dataset gives every camera its own laser plane to calibrate. The cameras and lasers
 are what count: the layout is kept only so it can be edited again.
 
-In the studio, select a rig in **Scene** and press **Lay out cameras** in its **Layout** section:
+In the studio, select a rig in **Cell** and press **Lay out cameras** in its **Layout** section:
 every change of a field lays the rig out again. Inside **Library**, the **Rig Designer** tab
 designs a layout before it goes into a cell.
 

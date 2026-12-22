@@ -12,6 +12,8 @@ import { type Page, expect, test } from "@playwright/test";
 import answer from "../src/light/fixtures/score_ringgrid_cover.json" with { type: "json" };
 import { installShell } from "./shell";
 
+import { cellTab } from "./loaded";
+
 type W = Record<string, unknown>;
 
 const RUNNING = {
@@ -98,7 +100,7 @@ test("a browser has no Light workspace", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
   const rail = page.getByRole("navigation", { name: "Workspaces" });
-  await expect(rail.getByRole("button", { name: "Simulate", exact: true })).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Evaluate", exact: true })).toBeVisible();
   await expect(rail.getByRole("button", { name: "Light", exact: true })).toHaveCount(0);
 });
 
@@ -128,10 +130,7 @@ async function openCell(page: Page): Promise<void> {
   );
   await page.goto("/");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await cellTab(page, "Camera image");
 }
 
 test("scores the open cell with calib-light and shows the prediction beside the rendered figures", async ({ page }) => {
@@ -184,10 +183,7 @@ test("says what keeps a cell from being scored", async ({ page }) => {
   // The example's camera is a bare pinhole, and there is no photometric document.
   await page.goto("/?example=ringgrid_cover_ur5e");
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await cellTab(page, "Camera image");
   const predicted = page.getByTestId("predicted");
   await expect(predicted.getByTestId("predicted-blocked")).toContainText("physical optics");
   await expect(predicted.getByTestId("predicted-score")).toBeDisabled();

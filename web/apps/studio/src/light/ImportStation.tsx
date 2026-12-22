@@ -2,7 +2,7 @@
  * *Use this design* (ADR 0014): a station document from calib-light imported into the open
  * project through `etendue station import` (the shell runs etendue_cli's library,
  * `calib_light_import_station`), asking before it replaces files, then offering to open the
- * Simulate workspace, where the project's new photometric documents are found. The framed pages
+ * Cell workspace, where the project's new photometric documents are found. The framed pages
  * cannot hand a document to the studio yet: the document is a file, picked here.
  */
 
@@ -36,12 +36,12 @@ const fileName = (p: string): string => p.split(/[\\/]/).at(-1) ?? p;
 
 export function ImportStation({
   project,
-  onOpenSimulate,
+  onOpenCell,
 }: {
   /** The open project's folder, if it can be written; null otherwise. */
   project: string | null;
-  /** Show the Simulate workspace. */
-  onOpenSimulate: () => void;
+  /** Show the Cell workspace. */
+  onOpenCell: () => void;
 }) {
   const [running, setRunning] = useState(false);
   const [replace, setReplace] = useState<{ document: string; files: string[] } | null>(null);
@@ -117,10 +117,10 @@ export function ImportStation({
               variant="primary"
               onClick={() => {
                 setDone(null);
-                onOpenSimulate();
+                onOpenCell();
               }}
             >
-              Open Simulate
+              Open Cell
             </Button>
           </>
         }

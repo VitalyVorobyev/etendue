@@ -1,5 +1,5 @@
 /**
- * The Simulate panel's Dataset fold in a browser: live analytical observations of the open cell
+ * The controls panel's Dataset fold in a browser: live analytical observations of the open cell
  * (exact, or with sensor noise, outliers and dropouts) and their totals; rendering and the
  * calibration are the desktop app's.
  */

@@ -1,5 +1,5 @@
 /**
- * The View fold of the Simulate controls panel: what the camera wall shows. The image source
+ * The View fold of the camera wall's controls panel: what the camera wall shows. The image source
  * (live preview or the rendered frames), the frame kind, what the views show of a calibration, and
  * the overlays, each a row; with what the rendered frames were made with, and what the marks mean
  * behind a hint.

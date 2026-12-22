@@ -17,6 +17,8 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { ROOT } from "./global-setup";
 
+import { workspace } from "./loaded";
+
 type Counts = Record<string, number>;
 
 async function counted(page: Page, run: () => Promise<void>): Promise<Counts> {
@@ -50,13 +52,9 @@ for (const mode of ["Setup", "Motion", "Images"] as const) {
   test(`G23.1: playback in ${mode} re-renders only what shows the playhead`, async ({ page }) => {
     await page.goto("/?example=closed_loop_ur5e");
     await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-    await page
-      .getByRole("navigation", { name: "Workspaces" })
-      .getByRole("button", { name: "Scene", exact: true })
-      .click();
+    await workspace(page, "Cell");
     if (mode === "Setup") await page.getByRole("treeitem", { name: /cam_left/ }).click();
     if (mode === "Motion") await page.getByRole("button", { name: "Motion" }).click();
-    if (mode === "Images") await page.getByRole("button", { name: "Camera Views" }).click();
     await page.waitForTimeout(500);
     const counts = await counted(page, () => play(page, 3000));
     record(`playback_${mode.toLowerCase()}`, counts);

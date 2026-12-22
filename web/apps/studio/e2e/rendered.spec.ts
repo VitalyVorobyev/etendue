@@ -13,6 +13,8 @@ import { type Page, expect, test } from "@playwright/test";
 import { ROOT } from "./global-setup";
 import { installShell } from "./shell";
 
+import { workspace } from "./loaded";
+
 const OUTPUT = "/repo/target/studio/closed_loop_ur5e";
 
 interface GtPoint {
@@ -91,10 +93,7 @@ function dataset() {
 async function generate(page: Page): Promise<void> {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   await page.getByTestId("dataset-panel").getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("dataset-panel").getByRole("button", { name: "Cancel" })).toBeVisible();
   await page.evaluate(() => (window as unknown as { __finishRun: () => void }).__finishRun());
@@ -199,10 +198,7 @@ test("a dataset of another program has no frame for the pose", async ({ page }) 
 test("in a browser the wall has no Rendered source, and says why", async ({ page }) => {
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await workspace(page, "Evaluate");
   const images = page.getByTestId("camera-wall-images");
   await expect(images).toHaveAttribute("title", /desktop app/);
   await expect(images.getByRole("radio", { name: "Rendered" })).toBeDisabled();

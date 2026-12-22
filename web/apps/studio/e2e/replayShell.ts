@@ -13,6 +13,8 @@ import { type Page, expect } from "@playwright/test";
 import type { ReplayImage, ReplayReport } from "../src/kernel/replay";
 import { installShell } from "./shell";
 
+import { workspace } from "./loaded";
+
 export const REPORT = JSON.parse(
   readFileSync(new URL("./fixtures/replay_report_demo_rig.json", import.meta.url), "utf8"),
 ) as ReplayReport;
@@ -131,11 +133,8 @@ export async function openReal(
   );
   await page.goto("/?example=closed_loop_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
-  await page.getByRole("radio", { name: "Real Dataset & Replay" }).click();
+  await workspace(page, "Evaluate");
+  await page.getByRole("radio", { name: "Real data" }).click();
   await expect(page.getByTestId("real-panel")).toBeVisible();
 }
 

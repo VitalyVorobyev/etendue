@@ -454,8 +454,8 @@ the trials, and how far the real estimate is from the twin's mean, in the twin's
 All of it is written as `twin_report.json` in the output folder (without `--exact`): the real
 estimate with its σ, both runs' residuals and calibration-rs's verdicts, the noise the twin was
 observed with, the comparison above, each camera's mean residual on the 8 × 6 grid (real and
-twin), and each view's residuals. It is the document the studio's **Simulate** workspace
-([**Real Dataset & Replay**](studio.md#real-dataset--replay)) shows; its schema is
+twin), and each view's residuals. It is the document the studio's **Evaluate** workspace
+([**Real data**](studio.md#real-data)) shows; its schema is
 `schemas/real_twin.schema.json`. A laser plane's
 parameters are its normal's components `nx ny nz` and its distance `d` (mm), in its camera's
 frame, the sign taken to the truth's. Of the normal, the two components across it carry its

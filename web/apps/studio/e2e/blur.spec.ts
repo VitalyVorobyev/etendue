@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+import { cellTab } from "./loaded";
+
 /** P29: a camera's blur set in the Simulate panel and previewed over its image, with the kernel's own maths (wasm). */
 test("a tilted camera's blur is switched on, previewed and follows the f-number", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?example=laser_scheimpflug_ur5e");
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
-  await page
-    .getByRole("navigation", { name: "Workspaces" })
-    .getByRole("button", { name: "Simulate", exact: true })
-    .click();
+  await cellTab(page, "Camera image");
   await page.getByTestId("simulate-fold-blur").locator("summary").click();
   const fold = page.getByTestId("blur-fold");
 
