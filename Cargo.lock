@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "calib-targets",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "approx",
  "etendue-optics",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-kinematics"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "approx",
  "etendue-scene",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-light"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "etendue-core",
  "etendue-scene",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-optics"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libm",
  "nalgebra 0.34.2",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-radiometry"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libm",
  "nalgebra 0.34.2",
@@ -877,7 +877,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-scene"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "approx",
  "nalgebra 0.34.2",
@@ -892,7 +892,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-synth"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "calib-targets",
  "etendue-core",
@@ -915,7 +915,7 @@ dependencies = [
 
 [[package]]
 name = "etendue-wasm"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "etendue-core",
  "etendue-kinematics",
