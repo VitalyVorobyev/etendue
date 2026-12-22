@@ -27,6 +27,12 @@ describe("a rig's hardware", () => {
     expect(box.max.x).toBeCloseTo(LASER_BODY.radius + 1.6e-3, 4);
   });
 
+  it("a laser's line window lies along its fan, which spreads in the plane x = 0", () => {
+    const window = bounds(laserParts().filter((p) => p.finish === "glow"));
+    expect(window.max.y - window.min.y).toBeCloseTo(7e-3, 6);
+    expect(window.max.x - window.min.x).toBeCloseTo(0.7e-3, 6);
+  });
+
   it("merges each finish into one geometry", () => {
     const merged = byFinish(cameraParts());
     const finishes = merged.map((p) => p.finish);

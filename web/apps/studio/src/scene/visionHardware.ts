@@ -203,7 +203,8 @@ function discAt(z: number, r: number, x: number, y: number, back: boolean): THRE
 
 /**
  * A laser module's hardware in its frame: a finned body, a knurled focus collar, a front cap with
- * its line window (the `glow` slit along the fan, the laser's local x), a gland behind.
+ * its line window (the `glow` slit along the fan, which spreads in the laser's plane `x = 0`: along
+ * its local y), a gland behind.
  */
 export function laserParts(): HardwarePart[] {
   const { radius, front, back } = LASER_BODY;
@@ -212,7 +213,7 @@ export function laserParts(): HardwarePart[] {
     const z = back + 2 * mm + i * 2.6 * mm;
     parts.push({ finish: "fins", geometry: tube(z, z + 1.2 * mm, radius + 1.6 * mm, radius + 1.6 * mm) });
   }
-  const slit = new THREE.PlaneGeometry(7 * mm, 0.7 * mm);
+  const slit = new THREE.PlaneGeometry(0.7 * mm, 7 * mm);
   slit.translate(0, 0, front + 0.05 * mm);
   parts.push(
     { finish: "knurl", geometry: knurl(front - 9 * mm, front - 3 * mm, radius + 0.3 * mm, 0.4 * mm, 24) },
