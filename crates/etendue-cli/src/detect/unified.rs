@@ -19,7 +19,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use etendue_scene::{PrintedTarget, TargetGeometry};
 use etendue_synth::board::BoardLayout;
-use serde_json::json;
+use serde_json::{Value, json};
 use vision_calibration_core::CameraParams;
 use vision_calibration_dataset::{DatasetSpec, DetectorSpec, TargetSpec};
 use vision_calibration_detect::{
@@ -115,10 +115,19 @@ pub(super) fn manifest_target(geometry: &TargetGeometry) -> Option<(&'static str
     }
 }
 
+/// The `[detector]` section that finds corners as `corners` says (its `chess_corners`), and for a
+/// ring grid its centres as `ring_centres` says (its `ringgrid.center_method`).
+pub(super) fn preset(kind: &str, corners: Corners, ring_centres: RingCentres) -> Value {
+    if kind == "ringgrid" {
+        json!({ "ringgrid": { "center_method": ring_centres.name() } })
+    } else {
+        json!({ "chess_corners": corners.chess_corners() })
+    }
+}
+
 impl Calibration {
     /// The detector for `target` (a [`manifest_target`] of kind `kind`), matching to the points
-    /// of `layout`, finding corners as `corners` says (its `[detector.chess_corners]`) and a
-    /// ring grid's centres as `ring_centres` says (its `[detector.ringgrid] center_method`).
+    /// of `layout`, with the settings `detector` ([`preset`], or a section given whole).
     ///
     /// # Errors
     ///
@@ -128,14 +137,9 @@ impl Calibration {
         kind: &str,
         target: TargetSpec,
         layout: BoardLayout,
-        corners: Corners,
-        ring_centres: RingCentres,
+        detector: &Value,
     ) -> Result<Self> {
-        let detector: DetectorSpec = if kind == "ringgrid" {
-            serde_json::from_value(json!({ "ringgrid": { "center_method": ring_centres.name() } }))?
-        } else {
-            serde_json::from_value(json!({ "chess_corners": corners.chess_corners() }))?
-        };
+        let detector = crate::calibrate::detector(None, detector)?;
         let labels = match kind {
             "chessboard" => Labels::Chessboard(chessboard::Chessboard::new(layout)?),
             "ringgrid" => Labels::Ringgrid {
