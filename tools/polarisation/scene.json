@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "description": "A covered print under a panel, for the check of polarising films",
+  "lights": [
+    {
+      "id": "panel",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.768526291203753,
+          -0.5349045484781162,
+          -0.20054911145558757,
+          0.28813975366200567
+        ],
+        "translation": [
+          0.27,
+          0.1,
+          0.33
+        ]
+      },
+      "power_w": 1.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "shape": {
+        "type": "area",
+        "size_m": [
+          0.16,
+          0.22
+        ]
+      }
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          -0.768526291203753,
+          0.5349045484781162,
+          -0.20054911145558757,
+          0.28813975366200567
+        ],
+        "translation": [
+          -0.27,
+          -0.1,
+          0.33
+        ]
+      },
+      "params": {
+        "projection": {
+          "type": "pinhole"
+        },
+        "distortion": {
+          "type": "none"
+        },
+        "sensor": {
+          "type": "identity"
+        },
+        "intrinsics": {
+          "type": "fx_fy_cx_cy",
+          "fx": 260.0,
+          "fy": 260.0,
+          "cx": 79.5,
+          "cy": 59.5,
+          "skew": 0.0
+        }
+      },
+      "resolution": [
+        160,
+        120
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "id": "board",
+      "parent": "world",
+      "parent_se3_self": {
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "geometry": {
+        "type": "rectangle",
+        "width": 0.24,
+        "height": 0.2
+      },
+      "surface": {
+        "white_reflectance": 0.4,
+        "black_reflectance": 0.05,
+        "cover": {
+          "thickness_m": 0.001,
+          "refractive_index": 1.5,
+          "finish": {
+            "type": "clear"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Polarising films in the cell.** A `film` on a flat light and on a camera, in the scene file and in
+  the studio's Inspector. Renders show what the films do to a clear cover's glare, and turning a film
+  updates the image without a new render. The predicted score does not cover films yet and says so.
+
 - **Studio: a robot, materials and machine you can read in the 3-D view.** All display only; the
   camera previews are unchanged.
   - A FAIRINO robot in the maker's scheme (white, orange-ringed joint caps, grey sleeves, bare

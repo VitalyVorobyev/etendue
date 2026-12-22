@@ -152,6 +152,7 @@ pub fn replay_scene(
     }
     for c in cameras {
         scene.cameras.push(CameraSpec {
+            film: None,
             id: c.id.clone(),
             parent: FrameRef::from(RIG),
             parent_se3_self: c.cam_se3_rig.inverse(),
@@ -170,6 +171,7 @@ pub fn replay_scene(
         display: None,
     });
     scene.lights.push(LightSpec {
+        film: None,
         id: TABLE.to_owned(),
         parent: light_parent,
         parent_se3_self: light_pose,

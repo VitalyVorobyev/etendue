@@ -49,6 +49,14 @@ pub mod lobe {
     };
 }
 
+/// Polarising films, and what a dielectric face reflects between them (`etendue-radiometry`).
+pub mod polarization {
+    pub use etendue_radiometry::{
+        Film, film_diffuse_transmission, film_reflectance, fresnel_reflectance,
+        fresnel_reflectance_sp, ggx_film_reflection, reflected_field,
+    };
+}
+
 /// The radiosity of a matte box lit by strips (P28, `etendue-radiometry`): wall radiance, the
 /// irradiance of a surface element inside, what a ray sees.
 pub mod radiosity {

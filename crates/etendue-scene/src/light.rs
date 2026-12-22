@@ -7,6 +7,7 @@
 use nalgebra::Isometry3;
 use serde::{Deserialize, Serialize};
 
+use crate::film::PolariserSpec;
 use crate::frame::FrameRef;
 
 /// A light source.
@@ -24,12 +25,24 @@ pub struct LightSpec {
         schemars(with = "vision_calibration_core::Iso3Schema")
     )]
     pub parent_se3_self: Isometry3<f64>,
-    /// Radiant power in watts.
+    /// Radiant power in watts, before its film.
     pub power_w: f64,
     /// Linear RGB colour, each channel in `[0, 1]`.
     pub color: [f64; 3],
     /// Emitter shape.
     pub shape: LightShape,
+    /// A polarising film over the emitter (an `area` or an `annulus` light).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film: Option<PolariserSpec>,
+}
+
+impl LightSpec {
+    /// The radiant power that leaves the light, watts: `power_w` less what its film takes.
+    #[must_use]
+    pub fn power_out_w(&self) -> f64 {
+        self.film
+            .map_or(self.power_w, |f| self.power_w * f.mean_transmittance())
+    }
 }
 
 /// Emitter shape, tagged on `type`.

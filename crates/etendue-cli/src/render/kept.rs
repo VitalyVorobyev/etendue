@@ -10,7 +10,7 @@ use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use etendue_synth::images::{LinearImage, read_exr_combined, read_exr_weighted};
+use etendue_synth::images::{LinearImage, read_exr_branches, read_exr_combined, read_exr_weighted};
 use etendue_synth::job::{AMBIENT_GROUP, JobLight, RenderJob, light_group};
 use serde::{Deserialize, Serialize};
 
@@ -164,6 +164,11 @@ impl Mix {
             None => read_exr_combined(exr)?,
             Some(groups) => read_exr_weighted(exr, groups)?,
         })
+    }
+
+    /// The same image in its two branches: seen directly or through a cover, and mirrored in one.
+    pub(super) fn read_branches(&self, exr: &Path) -> Result<[LinearImage; 2]> {
+        Ok(read_exr_branches(exr, self.0.as_deref())?)
     }
 }
 

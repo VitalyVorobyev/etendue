@@ -103,6 +103,11 @@ export function usePoseRender({ current, playhead, runner, project, output, last
         ...(lasers && laserExposure !== null && { "laser exposure": `${short(laserExposure * 1e6)} µs` }),
         ...(lasers && laserGain !== null && { "laser gain": `×${short(laserGain)}` }),
         ...Object.fromEntries(lights.map((l) => [l.id, power(l)])),
+        ...Object.fromEntries(
+          [...lights, ...(scene.cameras ?? [])].flatMap((e) =>
+            e.film ? [[`${e.id} polariser`, `${short((e.film.axis_rad * 180) / Math.PI)}°`]] : [],
+          ),
+        ),
         ...(scene.ambient && { ambient: `${short(scene.ambient.radiance)} W/(m²·sr)` }),
         ...(lastEdit !== null && { "last edit": lastEdit }),
         ...(target && detector && { detector: detectorText(target, detector) }),

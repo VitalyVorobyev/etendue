@@ -12,7 +12,8 @@ use std::path::Path;
 mod multilayer;
 
 pub use multilayer::{
-    RenderPasses, read_exr_combined, read_exr_index, read_exr_passes, read_exr_weighted,
+    RenderPasses, read_exr_branches, read_exr_combined, read_exr_index, read_exr_passes,
+    read_exr_weighted,
 };
 
 use crate::remap::{PixelCentre, RemapLut};

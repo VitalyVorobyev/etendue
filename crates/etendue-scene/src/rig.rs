@@ -252,6 +252,7 @@ impl RigLayout {
             let (x, y) = (along, z.cross(&along));
             let camera = format!("{rig}_cam{i}");
             cameras.push(CameraSpec {
+                film: None,
                 id: camera.clone(),
                 parent: FrameRef::from(rig),
                 parent_se3_self: Isometry3::from_parts(

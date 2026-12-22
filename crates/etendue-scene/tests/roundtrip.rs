@@ -158,7 +158,7 @@ prop_compose! {
             frames: frames.into_iter().map(|(id, parent, parent_se3_self)| FrameSpec { id, parent, parent_se3_self }).collect(),
             robots: robots.into_iter().map(|(id, parent, parent_se3_self, manifest, initial_q)| RobotSpec { reflectance: initial_q.as_ref().map(|q| 0.125 * q.len() as f64), id, parent, parent_se3_self, manifest, initial_q }).collect(),
             rigs: rigs.into_iter().map(|(id, parent, parent_se3_self)| RigSpec { id, parent, parent_se3_self, layout: None }).collect(),
-            cameras: cameras.into_iter().map(|(id, parent, parent_se3_self, params, resolution)| CameraSpec { id, parent, parent_se3_self, params, resolution, optics: None }).collect(),
+            cameras: cameras.into_iter().map(|(id, parent, parent_se3_self, params, resolution)| CameraSpec { id, parent, parent_se3_self, params, resolution, optics: None, film: None }).collect(),
             lasers: lasers.into_iter().map(|(id, parent, parent_se3_self, p)| LaserSpec {
                 camera: (p[0] > 0.5).then(|| id.clone()),
                 id, parent, parent_se3_self,
@@ -167,6 +167,7 @@ prop_compose! {
                 power_w: (p[1] > 1.0).then_some(p[1] * 1e-3),
             }).collect(),
             lights: lights.into_iter().map(|(id, parent, parent_se3_self, power_w, color, shape, s)| LightSpec {
+film: None,
                 id, parent, parent_se3_self, power_w, color,
                 shape: match shape {
                     0 => LightShape::Point { radius_m: s[0] },

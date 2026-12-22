@@ -55,6 +55,7 @@ pub fn cell(rho: f64) -> SceneSpec {
         ("strip_y_max", 0.0, at, [0.8, 0.01]),
     ] {
         scene.lights.push(LightSpec {
+            film: None,
             id: id.into(),
             parent: FrameRef::entity("cell"),
             parent_se3_self: Isometry3::translation(x, y, SIZE - 0.1),

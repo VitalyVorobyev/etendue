@@ -1,6 +1,7 @@
 import type { LightSpec } from "@etendue/wasm";
 import { Button, Select } from "@vitavision/ui";
 
+import { PolariserRows } from "./PolariserRows";
 import { Fold, RowLabel, Rows } from "./controls/Fold";
 import { type FieldLive, SliderRow } from "./controls/SliderRow";
 import { setRingRadius } from "../scene/edit";
@@ -23,7 +24,11 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
           : shape.type;
 
   const setShape = (type: ShapeType) => {
-    const live = field<LightSpec["shape"]>((s) => ({ ...light, shape: s }));
+    const live = field<LightSpec["shape"]>((s) => {
+      // Only a flat light can wear a polarising film.
+      const { film, ...bare } = light;
+      return film && (s.type === "area" || s.type === "annulus") ? { ...light, shape: s } : { ...bare, shape: s };
+    });
     live?.preview(shapeAs(type, shape));
     live?.commit();
   };
@@ -61,6 +66,9 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
           step={1}
           live={field<number>((power_w) => ({ ...light, power_w }))}
         />
+        {(shape.type === "area" || shape.type === "annulus") && (
+          <PolariserRows entity={light} axis="the light's x axis" field={field} />
+        )}
         {shape.type === "point" && (
           <SliderRow
             label="radius"

@@ -42,6 +42,26 @@ test("a light becomes a spot, a panel and a ring with soft edges, its sizes to e
   await expect(soft).toHaveValue(/^0/);
 });
 
+test("a panel wears a polarising film that turns, and a bulb takes it off", async ({ page }) => {
+  await loaded(page);
+  await add(page, "Light");
+  const inspector = page.getByTestId("inspector");
+  const film = inspector.getByRole("combobox", { name: "Polarising film" });
+  await expect(film).toHaveCount(0);
+  await shape(page, "Rectangular panel");
+  await film.click();
+  await page.getByRole("option", { name: "Linear film" }).click();
+  const angle = inspector.getByRole("spinbutton", { name: "film angle value" });
+  await angle.fill("45");
+  await angle.press("Enter");
+  await expect(angle).toHaveValue(/^45/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await shape(page, "Point or bulb");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await shape(page, "Rectangular panel");
+  await expect(film).toHaveText(/None/);
+});
+
 test("a white box is added, resized, moved and removed; a robot gets its own reflectance", async ({ page }) => {
   await loaded(page);
   await add(page, "Enclosure (white box)");

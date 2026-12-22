@@ -172,6 +172,15 @@ A scene without annular lights or target surfaces renders exactly as before.
   added where it does not), so oblique rays under an edge marker do not leave through the slab's
   sides. A laser line on a covered target scatters on the pattern under a clear cover, and on
   the top face of an anti-glare one (below).
+- **A polarising film** (`film` of an `area` or `annulus` light, or of a camera) passes light polarised
+  along its axis, `axis_rad` from the light's x axis or from the image's rows. `transmittance` (0.8)
+  is the share it passes along the axis, `extinction` (500) how many times less it passes across it.
+  `power_w` stays the light's power without its film. A film on the light and another across it on
+  the camera remove a clear cover's mirror image of the light and dim the print about six times:
+  raise the exposure to match. Turning a film needs no new render. A print is taken to scramble
+  polarisation completely. A light's film cannot be combined with an anti-glare cover, or with a
+  glossy print that has no cover: the render says so. Against a renderer that traces polarised light, the
+  level of each part of a test image agreed within 2 %, except on the cover's outline.
 - **Paper and ink heights.** Measured ink (a ring grid's rings) lies exactly on the target's
   plane, where its ground-truth points are, and the paper under it lies 1 µm below. Either
   offset moves an edge seen at an angle: ink drawn 10 µm above its points, or paper 10 µm below

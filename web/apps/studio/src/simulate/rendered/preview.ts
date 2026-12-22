@@ -53,7 +53,8 @@ export function lightKey(scene: SceneSpec, overrides: Overrides, document: strin
     overrides.gainDnPerElectron,
     overrides.laserExposureS,
     overrides.laserGain,
-    (lit.lights ?? []).map((l) => [l.id, l.power_w, l.color]),
+    (lit.lights ?? []).map((l) => [l.id, l.power_w, l.color, l.film ?? null]),
+    (lit.cameras ?? []).map((c) => [c.id, c.film ?? null]),
     lit.ambient ?? null,
   ]);
 }

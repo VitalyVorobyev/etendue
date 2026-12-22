@@ -359,7 +359,7 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
         .map(|l| JobLight {
             id: l.id.clone(),
             frame: l.id.clone(),
-            power_w: l.power_w,
+            power_w: l.power_out_w(),
             color: l.color,
             shape: l.shape.clone(),
             radiance: match l.shape {
@@ -367,13 +367,17 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
                     inner_radius_m,
                     outer_radius_m,
                     edge_taper: None,
-                } => Some(annulus_radiance(l.power_w, inner_radius_m, outer_radius_m)),
+                } => Some(annulus_radiance(
+                    l.power_out_w(),
+                    inner_radius_m,
+                    outer_radius_m,
+                )),
                 LightShape::Annulus {
                     inner_radius_m,
                     outer_radius_m,
                     edge_taper: Some(t),
                 } => Some(tapered_annulus_radiance(
-                    l.power_w,
+                    l.power_out_w(),
                     inner_radius_m,
                     outer_radius_m,
                     [t.inner_width_m, t.outer_width_m],
@@ -383,7 +387,7 @@ fn job_lights(scene: &SceneSpec) -> Vec<JobLight> {
                     outer_radius_m,
                     ..
                 } => Some(indirect_annular_radiance(
-                    l.power_w,
+                    l.power_out_w(),
                     inner_radius_m,
                     outer_radius_m,
                 )),
@@ -714,6 +718,7 @@ mod tests {
     fn an_annular_light_carries_its_radiance() {
         let mut scene = SceneSpec::new();
         scene.lights.push(etendue_scene::LightSpec {
+            film: None,
             id: "table".into(),
             parent: etendue_scene::FrameRef::from(etendue_scene::WORLD),
             parent_se3_self: Isometry3::identity(),

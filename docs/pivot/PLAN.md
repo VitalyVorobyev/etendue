@@ -32,7 +32,8 @@ that path short. In order; one pull request each.
 | 4. Try, render, detect | Render one camera in seconds, change the detector's settings on that image, compare attempts | done |
 | 5. Instant light changes | Change a light's power, exposure or gain and see the image in a few seconds, without a render; a cell with an enclosure still renders | done |
 | 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; see how a target reflects, with polarising films on the light and the camera | done |
-| 7. Polarisation in the cell | Put a polarising film on a light and on a camera, render the image through them, and see the predicted score follow | next |
+| 7. Polarisation in the cell | Put a polarising film on a light and on a camera and render the image through them (ADR 0016) | done |
+| 8. The predicted score with films | See the predicted score follow the films; today it says it does not cover them | next |
 
 **Decisions behind it** (the owner's, 2026-12-22):
 - One **Cell** workspace replaces Scene, Simulate and Light.
@@ -44,7 +45,7 @@ that path short. In order; one pull request each.
 the six-camera station cell; and a re-mixed image equals a fresh render at the same powers, within
 the render's noise.
 
-## Paused until step 7 is done
+## Paused until step 8 is done
 
 - More work on the render's noise, and the blur gates still open (G25.x, in the history).
 - calibration-rs 1.6.0: adopted when it is released.
