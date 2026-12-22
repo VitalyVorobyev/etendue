@@ -9,6 +9,7 @@ export default defineConfig({
   testMatch: [
     "studio.spec.ts",
     "scene_edit.spec.ts",
+    "cell_edit.spec.ts",
     "library.spec.ts",
     "tauri.spec.ts",
     "tauri_tools.spec.ts",

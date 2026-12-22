@@ -1,12 +1,15 @@
 import type { SceneSpec } from "@etendue/wasm";
 import { describe, expect, it } from "vitest";
 
+import { addEntity, entityOf, newEntity, removeEntity } from "./edit";
 import {
   faceMode,
   setEnclosureReflectance,
+  setEnclosureSize,
   setFaceMode,
   setFaceReflectance,
   setPartReflectance,
+  setRobotReflectance,
 } from "./enclosureEdit";
 
 const pose = { rotation: [0, 0, 0, 1], translation: [0, 0, 0] };
@@ -18,6 +21,27 @@ const scene = {
 const cell = (s: SceneSpec) => s.enclosures![0]!;
 
 describe("enclosure edits", () => {
+  it("resizes the interior one axis at a time, never to nothing", () => {
+    expect(cell(setEnclosureSize(scene, "cell", 2, 1.4)).size_m).toEqual([1, 1, 1.4]);
+    expect(cell(setEnclosureSize(scene, "cell", 0, -1)).size_m[0]).toBeGreaterThan(0);
+  });
+
+  it("adds, moves with its frame and removes an enclosure like any other element", () => {
+    const added = newEntity(scene, "enclosures", "stand");
+    expect(added).toMatchObject({ id: "enclosure", parent: "world", size_m: [2, 2, 2], reflectance: 0.9 });
+    const more = addEntity(scene, "enclosures", added);
+    expect(entityOf(more, "enclosure")).toBe(added);
+    expect(removeEntity(more, "enclosure").enclosures).toEqual(scene.enclosures);
+    expect(removeEntity(scene, "stand").parts).toEqual([]);
+  });
+
+  it("sets a robot's reflectance, and clears it", () => {
+    const robots = { ...scene, robots: [{ id: "arm" }] } as unknown as SceneSpec;
+    const grey = setRobotReflectance(robots, "arm", 2);
+    expect(grey.robots![0]).toEqual({ id: "arm", reflectance: 0.99 });
+    expect(setRobotReflectance(grey, "arm", null).robots![0]).toEqual({ id: "arm" });
+  });
+
   it("clamps the overall reflectance below 1", () => {
     expect(cell(setEnclosureReflectance(scene, "cell", 1)).reflectance).toBe(0.99);
     expect(cell(setEnclosureReflectance(scene, "cell", -1)).reflectance).toBe(0);

@@ -1,4 +1,4 @@
-import type { EnclosureSpec, PartSpec, SceneSpec } from "@etendue/wasm";
+import type { EnclosureSpec, SceneSpec } from "@etendue/wasm";
 import { Button, Select } from "@vitavision/ui";
 
 import { FACE_NAMES, type FaceName } from "../scene/enclosure";
@@ -7,9 +7,9 @@ import {
   MAX_REFLECTANCE,
   faceMode,
   setEnclosureReflectance,
+  setEnclosureSize,
   setFaceMode,
   setFaceReflectance,
-  setPartReflectance,
 } from "../scene/enclosureEdit";
 import { DEFAULT_PART_GREY } from "../scene/PartMeshes";
 import { Fold, RowLabel, Rows } from "./controls/Fold";
@@ -81,6 +81,45 @@ function FaceRows({
   );
 }
 
+/** An enclosure's interior size. */
+export function EnclosureSize({ enclosure, live }: { enclosure: EnclosureSpec; live: LiveEdit | null }) {
+  const { id, size_m } = enclosure;
+  return (
+    <Fold
+      title="Interior size"
+      summary={`${size_m.map((v) => (v * 1000).toFixed(0)).join(" × ")} mm`}
+      testId="enclosure-size"
+    >
+      <Rows>
+        {(["x", "y", "height"] as const).map((label, axis) => (
+          <SliderRow
+            key={label}
+            label={label}
+            value={size_m[axis as 0 | 1 | 2]}
+            scale={1000}
+            unit="mm"
+            precision={0}
+            range={[200, 4000]}
+            limits={[10, 20_000]}
+            step={10}
+            live={
+              live && {
+                preview: (v) =>
+                  live.preview(`set ${id} size`, (d) => ({
+                    ...d,
+                    scene: setEnclosureSize(d.scene, id, axis as 0 | 1 | 2, v),
+                  })),
+                commit: live.commit,
+                cancel: live.cancel,
+              }
+            }
+          />
+        ))}
+      </Rows>
+    </Fold>
+  );
+}
+
 /** An enclosure's surfaces: the walls' reflectance and, per face, as the walls, its own, or open. */
 export function EnclosureDetails({
   enclosure,
@@ -114,32 +153,38 @@ export function EnclosureDetails({
   );
 }
 
-/** A part's reflectance; absent is the renderer's grey, `DEFAULT_PART_GREY`. */
-export function PartDetails({ part, live, onEdit }: { part: PartSpec; live: LiveEdit | null; onEdit: OnEdit | null }) {
-  const { id } = part;
-  const set = part.reflectance != null;
+/** A part's or a robot's reflectance; absent is the renderer's grey, `DEFAULT_PART_GREY`. */
+export function SurfaceDetails({
+  id,
+  reflectance,
+  change,
+  live,
+  onEdit,
+  testId,
+}: {
+  id: string;
+  reflectance: number | null;
+  /** The scene with the reflectance of `id` set, or cleared. */
+  change: (scene: SceneSpec, id: string, value: number | null) => SceneSpec;
+  live: LiveEdit | null;
+  onEdit: OnEdit | null;
+  testId: string;
+}) {
   return (
     <Fold
       title="Surface"
-      summary={set ? `ρ ${part.reflectance!.toFixed(2)}` : `default grey ${DEFAULT_PART_GREY}`}
-      testId="part-surface"
+      summary={reflectance !== null ? `ρ ${reflectance.toFixed(2)}` : `default grey ${DEFAULT_PART_GREY}`}
+      testId={testId}
     >
       <Rows>
-        <RhoRow
-          label="ρ"
-          value={part.reflectance ?? DEFAULT_PART_GREY}
-          live={live}
-          change={(s, v) => setPartReflectance(s, id, v)}
-        />
+        <RhoRow label="ρ" value={reflectance ?? DEFAULT_PART_GREY} live={live} change={(s, v) => change(s, id, v)} />
       </Rows>
-      {set && onEdit && (
+      {reflectance !== null && onEdit && (
         <div className="pt-1">
           <Button
             size="sm"
             variant="ghost"
-            onClick={() =>
-              onEdit(`clear ${id} reflectance`, (d) => ({ ...d, scene: setPartReflectance(d.scene, id, null) }))
-            }
+            onClick={() => onEdit(`clear ${id} reflectance`, (d) => ({ ...d, scene: change(d.scene, id, null) }))}
           >
             Use the default grey
           </Button>
