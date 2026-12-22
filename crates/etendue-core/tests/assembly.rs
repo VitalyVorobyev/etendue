@@ -85,6 +85,26 @@ fn the_rings_read_their_images_from_outside() {
     }
 }
 
+/// Each laser's plane (its local `x = 0`) faces the rig's axis: its normal is radial, so its fan
+/// spreads along the ring and the six lines close round the axis.
+#[test]
+fn the_rings_laser_planes_face_the_axis() {
+    for ring in [SHORT, LONG] {
+        let (_, lasers) = rig(ring.name).expand("rig");
+        assert_eq!(lasers.len(), 6);
+        for l in &lasers {
+            let t = l.parent_se3_self.translation.vector;
+            let radial = Vector3::new(t.x, t.y, 0.0).normalize();
+            let tangential = Vector3::new(-radial.y, radial.x, 0.0);
+            let normal = l.parent_se3_self.rotation * Vector3::x();
+            let spread = l.parent_se3_self.rotation * Vector3::y();
+            assert!(normal.dot(&radial).abs() > 0.98, "{}: {normal}", l.id);
+            assert!(normal.dot(&tangential).abs() < 1e-12, "{}: {normal}", l.id);
+            assert!(spread.dot(&tangential).abs() > 1.0 - 1e-12, "{}", l.id);
+        }
+    }
+}
+
 /// Gate G27.1 on `ring`: every stripe lit, in its image and along its rows, a regular hexagon
 /// centred on the axis, every height of the range seen by every camera. Returns the assembly,
 /// its triangulation range and the heights at which every stripe is visible.

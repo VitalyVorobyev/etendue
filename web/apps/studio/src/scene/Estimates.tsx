@@ -7,7 +7,7 @@
 
 import type { Iso3Schema } from "@etendue/wasm";
 import { CameraFrustum, GIZMO_LAYER, disposeObject, matrixFromIso3, setLayer } from "@vitavision/three";
-import { AtFrame, useSceneColors } from "@vitavision/three-react";
+import { useSceneColors } from "@vitavision/three-react";
 import { useEffect, useMemo } from "react";
 import {
   BufferGeometry,
@@ -19,6 +19,7 @@ import {
   Mesh,
   MeshBasicMaterial,
 } from "three";
+import { AtFrame } from "./AtFrame";
 
 /** What to draw, already exaggerated. */
 export interface EstimateDrawing {

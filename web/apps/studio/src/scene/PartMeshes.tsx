@@ -12,12 +12,13 @@
  */
 
 import type { PartSpec } from "@etendue/wasm";
-import { AtFrame, FrameAxes, invalidateScene, useFrameTree } from "@vitavision/three-react";
+import { FrameAxes, invalidateScene, useFrameTree } from "@vitavision/three-react";
 import { memo, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 
 import { displayMaterial } from "../lighting/displayMaterials";
 import { dressForView, undress } from "../lighting/viewFinish";
+import { AtFrame } from "./AtFrame";
 import { isSoftwareWebGL } from "./softwareWebGL";
 import { cachedMeshLoader } from "../kernel/meshCache";
 import { STATED_MATERIALS } from "../kernel/meshPaint";

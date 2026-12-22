@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: [
     "studio.spec.ts",
+    "scene_edit.spec.ts",
     "library.spec.ts",
     "tauri.spec.ts",
     "tauri_tools.spec.ts",
