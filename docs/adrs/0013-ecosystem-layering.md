@@ -1,6 +1,7 @@
 # ADR 0013: The Ecosystem's Dependency Rules and the Radiometry Crate (`etendue-radiometry`)
 
-- Status: Accepted (2026-12-20, owner: split approved; rules set by the architect)
+- Status: Accepted (2026-12-20, owner: split approved; rules set by the architect); amended by
+  [ADR 0015](0015-light-design-in-etendue.md) (2026-12-22): light design is etendue's
 - Date: 2026-12-20
 
 ## Context

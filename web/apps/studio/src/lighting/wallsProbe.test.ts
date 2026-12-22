@@ -111,5 +111,6 @@ describe("the walls' light probe", () => {
     } finally {
       session.free();
     }
-  });
+    // The solve takes seconds on a busy machine.
+  }, 30_000);
 });

@@ -1,4 +1,3 @@
-import { lightAvailable } from "../light/store";
 import type { Mode } from "../panels/Header";
 import type { SimulateSource } from "../simulate/Workspace";
 
@@ -78,8 +77,6 @@ export function parseInitialState(): InitialState {
       return { ...cell, mode: "evaluate" };
     case "real":
       return { ...cell, mode: "evaluate", source: "real" };
-    case "light":
-      return lightAvailable() ? { ...cell, mode: "light" } : cell;
     default:
       return cell;
   }

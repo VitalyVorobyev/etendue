@@ -840,6 +840,32 @@ over the measured one, so the design's levels stay where they were; a laser fram
 relative to the target frame's. The report records the file and the factor, and gives `measured`
 as the provenance of the gain and the read noise. A rig the document does not have is refused.
 
+## `light score`
+
+```text
+etendue light score <scene> <scenario> --photometric <document> [-o <score.json>] [--markers <views.json>]
+```
+
+Predicts, without a render, what share of a coded ring grid's markers the detector finds in the
+cell's light, at every capture: the light on the target from the lights and the enclosure's walls,
+what the target's front mirrors, the lens blur, the sensor's levels and the viewing angle. The
+studio's [Predicted](studio.md#predicted-what-the-light-lets-the-detector-find) section shows the
+same numbers and says where the prediction holds. `-o` writes the score, `--markers` every marker of
+every view (levels, blur, the bound on its centre's precision, its chance of being found).
+
+## `light suggest`
+
+```text
+etendue light suggest <scene> <scenario> --photometric <document> [-o <suggestions.json>]
+                      [--max-lights 4] [--max-power <W>] [--clear-radius 0.15] [--samples 512] [--seed 29]
+```
+
+Searches for lights that let the detector find more in the same cell, judged by `light score`. Only
+the lights change. They keep out of the cameras' views and each other's way, away from the robot at every capture, and
+`--clear-radius` metres from the rig's axis. `--max-power` is the lights' radiant power together
+(default: what the cell has, at least 21 W). The same seed gives the same suggestions. `-o` writes
+them; each one's `lights` can replace a scene's.
+
 ## `glare`
 
 ```text

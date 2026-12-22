@@ -1364,6 +1364,7 @@ dependencies = [
  "clap",
  "etendue-core",
  "etendue-kinematics",
+ "etendue-light",
  "etendue-scene",
  "etendue-synth",
  "nalgebra 0.34.2",
@@ -1407,6 +1408,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "etendue-light"
+version = "0.4.0"
+dependencies = [
+ "etendue-core",
+ "etendue-scene",
+ "etendue-synth",
+ "libm",
+ "nalgebra 0.34.2",
+ "rand 0.10.3",
+ "rand_chacha 0.10.0",
+ "rayon",
+ "serde",
+ "thiserror 2.0.21",
+ "vision-calibration-core",
+ "vision-calibration-dataset",
+]
+
+[[package]]
 name = "etendue-optics"
 version = "0.4.0"
 dependencies = [
@@ -1443,18 +1462,16 @@ dependencies = [
  "anyhow",
  "dunce",
  "etendue-cli",
- "etendue-core",
  "etendue-kinematics",
+ "etendue-light",
  "etendue-scene",
  "etendue-synth",
- "reqwest",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
- "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]

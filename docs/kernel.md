@@ -23,6 +23,7 @@ The rustdoc (`cargo doc --no-deps -p etendue-core`) is the reference; this is th
 | `radiometry::mirror` (the mirror-footprint glare criterion; `View`, the calibration-rs camera whose pixel rays the crate's criterion takes, is the one part that stays in `etendue-core`) | `etendue-synth::glare` (`etendue glare`, the wasm `mirrorGlare`, the studio's Reflections overlay) |
 | `radiometry::radiosity` (a matte box lit by strips: wall radiance, irradiance inside, what a ray sees) | `etendue-synth::cell` (a scene's enclosure and its `area` lights), gate G28.2, the white-cell study (P28); `etendue-synth::light_field` (P30) |
 | `radiometry::mirror` and `radiometry::radiosity` together | `etendue-synth::light_field` (a cell's light field at a pose; the wasm `solveCell`, `lightField`, `cellPatches`, `cellIrradiance`; the studio's meter, walls, Reflections and camera read-out) |
+| `radiometry::{annulus, mirror, radiosity}`, `photometry`, `from_scene::camera_optics` | the `etendue-light` crate (ADR 0015): a cell's light solved once (`solve`), read per marker and view (`view`), scored (`score`) and searched (`search`) |
 | `photometry` | `etendue-synth::photometry` (the photometric sensor of `etendue render --photometric`) |
 | `optics::equivalent` (`thin_lens_optics`) | `etendue real replay` (the photometric optics of a camera known only by its calibration) |
 | `solver::nelder_mead`, `library` | `head::optimise`; library content hashes |

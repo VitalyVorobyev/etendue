@@ -3,6 +3,7 @@ members = [
     "crates/etendue-cli",
     "crates/etendue-core",
     "crates/etendue-kinematics",
+    "crates/etendue-light",
     "crates/etendue-optics",
     "crates/etendue-radiometry",
     "crates/etendue-scene",
@@ -27,6 +28,7 @@ etendue-kinematics = { path = "crates/etendue-kinematics", version = "0.4.0" }
 etendue-optics = { path = "crates/etendue-optics", version = "0.4.0" }
 etendue-radiometry = { path = "crates/etendue-radiometry", version = "0.4.0" }
 etendue-scene = { path = "crates/etendue-scene", version = "0.4.0" }
+etendue-light = { path = "crates/etendue-light", version = "0.4.0" }
 etendue-synth = { path = "crates/etendue-synth", version = "0.4.0" }
 
 # --- Kernel deps -----------------------------------------------------------
@@ -100,6 +102,8 @@ ringgrid = { version = "=0.19.3", default-features = false, features = ["std"] }
 # Sensor model noise (etendue-synth). Seeded only: ChaCha is stable across
 # platforms and versions; default features off keep `getrandom` (OS entropy)
 # out, per the determinism rule.
+# The light predictor's views in parallel (etendue-light; native only, never in the wasm graph).
+rayon = "1"
 rand = { version = "0.10", default-features = false }
 rand_chacha = { version = "0.10", default-features = false }
 rand_distr = { version = "0.6", default-features = false, features = ["std_math"] }

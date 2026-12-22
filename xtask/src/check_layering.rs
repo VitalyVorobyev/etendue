@@ -68,6 +68,10 @@ const RULES: &[(&str, &[&str])] = &[
         "etendue-synth",
         &["etendue-scene", "etendue-kinematics", "etendue-core"],
     ),
+    (
+        "etendue-light",
+        &["etendue-scene", "etendue-core", "etendue-synth"],
+    ),
     ("etendue-wasm", &["*lib"]),
     ("etendue-cli", &["*lib"]),
     ("xtask", &["*lib"]),

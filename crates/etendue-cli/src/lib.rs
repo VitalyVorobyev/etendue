@@ -12,6 +12,7 @@ pub mod detect;
 pub mod export;
 pub mod gt;
 pub mod library;
+pub mod light;
 pub mod load;
 pub mod occluders;
 pub mod poses;

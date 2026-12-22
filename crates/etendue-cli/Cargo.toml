@@ -29,6 +29,7 @@ chess-corners = { workspace = true }
 ringgrid = { workspace = true }
 clap = { workspace = true }
 etendue-kinematics = { workspace = true }
+etendue-light = { workspace = true }
 etendue-scene = { workspace = true, features = ["schemars"] }
 etendue-synth = { workspace = true, features = ["images", "schemars"] }
 # The report and run documents carry JSON Schemas (schemas/, the studio's types).

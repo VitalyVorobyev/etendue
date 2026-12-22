@@ -1,6 +1,6 @@
 # ADR 0014: One Studio for the Cell and Its Light
 
-- Status: Accepted (2026-12-21, owner: "go ahead with merge")
+- Status: Superseded by [ADR 0015](0015-light-design-in-etendue.md) (2026-12-22); accepted 2026-12-21
 - Date: 2026-12-21
 
 ## Context
