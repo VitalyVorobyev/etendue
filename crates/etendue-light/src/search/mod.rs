@@ -51,6 +51,9 @@ const IDLE_LOSS: f64 = 0.5;
 const APART_M: f64 = 0.10;
 /// The loss a set-up that breaks a rule starts at: above every other's.
 const NOT_ALLOWED: f64 = 1e4;
+/// The least gain in the share found worth changing the light for: the prediction differed from
+/// what a detector found in renders by up to this (`docs/measurements/etendue_light.md`).
+const BETTER_SHARE: f64 = 0.03;
 /// Small changes tried on each suggestion, and their size.
 const NUDGES: usize = 8;
 const NUDGE_M: f64 = 0.010;
@@ -100,8 +103,8 @@ pub struct Suggestion {
     /// The least and the greatest share found when its lights are 1 cm off and 10 % brighter or
     /// darker than planned.
     pub share_range: [f64; 2],
-    /// Whether it is worth changing to: a point more markers found, or a tenth less noise with no
-    /// fewer.
+    /// Whether it is worth changing to: three points more markers found (the
+    /// prediction is no finer), or a tenth less noise with no fewer.
     pub better: bool,
 }
 
@@ -220,7 +223,7 @@ fn alike(a: &[LightSpec], b: &[LightSpec]) -> bool {
 }
 
 fn is_better(present: &Score, s: &Score) -> bool {
-    s.share >= present.share + 0.01
+    s.share >= present.share + BETTER_SHARE
         || (s.share >= present.share && s.noise_px <= 0.9 * present.noise_px)
 }
 
@@ -412,6 +415,24 @@ mod tests {
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].power_w, 5.0);
         assert_eq!(left[0].id, "light_1");
+    }
+
+    #[test]
+    fn better_is_more_than_the_prediction_is_good_for() {
+        let present = Score {
+            share: 0.95,
+            noise_px: 0.01,
+            ..Score::default()
+        };
+        let with = |share, noise_px| Score {
+            share,
+            noise_px,
+            ..Score::default()
+        };
+        assert!(!is_better(&present, &with(0.97, 0.01)));
+        assert!(is_better(&present, &with(0.985, 0.012)));
+        assert!(is_better(&present, &with(0.95, 0.008)));
+        assert!(!is_better(&present, &with(0.94, 0.008)));
     }
 
     #[test]

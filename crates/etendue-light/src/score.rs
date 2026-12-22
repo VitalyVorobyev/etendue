@@ -287,9 +287,13 @@ pub(crate) fn aggregate_in(station: &Station, cell: &Cell, views: &[ScoredView])
         }
     }
     if s.veil_step_share > STEP_SHARE {
+        let edge = if s.veil_step_share < 1.0 {
+            format!("of {:.0} % of", 100.0 * s.veil_step_share)
+        } else {
+            "stronger than".into()
+        };
         s.outside_validated.push(format!(
-            "a mirrored light puts an edge of {:.0} % of a marker's contrast across it, not under {:.0} %",
-            100.0 * s.veil_step_share,
+            "a mirrored light puts an edge {edge} a marker's contrast across it, not under {:.0} %",
             100.0 * STEP_SHARE
         ));
     }

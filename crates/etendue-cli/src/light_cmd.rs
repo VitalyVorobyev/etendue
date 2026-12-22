@@ -171,7 +171,7 @@ fn run_suggest(cell: &Cell, request: &Request, output: Option<&Path>) -> Result<
     }
     if !found.suggestions.iter().any(|s| s.better) {
         println!(
-            "\nno better light was found: something else limits the detection (blur, or the view's angle)"
+            "\nno clearly better light was found: something else probably limits the detection (blur, or the view's angle)"
         );
     }
     println!(

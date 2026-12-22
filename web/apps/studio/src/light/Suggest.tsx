@@ -78,6 +78,12 @@ function Row({ k, s, present, onApply }: { k: number; s: Suggestion; present: Sc
           <li key={l.id}>{describe(l)}</li>
         ))}
       </ul>
+      {present.veil_step_views !== s.score.veil_step_views && (
+        <p className="text-[11px] text-fg-muted">
+          A mirrored light&apos;s edge across a marker in {s.score.veil_step_views} of {s.score.views} views, now in{" "}
+          {present.veil_step_views}.
+        </p>
+      )}
       <p className="text-[11px] text-fg-muted">
         With lights 1 cm off and 10 % brighter or darker: {percent(s.share_range[0], 1)} to{" "}
         {percent(s.share_range[1], 1)}.
@@ -131,8 +137,8 @@ export function Suggest({ request, studio }: { request: CellRequest | null; stud
       )}
       {result && better.length === 0 && (
         <p className="text-[11px]" data-testid="suggest-nothing">
-          No better light was found among {result.tried}. The light is not what limits the detection here: look at the
-          blur and at how obliquely the target is seen.
+          No clearly better light was found among {result.tried}. What limits the detection here is probably not the
+          light: look at the blur and at how obliquely the target is seen.
         </p>
       )}
       {result && better.length > 0 && (

@@ -131,5 +131,5 @@ test("says when no better light was found", async ({ page }) => {
   const suggest = page.getByTestId("suggest");
   await suggest.getByRole("button", { name: "Suggest lighting" }).click({ timeout: 20_000 });
   await page.evaluate(() => ((window as unknown as W).__finishSearch as () => void)());
-  await expect(suggest.getByTestId("suggest-nothing")).toContainText("not what limits the detection");
+  await expect(suggest.getByTestId("suggest-nothing")).toContainText("No clearly better light was found");
 });
