@@ -302,8 +302,8 @@ ubuntu, macOS and Windows; a clean local run is necessary, not sufficient.
 
 | Resource | Location |
 |---|---|
-| Roadmap (current phase, proposed next, deferred) | `docs/pivot/PLAN.md` |
-| Finished phases P0–P19 and the original handoff | `docs/history/` |
+| Roadmap (what works, the steps now, paused, deferred) | `docs/pivot/PLAN.md` |
+| Finished phases P0–P30 and the original handoff | `docs/history/` |
 | ADRs | `docs/adrs/` |
 | Gate measurements, index and commands | `docs/measurements/README.md` |
 | Kernel module map | `docs/kernel.md` |
@@ -314,6 +314,7 @@ ubuntu, macOS and Windows; a clean local run is necessary, not sufficient.
 
 ## Roadmap
 
-See `docs/pivot/PLAN.md`. Everything etendue has calibrated is synthetic, except the real-data
+See `docs/pivot/PLAN.md`: the aim now is a short path from an idea to an image and a detection, and a
+step is stated as what a user can do after it. Everything etendue has calibrated is synthetic, except the real-data
 track (P20). Private datasets give aggregate numbers only in anything committed; their paths live
 in the git-ignored `local/`.

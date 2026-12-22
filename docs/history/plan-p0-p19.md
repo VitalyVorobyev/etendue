@@ -1049,7 +1049,8 @@ PR, merged when green.
 
 After P19: **a real-data track**, P20 (user decision, 2026-11-11).
 
-P20 onward, and the deferred list, are in the live [`PLAN.md`](../pivot/PLAN.md).
+P20 to P30 are in [`plan-p20-p30.md`](plan-p20-p30.md); the live plan and the deferred list are in
+[`PLAN.md`](../pivot/PLAN.md).
 
 ## 6. CI
 
