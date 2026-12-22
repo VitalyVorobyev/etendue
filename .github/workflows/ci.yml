@@ -1,19 +1,62 @@
 name: CI
 
+# Pull requests run on Linux. Windows and macOS run on every push to main and on a
+# manual run, which also works on a branch: `gh workflow run ci.yml --ref <branch>`.
 on:
   push:
     branches: [ main ]
   pull_request:
+  workflow_dispatch:
+
+# A new push supersedes the running checks of its pull request, or of main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
+# Rust caches: pull requests restore main's and do not save their own, which only that
+# pull request could read and which would push main's out of the repository's 10 GB.
+
 jobs:
+  # A pull request that changes only these files runs nothing else: no job reads them.
+  # Any other path counts as code, the README and the book among them.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      # A pull request is checked out as its merge commit: HEAD^1 is the base.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      - name: Is there more than documentation
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          DOCS: '^(docs/|\.claude/|(CHANGELOG|CONTRIBUTING)\.md$)'
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            echo "$files"
+            if [ -n "$files" ] && ! grep -qvE "$DOCS" <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -27,6 +70,8 @@ jobs:
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cargo fmt
         run: cargo fmt --all --check
@@ -45,6 +90,8 @@ jobs:
   # Workspace policy and per-crate feature matrix (CLAUDE.md): layering rules
   # (ADR 0001), JSON Schema drift, `--all-features` per crate, CLI smoke test.
   checks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -58,6 +105,8 @@ jobs:
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Layering (ADR 0001) and single nalgebra
         run: cargo xtask check-layering
@@ -150,6 +199,8 @@ jobs:
   # (docs/measurements/g0_1_wasm_parity.md) — and gate G2.1, the size budget
   # (docs/measurements/g2_1_wasm_size.md).
   wasm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -164,6 +215,8 @@ jobs:
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy (wasm32)
         run: cargo clippy -p etendue-wasm --target wasm32-unknown-unknown -- -D warnings
@@ -191,6 +244,8 @@ jobs:
   # widgets. Gate G2.2
   # (perf) needs a GPU and runs locally (docs/measurements/g2_2_perf.md).
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -204,6 +259,8 @@ jobs:
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
@@ -267,6 +324,8 @@ jobs:
   # above do not see it. Rust only; its frontend is the studio the `web` job
   # builds (its e2e suite, with a mocked shell, runs locally).
   studio-tauri:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -286,6 +345,7 @@ jobs:
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: web/apps/studio/src-tauri -> target
 
       # tauri::generate_context! needs frontendDist to exist; the web job builds it.
