@@ -8,7 +8,7 @@ import { ImageStage, type StageView } from "@vitavision/stage2d";
 import { useState } from "react";
 
 import { fileUrl } from "../../io/tauri";
-import type { Attempt } from "../../state/attempts";
+import { type Attempt, differing } from "../../state/attempts";
 import { foundText, settingsText } from "./AttemptStrip";
 import { imagePath } from "./frames";
 import { PREVIEW_CAPTURE } from "./preview";
@@ -23,6 +23,7 @@ export function attemptUrl(attempt: Attempt, camera: string, laser: boolean): st
 
 function Pane({
   attempt,
+  differs,
   camera,
   laser,
   detected,
@@ -31,6 +32,8 @@ function Pane({
   onView,
 }: {
   attempt: Attempt;
+  /** The names of the settings the two attempts differ in. */
+  differs: readonly string[];
   camera: CameraSpec;
   laser: boolean;
   detected: boolean;
@@ -49,7 +52,11 @@ function Pane({
         <span className="truncate font-mono text-fg">
           {attempt.n}. {foundText(attempt, camera.id)}
         </span>
-        <span className="truncate text-fg-muted">{settingsText(attempt)}</span>
+        <span className="truncate text-fg-muted">
+          {differs.length === 0
+            ? "the same settings"
+            : differs.map((k) => `${k} ${attempt.settings[k] ?? "none"}`).join(" · ")}
+        </span>
       </figcaption>
       {has ? (
         <ImageStage
@@ -101,10 +108,14 @@ export function CompareAttempts({
   scale: number;
 }) {
   const [view, setView] = useState<StageView | null>(null);
+  // The earlier attempt on the left, whichever of them is the one shown.
+  const [left, right] = pair[0].n < pair[1].n ? pair : [pair[1], pair[0]];
+  const differs = differing(left.settings, right.settings);
   return (
     <div className="grid h-full min-h-0 grid-cols-2 gap-1 p-1" data-testid="compare">
-      {pair.map((attempt) => (
+      {[left, right].map((attempt) => (
         <Pane
+          differs={differs}
           key={attempt.n}
           attempt={attempt}
           camera={camera}

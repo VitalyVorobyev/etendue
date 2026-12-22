@@ -51,7 +51,7 @@ const DEFAULTS: LightingState = {
   walls: null,
   brightest: null,
   stripe: null,
-  frame: "laser",
+  frame: "target",
   others: false,
 };
 
@@ -65,7 +65,7 @@ function load(): LightingState {
       ...DEFAULTS,
       auto: v.auto !== false,
       ev: typeof v.ev === "number" && Number.isFinite(v.ev) ? clampEv(v.ev) : 0,
-      frame: v.frame === "target" ? "target" : "laser",
+      frame: v.frame === "laser" ? "laser" : "target",
     };
   } catch {
     return DEFAULTS;

@@ -225,12 +225,12 @@ describe("lighting store", () => {
     localStorage.setItem("etendue-studio:lighting", JSON.stringify({ mode: "schematic", auto: false, ev: 1.5 }));
     const store = new LightingStore();
     expect(store.get()).not.toHaveProperty("mode");
-    expect(store.get()).toMatchObject({ auto: false, ev: 1.5, frame: "laser" });
-    store.set({ frame: "target" });
+    expect(store.get()).toMatchObject({ auto: false, ev: 1.5, frame: "target" });
+    store.set({ frame: "laser" });
     expect(JSON.parse(localStorage.getItem("etendue-studio:lighting")!)).toEqual({
       auto: false,
       ev: 1.5,
-      frame: "target",
+      frame: "laser",
     });
     localStorage.removeItem("etendue-studio:lighting");
   });

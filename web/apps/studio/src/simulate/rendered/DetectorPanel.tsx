@@ -162,7 +162,8 @@ export function DetectorPanel({ scene, cell, runner }: { scene: SceneSpec; cell:
   const state = useDatasetRun(runner);
   const shown = attemptOf(state, state.shown);
   const image = shown !== null && shown.cell === cell;
-  if (!target) return <p className="text-[11px] text-fg-muted">The scene has no target a detector reads.</p>;
+  if (target === undefined) return null;
+  if (target === null) return <p className="text-[11px] text-fg-muted">The scene has no target a detector reads.</p>;
   const section = chosen ?? target.settings;
   const change = (next: DetectorSection | null) => {
     setSection(next);

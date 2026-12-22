@@ -31,6 +31,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g12_robot.md](g12_robot.md) | G12.1–G12.2 jogging | current |
 | | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
 | | [p23_studio_gaps.md](p23_studio_gaps.md) | G23.1–G23.7 re-renders, drafts, kernel errors, units, export and project check, URDF mimic, byte-stable robot build | current |
+| | [try_render_detect.md](try_render_detect.md) | roadmap step 4: the wait for a render, a new detection and a comparison in the Cell workspace, on the six-camera station | characterisation |
 | Synthesis | [g22a_occlusion.md](g22a_occlusion.md) | G22a robot self-occlusion: analytic shadows, ground truth against Blender, the planner | current |
 | | [g3_1_remap.md](g3_1_remap.md), [g3_2_target_mesh.md](g3_2_target_mesh.md), [p3_3_target_geometry.md](p3_3_target_geometry.md) | G3.1, G3.2, P3-3 | current |
 | Blender | [g4_1_convention.md](g4_1_convention.md), [g4_3_cross_backend.md](g4_3_cross_backend.md), [g4_4_targets.md](g4_4_targets.md) | G4.1, G4.3, G4.4 | current (G4.4 re-run in one_detection_path) |

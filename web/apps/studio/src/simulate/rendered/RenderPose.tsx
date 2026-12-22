@@ -124,7 +124,7 @@ export function RenderPose({
     const detector = section ?? target?.settings ?? null;
     const power = (l: (typeof lights)[number]) => {
       const over = overrides.lights[l.id];
-      return over === "off" ? "off" : `${over ?? l.power_w} W`;
+      return over === "off" ? "off" : `${Number((over ?? l.power_w).toPrecision(4))} W`;
     };
     const exposure = overrides.exposureS ?? doc?.exposureS ?? null;
     const gain = overrides.gainDnPerElectron ?? doc?.gainDnPerElectron ?? null;
@@ -333,7 +333,7 @@ export function RenderPose({
             className="ml-auto"
             icon={<Camera className="size-3.5" />}
             onClick={start}
-            disabled={running || blocked !== null || (project !== null && found === null)}
+            disabled={running || blocked !== null || target === undefined || (project !== null && found === null)}
             aria-label="Render this pose"
             title={running ? "A dataset run is going" : (blocked ?? "Render this pose")}
             data-testid="render-pose-start"

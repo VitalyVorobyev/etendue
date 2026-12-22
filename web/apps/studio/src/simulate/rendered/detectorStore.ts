@@ -18,8 +18,8 @@ export function useDetectorSection(cell: string): [DetectorSection | null, (sect
   return [s.cell === cell ? s.section : null, (section) => store.set({ cell, section })];
 }
 
-/** What the scene's target is detected with by default; null while asked, or for a target nothing detects. */
-export function useDefaultDetector(scene: SceneSpec): DefaultDetector | null {
+/** What the scene's target is detected with by default: undefined while asked, null for a target nothing detects. */
+export function useDefaultDetector(scene: SceneSpec): DefaultDetector | null | undefined {
   // An edit replaces the scene's objects: the geometry's text says whether it is another target.
   const geometry = JSON.stringify(scene.targets?.[0]?.geometry ?? null);
   const [found, setFound] = useState<{ geometry: string; value: DefaultDetector | null } | null>(null);
@@ -35,5 +35,6 @@ export function useDefaultDetector(scene: SceneSpec): DefaultDetector | null {
       live = false;
     };
   }, [geometry]);
-  return found?.geometry === geometry ? found.value : null;
+  if (geometry === "null") return null;
+  return found?.geometry === geometry ? found.value : undefined;
 }

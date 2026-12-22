@@ -22,7 +22,7 @@ import {
 } from "../kernel/native";
 import { PREVIEW_CAPTURE } from "../simulate/rendered/preview";
 import { RenderedSource } from "../simulate/rendered/source";
-import { type Attempt, nextNumber, withAttempt } from "./attempts";
+import { type Attempt, foundIn, nextNumber, withAttempt } from "./attempts";
 import type { Studio } from "./studio";
 
 /** A run in flight. */
@@ -230,7 +230,12 @@ export class DatasetRunner {
         await source.read(PREVIEW_CAPTURE);
         if (this.#studio.openCell() !== m.cell) return;
         const n = nextNumber(this.#state.attempts, m.cell);
-        const attempts = withAttempt(this.#state.attempts, { ...m, n, source });
+        const attempts = withAttempt(this.#state.attempts, {
+          ...m,
+          n,
+          source,
+          found: foundIn(source.peek(PREVIEW_CAPTURE), m.cameras),
+        });
         const kept = attempts.some((a) => a.n === this.#state.compared);
         made = { attempts, shown: n, ...(!kept && { compared: null }) };
       })
@@ -297,7 +302,7 @@ export class DatasetRunner {
 }
 
 /** What an attempt is made of, before it is numbered and its marks are read. */
-type Made = Omit<Attempt, "n" | "source">;
+type Made = Omit<Attempt, "n" | "source" | "found">;
 
 /** Attempt `n` of `state`, if it is kept. */
 export function attemptOf(state: Pick<RunnerState, "attempts">, n: number | null): Attempt | null {

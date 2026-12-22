@@ -473,23 +473,53 @@ the true stripe, with their RMS. If the dataset has a calibration (`calibration.
 the ground truth), the header adds each camera's reprojection RMS (`cal`). Everything is labelled
 **synthetic render**: the detector's accuracy on renders says nothing of a real camera's images.
 
-**Render** (desktop app) renders the playhead's pose with Blender, for every camera:
-the target frame, and on a cell with lasers each camera's laser frame with its own laser only,
-then detects in them. It uses the cell's photometric document: the cell's own
+**Render** (desktop app) renders the playhead's pose with Blender, as the scene is now, saved or not,
+for the camera you pick (or all of them): the target frame, and on a cell with lasers the camera's
+laser frame with its own laser only. It then runs the detector on the result. A quick render of one
+720 × 540 camera takes about 15 seconds.
+
+It uses the cell's photometric document: the cell's own
 (`photometric.json` in its folder) if it has one, else the project's (`photometric*.json`, which
 [`etendue station import`](cli.md#station-import) writes) naming the cell's cameras; another can
 be chosen by name, and the line under the picker says which is in use and why (see
-[Projects](library.md#photometric-documents)). It also uses the scene's lights and its ambient
-light. Exposure and gain of both frames, and each light's power or whether it is on,
+[Projects](library.md#photometric-documents)). With no document, a **typical camera** is assumed: the
+camera's own lens and pixel pitch, an ordinary monochrome sensor, and an automatic exposure. A cell
+whose cameras state no lens, or that has no light, gives a plain picture.
+
+Exposure and gain of both frames, and each light's power or whether it is on,
 show the document's and the scene's values; a value changed here is marked **override** and
 goes back to the document's with ↺. The live preview's exposure follows the target frame's
 overrides (their ratio to the document). **Quick** renders 32 samples per pixel at supersampling 1,
 **Final** 256 at supersampling 2, the command line's default, at which the render's own noise in
 the image is close to white (2.5–3.6× the time of supersampling 1; a 720 × 540 frame in a white
-cell about a minute). The render goes to the project's
-`datasets/_preview/<cell>`, apart from the cell's dataset, and replaces the last one; the wall
-shows it while the playhead is at that pose (**Go to it** returns there). It needs a project
-opened for writing and Blender at the pinned version; a failure is shown under the controls.
+cell about a minute). The render needs Blender at the pinned version; a failure is shown under the
+controls. Its files go to the project's `datasets/_preview/<cell>`, apart from the cell's dataset, or
+to a temporary folder when no project is open for writing.
+
+### Attempts: change something, compare
+
+Every render is kept as an **attempt**, in the strip under the images: how many of the points the
+image shows were found, how far they are from the truth (RMS, in pixels), and what changed since the
+attempt before it. An edit does not take the image away; it is marked **before your last change**
+until you render again. Click an attempt to show it again; **Compare** puts one beside the attempt
+shown, with the settings they differ in over each, and the two images zoom and move together. The last
+twelve are kept, until you render another cell.
+
+### The detector's settings
+
+The **Detector** fold sets how the target's points are found. A change detects again in the image
+shown, without rendering, and is kept as an attempt of its own; the next render uses it too.
+**Defaults** goes back to calibration-rs's own settings.
+
+| Target | Settings |
+|---|---|
+| Ring grid | **Ring centres** from the fitted ellipses, or photometric: from a fit of the blurred ring pattern, slower, for blurred or faint images; the minimum confidence of a marker. |
+| Chessboard, ChArUco, PuzzleBoard | What finds the corners (ChESS or Radon) and what places them, and the detector's thresholds. |
+| Marker board, pole | What finds and places the corners. |
+
+These are the settings calibration-rs reads from the `[detector]` section of a dataset's
+description, so what works here can be used on real images. The accuracy you see is on
+synthetic images: use it to compare set-ups, not to predict a real camera's.
 
 ### Blur
 

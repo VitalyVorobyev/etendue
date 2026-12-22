@@ -751,7 +751,13 @@ export class Studio {
       }
       this.#state.current?.session.free();
       this.playhead.setTimeline(next.baked.samples.length, next.baked.dt);
-      this.playhead.set(0);
+      // At the first capture: before it, the cameras need not see anything.
+      this.playhead.set(
+        Math.max(
+          0,
+          next.baked.samples.findIndex((s) => s.capture),
+        ),
+      );
       this.#undo = [];
       this.#redo = [];
       this.#saved = docOf(next);

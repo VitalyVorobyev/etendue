@@ -179,7 +179,7 @@ test("renders the playhead's pose with the document and the overrides, and shows
 
   // The attempt, in the strip. A detector setting detects again in the same image, as another one.
   const attempts = page.getByTestId("attempts");
-  await expect(attempts.getByTestId("attempt-1")).toContainText("1. found");
+  await expect(attempts.getByTestId("attempt-1")).toContainText("1. found 2/3 · 0.20 px");
   const detector = panel.getByTestId("detector-panel");
   await detector.getByRole("radio", { name: "Photometric" }).click();
   await expect(attempts.getByTestId("attempt-2")).toContainText("detector ellipse centres → photometric centres");

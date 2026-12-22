@@ -12,8 +12,8 @@ import { residual } from "../../units";
 
 /** `found 45/45 · 0.12 px`. */
 export function foundText(attempt: Attempt, camera: string | null = null): string {
-  const { matched, visible, rmsPx } = foundOf(attempt, camera);
-  return `found ${matched}/${visible}${rmsPx === null ? "" : ` · ${residual(rmsPx, 2)} px`}`;
+  const { matched, inView, rmsPx } = foundOf(attempt, camera);
+  return `found ${matched}/${inView}${rmsPx === null ? "" : ` · ${residual(rmsPx, 2)} px`}`;
 }
 
 /** What `attempt` was made with, in one line. */
@@ -48,7 +48,7 @@ export function AttemptStrip({
     >
       {attempts.map((a, i) => {
         const changed = i === 0 ? [] : differences(attempts[i - 1]!.settings, a.settings);
-        const what = i === 0 ? "first" : changed.length > 0 ? changed.join(", ") : "same settings";
+        const what = i === 0 ? settingsText(a) : changed.length > 0 ? changed.join(", ") : "same settings";
         return (
           <div
             key={a.n}
