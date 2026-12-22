@@ -255,7 +255,7 @@ On software WebGL the shadows, the environment, the occlusion and the surface fi
   the view.
 
 **An enclosure's light.** A cell with an enclosure (a white cell) is solved in the studio: the
-radiosity of its matte walls lit by its `area` strips (G28.2's model, 16 patches along each axis),
+radiosity of its matte walls lit by its `area` strips (16 patches along each axis),
 once each edit has settled and again only when the box or its strips change (about half a second;
 moving a robot or a camera does not solve it again). Each wall is then drawn patch by patch at its
 computed radiance, through the view's exposure, and the walls' light reaches everything else as a
@@ -700,7 +700,7 @@ candidate poses, which a dataset does not have.
 ## Light
 
 **Light** (desktop app) holds calib-light's studio, the light designer: station design, light-field
-maps and levels, the search (ADR 0014). For now it shows calib-light's own pages in a frame,
+maps and levels, the search. For now it shows calib-light's own pages in a frame,
 opened on their **Station** tab, so they keep calib-light's look; they move into the studio's own
 views in a later release.
 

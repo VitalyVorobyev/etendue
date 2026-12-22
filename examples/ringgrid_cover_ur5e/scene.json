@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Eye-to-hand with a covered ring grid (P24c): a camera on a stand, inside a ring light, views a coded ring grid under a 1.6 mm clear glass cover held by the UR5e.",
+  "description": "Eye-to-hand with a covered ring grid: a camera on a stand, inside a ring light, views a coded ring grid under a 1.6 mm clear glass cover held by the UR5e.",
   "frames": [
     {
       "id": "stand",

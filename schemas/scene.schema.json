@@ -193,7 +193,7 @@
           "type": "string"
         },
         "optics": {
-          "description": "The camera's physical optics, if it has them: then its frame is its body's (ADR 0008).",
+          "description": "The camera's physical optics, if it has them: then its frame is its body's.",
           "anyOf": [
             {
               "$ref": "#/$defs/OpticsSpec"
@@ -241,7 +241,7 @@
       "type": "object",
       "properties": {
         "optics": {
-          "description": "The cameras' physical optics, if they have them (ADR 0008).",
+          "description": "The cameras' physical optics, if they have them.",
           "anyOf": [
             {
               "$ref": "#/$defs/OpticsSpec"

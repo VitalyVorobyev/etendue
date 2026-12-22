@@ -1320,7 +1320,7 @@
           "minimum": 0
         },
         "procedure": {
-          "description": "The procedure that ran (ADR 0011): a built-in's id (`auto_rig`, …) or a library item's.",
+          "description": "The procedure that ran: a built-in's id (`auto_rig`, …) or a library item's.",
           "type": "string"
         },
         "quality": {
@@ -1335,7 +1335,7 @@
           ]
         },
         "real": {
-          "description": "A real dataset's calibration (P20a), which has no truth: then there are no rows and no\noffsets, `gate` is empty and nothing is gated.",
+          "description": "A real dataset's calibration, which has no truth: then there are no rows and no\noffsets, `gate` is empty and nothing is gated.",
           "anyOf": [
             {
               "$ref": "#/$defs/RealSummary"

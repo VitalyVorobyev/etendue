@@ -57,7 +57,7 @@ pub struct ItemSource {
     pub notes: Option<String>,
 }
 
-/// A library layer (ADR 0010 §1) an item can be copied from.
+/// A library layer an item can be copied from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -68,7 +68,7 @@ pub enum Layer {
     Bank,
 }
 
-/// Where a project's copy of an item came from (ADR 0010 §3).
+/// Where a project's copy of an item came from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -81,7 +81,7 @@ pub struct ItemOrigin {
     pub sha256: String,
 }
 
-/// A rigid adapter on a robot's tool flange (ADR 0010 §5): what a rig or a target is mounted
+/// A rigid adapter on a robot's tool flange: what a rig or a target is mounted
 /// through, eye-in-hand or eye-to-hand.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -359,7 +359,7 @@ pub struct LibraryItem {
     /// A flange mount (version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mount: Option<MountPart>,
-    /// A calibration procedure (version 2, ADR 0011).
+    /// A calibration procedure (version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure: Option<crate::procedure::ProcedurePart>,
 }

@@ -43,7 +43,7 @@ function Result({ s }: { s: SplitHalfView }) {
       <p>
         Planner / split-half: <Ratio value={s.ratio} /> over {s.views} views ({s.splits.length} splits,{" "}
         <span className="font-mono">{s.procedure}</span>). With 30–40 views a split-half σ moves by 20–30 % from one
-        draw to the next, so read it as a check, not a gate.
+        draw to the next, so read it as an indication, not a verdict.
       </p>
       <p className="text-fg-muted">
         The planner's noise: {px(m.pixel_sigma_px, 4)} per axis

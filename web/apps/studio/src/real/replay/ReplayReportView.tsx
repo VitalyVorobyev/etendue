@@ -147,7 +147,7 @@ function Calibration({ report, twin }: { report: ReplayReport; twin: TwinReport 
               />
               <Pair
                 label={eyeToHand ? "hand-eye rig_se3_base" : "hand-eye gripper_se3_rig"}
-                title="The hand-eye's error: rotation, translation (the gated number)"
+                title="The hand-eye's error: rotation, translation (the number the check judges)"
                 replay={
                   <>
                     <Num value={heDeg}>{withUnit(heDeg, 4, "°")}</Num> · <Num value={heMm}>{mm(heMm / 1000, 3)}</Num>
@@ -266,7 +266,7 @@ function ClosureView({ report }: { report: ReplayReport }) {
   return (
     <section aria-label="Closure" className="flex flex-col gap-1 text-xs" data-testid="replay-closure">
       <div className="flex items-center gap-2">
-        <h3 className="font-medium">Closure (G24.4)</h3>
+        <h3 className="font-medium">Closure check</h3>
         <Badge tone={c.pass ? "normal" : "defect"}>{c.pass ? "pass" : "fail"}</Badge>
       </div>
       <p className="font-mono text-[11px] text-fg-muted">

@@ -66,7 +66,7 @@ pub(super) fn print_replay(r: &real::ReplayReport) {
             _ => format!("{:.4} mm, {:.5}°", c.handeye_mm, c.handeye_deg),
         };
         println!(
-            "G24.4 closure: RMS {:.4} px, hand-eye {handeye}: {}",
+            "closure check: RMS {:.4} px, hand-eye {handeye}: {}",
             c.reprojection_rms_px,
             if c.pass { "PASS" } else { "FAIL" }
         );
@@ -112,7 +112,7 @@ pub(super) fn print_split_half(dataset: &str, s: &real::SplitHalf) {
     );
     if let (Some(w), Some(m)) = (s.white_model, s.planner_white_mm) {
         println!(
-            "  white views and the run's robot error{} (P20c's model): {m:.4} mm",
+            "  white views and the run's robot error{} alone: {m:.4} mm",
             w.robot.map_or(String::new(), |r| format!(
                 " ({:.3e} rad, {:.3e} m)",
                 r.rot_sigma_rad, r.trans_sigma_m
@@ -120,7 +120,7 @@ pub(super) fn print_split_half(dataset: &str, s: &real::SplitHalf) {
         );
     }
     println!(
-        "P1: planner / split-half = {:.3} (within {:.0} %): {}",
+        "planner check: planner / split-half = {:.3} (within {:.0} %): {}",
         s.ratio(),
         real::P1 * 100.0,
         if s.pass() { "PASS" } else { "FAIL" }

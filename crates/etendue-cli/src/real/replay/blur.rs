@@ -45,7 +45,7 @@ pub struct CellBlur {
     /// The cameras' blur floor beyond defocus and diffraction, σ in pixels (0 by default).
     #[serde(default)]
     pub floor_sigma_px: f64,
-    /// The ratio of a detector's blur σ to the model's second-moment σ (`k_d`, gate G25.3; 1 by
+    /// The ratio of a detector's blur σ to the model's second-moment σ (`k_d`; 1 by
     /// default). The render does not use it: it relates the σ calibration-rs measures on the
     /// images to the model's.
     #[serde(default = "ratio")]

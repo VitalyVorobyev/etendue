@@ -189,7 +189,7 @@ export function RenderFold({
         disabled={disabled}
         onCheckedChange={(on) => set(setRender(cell, { noise: on ? "on" : "off" }))}
         label="Sensor noise"
-        description="Shot, dark and read noise; off, a noise-free linear sensor (the closure check, G24.4)."
+        description="Shot, dark and read noise; off, a noise-free linear sensor (the closure check)."
       />
       <Switch
         checked={cpu}

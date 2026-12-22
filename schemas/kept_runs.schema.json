@@ -1627,7 +1627,7 @@
           "minimum": 0
         },
         "procedure": {
-          "description": "The procedure that ran (ADR 0011): a built-in's id (`auto_rig`, …) or a library item's.",
+          "description": "The procedure that ran: a built-in's id (`auto_rig`, …) or a library item's.",
           "type": "string"
         },
         "quality": {
@@ -1642,7 +1642,7 @@
           ]
         },
         "real": {
-          "description": "A real dataset's calibration (P20a), which has no truth: then there are no rows and no\noffsets, `gate` is empty and nothing is gated.",
+          "description": "A real dataset's calibration, which has no truth: then there are no rows and no\noffsets, `gate` is empty and nothing is gated.",
           "anyOf": [
             {
               "$ref": "#/$defs/RealSummary"
@@ -1864,21 +1864,21 @@
       "type": "object",
       "properties": {
         "config": {
-          "description": "For a real run calibrated with changes to calibration-rs's default configuration of its\nworkflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys."
+          "description": "For a real run calibrated with changes to calibration-rs's default configuration of its\nworkflow (`etendue real calibrate --config`): the changes, calibration-rs's keys."
         },
         "dataset": {
           "description": "The dataset directory, as given (a real dataset's, or its twin's: the manifest's folder).",
           "type": "string"
         },
         "device_spec": {
-          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`, P24d): the spec's copy in the run folder, its name there\n([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.",
+          "description": "For a real run calibrated from a device spec's initial values (`etendue real calibrate\n--device-spec`): the spec's copy in the run folder, its name there\n([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.",
           "type": [
             "string",
             "null"
           ]
         },
         "export": {
-          "description": "For a real run read from calibration-rs's export instead of calibrated\n([`crate::real::import`], P20e): the export's path, as given.",
+          "description": "For a real run read from calibration-rs's export instead of calibrated\n([`crate::real::import`]): the export's path, as given.",
           "type": [
             "string",
             "null"
@@ -1889,7 +1889,7 @@
           "$ref": "#/$defs/RunOptions"
         },
         "real": {
-          "description": "The real dataset calibrated (P20a), or twinned: its manifest, and the id that named it.",
+          "description": "The real dataset calibrated, or twinned: its manifest, and the id that named it.",
           "anyOf": [
             {
               "$ref": "#/$defs/DatasetSource"
@@ -1900,7 +1900,7 @@
           ]
         },
         "twin": {
-          "description": "For a real run's twin (P20b): the real run's folder, as given. The twin's ground truth is\n`gt.json` in its own run folder.",
+          "description": "For a real run's twin: the real run's folder, as given. The twin's ground truth is\n`gt.json` in its own run folder.",
           "type": [
             "string",
             "null"

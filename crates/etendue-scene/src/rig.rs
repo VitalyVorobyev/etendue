@@ -96,7 +96,7 @@ pub struct CameraTemplate {
     pub params: CameraParams,
     /// Image size in pixels, `[width, height]`.
     pub resolution: [u32; 2],
-    /// The cameras' physical optics, if they have them (ADR 0008).
+    /// The cameras' physical optics, if they have them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optics: Option<OpticsSpec>,
 }

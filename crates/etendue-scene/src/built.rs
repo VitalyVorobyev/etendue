@@ -26,7 +26,7 @@ use crate::{CameraSpec, LaserSpec};
 #[serde(deny_unknown_fields)]
 pub struct BuiltCamera {
     /// The camera's frame in the rig's: its mechanical frame when it has `optics`, else its
-    /// projection frame (ADR 0008).
+    /// projection frame.
     #[cfg_attr(
         feature = "schemars",
         schemars(with = "vision_calibration_core::Iso3Schema")

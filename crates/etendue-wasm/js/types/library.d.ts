@@ -100,7 +100,7 @@ export interface LibraryItem {
    */
   origin?: ItemOrigin | null;
   /**
-   * A calibration procedure (version 2, ADR 0011).
+   * A calibration procedure (version 2).
    */
   procedure?: ProcedurePart | null;
   /**
@@ -129,7 +129,7 @@ export interface LibraryItem {
  */
 export interface CameraTemplate {
   /**
-   * The cameras' physical optics, if they have them (ADR 0008).
+   * The cameras' physical optics, if they have them.
    */
   optics?: OpticsSpec | null;
   params: CameraParams;
@@ -544,7 +544,7 @@ export interface LensPart {
   principal_gap_m?: number;
 }
 /**
- * A rigid adapter on a robot's tool flange (ADR 0010 §5): what a rig or a target is mounted
+ * A rigid adapter on a robot's tool flange: what a rig or a target is mounted
  * through, eye-in-hand or eye-to-hand.
  */
 export interface MountPart {
@@ -555,7 +555,7 @@ export interface MountPart {
   mass_kg?: number | null;
 }
 /**
- * Where a project's copy of an item came from (ADR 0010 §3).
+ * Where a project's copy of an item came from.
  */
 export interface ItemOrigin {
   /**

@@ -202,8 +202,8 @@ export function LightWorkspace({
         </div>
         {native && (
           <p className="text-[11px] text-fg-muted">
-            calib-light&apos;s own pages, framed (ADR 0014, step 1): they keep their own look until they move into the
-            studio. They cannot hand a document to the studio yet: export a station document with{" "}
+            calib-light&apos;s own pages, framed: they keep their own look until they move into the studio. They cannot
+            hand a document to the studio yet: export a station document with{" "}
             <code>calib-light station-design --export</code> and import the file here.
           </p>
         )}

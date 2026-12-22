@@ -19,7 +19,7 @@ https://vitalyvorobyev.github.io/etendue.
 | `web/apps/studio` | The studio (React, three.js). `src-tauri/` is its Tauri desktop shell, its own cargo workspace. |
 | `web/apps/book-demos` | The book's interactive widgets, built into `book/src/demos`. |
 | `book/` | The user documentation (mdBook). |
-| `xtask` | `cargo xtask check-layering`, `cargo xtask emit-schemas`, `cargo xtask check-file-size` (no source file over 800 lines; the allowances in `xtask/file-size-allowances.txt` only shrink). |
+| `xtask` | `cargo xtask check-layering`, `cargo xtask emit-schemas`, `cargo xtask check-file-size` (no source file over 800 lines; the allowances in `xtask/file-size-allowances.txt` only shrink), `cargo xtask check-wording` (the book, schemas, examples, studio and CLI name no phase, gate or ADR). |
 | `schemas/` | JSON Schemas emitted from `etendue-scene` (CI checks them for drift). |
 | `assets/robots/` | Robot descriptions (`robot.urdf`, `robot.json`); meshes are rebuilt by `tools/robot-assets`. |
 | `examples/` | Example scenes and scenarios. |
@@ -77,7 +77,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 cargo clippy -p etendue-wasm --target wasm32-unknown-unknown -- -D warnings
-cargo xtask check-layering && cargo xtask emit-schemas --check && cargo xtask check-file-size
+cargo xtask check-layering && cargo xtask emit-schemas --check && cargo xtask check-file-size && cargo xtask check-wording
 cargo xtask check-layering --manifest-path web/apps/studio/src-tauri/Cargo.toml
 cargo clippy -p <crate> --all-features --all-targets -- -D warnings   # per crate (optics, radiometry, core, scene, kinematics, synth),
 cargo test -p <crate> --all-features                                  # never workspace-wide

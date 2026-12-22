@@ -87,7 +87,7 @@ export type Workflow =
  */
 export interface ReplayReport {
   /**
-   * The replay's blur and detections against the real run's (gate G25.5), when the real run
+   * The replay's blur and detections against the real run's, when the real run
    * measured its blur: read against the replay's truth, whether or not its calibration
    * succeeded.
    */
@@ -103,7 +103,7 @@ export interface ReplayReport {
   cameras: ReplayCamera[];
   cell: PhotometricCell;
   /**
-   * Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.
+   * The closure check; `None` with a cover or sensor noise, or without a calibration.
    */
   closure?: Closure | null;
   cover: CoverReport;
@@ -381,7 +381,7 @@ export interface ResidualStats {
 export interface ReplayCamera {
   black_dn: number;
   /**
-   * The blur of its images, when the cell blurs them (P25b).
+   * The blur of its images, when the cell blurs them.
    */
   blur?: ReplayBlur | null;
   camera: string;
@@ -401,7 +401,7 @@ export interface ReplayCamera {
   white_dn: number;
 }
 /**
- * One camera's blur in a replay (P25b).
+ * One camera's blur in a replay.
  */
 export interface ReplayBlur {
   /**
@@ -874,7 +874,7 @@ export interface CellBlur {
     [k: string]: CameraBlurOverride;
   };
   /**
-   * The ratio of a detector's blur σ to the model's second-moment σ (`k_d`, gate G25.3; 1 by
+   * The ratio of a detector's blur σ to the model's second-moment σ (`k_d`; 1 by
    * default). The render does not use it: it relates the σ calibration-rs measures on the
    * images to the model's.
    */
@@ -1204,7 +1204,7 @@ export interface MarkerCircle {
   polarity: "white" | "black";
 }
 /**
- * Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
+ * The replay closure check: with no cover and a noise-free linear sensor. Judged: the
  * reprojection RMS and the principal-point-invariant hand-eye translation and rotation
  * (`handeye_invariant_mm`, `handeye_invariant_deg`; the raw `handeye_mm`, `handeye_deg` when the
  * rig has no reference camera).

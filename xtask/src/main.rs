@@ -8,12 +8,15 @@
 //!   manifest: the pin alone, for a crate outside the workspace).
 //! - `check-file-size [--update]`: no source file over the line limit, except the shrinking
 //!   allowances in `xtask/file-size-allowances.txt`.
+//! - `check-wording`: no phase, gate or decision record is named in what users read (the book, the
+//!   schemas, the studio, the CLI's help and output).
 //! - `app [--release] [tauri args…]`: run the studio desktop app (debug) or
 //!   build its release bundles (aliases `cargo app`, `cargo app-release`).
 
 mod app;
 mod check_file_size;
 mod check_layering;
+mod check_wording;
 mod emit_schemas;
 
 use std::path::{Path, PathBuf};
@@ -44,9 +47,10 @@ fn main() -> Result<()> {
             Some("--update") => check_file_size::run(&root, true),
             Some(other) => bail!("unknown check-file-size flag `{other}`"),
         },
+        Some("check-wording") => check_wording::run(&root),
         Some("app") => app::run(&root, &args[1..]),
         _ => bail!(
-            "usage: cargo xtask <emit-schemas [--check] | check-layering [--manifest-path <Cargo.toml>] | check-file-size [--update] | app [--release] [tauri args…]>"
+            "usage: cargo xtask <emit-schemas [--check] | check-layering [--manifest-path <Cargo.toml>] | check-file-size [--update] | check-wording | app [--release] [tauri args…]>"
         ),
     }
 }

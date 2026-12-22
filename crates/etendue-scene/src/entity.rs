@@ -64,7 +64,7 @@ pub struct CameraSpec {
     pub params: CameraParams,
     /// Image size in pixels, `[width, height]`.
     pub resolution: [u32; 2],
-    /// The camera's physical optics, if it has them: then its frame is its body's (ADR 0008).
+    /// The camera's physical optics, if it has them: then its frame is its body's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optics: Option<OpticsSpec>,
 }
