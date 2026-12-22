@@ -14,7 +14,7 @@ cargo build --workspace
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
-cargo xtask check-layering && cargo xtask check-file-size && cargo xtask emit-schemas --check
+cargo xtask check-layering && cargo xtask check-file-size && cargo xtask check-wording && cargo xtask emit-schemas --check
 cargo clippy -p etendue-wasm --target wasm32-unknown-unknown -- -D warnings
 node crates/etendue-wasm/scripts/build-npm.mjs        # @etendue/wasm → crates/etendue-wasm/pkg (web/ needs it)
 cd web && bun install && bun run generate:types        # TS types from schemas/

@@ -20,7 +20,7 @@
       "default": 0.0
     },
     "blur": {
-      "description": "The blur of cameras, by camera id (P25b): each named camera's image is blurred before the\nsensor by its optics' defocus over the scene's depth, diffraction at `wavelength_nm` and\na floor ([`CameraBlur`]). A camera not named stays sharp, as with no `blur` at all.",
+      "description": "The blur of cameras, by camera id: each named camera's image is blurred before the\nsensor by its optics' defocus over the scene's depth, diffraction at `wavelength_nm` and\na floor ([`CameraBlur`]). A camera not named stays sharp, as with no `blur` at all.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/CameraBlur"
@@ -39,7 +39,7 @@
       "format": "double"
     },
     "laser_frame": {
-      "description": "The exposure of laser images, when it is not the scene images' (P27). Absent, a laser\nimage is its scene image's exposure with the scene's light dimmed by the render's laser\nambient.",
+      "description": "The exposure of laser images, when it is not the scene images'. Absent, a laser\nimage is its scene image's exposure with the scene's light dimmed by the render's laser\nambient.",
       "anyOf": [
         {
           "$ref": "#/$defs/LaserFrame"
@@ -60,7 +60,7 @@
       "type": "boolean"
     },
     "optics": {
-      "description": "The optics of cameras whose scene gives none, by camera id: a calibrated camera keeps its\ncalibrated model (`fx ≠ fy`) with no optics in the scene, and the camera equation takes\nits f-number, focus and pitch from here (`etendue real replay`, P24d). A camera with\noptics in its scene must not be named.",
+      "description": "The optics of cameras whose scene gives none, by camera id: a calibrated camera keeps its\ncalibrated model (`fx ≠ fy`) with no optics in the scene, and the camera equation takes\nits f-number, focus and pitch from here (`etendue real replay`). A camera with\noptics in its scene must not be named.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/OpticsSpec"
@@ -112,7 +112,7 @@
   ],
   "$defs": {
     "CameraBlur": {
-      "description": "A camera's blur (P25b). The camera still projects with its model; its optics give only how a\npoint's light spreads about its pixel (`etendue_synth::blur`).",
+      "description": "A camera's blur. The camera still projects with its model; its optics give only how a\npoint's light spreads about its pixel (`etendue_synth::blur`).",
       "type": "object",
       "properties": {
         "floor_sigma_px": {
@@ -122,7 +122,7 @@
           "default": 0.0
         },
         "margin_px": {
-          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px.\nGiven, it binds: an image whose blur reaches farther is refused. Absent, the render takes\n[`DEFAULT_BLUR_MARGIN_PX`], or the farthest the blur reaches over the render's views when\nthat is more (P29 step 1d).",
+          "description": "How far beyond the frame the render reaches for the light the blur brings into it, px.\nGiven, it binds: an image whose blur reaches farther is refused. Absent, the render takes\n[`DEFAULT_BLUR_MARGIN_PX`], or the farthest the blur reaches over the render's views when\nthat is more.",
           "type": [
             "integer",
             "null"

@@ -128,7 +128,7 @@ features the real images do not have. A cell of version 2 can blur them (`blur`)
 | `focus` | the cell's focus | Where the lens is focused: `distance_m` from `reference`, one of `datum` (the image plane, the default), `front_principal_plane`, `entrance_pupil`. Without it, the cell's `optics.focus_distance_m` (or its default, the median target distance) from the image plane. |
 | `f_number` | `optics.f_number` | The f-number of the blur. |
 | `floor_sigma_px` | 0 | The camera's blur beyond defocus and diffraction (aberrations, the print), σ in px. |
-| `detector_ratio` | 1 | The detector's σ per model σ ($k_d$, gate G25.3): reported, not rendered. |
+| `detector_ratio` | 1 | The detector's σ per model σ ($k_d$): reported, not rendered. |
 | `supersample` | 4 | The render's supersampling while blurring (1–8); the cost and error of each are in [Rendering](rendering.md#blur). |
 | `margin_px` | 32, or the blur's reach | How far beyond the frame the render reaches for the light the blur brings into it (px). Left out, it is 32, or the farthest the blur could reach at any capture when that is more. A margin given binds: an image whose blur could reach farther is refused before the render: the targets exactly, with anything behind them at its farthest (the blur at infinity bounds every surface beyond half the focus distance). A nearer surface is checked after the render. Raise it for a strongly defocused camera; the refusal names the margin needed. |
 | `cameras` | — | Per camera id, any of `pupil_magnification`, `focus`, `f_number`, `floor_sigma_px`, `detector_ratio` over the values above, and `tilt_azimuth_deg`: the physical sensor tilt turned that far about the optical axis from where the calibrated tilt puts it (it turns the plane of best focus; the projection stays the calibration's). |
@@ -173,7 +173,7 @@ they seem:
   plain and a coded ring grid; at equal σ the difference stayed on some cameras and vanished on
   others, so it is partly the σ range each pattern covers. Each run gets its own fit.
 - **The replay's detector ratio is assumed.** The cell renders at the f-number that gives the fitted
-  $k_d \cdot A$ under `--render-ratio` (by default the board's from gate G25.3, measured untilted).
+  $k_d \cdot A$ under `--render-ratio` (by default the board's, measured on untilted cameras).
   The replay's detector then reads its own renders with its own ratio, which on tilted cameras
   came out a few per cent away from the assumed one (lower on a plain ring grid, higher on a coded
   one), and the replay's σ is off by as much. The comparison reports the replay's actual ratio
@@ -247,7 +247,7 @@ not points at the detector on this cell's images: the report's detection RMS aga
 pixels says by how much.
 
 With few views, a hand-eye error over those limits can still be what the views allow: etendue's
-own closure gate (G24.4) judges each pose set against its own uncertainty under the detector's
+own closure check judges each pose set against its own uncertainty under the detector's
 random error, and counts what is beyond it as the detector's bias. One such bias is known: large
 rings on a strongly distorting lens have their centres pulled towards the image centre (next
 section).

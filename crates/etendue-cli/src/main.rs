@@ -338,16 +338,16 @@ impl From<RinggridCenters> for detect::RingCentres {
 /// Gates measured by `etendue measure`.
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 enum Gate {
-    /// G4.1 (P4-2): pixel-centre convention probe with emissive spheres.
+    /// Pixel-centre convention probe with emissive spheres.
     #[value(name = "g4-1")]
     G41,
-    /// G4.2 (P4-3): chess-corners bias against the analytic ground truth,
+    /// Chess-corners bias against the analytic ground truth,
     /// supersampling 1, 2, 4, 8 (ignores --supersample).
     #[value(name = "g4-2")]
     G42,
-    /// P4-5: render determinism, GPU and CPU (needs --scene / --scenario).
+    /// Render determinism, GPU and CPU (needs --scene / --scenario).
     #[value(name = "p4-5")]
-    P45,
+    Determinism,
 }
 
 /// `etendue project …`.
@@ -712,7 +712,7 @@ fn run(cli: Cli) -> Result<()> {
             match gate {
                 Gate::G41 => measure::g4_1(&args),
                 Gate::G42 => corners::g4_2(&args),
-                Gate::P45 => {
+                Gate::Determinism => {
                     let loaded = load(&scene)?;
                     let baked = bake_file(&loaded, &scenario, BakeOptions::default())?;
                     measure::determinism(&loaded, &baked, &args)

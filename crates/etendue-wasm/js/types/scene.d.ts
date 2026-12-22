@@ -126,7 +126,7 @@ export interface CameraSpec {
    */
   id: string;
   /**
-   * The camera's physical optics, if it has them: then its frame is its body's (ADR 0008).
+   * The camera's physical optics, if it has them: then its frame is its body's.
    */
   optics?: OpticsSpec | null;
   params: CameraParams;
@@ -774,7 +774,7 @@ export interface RigLayout {
  */
 export interface CameraTemplate {
   /**
-   * The cameras' physical optics, if they have them (ADR 0008).
+   * The cameras' physical optics, if they have them.
    */
   optics?: OpticsSpec | null;
   params: CameraParams;

@@ -187,7 +187,7 @@ pub struct Report {
     /// calibration-rs's predicted uncertainty of the estimate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uncertainty: Option<Predicted>,
-    /// The procedure that ran (ADR 0011): a built-in's id (`auto_rig`, …) or a library item's.
+    /// The procedure that ran: a built-in's id (`auto_rig`, …) or a library item's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub procedure: String,
     /// What each stage gave, in order (the last is the report's own).
@@ -201,7 +201,7 @@ pub struct Report {
     /// not part of the report.
     #[serde(skip)]
     pub rig_se3_target: Vec<Isometry3<f64>>,
-    /// A real dataset's calibration (P20a), which has no truth: then there are no rows and no
+    /// A real dataset's calibration, which has no truth: then there are no rows and no
     /// offsets, `gate` is empty and nothing is gated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub real: Option<crate::real::RealSummary>,

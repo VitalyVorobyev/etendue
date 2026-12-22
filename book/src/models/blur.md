@@ -83,7 +83,7 @@ pixel on a 1 px blur. It matters only for a wide aperture close to the lens on a
 8 mm at f/2, 0.35 rad off axis at 75 mm, moves a 20 px blur's centre by about 0.3 px.
 `defocus_footprint` takes the weighting (`PupilWeighting`: uniform, a point source, or a
 Lambertian surface with its normal); with a point source or a surface its moments are a quadrature
-exact to rounding, and gate G25.1 checks all three against a ray trace whose rays carry their
+exact to rounding, and all three are checked against a ray trace whose rays carry their
 flux.
 
 **Worked example.** 25 mm at f/4 on 5.86 µm pixels, focused at 0.5 m (from the image plane), on
@@ -243,7 +243,7 @@ direction is off is not settled; a calibration fixes the tilt by the projection 
 - **The defocus footprint is exact for an ideal lens in geometric optics**, for any sensor tilt
   and pupil magnification, with the pupil filled as named (uniformly, by a point source or by a
   Lambertian surface): against a brute-force ray trace through the pupils, its σ and centroid
-  agree to rounding (gate G25.1). An unvignetted pupil is assumed; the CoC is the uniformly
+  agree to rounding. An unvignetted pupil is assumed; the CoC is the uniformly
   filled pupil's.
 - **Depth of field is along the axis, without tilt.** With a sensor tilted by θ the blur on the
   axis is larger by about $\theta^2/4$ (1.7 % at 15°).
@@ -308,7 +308,7 @@ pixel's light lands where its own PSF puts it (a gather would use the receiving 
   (`apply_supersampled`) the scene is continued beyond the frame by its edge pixels, which is
   exact only for a scene uniform across its edge.
 
-Measured against the exact image (gate G25.2: every pupil sample a homography, the target
+Measured against the exact image (every pupil sample a homography, the target
 planar, sensors tilted up to 15°), the error is 0.31 % of the contrast at most over σ 0.5–4 px
 and the whole frame (0.027 % RMS) at 4× supersampling (the replay's default), 1.1 % at 2× and 6 % at
 pixel rate; the image is not shifted (≤ 0.001 px). What calibration-rs's detectors make of the two
@@ -318,8 +318,8 @@ features the detector finds at only some dither offsets; noise of the images' RM
 moves the same detectors' centres by up to 0.02 px. Over the features the detector finds stably,
 the two images' centres differ by a common shift of at most 0.004 px plus an affine residual of at
 most 0.007 px RMS, the sets are identical and the detector's σ agrees within 3.6 % (median), which
-is what the gate, as restated, asks at 4×. The detector's σ is not a constant multiple of
-the model's: 1.05–1.37 times it, depending on σ and the target (G25.3). The measurements are in
+is what etendue asks of it at 4×. The detector's σ is not a constant multiple of
+the model's: 1.05–1.37 times it, depending on σ and the target. The measurements are in
 `docs/measurements/g25_2_blur_operator.md` in the repository.
 
 **The pixel's area.** The detector's $1/12$ px² is the pixel's own area, which the render

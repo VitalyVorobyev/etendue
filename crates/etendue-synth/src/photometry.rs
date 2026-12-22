@@ -118,16 +118,16 @@ pub struct Photometric<S = SensorPart> {
     pub noiseless: bool,
     /// The optics of cameras whose scene gives none, by camera id: a calibrated camera keeps its
     /// calibrated model (`fx ≠ fy`) with no optics in the scene, and the camera equation takes
-    /// its f-number, focus and pitch from here (`etendue real replay`, P24d). A camera with
+    /// its f-number, focus and pitch from here (`etendue real replay`). A camera with
     /// optics in its scene must not be named.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub optics: BTreeMap<String, OpticsSpec>,
-    /// The blur of cameras, by camera id (P25b): each named camera's image is blurred before the
+    /// The blur of cameras, by camera id: each named camera's image is blurred before the
     /// sensor by its optics' defocus over the scene's depth, diffraction at `wavelength_nm` and
     /// a floor ([`CameraBlur`]). A camera not named stays sharp, as with no `blur` at all.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blur: BTreeMap<String, CameraBlur>,
-    /// The exposure of laser images, when it is not the scene images' (P27). Absent, a laser
+    /// The exposure of laser images, when it is not the scene images'. Absent, a laser
     /// image is its scene image's exposure with the scene's light dimmed by the render's laser
     /// ambient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,7 +148,7 @@ pub struct LaserFrame {
     pub gain: f64,
 }
 
-/// A camera's blur (P25b). The camera still projects with its model; its optics give only how a
+/// A camera's blur. The camera still projects with its model; its optics give only how a
 /// point's light spreads about its pixel (`etendue_synth::blur`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -167,7 +167,7 @@ pub struct CameraBlur {
     /// How far beyond the frame the render reaches for the light the blur brings into it, px.
     /// Given, it binds: an image whose blur reaches farther is refused. Absent, the render takes
     /// [`DEFAULT_BLUR_MARGIN_PX`], or the farthest the blur reaches over the render's views when
-    /// that is more (P29 step 1d).
+    /// that is more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub margin_px: Option<u32>,
 }

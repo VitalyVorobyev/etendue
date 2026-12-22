@@ -97,12 +97,12 @@ pub struct ReplayReport {
     pub calibration_error: Option<String>,
     /// The real run's own residuals.
     pub real: ResidualStats,
-    /// The replay's blur and detections against the real run's (gate G25.5), when the real run
+    /// The replay's blur and detections against the real run's, when the real run
     /// measured its blur: read against the replay's truth, whether or not its calibration
     /// succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blur: Option<crate::real::BlurComparison>,
-    /// Gate G24.4's check; `None` with a cover or sensor noise, or without a calibration.
+    /// The closure check; `None` with a cover or sensor noise, or without a calibration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closure: Option<Closure>,
     /// What the replay could not do as the real run did.
@@ -145,12 +145,12 @@ pub struct ReplayCamera {
     pub features_expected: usize,
     /// Detected features against their true pixels, Euclidean RMS (px).
     pub detection_rms_px: Option<f64>,
-    /// The blur of its images, when the cell blurs them (P25b).
+    /// The blur of its images, when the cell blurs them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blur: Option<ReplayBlur>,
 }
 
-/// One camera's blur in a replay (P25b).
+/// One camera's blur in a replay.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReplayBlur {
@@ -236,7 +236,7 @@ pub struct CameraErrors {
     pub extrinsics: [f64; 2],
 }
 
-/// Gate G24.4: replay closure with no cover and a noise-free linear sensor. Judged: the
+/// The replay closure check: with no cover and a noise-free linear sensor. Judged: the
 /// reprojection RMS and the principal-point-invariant hand-eye translation and rotation
 /// (`handeye_invariant_mm`, `handeye_invariant_deg`; the raw `handeye_mm`, `handeye_deg` when the
 /// rig has no reference camera).

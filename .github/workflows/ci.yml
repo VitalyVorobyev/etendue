@@ -65,6 +65,9 @@ jobs:
       - name: Source files within the line limit
         run: cargo xtask check-file-size
 
+      - name: No development ids in what users read
+        run: cargo xtask check-wording
+
       - name: JSON Schemas up to date
         run: cargo xtask emit-schemas --check
 

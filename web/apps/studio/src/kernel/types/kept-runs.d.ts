@@ -140,7 +140,7 @@ export interface StoredRun {
 export interface RunConfig {
   /**
    * For a real run calibrated with changes to calibration-rs's default configuration of its
-   * workflow (`etendue real calibrate --config`, P24d): the changes, calibration-rs's keys.
+   * workflow (`etendue real calibrate --config`): the changes, calibration-rs's keys.
    */
   config?: {
     [k: string]: unknown;
@@ -151,22 +151,22 @@ export interface RunConfig {
   dataset: string;
   /**
    * For a real run calibrated from a device spec's initial values (`etendue real calibrate
-   * --device-spec`, P24d): the spec's copy in the run folder, its name there
+   * --device-spec`): the spec's copy in the run folder, its name there
    * ([`RUN_DEVICE_SPEC`]); [`RunConfig::device_spec_path`] finds it.
    */
   device_spec?: string | null;
   /**
    * For a real run read from calibration-rs's export instead of calibrated
-   * ([`crate::real::import`], P20e): the export's path, as given.
+   * ([`crate::real::import`]): the export's path, as given.
    */
   export?: string | null;
   options: RunOptions;
   /**
-   * The real dataset calibrated (P20a), or twinned: its manifest, and the id that named it.
+   * The real dataset calibrated, or twinned: its manifest, and the id that named it.
    */
   real?: DatasetSource | null;
   /**
-   * For a real run's twin (P20b): the real run's folder, as given. The twin's ground truth is
+   * For a real run's twin: the real run's folder, as given. The twin's ground truth is
    * `gt.json` in its own run folder.
    */
   twin?: string | null;
@@ -510,7 +510,7 @@ export interface Report {
   pass: boolean;
   points: number;
   /**
-   * The procedure that ran (ADR 0011): a built-in's id (`auto_rig`, …) or a library item's.
+   * The procedure that ran: a built-in's id (`auto_rig`, …) or a library item's.
    */
   procedure?: string;
   /**
@@ -518,7 +518,7 @@ export interface Report {
    */
   quality?: QualityReport | null;
   /**
-   * A real dataset's calibration (P20a), which has no truth: then there are no rows and no
+   * A real dataset's calibration, which has no truth: then there are no rows and no
    * offsets, `gate` is empty and nothing is gated.
    */
   real?: RealSummary | null;

@@ -168,7 +168,7 @@
           }
         },
         "detector_ratio": {
-          "description": "The ratio of a detector's blur σ to the model's second-moment σ (`k_d`, gate G25.3; 1 by\ndefault). The render does not use it: it relates the σ calibration-rs measures on the\nimages to the model's.",
+          "description": "The ratio of a detector's blur σ to the model's second-moment σ (`k_d`; 1 by\ndefault). The render does not use it: it relates the σ calibration-rs measures on the\nimages to the model's.",
           "type": "number",
           "format": "double",
           "default": 1.0

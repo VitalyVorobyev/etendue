@@ -62,7 +62,7 @@ cover like any other point; on an anti-glare cover it is on the top face, seen d
 
 A 1.6 mm cover of index 1.5 moves a point by about 0.6 mm of the target at 45° incidence, a few
 pixels at typical working distances. Renders of covered dots agree with these pixels within
-0.05 px up to 50° incidence (gate G24.3).
+0.05 px up to 50° incidence.
 
 ## The sensor model
 
@@ -128,8 +128,8 @@ optics give only its blur. A camera without an entry is rendered sharp, and a do
 
 What it models, and what not:
 - **Modelled:** geometric defocus for an ideal lens of any pupil magnification behind any sensor
-  tilt, with the pupil filled as a Lambertian target fills it (gate G25.1 checks the footprint
-  against a ray trace, G25.2 the image against the exact one); diffraction as its best-fit
+  tilt, with the pupil filled as a Lambertian target fills it (the footprint is checked
+  against a ray trace, the image against the exact one); diffraction as its best-fit
   Gaussian; a per-camera floor.
 - **Approximated:** what the target does not cover takes its depth from the render's depth pass,
   one depth per pixel: each pixel's light spreads with the blur of the depth it sees, so at an edge
@@ -140,7 +140,7 @@ What it models, and what not:
 - **Not modelled:** aberrations (they belong in the floor, measured), vignetting of the
   footprint by the lens's barrel, chromatic effects, and a blur-dependent shift of the feature
   centres beyond the ideal footprint's centroid: calibration-rs can estimate one per camera (its
-  blur-shift model); on ideal optics it estimates a small one, within gate G25.6's 0.02 px per px
+  blur-shift model); on ideal optics it estimates a small one, within 0.02 px per px
   of σ (the tilted footprint's centroid and what the detector makes of its shape), so a replay's
   shift is whatever the ideal footprint and the detector make of it, not a real lens's.
 

@@ -273,8 +273,8 @@ noise moved the result.
 
 The verdict line names what was checked: `closed-loop check (target)` for cameras alone, and
 `closed-loop check (target and laser plane)` for a dataset with lasers. The studio's badge reads
-**Closed-loop check: PASS** or **FAIL**. In the report file the check keeps its development id
-(`"gate": "G5.1"` or `"G5.3"`; see the [Glossary](glossary.md#gate)).
+**Closed-loop check: PASS** or **FAIL**. In the report file the check is named by an id: `"gate": "G5.1"` for the target,
+`"gate": "G5.3"` for the target and laser plane.
 
 **Scheimpflug laser rigs.** These rigs are seeded from datasheet values (focal length, a
 whole-degree tilt). The `laser_scheimpflug_ur5e` example passes on exact data, every row within

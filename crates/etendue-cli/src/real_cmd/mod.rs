@@ -72,14 +72,14 @@ pub enum RealCommand {
         /// The first trial's seed.
         #[arg(long, default_value_t = 0)]
         seed: u64,
-        /// Calibrate exact (noise-free) observations once: the closed-loop check (G5.1).
+        /// Calibrate exact (noise-free) observations once: the closed-loop check.
         #[arg(long, conflicts_with_all = ["trials", "seed"])]
         exact: bool,
         /// The twin run's folder: config.json, report.json, result.json and the twin's gt.json.
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Check the pose planner's σ on a real run's own poses (P20c): its system σ, predicted on
+    /// Check the pose planner's σ on a real run's own poses: its system σ, predicted on
     /// the twin, against the real calibration's σ and a split-half estimate (each half of the
     /// views calibrated on its own, several splits pooled). Gate P1: within 25 %.
     SplitHalf {
@@ -100,7 +100,7 @@ pub enum RealCommand {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Fit a real run's blur (P25b): from the blur its detector measured at every feature (a ring
+    /// Fit a real run's blur: from the blur its detector measured at every feature (a ring
     /// grid always measures it, a chessboard with the manifest's `detector.measure_blur`) and its
     /// calibration, each camera's pupil magnification and focus (its plane of best focus), its
     /// detector ratio at the cell's f-number and its blur floor. Writes `blur_report.json` (the
@@ -120,7 +120,7 @@ pub enum RealCommand {
         /// against it.
         #[arg(long)]
         f_number: Option<f64>,
-        /// The replay's own detector ratio on its discs (by default the board's, gate G25.3): the
+        /// The replay's own detector ratio on its discs (by default the board's): the
         /// cell renders at the f-number that gives the fitted blur under it.
         #[arg(long)]
         render_ratio: Option<f64>,
@@ -129,12 +129,12 @@ pub enum RealCommand {
         #[arg(long)]
         fixed_tilt: bool,
         /// A replay of the run (`real replay`'s output folder): also compare its blur and
-        /// detections, read against its truth, with the run's (gate G25.5) and write
+        /// detections, read against its truth, with the run's and write
         /// `blur_comparison.json`. Its calibration need not have succeeded.
         #[arg(long)]
         replay: Option<PathBuf>,
     },
-    /// Measure a dataset's pixel noise against level from single frames (P29): per camera (its
+    /// Measure a dataset's pixel noise against level from single frames: per camera (its
     /// region of the frames), a high-pass residual on flat pixels binned by level, the law
     /// `var = a + b·(level − black)` fitted to it and the sensor it implies, for the target frames
     /// and the laser frames (the manifest's `laser_images`, or `laser_<k>.png` beside each
@@ -159,7 +159,7 @@ pub enum RealCommand {
         #[arg(long, default_value_t = 0.5)]
         max_gradient: f64,
     },
-    /// Replay a real run (P24d): rebuild its cell from the calibration (cameras, rig, hand-eye,
+    /// Replay a real run: rebuild its cell from the calibration (cameras, rig, hand-eye,
     /// target pose, robot poses) with a light table, a target surface and a sensor
     /// (`cell.json`), render it photometrically at every recorded pose, write the images as a
     /// calibration-rs dataset and calibrate it as the real data was. `replay_report.json` sets

@@ -86,7 +86,7 @@
       ]
     },
     "procedure": {
-      "description": "A calibration procedure (version 2, ADR 0011).",
+      "description": "A calibration procedure (version 2).",
       "anyOf": [
         {
           "$ref": "#/$defs/ProcedurePart"
@@ -185,7 +185,7 @@
           "minItems": 2
         },
         "rig_se3_camera": {
-          "description": "The camera's frame in the rig's: its mechanical frame when it has `optics`, else its\nprojection frame (ADR 0008).",
+          "description": "The camera's frame in the rig's: its mechanical frame when it has `optics`, else its\nprojection frame.",
           "$ref": "#/$defs/Iso3Schema"
         }
       },
@@ -323,7 +323,7 @@
       "type": "object",
       "properties": {
         "optics": {
-          "description": "The cameras' physical optics, if they have them (ADR 0008).",
+          "description": "The cameras' physical optics, if they have them.",
           "anyOf": [
             {
               "$ref": "#/$defs/OpticsSpec"
@@ -1025,7 +1025,7 @@
       ]
     },
     "ItemOrigin": {
-      "description": "Where a project's copy of an item came from (ADR 0010 §3).",
+      "description": "Where a project's copy of an item came from.",
       "type": "object",
       "properties": {
         "layer": {
@@ -1224,7 +1224,7 @@
       ]
     },
     "Layer": {
-      "description": "A library layer (ADR 0010 §1) an item can be copied from.",
+      "description": "A library layer an item can be copied from.",
       "oneOf": [
         {
           "description": "Shipped with etendue, read-only.",
@@ -1480,7 +1480,7 @@
       ]
     },
     "MountPart": {
-      "description": "A rigid adapter on a robot's tool flange (ADR 0010 §5): what a rig or a target is mounted\nthrough, eye-in-hand or eye-to-hand.",
+      "description": "A rigid adapter on a robot's tool flange: what a rig or a target is mounted\nthrough, eye-in-hand or eye-to-hand.",
       "type": "object",
       "properties": {
         "flange_se3_device": {

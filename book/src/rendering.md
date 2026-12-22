@@ -139,7 +139,7 @@ cell defaults to 4):
 | 4 | 0.31 | 1.60 s |
 
 The error is the largest difference from the exact image over σ 0.5–4 px and the whole frame
-(gate G25.2, which asks for 0.5 %); the time is the operator's alone, on 12 threads. The exposure
+(etendue asks for 0.5 %); the time is the operator's alone, on 12 threads. The exposure
 is set on the sharp images. A document without `blur` renders as before, byte for byte.
 
 ## Light tables, surfaces and covers

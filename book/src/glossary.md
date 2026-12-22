@@ -54,11 +54,9 @@ robot holds.
 has one, placed in its parent's. See [Frames and poses](models/frames.md).
 
 <a id="gate"></a>
-**Gate.** A measured pass/fail criterion of etendue's own development, with an id such as G4.2
-or G5.1. Measurements in the repository's `docs/measurements/` and some tool output are labelled
-with them, as is the `gate` field of a calibration report. The two you meet as a user: **G5.1** is the exact-data check of a camera calibration
-(reprojection, focal length, principal point, hand-eye), and **G5.3** adds the laser plane. Their
-tolerances are in [Calibration](calibration.md#the-tolerances).
+**Closed-loop check.** Whether a calibration of exact simulated data recovers the scene's truth
+(reprojection, focal length, principal point, hand-eye, and with lasers the laser plane). A
+calibration report names it in its `gate` field: `"G5.1"`, or `"G5.3"` with lasers. The tolerances are in [Calibration](calibration.md#the-tolerances).
 
 **Ground truth.** The exact answer etendue computes from a scene: true camera models and poses,
 the true hand-eye transform and laser planes, and the pixel of every target point in every view.

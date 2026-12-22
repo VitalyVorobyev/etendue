@@ -434,8 +434,8 @@ images must still be where it found them, since its detection cache is keyed by 
   calibration, as the real run's is.
 
 With `--trials N` the twin is observed and calibrated `N` times, with seeds `S, S + 1, …`; with
-`--exact` it is calibrated once on noise-free observations, and the closed-loop check (G5.1; G5.3
-with lasers) says whether it recovers its truth. The output folder is kept as a run: `config.json` names the dataset
+`--exact` it is calibrated once on noise-free observations, and the closed-loop check (with
+lasers, their planes too) says whether it recovers its truth. The output folder is kept as a run: `config.json` names the dataset
 and the real run (`twin`), `report.json` holds every trial, `result.json` the first trial's
 calibration-rs export, and `gt.json` the twin's ground truth.
 
@@ -599,11 +599,11 @@ give `focus_distance_m` and `pixel_pitch_m` (by default the sensor's). A cell of
 images, `examples/cell_table_blur.json`. `examples/cell_table.json`
 is this cell, `examples/cell_table_cover.json` the same under a 1.6 mm clear cover of n = 1.5
 rendered at 1 024 samples per pixel, and `examples/cell_closure.json` the noise-free, ambient-lit
-cell of gate G24.4. A cell with a cover rendered at fewer than 1 024 samples per output pixel
+cell of the closure check. A cell with a cover rendered at fewer than 1 024 samples per output pixel
 (its own or `--samples`; a blurred cell renders `samples · supersample²` per output pixel, its
 supersampled pixels averaged) is noted in the report's `notes`: under a cover the render's noise
 is several times a sensor's below that (about 10 % per pixel at 256), so the cell's contrast,
-detection rate and detection error are the render's. (A misassigned image does not depend on the samples: G24.5.)
+detection rate and detection error are the render's. (A misassigned image does not depend on the samples.)
 
 The output folder:
 
@@ -623,9 +623,9 @@ calibration against its truth (reprojection RMS; per camera `fx, fy, cx, cy`, di
 the pose on the rig; the hand-eye and the target pose in degrees and mm; an estimated cover's
 thickness); the real run's residuals beside it; with a blur, per camera its optics, Gaussian σ,
 floor and detector ratio (`cameras[].blur`); when the real run measured its blur, the replay's
-blur and detections against it (`blur`, gate G25.5: see `real blur --replay`; written whether or
-not the replay's calibration succeeded); and, with no cover and no noise, the closure check of
-gate G24.4 (reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°, both without the turn the
+blur and detections against it (`blur`: see `real blur --replay`; written whether or
+not the replay's calibration succeeded); and, with no cover and no noise, the closure check
+(reprojection RMS ≤ 0.1 px, hand-eye ≤ 0.1 mm and ≤ 0.01°, both without the turn the
 reference camera's principal-point error implies: [Closure](replay.md#closure)). `robot_poses`
 says which poses the views took.
 
@@ -683,7 +683,7 @@ and surface inline; when the calibration states a cover and the cell's surface h
 surface carries the calibration's (polished: calibration-rs states no finish), so the replay
 renders it. What the fit can and cannot tell is on the replay page:
 [Limits of the fit](replay.md#limits-of-the-fit). The replay's own detector reads a rendered disc with ratio `--render-ratio`
-(by default the board's, from gate G25.3), so each camera renders at the f-number that gives the
+(by default the board's, as measured), so each camera renders at the f-number that gives the
 fitted $k_d \cdot A$ under it, with the floor that keeps its Gaussian part.
 
 With `--replay <replay>` (a `real replay` output folder of this run) the replay is also compared
@@ -969,7 +969,7 @@ $ etendue scenario plan examples/closed_loop_ur5e/scene.json \
   first picks of any larger one.
 - **Self-occlusion.** A point the robot's links or a part hide from a camera is not a sighting:
   it adds nothing to the information or to the average, so a pose whose view the arm blocks is
-  worth only what it still sees (`--no-occlusion` counts every point, as before P22a).
+  worth only what it still sees (`--no-occlusion` counts every point).
 - **The studio's Suggest poses** (Motion → Generate poses) runs the same planner.
 - **Eye-to-hand** cells are planned too: the hand-eye is then `rig_se3_base` and the target's
   pose `gripper_se3_target`, and the same check holds (planned 8 poses: 0.0407 mm predicted,
