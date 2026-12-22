@@ -34,6 +34,7 @@ mod access;
 mod calib_light;
 mod cell_results;
 mod datasets;
+mod detector;
 mod docs;
 mod imports;
 mod photometric;
@@ -426,8 +427,10 @@ async fn generate_dataset(
     if let Some(sensor) = &request.sensor {
         request.sensor = Some(access.readable(sensor)?);
     }
-    if let Some(photometric) = &mut request.photometric {
-        photometric.document = access.readable(&photometric.document)?;
+    if let Some(photometric) = &mut request.photometric
+        && let Some(document) = &mut photometric.document
+    {
+        *document = access.readable(document)?;
     }
     std::fs::create_dir_all(&request.output)
         .map_err(|e| format!("{}: {e}", request.output.display()))?;
@@ -613,6 +616,7 @@ pub fn run() {
             scenario_from_poses,
             generate_dataset,
             detect_dataset,
+            detector::default_detector,
             cell_results::cell_results,
             datasets::dataset_index,
             datasets::dataset_capture,

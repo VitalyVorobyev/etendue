@@ -12,12 +12,17 @@ import {
   type CameraSummary,
   type Dataset,
   type DatasetRequest,
+  type DetectorSection,
+  type Outcome,
   type Progress,
   type Stage,
   cancelRun,
   detectDataset,
   generateDataset,
 } from "../kernel/native";
+import { PREVIEW_CAPTURE } from "../simulate/rendered/preview";
+import { RenderedSource } from "../simulate/rendered/source";
+import { type Attempt, nextNumber, withAttempt } from "./attempts";
 import type { Studio } from "./studio";
 
 /** A run in flight. */
@@ -41,13 +46,13 @@ export interface Detections {
 
 const NO_DETECTIONS: Detections = { ellipse: null, photometric: null };
 
-/** A render of one pose ("Render this pose"): a scratch dataset of one capture, and the pose. */
-export interface Preview {
-  dataset: Dataset;
-  /** The joint positions it was rendered at, per robot in the bake's order. */
+/** What a render of one pose is asked and recorded with. */
+export interface PoseRender {
+  cell: string;
+  request: DatasetRequest;
   joints: number[][];
-  /** The studio's generation it was rendered of: an edit or another scene makes it stale. */
-  generation: number;
+  slot: number;
+  settings: Record<string, string>;
 }
 
 /** A snapshot of the runner. Replaced, never mutated. */
@@ -59,10 +64,13 @@ export interface RunnerState {
   failure: string | null;
   /** The detections of the dataset generated last. */
   detections: Detections;
-  /** The last render of one pose, for the scene open now. */
-  preview: Preview | null;
-  /** Why the last render of one pose failed. */
-  previewFailure: string | null;
+  /** The attempts at the open cell's image, oldest first (`./attempts`). */
+  attempts: readonly Attempt[];
+  /** The attempt the cameras show, and the one beside it, by number. */
+  shown: number | null;
+  compared: number | null;
+  /** Why the last attempt failed. */
+  attemptFailure: string | null;
 }
 
 /** Log lines kept per run. */
@@ -77,13 +85,17 @@ export class DatasetRunner {
     purpose: null,
     failure: null,
     detections: NO_DETECTIONS,
-    preview: null,
-    previewFailure: null,
+    attempts: [],
+    shown: null,
+    compared: null,
+    attemptFailure: null,
   };
   readonly #listeners = new Set<() => void>();
   /** The run as last reported, ahead of what is published. */
   #latest: Run | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  /** The last detection asked for while a run was going. */
+  #queued: (() => void) | null = null;
 
   constructor(studio: Studio) {
     this.#studio = studio;
@@ -163,53 +175,86 @@ export class DatasetRunner {
   };
 
   /**
-   * Render one pose (`request` of one capture at `joints`, its output a scratch folder) and
-   * detect in it; ignored while a run is going. The result is the preview, not the dataset.
+   * Render one pose (one capture, its output a scratch folder) and detect in it, as a new attempt;
+   * ignored while a run is going.
    */
-  readonly renderPose = (request: DatasetRequest, joints: number[][]): void => {
-    if (this.#latest !== null) return;
+  readonly renderPose = ({ cell, request, joints, slot, settings }: PoseRender): void => {
     const generation = this.#studio.generation();
+    this.#attempt(async (id) => {
+      const outcome = await generateDataset(id, request, (p) => this.#progress(p));
+      if (outcome.kind !== "ok") return outcome;
+      const { output, gt, render, detector = null, detection } = outcome;
+      const dataset = { output, gt, render, detector, detection, run: id };
+      const { cameras, detector: asked = null } = request;
+      return { cell, dataset, slot, joints, generation, cameras, settings, detector: asked };
+    });
+  };
+
+  /**
+   * Detect again in the image the cameras show, as a new attempt: `detector`'s settings, described
+   * by `text`. Asked while a run is going, it follows it, on the attempt shown then.
+   */
+  readonly redetect = (detector: DetectorSection, text: string): void => {
+    if (this.#latest !== null) {
+      this.#queued = this.#state.purpose === "preview" ? () => this.redetect(detector, text) : null;
+      return;
+    }
+    const from = attemptOf(this.#state, this.#state.shown);
+    if (from === null) return;
+    this.#attempt(async (id) => {
+      const outcome = await detectDataset(id, { output: from.dataset.output, detector }, (p) => this.#progress(p));
+      if (outcome.kind !== "ok") return outcome;
+      // The images are the same: the attempt keeps their run, and so their URLs.
+      const dataset = { ...from.dataset, detector: outcome.detector, detection: outcome.detection };
+      return { ...from, dataset, settings: { ...from.settings, detector: text }, detector };
+    });
+  };
+
+  /** Run `make` and keep what it made as an attempt, unless another cell was opened since. */
+  #attempt(make: (id: string) => Promise<Made | Exclude<Outcome, { kind: "ok" }>>): void {
+    if (this.#latest !== null) return;
     const id = `pose-${Date.now()}`;
     this.#latest = { id, step: null, log: [] };
-    this.#publish({ run: this.#latest, purpose: "preview", previewFailure: null });
+    this.#publish({ run: this.#latest, purpose: "preview", attemptFailure: null });
     let failure: string | null = null;
-    let preview = this.#state.preview;
-    void generateDataset(id, request, (p) => this.#progress(p))
-      .then((outcome) => {
-        if (outcome.kind === "ok") {
-          // A scene opened or edited since is not the one it rendered.
-          if (this.#studio.generation() === generation) {
-            preview = {
-              dataset: {
-                output: outcome.output,
-                gt: outcome.gt,
-                render: outcome.render,
-                detector: outcome.detector ?? null,
-                detection: outcome.detection,
-                run: id,
-              },
-              joints,
-              generation,
-            };
-          }
-        } else if (outcome.kind === "cancelled") {
-          toast({ title: "Render cancelled", tone: "info", duration: 2500 });
-        } else {
-          failure = outcome.message;
+    let made: Partial<RunnerState> = {};
+    void make(id)
+      .then(async (m) => {
+        if ("kind" in m) {
+          if (m.kind === "failed") failure = m.message;
+          else toast({ title: "Cancelled", tone: "info", duration: 2500 });
+          return;
         }
+        // Its marks are read now: a later detection rewrites the folder's.
+        const source = new RenderedSource(m.dataset.output, m.dataset.run);
+        await source.read(PREVIEW_CAPTURE);
+        if (this.#studio.openCell() !== m.cell) return;
+        const n = nextNumber(this.#state.attempts, m.cell);
+        const attempts = withAttempt(this.#state.attempts, { ...m, n, source });
+        const kept = attempts.some((a) => a.n === this.#state.compared);
+        made = { attempts, shown: n, ...(!kept && { compared: null }) };
       })
       .catch((e: unknown) => {
         failure = e instanceof Error ? e.message : String(e);
       })
       .finally(() => {
         this.#latest = null;
-        this.#publish({ run: null, purpose: null, previewFailure: failure, preview });
+        this.#publish({ run: null, purpose: null, attemptFailure: failure, ...made });
+        const next = this.#queued;
+        this.#queued = null;
+        next?.();
       });
+  }
+
+  /** Show attempt `n` on the cameras. */
+  readonly show = (n: number): void => {
+    const compared = this.#state.compared === n ? null : this.#state.compared;
+    this.#publish({ shown: n, compared });
   };
 
-  /** Drop the preview (the scene it was rendered of is gone). */
-  readonly clearPreview = (): void => {
-    if (this.#state.preview !== null) this.#publish({ preview: null });
+  /** Show attempt `n` beside the one shown, or none. */
+  readonly compare = (n: number | null): void => {
+    this.#publish({ compared: n === this.#state.shown ? null : n });
   };
 
   /** Detect again in the rendered `dataset`, without rendering; ignored while a run is going. */
@@ -249,6 +294,14 @@ export class DatasetRunner {
   readonly cancel = (): void => {
     if (this.#latest !== null) void cancelRun(this.#latest.id);
   };
+}
+
+/** What an attempt is made of, before it is numbered and its marks are read. */
+type Made = Omit<Attempt, "n" | "source">;
+
+/** Attempt `n` of `state`, if it is kept. */
+export function attemptOf(state: Pick<RunnerState, "attempts">, n: number | null): Attempt | null {
+  return state.attempts.find((a) => a.n === n) ?? null;
 }
 
 /** The runner's current state, re-rendering on change. */

@@ -560,6 +560,12 @@ export class Studio {
   /** Which load is current: it changes whenever a scene or scenario opens. */
   readonly generation = (): number => this.#generation;
 
+  /** The open cell: its scene file, else its label; null before one is open. */
+  readonly openCell = (): string | null => {
+    const loaded = this.#state.current?.loaded;
+    return loaded ? (loaded.origin ?? `label:${loaded.label}`) : null;
+  };
+
   /** Record `dataset` if load `generation` is still the current one; whether it was. */
   readonly setDatasetFor = (generation: number, dataset: Dataset): boolean => {
     if (generation !== this.#generation) return false;

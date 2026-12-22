@@ -1,9 +1,10 @@
 /**
  * "Render this pose", a fold of the camera wall's controls panel: the playhead's pose rendered with Blender for
- * every camera (target frame, and each camera's laser frame with its own laser only), with the
+ * one camera, or every one (target frame, and each camera's laser frame with its own laser only), with the
  * cell's photometric document and the scene's lights, then detected; the wall shows it while the
  * playhead stays at that pose. Every value is the document's or the scene's until changed here,
- * and a changed one is marked as an override. The render is the pipeline's (`etendue_cli`).
+ * and a changed one is marked as an override. Without a document the shell takes a typical camera.
+ * Each render is an attempt, kept with its settings (`state/attempts.ts`). The render is the pipeline's (`etendue_cli`).
  */
 
 import { Button, Callout, InfoHint, ProgressBar, SegmentedControl, Select, StatusDot, Switch } from "@vitavision/ui";
@@ -14,13 +15,17 @@ import type { Baked } from "../../kernel/etendue";
 import { exposureFor } from "../../lighting/exposure";
 import { lighting } from "../../lighting/store";
 import { STAGES } from "../../panels/DatasetPanel";
-import { type DatasetRunner, useDatasetRun } from "../../state/datasetRun";
+import { freeSlot } from "../../state/attempts";
+import { type DatasetRunner, attemptOf, useDatasetRun } from "../../state/datasetRun";
 import { blurKey, blurRequest } from "../blur/store";
 import { DOC_WHY, type DocPlace, docOptions, resolveDocument, useCellDocs } from "./documents";
+import { wallStore, useWall } from "../wallStore";
+import { detectorText } from "./detector";
+import { useDefaultDetector, useDetectorSection } from "./detectorStore";
 import { type Overrides, QUALITY_SAMPLES, previewRequest, sameJoints } from "./preview";
 import { useBlenderStatus } from "../panel/useBlenderStatus";
 import { OverrideMark, Setting, SettingRows } from "./PoseSetting";
-import { usePoseSettings } from "./renderPoseStore";
+import { ALL_CAMERAS, usePoseSettings } from "./renderPoseStore";
 
 /**
  * The live preview's exposure, following the target frame's: its metered exposure (taken as the
@@ -42,14 +47,17 @@ export function RenderPose({
   runner,
   project,
   output,
+  lastEdit,
 }: {
   current: Baked;
   playhead: Playhead;
   runner: DatasetRunner;
   /** Where the photometric documents are: the open project's folder, and the cell's in it. */
   project: DocPlace | null;
-  /** The scratch dataset's folder, or null when nothing can be written. */
+  /** The folder of the cell's scratch datasets, or null when nothing can be written. */
   output: string | null;
+  /** The cell's last edit, by its undo label. */
+  lastEdit: string | null;
 }) {
   const { scene, origin, scenario, label } = current.loaded;
   const cameras = (scene.cameras ?? []).map((c) => c.id);
@@ -57,8 +65,19 @@ export function RenderPose({
   const hasLasers = (scene.lasers ?? []).length > 0;
   const k = usePlayhead(playhead);
   const joints = current.baked.samples[k]?.joint_positions ?? [];
-  const { run, purpose, previewFailure, preview } = useDatasetRun(runner);
-  const [{ chosen, overrides, quality }, setSettings] = usePoseSettings(origin ?? `label:${label}`);
+  const state = useDatasetRun(runner);
+  const { run, purpose, attemptFailure, attempts } = state;
+  const cell = origin ?? `label:${label}`;
+  const shown = attemptOf(state, state.shown);
+  const preview = shown?.cell === cell ? shown : null;
+  const [{ chosen, overrides, quality, camera: asked }, setSettings] = usePoseSettings(cell);
+  const { focus } = useWall();
+  const camera =
+    asked === ALL_CAMERAS
+      ? null
+      : ([asked, focus].find((c) => c !== null && cameras.includes(c)) ?? cameras[0] ?? null);
+  const target = useDefaultDetector(scene);
+  const [section] = useDetectorSection(cell);
   const setChosen = (chosen: string | null) => setSettings({ chosen });
   const setOverrides = (o: Overrides | ((o: Overrides) => Overrides)) =>
     setSettings((s) => ({ overrides: typeof o === "function" ? o(s.overrides) : o }));
@@ -92,43 +111,95 @@ export function RenderPose({
     });
   const blocked =
     output === null
-      ? "Rendering a pose needs a project opened for writing: it goes to the project's datasets/_preview."
-      : found !== null && options.length === 0
-        ? "The project has no photometric document (photometric*.json, or the cell's photometric.json; etendue station import writes one)."
+      ? "There is no folder to render into: open a project for writing."
+      : cameras.length === 0
+        ? "The scene has no camera."
         : blender !== null && !blender.found
           ? `Blender was not found${blender.message ? `: ${blender.message}` : ""}.`
           : null;
   const shownAt = preview ? current.baked.samples.findIndex((s) => sameJoints(s.joint_positions, preview.joints)) : -1;
   const start = () => {
-    if (!doc || output === null) return;
-    runner.renderPose(
-      previewRequest({
+    if (output === null) return;
+    const slot = freeSlot(attempts, cell);
+    const detector = section ?? target?.settings ?? null;
+    const power = (l: (typeof lights)[number]) => {
+      const over = overrides.lights[l.id];
+      return over === "off" ? "off" : `${over ?? l.power_w} W`;
+    };
+    const exposure = overrides.exposureS ?? doc?.exposureS ?? null;
+    const gain = overrides.gainDnPerElectron ?? doc?.gainDnPerElectron ?? null;
+    // Seen alone, the camera rendered fills the wall.
+    wallStore.set({ focus: camera, preferRendered: true });
+    runner.renderPose({
+      cell,
+      slot,
+      joints: joints.map((q) => [...q]),
+      settings: {
+        camera: camera ?? "all",
+        quality,
+        exposure: exposure === null ? "automatic" : `${Number((exposure * 1e3).toPrecision(4))} ms`,
+        ...(gain !== null && { gain: `${Number(gain.toPrecision(4))} DN/e⁻` }),
+        ...Object.fromEntries(lights.map((l) => [l.id, power(l)])),
+        ...(lastEdit !== null && { "last edit": lastEdit }),
+        ...(target && detector && { detector: detectorText(target, detector) }),
+      },
+      request: previewRequest({
         scene,
         origin,
         dt: scenario?.dt ?? 0.01,
         robots: current.baked.robots.map((r) => r.id),
         joints,
-        output,
+        output: `${output}/${slot}`,
         document: doc,
+        cameras: camera === null ? [] : [camera],
+        detector,
         overrides,
         quality,
-        blur: blurRequest(blurKey(origin ?? `label:${label}`, doc.name)),
+        ...(doc && { blur: blurRequest(blurKey(cell, doc.name)) }),
       }),
-      joints.map((q) => [...q]),
-    );
+    });
   };
   const step = mine ? (run?.step ?? null) : null;
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5 text-[11px] text-fg-muted" data-testid="render-pose">
-      <Select
-        aria-label="Photometric document"
-        value={doc?.name ?? ""}
-        onValueChange={(v) => setChosen(v === "" ? null : v)}
-        options={options}
-        disabled={running || options.length === 0}
-        className="text-xs [&>span:first-child]:truncate"
-      />
+      {cameras.length > 1 && (
+        <Select
+          aria-label="Camera to render"
+          value={camera ?? "all cameras"}
+          onValueChange={(v) => {
+            const one = cameras.includes(v) ? v : ALL_CAMERAS;
+            setSettings({ camera: one });
+            wallStore.set({ focus: one === ALL_CAMERAS ? null : one });
+          }}
+          options={[
+            ...cameras.map((c) => ({ value: c, label: c })),
+            { value: "all cameras", label: `all ${cameras.length} cameras` },
+          ]}
+          disabled={running}
+          className="text-xs"
+        />
+      )}
+      {options.length > 0 ? (
+        <Select
+          aria-label="Photometric document"
+          value={doc?.name ?? ""}
+          onValueChange={(v) => setChosen(v === "" ? null : v)}
+          options={options}
+          disabled={running}
+          className="text-xs [&>span:first-child]:truncate"
+        />
+      ) : (
+        (found !== null || project === null) && (
+          <span data-testid="render-pose-typical">
+            A typical camera, exposed automatically.{" "}
+            <InfoHint label="About the typical camera">
+              The project has no photometric document, so the sensor is a typical one of the cameras' pixel pitch, 8
+              bit. A cell whose cameras have no lens, or without a light, renders as a plain picture.
+            </InfoHint>
+          </span>
+        )
+      )}
       {choice && (
         <span className="min-w-0 truncate" title={choice.doc.path}>
           <span data-testid="render-pose-doc-why">{DOC_WHY[choice.why]}</span>
@@ -139,13 +210,14 @@ export function RenderPose({
           </span>
         </span>
       )}
-      {doc && (
+      {(doc !== null || found !== null || project === null) && (
         <SettingRows>
           <Setting
             name="exposure"
             unit="ms"
             scale={1e3}
-            document={doc.exposureS}
+            document={doc?.exposureS ?? null}
+            placeholder={doc ? "not set" : "automatic"}
             value={overrides.exposureS}
             min={0.001}
             onValue={(exposureS) => setTarget({ exposureS })}
@@ -155,7 +227,8 @@ export function RenderPose({
             name="gain"
             unit="DN/e⁻"
             scale={1}
-            document={doc.gainDnPerElectron}
+            document={doc?.gainDnPerElectron ?? null}
+            placeholder={doc ? "not set" : "full range"}
             value={overrides.gainDnPerElectron}
             min={1e-6}
             onValue={(gainDnPerElectron) => setTarget({ gainDnPerElectron })}
@@ -175,7 +248,7 @@ export function RenderPose({
                 }
                 unit="µs"
                 scale={1e6}
-                document={doc.laserFrame?.exposureS ?? null}
+                document={doc?.laserFrame?.exposureS ?? null}
                 value={overrides.laserExposureS}
                 min={0.1}
                 onValue={(laserExposureS) => set({ laserExposureS })}
@@ -185,7 +258,7 @@ export function RenderPose({
                 name="laser gain"
                 unit="×"
                 scale={1}
-                document={doc.laserFrame?.gain ?? null}
+                document={doc?.laserFrame?.gain ?? null}
                 value={overrides.laserGain}
                 min={0.01}
                 onValue={(laserGain) => set({ laserGain })}
@@ -260,7 +333,7 @@ export function RenderPose({
             className="ml-auto"
             icon={<Camera className="size-3.5" />}
             onClick={start}
-            disabled={running || blocked !== null || !doc}
+            disabled={running || blocked !== null || (project !== null && found === null)}
             aria-label="Render this pose"
             title={running ? "A dataset run is going" : (blocked ?? "Render this pose")}
             data-testid="render-pose-start"
@@ -281,7 +354,7 @@ export function RenderPose({
           <StatusDot tone={shownAt === k ? "normal" : "neutral"} className="min-w-0 text-[11px]">
             <span className="truncate" data-testid="render-pose-status">
               {shownAt === k
-                ? "The wall shows this pose's render."
+                ? `Attempt ${preview.n} is shown.`
                 : shownAt >= 0
                   ? "The render is of another sample."
                   : "The render is of a pose the program no longer has."}
@@ -300,9 +373,9 @@ export function RenderPose({
           {run.log.slice(-3).join("\n")}
         </pre>
       )}
-      {previewFailure !== null && !running && (
-        <Callout tone="error" title="The render did not run">
-          <span data-testid="render-pose-failure">{previewFailure}</span>
+      {attemptFailure !== null && !running && (
+        <Callout tone="error" title="The attempt failed">
+          <span data-testid="render-pose-failure">{attemptFailure}</span>
         </Callout>
       )}
     </div>

@@ -109,6 +109,15 @@ impl Corners {
     }
 }
 
+/// The thresholds calibration-rs's corner pass starts from: calib-targets' for ChESS,
+/// chess-corners' for Radon.
+pub(super) fn default_thresholds() -> super::DefaultThresholds {
+    super::DefaultThresholds {
+        chess: default_chess_config().threshold,
+        radon: DetectorConfig::radon().threshold,
+    }
+}
+
 impl std::str::FromStr for Corners {
     type Err = String;
 

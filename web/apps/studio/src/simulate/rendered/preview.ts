@@ -1,14 +1,14 @@
 /**
  * "Render this pose": one capture at the playhead's joint positions, rendered photometrically
  * with the cell's photometric document (`./documents`) and the studio's overrides, into a scratch
- * dataset kept apart from the designed ones (`<project>/datasets/_preview/<cell>`). Here: the
+ * dataset kept apart from the designed ones (`<project>/datasets/_preview/<cell>/<slot>`). Here: the
  * one-capture program, the request, and whether the playhead is at the rendered pose. The
  * photometry is the pipeline's (`etendue_cli::render`); this only names it.
  */
 
 import type { ScenarioSpec, SceneSpec } from "@etendue/wasm";
 
-import type { DatasetRequest, PhotometricRequest } from "../../kernel/native";
+import type { DatasetRequest, DetectorSection, PhotometricRequest } from "../../kernel/native";
 import type { PhotometricDoc } from "./documents";
 
 /** The preview capture's id. */
@@ -78,6 +78,8 @@ export function previewRequest({
   joints,
   output,
   document,
+  cameras = [],
+  detector = null,
   overrides,
   quality,
   blur = {},
@@ -88,13 +90,18 @@ export function previewRequest({
   robots: readonly string[];
   joints: readonly number[][];
   output: string;
-  document: PhotometricDoc;
+  /** None: the shell's typical camera. */
+  document: PhotometricDoc | null;
+  /** The cameras to render; every one if empty. */
+  cameras?: string[];
+  /** The detector's settings; absent, etendue's for the target. */
+  detector?: DetectorSection | null;
   overrides: Overrides;
   quality: Quality;
   /** The blur fold's edits of the document's blur and optics (`blurRequest`). */
   blur?: Pick<PhotometricRequest, "blur" | "optics">;
 }): DatasetRequest {
-  const photometric: PhotometricRequest = { document: document.path, ...blur };
+  const photometric: PhotometricRequest = { ...(document && { document: document.path }), ...blur };
   if (overrides.exposureS !== null) photometric.exposureS = overrides.exposureS;
   if (overrides.gainDnPerElectron !== null) photometric.gainDnPerElectron = overrides.gainDnPerElectron;
   if (overrides.laserExposureS !== null) photometric.laserExposureS = overrides.laserExposureS;
@@ -108,11 +115,13 @@ export function previewRequest({
     samples: QUALITY_SAMPLES[quality],
     supersample: QUALITY_SUPERSAMPLE[quality],
     sensor: null,
-    cameras: [],
+    cameras,
+    scratch: true,
     cpu: false,
     blender: null,
     allowBlenderVersion: false,
     photometric,
+    ...(detector && { detector }),
   };
 }
 

@@ -13,6 +13,7 @@ import type {
   ProjectManifest,
   ScenarioSpec,
   SceneSpec,
+  TargetSpec,
 } from "@etendue/wasm";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
@@ -63,13 +64,18 @@ export interface DatasetRequest {
   allowBlenderVersion: boolean;
   /** Estimate a ring grid's centres with calibration-rs's photometric fit, not from the ellipses. */
   ringgridPhotometric?: boolean;
+  /** The output is a scratch folder used again: its former images are removed first. */
+  scratch?: boolean;
+  /** calibration-rs's `[detector]` section given whole; it replaces `ringgridPhotometric`. */
+  detector?: DetectorSection;
   /** Render photometrically with this document and these overrides (no `sensor` then). */
   photometric?: PhotometricRequest;
 }
 
 /** A photometric render (`src-tauri/src/photometric.rs`): the document, and what overrides it. */
 export interface PhotometricRequest {
-  document: string;
+  /** Absent: a typical camera where the cell's cameras have a lens and it has light, else a picture. */
+  document?: string;
   exposureS?: number;
   gainDnPerElectron?: number;
   laserExposureS?: number;
@@ -85,6 +91,40 @@ export interface DetectRequest {
   /** The dataset's folder. */
   output: string;
   ringgridPhotometric?: boolean;
+  /** As `DatasetRequest.detector`. */
+  detector?: DetectorSection;
+}
+
+/** calibration-rs's `[detector]` section, as far as a detection of one image reads it. */
+export interface DetectorSection {
+  ringgrid?: { center_method?: "ellipse" | "photometric"; min_confidence?: number };
+  chess_corners?: {
+    strategy?: "chess" | "radon";
+    refiner?: CornerRefiner;
+    threshold_value?: number;
+    min_corner_strength?: number;
+  };
+}
+
+/** How a corner is placed to sub-pixel accuracy: one of the three, with its own settings. */
+export type CornerRefiner =
+  | { saddle_point: { radius?: number; det_margin?: number; max_offset?: number; min_abs_det?: number } }
+  | { radon_locator: { max_distance_px?: number; threshold_value?: number; on_unmatched?: "drop" | "keep_chess" } }
+  | { center_of_mass: Record<string, never> };
+
+/** What etendue detects a target with when nothing else is asked (`etendue_cli::detect::DefaultSettings`). */
+export interface DefaultDetector {
+  kind: string;
+  settings: DetectorSection;
+  /** Its detector takes only how corners are found and placed, not the thresholds. */
+  cornersOnly: boolean;
+  /** The corner response threshold when none is given, by strategy. */
+  thresholds: { chess: number; radon: number };
+}
+
+/** The settings `target` is detected with by default; rejects for a target nothing detects. */
+export function defaultDetector(target: TargetSpec["geometry"]): Promise<DefaultDetector> {
+  return invoke<DefaultDetector>("default_detector", { target });
 }
 
 /** `etendue_cli::gt::GtSummary`. */

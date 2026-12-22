@@ -15,6 +15,7 @@
 import type { ObservedView } from "@etendue/wasm";
 import type { MeasurePrimitive } from "@vitavision/stage2d";
 import type { FrameTreeRuntime } from "@vitavision/three";
+import { Badge } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { useCallback, useEffect, useMemo } from "react";
 
@@ -24,7 +25,10 @@ import type { Dataset } from "../kernel/native";
 import type { PoseSource } from "../kernel/posed";
 import { useLighting } from "../lighting/store";
 import { CameraGrid } from "../panels/CameraGrid";
-import type { Preview } from "../state/datasetRun";
+import type { DatasetRunner } from "../state/datasetRun";
+import { AttemptStrip } from "./rendered/AttemptStrip";
+import { CompareAttempts } from "./rendered/CompareAttempts";
+import { useAttempts } from "./rendered/useAttempts";
 import { useGlare } from "./glare/useGlare";
 import { useLightField } from "./light/useLightField";
 import { type Frame, bakedCaptures, frameAt as frameOf, poseFrameAt } from "./rendered/frames";
@@ -43,7 +47,8 @@ export function CameraWall({
   observedAt,
   residualsAt,
   datasetFailure = null,
-  preview = null,
+  runner = null,
+  generation = 0,
 }: {
   current: Baked;
   runtime: FrameTreeRuntime | null;
@@ -54,8 +59,10 @@ export function CameraWall({
   residualsAt?: ((camera: string, k: number) => { marks: MeasurePrimitive[]; points: number } | null) | undefined;
   /** Why the cell's dataset on disk did not open. */
   datasetFailure?: string | null;
-  /** The last render of one pose, shown while the playhead is at its pose. */
-  preview?: Preview | null;
+  /** Whose attempts at the cell's image show, each while the playhead is at its pose; null for none. */
+  runner?: DatasetRunner | null;
+  /** The studio's generation: an attempt of an earlier one is of the cell before a change. */
+  generation?: number;
 }) {
   const scene = current.loaded.scene;
   const cameras = useMemo(() => scene.cameras ?? [], [scene]);
@@ -68,7 +75,8 @@ export function CameraWall({
 
   const source = useRenderedSource(dataset);
   const { index, error } = useRenderedIndex(source);
-  const poseSource = useRenderedSource(preview?.dataset ?? null);
+  const { attempts, preview, pair } = useAttempts(runner, current.loaded.origin ?? `label:${current.loaded.label}`);
+  const poseSource = preview?.source ?? null;
   const poseIndex = useRenderedIndex(poseSource).index;
   const sources = useMemo(() => ({ dataset: source, preview: poseSource }), [source, poseSource]);
   const samples = current.baked.samples;
@@ -84,14 +92,16 @@ export function CameraWall({
   const frameAt = useCallback(
     (camera: string, k: number): Frame =>
       poseIndex !== null && poseSource !== null && atPose(k)
-        ? poseFrameAt(
-            poseIndex,
-            PREVIEW_CAPTURE,
-            camera,
-            k,
-            laserFrame,
-            (path) => `${fileUrl(`${poseIndex.output}/${path}`)}?run=${encodeURIComponent(poseSource.run)}`,
-          )
+        ? preview !== null && preview.cameras.length > 0 && !preview.cameras.includes(camera)
+          ? { kind: "none", reason: `Attempt ${preview.n} rendered ${preview.cameras.join(", ")} only`, k }
+          : poseFrameAt(
+              poseIndex,
+              PREVIEW_CAPTURE,
+              camera,
+              k,
+              laserFrame,
+              (path) => `${fileUrl(`${poseIndex.output}/${path}`)}?run=${encodeURIComponent(poseSource.run)}`,
+            )
         : index === null || source === null
           ? { kind: "none", reason: "No rendered dataset: the playhead is not at the rendered pose", k: null }
           : frameOf(
@@ -105,7 +115,7 @@ export function CameraWall({
               // Per reading: a regenerated image has the same path, and the webview would show the cached one.
               (path) => `${fileUrl(`${index.output}/${path}`)}?run=${encodeURIComponent(source.run)}`,
             ),
-    [index, source, poseIndex, poseSource, atPose, captures, samples, laserFrame, poses, runtime],
+    [index, source, poseIndex, poseSource, preview, atPose, captures, samples, laserFrame, poses, runtime],
   );
   const sizes = useMemo(() => new Map(cameras.map((c) => [c.id, c.resolution])), [cameras]);
   const rendered = useMemo(
@@ -150,6 +160,9 @@ export function CameraWall({
   const detector = [index, poseIndex].some(
     (i) => i !== null && (laserFrame ? i.stripeMethod !== null : i.detector !== null),
   );
+  // Compared: the camera shown alone, else the first both rendered.
+  const inBoth = (id: string) => pair?.every((a) => a.cameras.length === 0 || a.cameras.includes(id)) ?? false;
+  const compareCamera = cameras.find((c) => c.id === focus) ?? cameras.find((c) => inBoth(c.id)) ?? cameras[0];
   const glareLight = useGlare(current, poses, playhead);
   useLightField(current, poses, playhead);
   const pose = useMemo(() => (poseIndex ? { index: poseIndex, at: atPose } : null), [poseIndex, atPose]);
@@ -176,6 +189,16 @@ export function CameraWall({
             onScale={(scale) => wallStore.set({ scale })}
           />
         )}
+        {rendering && preview !== null && preview.generation !== generation && (
+          <Badge tone="warning">
+            <span
+              data-testid="attempt-stale"
+              title="The cell was edited after this image was made: render again to see the change"
+            >
+              before your last change
+            </span>
+          </Badge>
+        )}
         <span className="ml-auto min-w-0 shrink truncate" data-testid="camera-wall-source">
           {rendering
             ? "Blender render (synthetic)"
@@ -185,23 +208,43 @@ export function CameraWall({
         </span>
       </div>
       <div className="min-h-0 flex-1">
-        <CameraGrid
-          session={current.session}
-          runtime={runtime}
-          poses={poses}
-          cameras={cameras}
-          targets={scene.targets ?? []}
-          lasers={scene.lasers ?? []}
-          playhead={playhead}
-          focus={focus}
-          onFocus={setFocus}
-          overlays={overlays}
-          observedAt={observedAt}
-          residualsAt={residualsAt}
-          rendered={rendered}
-          badge={badge}
-        />
+        {pair !== null && compareCamera !== undefined ? (
+          <CompareAttempts pair={pair} camera={compareCamera} laser={laserFrame} detected={detected} scale={scale} />
+        ) : (
+          <CameraGrid
+            session={current.session}
+            runtime={runtime}
+            poses={poses}
+            cameras={cameras}
+            targets={scene.targets ?? []}
+            lasers={scene.lasers ?? []}
+            playhead={playhead}
+            focus={focus}
+            onFocus={setFocus}
+            overlays={overlays}
+            observedAt={observedAt}
+            residualsAt={residualsAt}
+            rendered={rendered}
+            badge={badge}
+          />
+        )}
       </div>
+      {runner !== null && attempts.length > 0 && (
+        <AttemptStrip
+          attempts={attempts}
+          shown={preview?.n ?? null}
+          compared={pair?.[1].n ?? null}
+          generation={generation}
+          onShow={(n) => {
+            const at = attempts.find((a) => a.n === n);
+            const k = at ? samples.findIndex((s) => sameJoints(s.joint_positions, at.joints)) : -1;
+            if (k >= 0) playhead.set(k);
+            wallStore.set({ preferRendered: true });
+            runner.show(n);
+          }}
+          onCompare={runner.compare}
+        />
+      )}
     </section>
   );
 }

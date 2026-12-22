@@ -413,6 +413,46 @@ impl Detector {
     }
 }
 
+/// What etendue detects a target with when nothing else is asked ([`Detector::new`]).
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultSettings {
+    /// The target's kind.
+    pub kind: String,
+    /// The `[detector]` section, which [`Detector::with_settings`] takes back.
+    pub settings: serde_json::Value,
+    /// The detector takes only how corners are found and placed (one of the [`Corners`]), not
+    /// the thresholds: calibration-rs has no detector for the target.
+    pub corners_only: bool,
+    /// The corner response threshold when the section gives none, under each strategy.
+    pub thresholds: DefaultThresholds,
+}
+
+/// The corner detectors' own response thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct DefaultThresholds {
+    /// ChESS: an absolute response.
+    pub chess: f32,
+    /// Radon: a share of the frame's strongest response.
+    pub radon: f32,
+}
+
+/// The settings [`Detector::new`] gives a scene target.
+///
+/// # Errors
+///
+/// As [`Detector::new`].
+pub fn default_settings(geometry: &TargetGeometry) -> Result<DefaultSettings> {
+    let detector = Detector::new(geometry)?;
+    let kind = detector.kind();
+    Ok(DefaultSettings {
+        kind: kind.to_owned(),
+        settings: unified::preset(kind, Corners::default_for(kind), RingCentres::default()),
+        corners_only: unified::manifest_target(geometry).is_none(),
+        thresholds: front::default_thresholds(),
+    })
+}
+
 /// The calib-targets release the marker board and PuzzlePole detectors are: calibration-rs's
 /// (`xtask check-layering` keeps one calib-targets in the lock).
 const CALIB_TARGETS: &str = "0.18.0";
@@ -660,7 +700,10 @@ mod tests {
         };
         for geometry in [&chessboard, &ringgrid] {
             let preset = Detector::new(geometry).unwrap();
+            let default = default_settings(geometry).unwrap();
+            assert!(!default.corners_only);
             let section = preset.settings().unwrap();
+            assert_eq!(section, default.settings);
             let again = Detector::with_settings(geometry, &section).unwrap();
             assert_eq!(again.describe(), preset.describe());
         }
@@ -686,6 +729,9 @@ mod tests {
             "kind": "charuco", "rows": 7, "cols": 5, "square_size_mm": 20.0,
             "marker_size_rel": 0.7, "dictionary": "DICT_4X4_50", "border_bits": 2
         }));
+        let default = default_settings(&board).unwrap();
+        assert!(default.corners_only);
+        Detector::with_settings(&board, &default.settings).unwrap();
         let radon = json!({ "chess_corners": { "strategy": "radon" } });
         let detector = Detector::with_settings(&board, &radon).unwrap();
         assert!(

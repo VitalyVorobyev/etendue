@@ -59,6 +59,10 @@ pub struct DatasetRequest {
     /// replaces `ringgrid_photometric`.
     #[serde(default)]
     pub detector: Option<serde_json::Value>,
+    /// The output is a scratch folder used again: the images an earlier render left in it, of
+    /// cameras this one may not render, are removed first.
+    #[serde(default)]
+    pub scratch: bool,
     /// Render photometrically (the camera equation, `photometric_report.json`):
     /// the cell's photometric document, with the studio's exposure and gain.
     /// It replaces `sensor`.
@@ -189,17 +193,24 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
         None => None,
     };
     let photometric = match &request.photometric {
-        Some(p) if request.sensor.is_some() => {
+        Some(_) if request.sensor.is_some() => {
             return Err(anyhow!(
-                "a photometric render ({}) has no sensor model besides",
-                p.document().display()
+                "a photometric render has no sensor model besides its document's"
             ));
         }
-        Some(p) => Some(p.resolve()?),
+        Some(p) => p.resolve()?,
         None => None,
     };
     let out = &request.output;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
+    if request.scratch {
+        for left in ["images", "exr"].map(|d| out.join(d)) {
+            if left.is_dir() {
+                std::fs::remove_dir_all(&left)
+                    .with_context(|| format!("clearing {}", left.display()))?;
+            }
+        }
+    }
     let mut scene = request.scene.clone();
     docs::rebase_paths(
         &mut scene,
@@ -210,6 +221,19 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
     let scene_path = out.join("scene.json");
     docs::write_json(&scene_path, &scene)?;
     let loaded = load(&scene_path)?;
+    let photometric = match &request.photometric {
+        Some(p) if photometric.is_none() => {
+            let typical = p.resolve_typical(&loaded, &request.cameras)?;
+            if typical.is_none() {
+                ctl.log(
+                    "no photometry for this cell (a camera without a lens, or no light): a picture"
+                        .to_owned(),
+                );
+            }
+            typical
+        }
+        _ => photometric,
+    };
     let baked = etendue_kinematics::bake(&loaded.scene, &request.scenario, &loaded.models)
         .map_err(|e| anyhow!("scenario: {e}"))?;
     let blender = if request.render {
@@ -265,6 +289,7 @@ fn run(request: &DatasetRequest, ctl: &Control) -> Result<Dataset> {
             gt,
             render: None,
             detector: None,
+            detector_settings: None,
             detection: vec![],
         });
     };
@@ -416,6 +441,7 @@ mod tests {
             sensor: None,
             ringgrid_photometric: false,
             detector: None,
+            scratch: false,
             photometric: None,
             cameras: vec![],
             cpu: false,

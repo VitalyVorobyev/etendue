@@ -19,12 +19,13 @@ export class RenderedSource {
   #error: string | null = null;
   readonly #captures = new Map<string, Slot>();
   readonly #listeners = new Set<() => void>();
+  readonly #ready: Promise<void>;
   #version = 0;
 
   constructor(output: string, run: string, read: (dir: string) => Promise<DatasetIndex> = datasetIndex) {
     this.output = output;
     this.run = run;
-    void read(output)
+    this.#ready = read(output)
       .then((index) => {
         this.#index = index;
       })
@@ -69,11 +70,16 @@ export class RenderedSource {
     return slot !== undefined && slot !== "loading" && "error" in slot ? slot.error : null;
   }
 
+  /** The index and capture `id`'s marks, read (or failed) when it resolves. */
+  async read(id: string): Promise<void> {
+    await Promise.all([this.#ready, this.request(id)]);
+  }
+
   /** Ask for capture `id`'s marks (once). */
-  request(id: string): void {
+  async request(id: string): Promise<void> {
     if (this.#captures.has(id)) return;
     this.#captures.set(id, "loading");
-    void datasetCapture(this.output, id)
+    await datasetCapture(this.output, id)
       .then((marks) => this.#captures.set(id, { marks }))
       .catch((e: unknown) => this.#captures.set(id, { error: e instanceof Error ? e.message : String(e) }))
       .finally(() => this.#changed());
@@ -98,7 +104,7 @@ export function useRenderedIndex(source: RenderedSource | null): { index: Datase
 export function useCaptureMarks(source: RenderedSource | null, id: string | null): CaptureMarks | null {
   useSyncExternalStore(source?.subscribe ?? noSubscribe, source?.version ?? zero, source?.version ?? zero);
   useEffect(() => {
-    if (source && id !== null) source.request(id);
+    if (source && id !== null) void source.request(id);
   }, [source, id]);
   return source && id !== null ? source.peek(id) : null;
 }

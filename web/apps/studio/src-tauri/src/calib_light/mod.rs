@@ -255,7 +255,9 @@ pub(crate) async fn calib_light_score(
     if let Some(origin) = &request.origin {
         request.origin = Some(access.readable(origin)?);
     }
-    request.photometric.document = access.readable(request.photometric.document())?;
+    if let Some(document) = &mut request.photometric.document {
+        *document = access.readable(document)?;
+    }
     let library = root.inner().as_ref().map(|r| r.root.clone());
     let scratch = crate::tools::Scratch::new("etendue-score").map_err(|e| format!("{e:#}"))?;
     let dir = scratch.0.clone();

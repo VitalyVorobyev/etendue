@@ -302,6 +302,19 @@ export async function installShell(page: Page): Promise<void> {
               ],
             };
           }
+          case "default_detector": {
+            const geometry = args.target as { type: string; board?: { kind: string }; target?: { kind: string } };
+            const kind = geometry.board?.kind ?? geometry.target?.kind ?? "chessboard";
+            return {
+              kind,
+              settings:
+                kind === "ringgrid"
+                  ? { ringgrid: { center_method: "ellipse" } }
+                  : { chess_corners: { refiner: { saddle_point: {} } } },
+              cornersOnly: false,
+              thresholds: { chess: 15, radon: 0.28 },
+            };
+          }
           case "dataset_index": {
             // A rendered dataset (`src-tauri/src/datasets.rs`): a test sets `__datasetIndex`, and
             // `__captureMarks` by capture id.

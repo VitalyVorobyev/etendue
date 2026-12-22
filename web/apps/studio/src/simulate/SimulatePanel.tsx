@@ -1,6 +1,7 @@
 /**
  * The controls panel of the camera wall: what the wall shows (View) and, in the Cell workspace, how
- * its image is made: the render of the playhead's pose (Render), each camera's blur (Blur) and the
+ * its image is made: the render of the playhead's pose (Render), how the target is found in it
+ * (Detector), each camera's blur (Blur) and the
  * predicted figures; in Evaluate the dataset (Dataset), its detections against the truth
  * (Results) and its calibration (Calibrate). The Reflections summary goes with the results of
  * either. Each a fold whose open state is remembered (`panel/folds.ts`); a fold's content is
@@ -69,6 +70,7 @@ export function SimulatePanel({
   generating,
   view,
   pose,
+  detector,
   blur,
   datasetSection,
   results,
@@ -83,6 +85,8 @@ export function SimulatePanel({
   view: ViewExtras;
   /** "Render this pose" (the desktop app's), or null. */
   pose: ReactNode;
+  /** The detector's settings (the desktop app's), or null. */
+  detector: ReactNode;
   /** The blur's controls and preview (the kernel's: the browser has them too). */
   blur: ReactNode;
   /** The dataset's generation (desktop), or the observations' preview (browser). */
@@ -117,6 +121,11 @@ export function SimulatePanel({
                 </p>
               )}
             </Section>
+            {detector !== null && (
+              <Section id="detector" title="Detector" fallback>
+                {detector}
+              </Section>
+            )}
             <Section id="blur" title="Blur" fallback={false}>
               {blur}
             </Section>
