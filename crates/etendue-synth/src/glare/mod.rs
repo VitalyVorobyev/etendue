@@ -41,9 +41,14 @@ pub fn emitter(light: &LightSpec, world_se3_light: Isometry3<f64>) -> Option<Emi
         } => {
             let taper_m = edge_taper.map_or([0.0, 0.0], |t| [t.inner_width_m, t.outer_width_m]);
             let radiance = if edge_taper.is_some() {
-                tapered_annulus_radiance(light.power_w, inner_radius_m, outer_radius_m, taper_m)
+                tapered_annulus_radiance(
+                    light.power_out_w(),
+                    inner_radius_m,
+                    outer_radius_m,
+                    taper_m,
+                )
             } else {
-                annulus_radiance(light.power_w, inner_radius_m, outer_radius_m)
+                annulus_radiance(light.power_out_w(), inner_radius_m, outer_radius_m)
             };
             (
                 EmitterShape::annulus(inner_radius_m, outer_radius_m, taper_m),
@@ -52,7 +57,7 @@ pub fn emitter(light: &LightSpec, world_se3_light: Isometry3<f64>) -> Option<Emi
         }
         LightShape::Area { size_m } => (
             EmitterShape::rectangle(size_m),
-            light.power_w / (core::f64::consts::PI * size_m[0] * size_m[1]),
+            light.power_out_w() / (core::f64::consts::PI * size_m[0] * size_m[1]),
         ),
         _ => return None,
     };
@@ -217,6 +222,7 @@ mod tests {
 
     fn light(shape: LightShape) -> LightSpec {
         LightSpec {
+            film: None,
             id: "table".into(),
             parent: FrameRef::world(),
             parent_se3_self: Isometry3::identity(),

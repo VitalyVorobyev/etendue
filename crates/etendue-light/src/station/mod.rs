@@ -117,6 +117,14 @@ impl Station {
                     "the prediction covers coded ring grids only, and this cell has none".into(),
                 )
             })?;
+        if scene.lights.iter().any(|l| l.film.is_some())
+            || scene.cameras.iter().any(|c| c.film.is_some())
+        {
+            return Err(Error::Unsupported(
+                "the prediction does not cover polarising films yet; render the pose to see them"
+                    .into(),
+            ));
+        }
         let target = RingTarget::new(spec, print)?;
         let mut notes = Vec::new();
         if scene.targets.len() > 1 {

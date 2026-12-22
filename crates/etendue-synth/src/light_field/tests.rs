@@ -62,6 +62,7 @@ fn the_walls_are_exact_on_the_lattice_and_smooth_between() {
 #[test]
 fn the_lights_it_does_not_take_are_named() {
     let light = |id: &str, shape: LightShape| LightSpec {
+        film: None,
         id: id.into(),
         parent: FrameRef::world(),
         parent_se3_self: Isometry3::identity(),

@@ -83,6 +83,7 @@ impl Space<'_> {
                 total += extra + points.len();
                 bad += points.iter().filter(|p| self.keep.forbids(p)).count();
                 LightSpec {
+                    film: None,
                     id: format!("light_{}", i + 1),
                     parent: FrameRef::world(),
                     parent_se3_self: pose,

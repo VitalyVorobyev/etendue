@@ -25,5 +25,6 @@ Status legend:
 | [0013](0013-ecosystem-layering.md) | The ecosystem's dependency rules and the radiometry crate (`etendue-radiometry`) | Accepted |
 | [0014](0014-one-studio.md) | One studio for the cell and its light | Superseded by 0015 |
 | [0015](0015-light-design-in-etendue.md) | Light design is a crate of etendue (`etendue-light`) | Accepted |
+| [0016](0016-polarisation-in-the-render.md) | Polarising films are applied to the render, not traced | Accepted |
 
 Gate results referenced by these ADRs are in [`docs/measurements/`](../measurements/).

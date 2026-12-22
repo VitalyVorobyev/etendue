@@ -130,6 +130,7 @@ impl BuiltRig {
             .iter()
             .enumerate()
             .map(|(i, c)| CameraSpec {
+                film: None,
                 id: format!("{rig}_cam{i}"),
                 parent: FrameRef::from(rig),
                 parent_se3_self: c.rig_se3_camera,

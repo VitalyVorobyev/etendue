@@ -289,6 +289,10 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     enters tier 3 as the ambient light does (white and black gain `ρE/π`, the veil `R(θ)·L`;
     tiers 1 and 2 untouched); `evaluate` is `evaluate_in` without one, bit for bit
     (`tests_surround`). `etendue-synth::glare::view_in_cell` passes an enclosure's walls.
+  - `etendue-synth::films` (feature `images`, ADR 0016): what polarising films on the lights and on
+    a camera make of a render without them, per canonical pixel, from the render's two branches
+    (seen, and mirrored in a cover) and its depth. Checked against Mitsuba 3
+    (`polarising_films.md`).
   - `etendue-synth::light_field` (P30): a scene's light field at a pose, per camera and planar
     target, from every light the models describe: the direct light of the glare criterion's
     emitters (annulus, area), the walls of a solved enclosure (`WallLight`: their irradiance

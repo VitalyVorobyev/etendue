@@ -374,6 +374,7 @@ mod tests {
 
     fn panel(x: f64) -> LightSpec {
         LightSpec {
+            film: None,
             id: "light_1".into(),
             parent: FrameRef::world(),
             parent_se3_self: Isometry3::translation(x, 0.0, 0.0),

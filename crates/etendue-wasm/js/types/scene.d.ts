@@ -122,6 +122,10 @@ export interface AmbientSpec {
  */
 export interface CameraSpec {
   /**
+   * A polarising film in front of the lens.
+   */
+  film?: PolariserSpec | null;
+  /**
    * Unique id.
    */
   id: string;
@@ -142,6 +146,27 @@ export interface CameraSpec {
    * @maxItems 2
    */
   resolution: [number, number];
+}
+/**
+ * A linear polariser: a flat film that passes light polarised along its axis.
+ *
+ * On a light it lies in the emitter's plane, on a camera across its optical axis.
+ */
+export interface PolariserSpec {
+  /**
+   * Direction of its axis in the plane of the film, radians from the local +X towards +Y (on a
+   * camera +X is to the right in the image and +Y down).
+   */
+  axis_rad: number;
+  /**
+   * Extinction ratio, `≥ 1`: the transmittance along the axis over the one across it; default
+   * 500.
+   */
+  extinction?: number;
+  /**
+   * Share of light polarised along the axis that passes, in `(0, 1]`; default 0.8.
+   */
+  transmittance?: number;
 }
 /**
  * A camera's physical optics.
@@ -574,6 +599,10 @@ export interface LightSpec {
    */
   color: [number, number, number];
   /**
+   * A polarising film over the emitter (an `area` or an `annulus` light).
+   */
+  film?: PolariserSpec | null;
+  /**
    * Unique id.
    */
   id: string;
@@ -583,7 +612,7 @@ export interface LightSpec {
   parent: string;
   parent_se3_self: Iso3Schema;
   /**
-   * Radiant power in watts.
+   * Radiant power in watts, before its film.
    */
   power_w: number;
   /**

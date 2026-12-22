@@ -30,6 +30,10 @@ describe("the request", () => {
     expect(lightKey(scene, { ...NO_OVERRIDES, lights: { l1: "off" } }, null)).not.toBe(key);
     expect(lightKey(scene, { ...NO_OVERRIDES, exposureS: 0.01 }, null)).not.toBe(key);
     expect(lightKey(scene, NO_OVERRIDES, "/proj/p.json")).not.toBe(key);
+    // Turning a film needs no render either.
+    const film = { axis_rad: 0.5, transmittance: 0.8, extinction: 500 };
+    const filmed = { ...scene, lights: scene.lights!.map((l) => ({ ...l, film })) };
+    expect(lightKey(filmed, NO_OVERRIDES, null)).not.toBe(key);
   });
 
   it("is one capture at the joints, with only the overrides set", () => {

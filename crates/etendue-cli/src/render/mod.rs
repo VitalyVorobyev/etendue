@@ -29,6 +29,7 @@ use crate::progress::{Control, Stage};
 
 mod blender;
 mod blur;
+mod films;
 mod kept;
 mod laser_cover;
 pub mod photometric;
@@ -219,6 +220,7 @@ pub fn run(
     if selected.is_empty() {
         bail!("no camera to render");
     }
+    etendue_synth::films::check(scene)?;
     if args.sensor.is_some() && args.photometric.is_some() {
         bail!("a sensor model and a photometric sensor exclude each other");
     }
@@ -378,6 +380,12 @@ pub fn run(
         }
         kept::Mix::default()
     };
+    let renders = films::Images {
+        scene,
+        baked,
+        job: &job,
+        mix,
+    };
     let taps = args.supersample.ceil() as u32;
     let lut_of = |camera: &str| {
         canonical
@@ -389,17 +397,14 @@ pub fn run(
     // An automatic exposure reads every image of its camera first.
     if let Some(photo) = photo.as_mut().filter(|p| p.needs_survey()) {
         ctl.log("surveying the images for the automatic exposures".to_owned());
-        for o in job
-            .shots
-            .iter()
-            .flat_map(|s| s.outputs.iter().filter(images))
-        {
-            ctl.check()?;
-            let render = mix.read(&out.join(&o.path))?;
-            photo.survey(
-                &o.camera,
-                remap_image_box(&render, lut_of(&o.camera).1, taps),
-            )?;
+        for shot in &job.shots {
+            let sample = &baked.samples[shot.sample];
+            for o in shot.outputs.iter().filter(images) {
+                ctl.check()?;
+                let (cam, lut) = lut_of(&o.camera);
+                let render = renders.read(&out.join(&o.path), &o.camera, cam, sample)?;
+                photo.survey(&o.camera, remap_image_box(&render, lut, taps))?;
+            }
         }
         photo.resolve();
     }
@@ -451,7 +456,7 @@ pub fn run(
             ctl.check()?;
             let (cam, lut) = lut_of(&o.camera);
             let exr = out.join(&o.path);
-            let render = mix.read(&exr)?;
+            let render = renders.read(&exr, &o.camera, cam, sample)?;
             // A blurred camera: its depth, and the flat targets in its frame.
             let blurred = match blurs.as_ref().and_then(|b| Some((b, b.get(&o.camera)?))) {
                 Some((blurs, camera)) => {
@@ -491,13 +496,19 @@ pub fn run(
                     .as_ref()
                     .map(|c| c.at(|frame| Ok(sample.world_se3_frame[frame_of(frame)?])))
                     .transpose()?;
-                let radiance = laser_radiance_over_cover(
+                let mut radiance = laser_radiance_over_cover(
                     cam,
                     &world_se3_camera,
                     &passes,
                     &lit,
                     covers.as_ref(),
                 )?;
+                // The scattered line is unpolarised: the camera's film passes its mean.
+                let passed = selected
+                    .iter()
+                    .find(|c| c.id == o.camera)
+                    .map_or(1.0, |c| etendue_synth::films::camera_transmittance(c));
+                radiance.rgb.iter_mut().for_each(|v| *v *= passed as f32);
                 let image = resample(&laser_image(&render, &radiance, laser_ambient))?;
                 write(
                     image,

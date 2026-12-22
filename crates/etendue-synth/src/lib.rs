@@ -46,6 +46,9 @@
 //!   baked scenario: where each camera sees a light mirrored in a target's
 //!   cover, and the veil's contrast (P27).
 //!
+//! - `films` — polarising films on the lights and in front of the cameras, applied to a render
+//!   (feature `images`).
+//!
 //! - [`cell`] — a scene's enclosure and its `area` lights as the radiosity model of a matte
 //!   box: the walls' radiance, the irradiance inside (P28).
 //!
@@ -62,6 +65,8 @@ pub mod board;
 pub mod cell;
 pub mod dataset;
 pub mod display;
+#[cfg(feature = "images")]
+pub mod films;
 #[doc(hidden)]
 pub mod gate;
 pub mod glare;

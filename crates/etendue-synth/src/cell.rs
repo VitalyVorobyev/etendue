@@ -28,9 +28,11 @@ pub fn cavity(enclosure: &EnclosureSpec) -> BoxCavity {
 #[must_use]
 pub fn strip(light: &LightSpec, cell_se3_light: Isometry3<f64>) -> Option<RectEmitter> {
     match light.shape {
-        LightShape::Area { size_m } => {
-            Some(RectEmitter::of_power(cell_se3_light, size_m, light.power_w))
-        }
+        LightShape::Area { size_m } => Some(RectEmitter::of_power(
+            cell_se3_light,
+            size_m,
+            light.power_out_w(),
+        )),
         _ => None,
     }
 }

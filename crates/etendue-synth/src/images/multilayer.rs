@@ -17,7 +17,7 @@ use super::LinearImage;
 /// [`Error::InvalidInput`](crate::Error::InvalidInput) if the file does not read, has no `Combined.{R,G,B}` channels, or
 /// its view layers' `Combined` passes differ in size.
 pub fn read_exr_combined(path: &Path) -> Result<LinearImage> {
-    read_passes(path, &[("Combined".to_owned(), [1.0; 3])])
+    read_passes(path, &[("Combined".to_owned(), [1.0; 3])], |_| true)
 }
 
 /// Read a Blender multilayer EXR as the weighted sum of its light groups (`Combined_<group>`), each
@@ -32,11 +32,46 @@ pub fn read_exr_weighted(path: &Path, groups: &[(String, [f32; 3])]) -> Result<L
         .iter()
         .map(|(group, weight)| (format!("Combined_{group}"), *weight))
         .collect();
-    read_passes(path, &passes)
+    read_passes(path, &passes, |_| true)
 }
 
-/// The weighted sum of the RGB passes named in `passes`, over every view layer.
-fn read_passes(path: &Path, passes: &[(String, [f32; 3])]) -> Result<LinearImage> {
+/// A render's image in its two branches: what the cameras see directly and through a clear cover,
+/// and the mirror image in the cover (black in a render without one). Their sum is
+/// [`read_exr_combined`]'s image, or [`read_exr_weighted`]'s with `groups`.
+///
+/// # Errors
+///
+/// As those.
+pub fn read_exr_branches(
+    path: &Path,
+    groups: Option<&[(String, [f32; 3])]>,
+) -> Result<[LinearImage; 2]> {
+    let passes: Vec<_> = match groups {
+        None => vec![("Combined".to_owned(), [1.0; 3])],
+        Some(groups) => groups
+            .iter()
+            .map(|(group, weight)| (format!("Combined_{group}"), *weight))
+            .collect(),
+    };
+    let mirror = |prefix: &str| prefix.trim_end_matches('.').ends_with(MIRROR_LAYER);
+    let seen = read_passes(path, &passes, |p| !mirror(p))?;
+    let mut both = read_passes(path, &passes, |_| true)?;
+    for (b, s) in both.rgb.iter_mut().zip(&seen.rgb) {
+        *b = (*b - s).max(0.0);
+    }
+    Ok([seen, both])
+}
+
+/// The view layer of the covers' mirror branch (the Blender script's `materials.VEIL_LAYER`).
+const MIRROR_LAYER: &str = "EtendueVeil";
+
+/// The weighted sum of the RGB passes named in `passes`, over the view layers whose channel prefix
+/// `layers` takes.
+fn read_passes(
+    path: &Path,
+    passes: &[(String, [f32; 3])],
+    layers: impl Fn(&str) -> bool,
+) -> Result<LinearImage> {
     use exr::prelude::{ReadChannels, ReadLayers, read};
     let bad = |m: String| crate::Error::InvalidInput(format!("{}: {m}", path.display()));
     let image = read()
@@ -57,10 +92,9 @@ fn read_passes(path: &Path, passes: &[(String, [f32; 3])]) -> Result<LinearImage
                 let suffix = format!("{pass}.{name}");
                 for ch in &layer.channel_data.list {
                     let channel = ch.name.to_string();
-                    if !channel
-                        .strip_suffix(&suffix)
-                        .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('.'))
-                    {
+                    if !channel.strip_suffix(&suffix).is_some_and(|prefix| {
+                        (prefix.is_empty() || prefix.ends_with('.')) && layers(prefix)
+                    }) {
                         continue;
                     }
                     found = true;
@@ -272,6 +306,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("etendue-veil-{}.exr", std::process::id()));
         Image::from_layer(layer).write().to_file(&path).unwrap();
         let image = read_exr_combined(&path).unwrap();
+        let [seen, mirrored] = read_exr_branches(&path, None).unwrap();
+        assert_eq!(seen.rgb, vec![0.5, 0.5, 0.5, 0.25, 0.25, 0.25]);
+        assert_eq!(mirrored.rgb, vec![0.125, 0.25, 0.5, 0.0, 0.0, 0.0]);
         std::fs::remove_file(&path).unwrap();
         assert_eq!((image.width, image.height), (2, 1));
         assert_eq!(image.rgb, vec![0.625, 0.75, 1.0, 0.25, 0.25, 0.25]);

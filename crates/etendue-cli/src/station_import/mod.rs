@@ -156,6 +156,7 @@ pub fn lights(doc: &StationDocument) -> Result<Vec<LightSpec>> {
                 * station.drive
                 * tapered_annulus_area(*r0, *r1, taper);
             Ok(LightSpec {
+                film: None,
                 id: id.clone(),
                 parent: FrameRef::from(WORLD),
                 parent_se3_self: Isometry3::translation(0.0, 0.0, *z0),

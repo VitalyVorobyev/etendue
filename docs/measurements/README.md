@@ -32,6 +32,7 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 | | [g14_bank.md](g14_bank.md), [g15_cell_builder.md](g15_cell_builder.md) | G14.1–G14.2, G15.1 | current |
 | | [p23_studio_gaps.md](p23_studio_gaps.md) | G23.1–G23.7 re-renders, drafts, kernel errors, units, export and project check, URDF mimic, byte-stable robot build | current |
 | | [instant_light.md](instant_light.md) | roadmap step 5: a render re-weighted to other light powers against fresh renders; the wait for a change of light | current: PASS |
+| | [polarising_films.md](polarising_films.md) | roadmap step 7: films applied to a Blender render against Mitsuba 3's polarised light, `cargo test --release -p etendue-cli --test polarising_films -- --ignored` | current: PASS inside the cover's outline; one block on it over the bar |
 | | [etendue_light.md](etendue_light.md) | roadmap step 6: `etendue-light` against calib-light marker by marker, its prediction against renders, the search for better lights | current: the port PASS; the prediction good to 3 points (characterisation) |
 | | [try_render_detect.md](try_render_detect.md) | roadmap step 4: the wait for a render, a new detection and a comparison in the Cell workspace, on the six-camera station | characterisation |
 | Synthesis | [g22a_occlusion.md](g22a_occlusion.md) | G22a robot self-occlusion: analytic shadows, ground truth against Blender, the planner | current |

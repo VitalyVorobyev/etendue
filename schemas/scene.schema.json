@@ -188,6 +188,17 @@
       "description": "A camera. Its projection model is a calibration-rs [`CameraParams`] —\nthe same type calibration-rs calibrates and exports.",
       "type": "object",
       "properties": {
+        "film": {
+          "description": "A polarising film in front of the lens.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolariserSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Unique id.",
           "type": "string"
@@ -1323,6 +1334,17 @@
           "maxItems": 3,
           "minItems": 3
         },
+        "film": {
+          "description": "A polarising film over the emitter (an `area` or an `annulus` light).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolariserSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Unique id.",
           "type": "string"
@@ -1336,7 +1358,7 @@
           "$ref": "#/$defs/Iso3Schema"
         },
         "power_w": {
-          "description": "Radiant power in watts.",
+          "description": "Radiant power in watts, before its film.",
           "type": "number",
           "format": "double"
         },
@@ -1453,6 +1475,33 @@
         "parent",
         "parent_se3_self",
         "mesh"
+      ]
+    },
+    "PolariserSpec": {
+      "description": "A linear polariser: a flat film that passes light polarised along its axis.\n\nOn a light it lies in the emitter's plane, on a camera across its optical axis.",
+      "type": "object",
+      "properties": {
+        "axis_rad": {
+          "description": "Direction of its axis in the plane of the film, radians from the local +X towards +Y (on a\ncamera +X is to the right in the image and +Y down).",
+          "type": "number",
+          "format": "double"
+        },
+        "extinction": {
+          "description": "Extinction ratio, `≥ 1`: the transmittance along the axis over the one across it; default\n500.",
+          "type": "number",
+          "format": "double",
+          "default": 500.0
+        },
+        "transmittance": {
+          "description": "Share of light polarised along the axis that passes, in `(0, 1]`; default 0.8.",
+          "type": "number",
+          "format": "double",
+          "default": 0.8
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "axis_rad"
       ]
     },
     "Polarity": {

@@ -23,6 +23,7 @@ import {
 import { AmbientRow } from "./AmbientRow";
 import { EnclosureDetails, EnclosureSize, SurfaceDetails } from "./CellSurfaces";
 import { LightDetails } from "./LightDetails";
+import { PolariserRows } from "./PolariserRows";
 import { RobotDetails } from "./RobotDetails";
 import { RigBuilder } from "./RigBuilder";
 import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
@@ -131,6 +132,7 @@ function CameraDetails({ camera, field }: { camera: CameraSpec; field: FieldLive
               }))}
             />
           ))}
+          <PolariserRows entity={camera} axis="the image's rows" field={field} />
         </Rows>
       </Fold>
       <Fold title="Intrinsics" summary={typeof intr.type === "string" ? intr.type : ""} defaultOpen={false}>

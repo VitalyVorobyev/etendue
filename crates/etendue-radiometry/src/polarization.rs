@@ -31,6 +31,28 @@ pub struct Film {
 }
 
 impl Film {
+    /// A flat film that absorbs along the direction `absorbing` of its plane, as the ray
+    /// `direction` meets it: it passes the field at right angles to both, so a ray that crosses it
+    /// obliquely leaves with its polarisation turned from the film's own axis.
+    #[must_use]
+    pub fn sheet(
+        direction: &Vector3<f64>,
+        absorbing: &Vector3<f64>,
+        [along, across]: [f64; 2],
+    ) -> Self {
+        let axis = direction.cross(absorbing);
+        let length = axis.norm();
+        Self {
+            axis: if length > 1e-9 {
+                axis / length
+            } else {
+                Self::none(direction).axis
+            },
+            along,
+            across,
+        }
+    }
+
     /// No film on the ray `direction`: all light passes, whatever its polarisation.
     #[must_use]
     pub fn none(direction: &Vector3<f64>) -> Self {

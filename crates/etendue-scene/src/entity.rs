@@ -17,6 +17,7 @@ use vision_calibration_core::CameraParams;
 use crate::optics::OpticsSpec;
 use crate::surface::SurfaceSpec;
 
+use crate::film::PolariserSpec;
 use crate::frame::FrameRef;
 
 /// A rigid mount that groups cameras (and optionally lasers). Cameras attach
@@ -67,6 +68,9 @@ pub struct CameraSpec {
     /// The camera's physical optics, if it has them: then its frame is its body's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optics: Option<OpticsSpec>,
+    /// A polarising film in front of the lens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub film: Option<PolariserSpec>,
 }
 
 /// A line laser: a flat fan with a Gaussian-beam cross-section (the

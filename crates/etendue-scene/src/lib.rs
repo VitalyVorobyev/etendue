@@ -38,6 +38,7 @@ pub mod built;
 pub mod enclosure;
 pub mod entity;
 pub mod export;
+mod film;
 pub mod frame;
 pub mod library;
 pub mod light;
@@ -66,6 +67,7 @@ pub use entity::{
     TargetSpec,
 };
 pub use export::{CaptureExport, CaptureRow, ExportError};
+pub use film::PolariserSpec;
 pub use frame::{FrameGraph, FrameRef, FrameSpec, ParsedFrameRef, WORLD, is_valid_id};
 pub use library::{
     HeadDesign, HeadWindow, ItemOrigin, ItemSource, KINDS, LIBRARY_VERSION, LIBRARY_VERSIONS,
@@ -307,6 +309,9 @@ impl SceneSpec {
                     format!("must be non-zero, got {:?}", c.resolution),
                 );
             }
+            if let Some(film) = &c.film {
+                film.check(issues, &format!("{path}.film"));
+            }
             if let Some(optics) = &c.optics {
                 optics.check(issues, &format!("{path}.optics"));
             }
@@ -382,6 +387,18 @@ impl SceneSpec {
         }
         for (i, l) in self.lights.iter().enumerate() {
             let path = format!("lights[{i}]");
+            if let Some(film) = &l.film {
+                film.check(issues, &format!("{path}.film"));
+                if !matches!(
+                    l.shape,
+                    LightShape::Area { .. } | LightShape::Annulus { .. }
+                ) {
+                    issues.push(
+                        format!("{path}.film"),
+                        "a film needs a flat light: an area or an annulus",
+                    );
+                }
+            }
             if !(l.power_w.is_finite() && l.power_w >= 0.0) {
                 issues.push(
                     format!("{path}.power_w"),
