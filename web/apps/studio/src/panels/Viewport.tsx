@@ -1,6 +1,7 @@
 import type { CameraSpec, Candidate, EtendueScene, Iso3Schema, MotionReport, SceneSpec } from "@etendue/wasm";
 import { type FrameTreeRuntime, type LightShapeLike, imageBorderPixels } from "@vitavision/three";
 import {
+  AtFrame,
   CameraFrustum,
   FrameAxes,
   FrameTree,
@@ -43,7 +44,6 @@ import { CandidateGlyphs } from "../scene/CandidateGlyphs";
 import { type EstimateDrawing, Estimates } from "../scene/Estimates";
 import { Gizmo, type GizmoOptions } from "../scene/Gizmo";
 import { AreaLightFace } from "../scene/AreaLightFace";
-import { AtFrame } from "../scene/AtFrame";
 import { Annotations, annotationItems } from "../scene/Annotations";
 import { groundInput } from "../scene/ground";
 import { groundOf } from "../scene/plinth";
@@ -205,11 +205,8 @@ const RobotVisual = memo(function RobotVisual({ robot, tcpAxes }: { robot: Loade
   // The view's finish (`lighting/robotFinish.ts`): its paint, textured, in its maker's livery
   // when its files draw it in one colour; the previews keep the meshes as loaded.
   const decorate = useMemo(() => robotDecorator(robot, isSoftwareWebGL()), [robot]);
-  // Its axes are placed by the library's own `AtFrame` (`scene/AtFrame.tsx` says why a new tree
-  // needs a new mount); it attaches its meshes again for every tree anyway.
   return (
     <Robot
-      key={useFrameTree().root.uuid}
       id={robot.id}
       visuals={robot.manifest.visuals}
       resolve={robot.meshUrl}

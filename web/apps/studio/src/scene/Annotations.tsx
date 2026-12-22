@@ -9,12 +9,12 @@
 
 import type { SceneSpec } from "@etendue/wasm";
 import { GIZMO_LAYER } from "@vitavision/three";
+import { AtFrame } from "@vitavision/three-react";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import type { LoadedRobot } from "../io/load";
-import { AtFrame } from "./AtFrame";
 import { lightCaption, prettify, rigCaption, calloutLayout, sharedPrefix } from "./annotationText";
 import type { PartBox } from "./partBounds";
 
