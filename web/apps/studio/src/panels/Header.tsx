@@ -24,15 +24,14 @@ import { pickJsonFiles } from "../kernel/native";
 import { countRender } from "../state/renders";
 
 /** The studio's workspaces, as the navigation rail lists them. */
-export type Mode = "projects" | "library" | "cell" | "evaluate" | "light";
+export type Mode = "projects" | "library" | "cell" | "evaluate";
 
-/** The workspaces; Light only where calib-light can run (`light/store.ts` `lightAvailable`). */
+/** The workspaces. */
 export const MODES: { value: Mode; label: string }[] = [
   { value: "projects", label: "Projects" },
   { value: "library", label: "Library" },
   { value: "cell", label: "Cell" },
   { value: "evaluate", label: "Evaluate" },
-  { value: "light", label: "Light" },
 ];
 
 /** One entry of the File ▸ Export section. */

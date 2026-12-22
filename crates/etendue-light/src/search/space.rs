@@ -81,10 +81,7 @@ impl Space<'_> {
                 };
                 bad += extra;
                 total += extra + points.len();
-                bad += points
-                    .iter()
-                    .filter(|p| self.keep.broken_by(p).is_some())
-                    .count();
+                bad += points.iter().filter(|p| self.keep.forbids(p)).count();
                 LightSpec {
                     id: format!("light_{}", i + 1),
                     parent: FrameRef::world(),
@@ -103,27 +100,21 @@ impl Space<'_> {
 
     /// A table's pose, shape, points, and further points broken.
     fn table(&self, v: &[f64]) -> (Isometry3<f64>, LightShape, Vec<Point3<f64>>, usize) {
-        let facing = if self.keep.up { 1.0 } else { -1.0 };
-        let [x, y] = self.keep.axis;
-        let z = self.keep.level + facing * lerp(TABLE_HEIGHT_M, v[1]);
+        let height = lerp(TABLE_HEIGHT_M, v[1]);
         let inner = self.keep.clear_radius_m + lerp(TABLE_INNER_M, v[4]);
         let width = lerp(TABLE_WIDTH_M, v[5]);
         // The ramps share the table's width.
         let ramps = [lerp(TAPER_M, v[2]), lerp(TAPER_M, v[3])];
         let k = (width / (ramps[0] + ramps[1]).max(1e-12)).min(1.0) * (1.0 - 1e-9);
-        let rotation = if self.keep.up {
-            UnitQuaternion::identity()
-        } else {
-            UnitQuaternion::from_quaternion(nalgebra::Quaternion::new(0.0, 1.0, 0.0, 0.0))
-        };
+        let pose = self.keep.world_se3_rig * Translation3::new(0.0, 0.0, height);
         let points = (0..8)
             .flat_map(|i| {
                 let (sin, cos) = libm::sincos(PI * f64::from(i) / 4.0);
-                [inner, inner + width].map(|r| Point3::new(x + r * cos, y + r * sin, z))
+                [inner, inner + width].map(|r| pose * Point3::new(r * cos, r * sin, 0.0))
             })
             .collect();
         (
-            Isometry3::from_parts(Translation3::new(x, y, z), rotation),
+            pose,
             LightShape::Annulus {
                 inner_radius_m: inner,
                 outer_radius_m: inner + width,
@@ -201,11 +192,15 @@ impl Space<'_> {
                     outer_radius_m,
                     edge_taper,
                 } => {
-                    let facing = if self.keep.up { 1.0 } else { -1.0 };
+                    let height = self
+                        .keep
+                        .world_se3_rig
+                        .inverse_transform_point(&at.into())
+                        .z;
                     let (a, b) =
                         edge_taper.map_or((0.0, 0.0), |t| (t.inner_width_m, t.outer_width_m));
                     v[0] = 0.25;
-                    v[1] = unlerp(TABLE_HEIGHT_M, facing * (at.z - self.keep.level));
+                    v[1] = unlerp(TABLE_HEIGHT_M, height);
                     v[2] = unlerp(TAPER_M, a);
                     v[3] = unlerp(TAPER_M, b);
                     v[4] = unlerp(TABLE_INNER_M, inner_radius_m - self.keep.clear_radius_m);

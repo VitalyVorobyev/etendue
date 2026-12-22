@@ -40,6 +40,9 @@ pub fn outside_validated(cell: &Cell) -> Vec<String> {
             EmitterShape::Annulus { .. } if cell.enclosure.is_some() => {
                 out.push(format!("`{}` is a light table inside an enclosure", l.id));
             }
+            EmitterShape::Annulus { .. } if up < 0.98 => {
+                out.push(format!("`{}` is a light table that does not face up", l.id));
+            }
             EmitterShape::Rectangle { size_m: [w, h] } => {
                 if up < 0.98 || cell.enclosure.is_none() {
                     out.push(format!("`{}` shines on the target, not at a ceiling", l.id));

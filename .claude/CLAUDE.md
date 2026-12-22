@@ -38,6 +38,7 @@ across the whole workspace.
 | `etendue-scene` | `schemars` | JSON Schema derives (xtask enables it to emit `schemas/`) |
 | `etendue-kinematics` | `opw` | analytic OPW IK via `rs-opw-kinematics` (`default-features = false`) |
 | `etendue-synth` | `images`, `schemars`, `blur-reference` | canonical camera, remap LUT, GT, dataset, render jobs, pose generator, a real calibration's twin (P20b); `images` = EXR ingest + PNG + the laser-image compositor (native render path, off in wasm); `blur-reference` = the gate-only pupil-sampling reference of the image blur (`blur::reference`, G25.2); `schemars` = JSON Schema of the observation noise and the photometric document (turns on `etendue-scene/schemars`; for etendue-cli's report schemas) |
+| `etendue-light` | none | light design (ADR 0015): the predicted share of ring markers found, the search for better lights; native only (rayon) |
 | `etendue-cli` | none | lib `etendue_cli` (the pipeline) + binary `etendue` |
 | `etendue-wasm` | none | wasm32 build + G0.1 parity in CI job `wasm` |
 | `xtask` | none | not published; `emit-schemas`, `check-layering`, `app` (aliases `cargo app`, `cargo app-release`) |
@@ -53,6 +54,7 @@ A crate is added to this table in the same change that creates it.
 
 ```
 etendue-cli (lib `etendue_cli` + bin `etendue`) ──► etendue-kinematics, etendue-synth ──► etendue-scene ──► vision-calibration-{core,dataset}
+etendue-cli, web/apps/studio/src-tauri ──► etendue-light ──► etendue-synth, etendue-core, etendue-scene (light design, ADR 0015)
 etendue-synth ──► etendue-kinematics, etendue-core (pose generator and planner, laser stripes, twin)
 etendue-cli ──► vision-calibration-{pipeline,detect} (native calibration and every detection: `detect`, `real`; detectors on their own nalgebra)
 etendue-synth, etendue-cli ──► calib-targets =0.18.0, ringgrid =0.19.3, chess-corners =2.1.1 (only what calibration-rs does not export; its versions)
@@ -61,7 +63,6 @@ etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-
 etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
 etendue-core ──► etendue-radiometry ──► nalgebra, libm only (a leaf; calib-light is to consume it, ADR 0013)
 web/apps/studio ──► @etendue/wasm, @vitavision/{ui,workbench,three,three-react,charts,stage2d} (npm, from lab-ui)
-web/apps/studio (Light workspace) ──HTTP──► calib-light-server (a child of the shell on 127.0.0.1, ADR 0014; never a crate)
 xtask (emit-schemas, check-layering, check-file-size, app)
 ```
 
@@ -105,6 +106,10 @@ What each part owns, and the invariants that are easy to break:
   frame), render jobs, observation noise, the pose planner, the twin. It also owns the image blur
   (`blur`, feature `images`): a per-pixel PSF field from `etendue-optics` scattered over the
   remapped linear image by `BlurOperator`, at the render's supersampling and over the frame's margin.
+- **`etendue-light`**: what a cell's light lets the detector find, without a render, and the search
+  for a better light (ADR 0015). The yield model was fitted on renders of coded ring grids: its
+  coefficients change only with a new fit and a record, and it refuses other targets. It reads no
+  file: `etendue_cli::light` hands it the meshes' pieces and the prints.
 - **`etendue-cli`**: the pipeline (`gt`, `render`, `detect`, `calibrate`, `real`, …). One
   detection path: `detect` runs calibration-rs's detector through the dataset runner's
   `detect_target_detail` (`detect/unified.rs`), as `real` does; only what calibration-rs cannot

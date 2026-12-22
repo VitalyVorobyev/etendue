@@ -31,12 +31,12 @@ that path short. In order; one pull request each.
 | 3. The Cell workspace | Change the light, the cell and the exposure with the 3-D view and a camera's image side by side; everything about data and calibration is in **Evaluate** | done |
 | 4. Try, render, detect | Render one camera in seconds, change the detector's settings on that image, compare attempts | done |
 | 5. Instant light changes | Change a light's power, exposure or gain and see the image in a few seconds, without a render; a cell with an enclosure still renders | done |
-| 6. Light design in etendue | See a predicted score for the open cell and ask for a better light; calib-light's own studio is retired | |
+| 6. Light design in etendue | See a predicted score for the open cell, live, and ask for a better light; calib-light's own studio is retired | done, but for the irradiance map and the material view |
 
 **Decisions behind it** (the owner's, 2026-12-22):
 - One **Cell** workspace replaces Scene, Simulate and Light.
 - calib-light's light predictor and search move into etendue as a crate. That reverses the split of
-  2026-12-20 (ADR 0013 for light design, and ADR 0014); step 6 brings the ADR that says so.
+  2026-12-20 (ADR 0013 for light design, and ADR 0014); ADR 0015 says so.
 
 **How steps 4 and 5 are judged:** the time from a change to the image and the detection, measured on
 the six-camera station cell; and a re-mixed image equals a fresh render at the same powers, within

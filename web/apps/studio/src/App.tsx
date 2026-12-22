@@ -9,7 +9,7 @@ import {
   Toaster,
   createPlayhead,
 } from "@vitavision/workbench";
-import { Blocks, Box, ClipboardCheck, FolderKanban, Lightbulb } from "lucide-react";
+import { Blocks, Box, ClipboardCheck, FolderKanban } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import library from "virtual:etendue-robots";
 
@@ -30,8 +30,6 @@ import { SimLayoutControls, SimulateSplit, useSimLayout } from "./simulate/Simul
 import { PANEL_SIZE } from "./simulate/SimulatePanel";
 import { type SimulateSource, useSimulateWorkspace } from "./simulate/Workspace";
 import { useCellBuilder } from "./cell/CellBuilder";
-import { LightWorkspace } from "./light/LightWorkspace";
-import { lightAvailable } from "./light/store";
 import { CellDialog } from "./panels/CellDialog";
 import { ErrorBoundary } from "./panels/ErrorBoundary";
 import { exportsOf } from "./panels/exports";
@@ -71,7 +69,6 @@ const MODE_ICONS: Record<Mode, ReactNode> = {
   library: <Blocks className="size-4" />,
   cell: <Box className="size-4" />,
   evaluate: <ClipboardCheck className="size-4" />,
-  light: <Lightbulb className="size-4" />,
 };
 
 /** The workspaces where Undo, Redo and Save act on the open cell. */
@@ -400,19 +397,9 @@ export function App() {
   );
   const left = mode === "library" ? libraryPane.left : inCell ? setup.left : evaluating ? simulate.left : null;
   const right = mode === "library" ? libraryPane.right : inCell ? cellRight : evaluating ? simulate.right : null;
-  const writableProject =
-    project?.write && project.source.absolute ? project.source.absolute(project.root).replace(/[\\/]+$/, "") : null;
   const main =
     mode === "projects" ? (
       <ProjectsWorkspace studio={studio} state={studioState} onOpened={() => setMode("cell")} />
-    ) : mode === "light" ? (
-      <LightWorkspace
-        project={writableProject}
-        onOpenCell={() => {
-          setCellTab("image");
-          setMode("cell");
-        }}
-      />
     ) : mode === "library" ? (
       libraryPane.main
     ) : (
@@ -477,7 +464,7 @@ export function App() {
 
   const navRail = (
     <NavRail value={mode} onValueChange={(v) => setMode(v as Mode)}>
-      {MODES.filter((m) => m.value !== "light" || lightAvailable()).map((m) => (
+      {MODES.map((m) => (
         <NavRailItem key={m.value} value={m.value} label={m.label} icon={MODE_ICONS[m.value]} />
       ))}
     </NavRail>

@@ -97,10 +97,6 @@ The web toolchain is TypeScript 7, oxlint (type-aware, `web/.oxlintrc.json`) and
 (`.oxfmtrc.json`); `bun run format` formats. Run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` to skip formatting commits in blame.
 
-The shell's test against a real calib-light server is ignored by default; with
-`calib-light-server` built (calib-light 0.3.1 or later), run
-`ETENDUE_CALIB_LIGHT=<path to calib-light-server> cargo test --manifest-path web/apps/studio/src-tauri/Cargo.toml live_ -- --ignored`.
-
 Gates that need Blender, a GPU or real data run locally (the pinned Blender version is in
 `etendue.toml`); `docs/measurements/README.md` lists them.
 

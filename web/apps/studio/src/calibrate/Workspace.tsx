@@ -39,7 +39,7 @@ import { useObservations } from "./observations";
 import type { ViewChoice } from "./ResidualViews";
 import { useResiduals } from "./useResiduals";
 import { KernelError } from "../panels/KernelError";
-import { Predicted } from "../light/Predicted";
+import { LightPanel } from "../light/LightPanel";
 
 export interface CalibrateWorkspace {
   /** The controls panel: the view, the pose render, the dataset, its detections, the calibration. */
@@ -277,7 +277,7 @@ export function useCalibrateWorkspace({
       // A ring grid's centres can be found two ways: the rendered dataset is detected again with either.
       results={
         !native ? null : scope === "cell" ? (
-          <Predicted current={current} documents={documents} />
+          <LightPanel {...pose} studio={studio} />
         ) : (
           <DetectionPanel
             dataset={dataset}

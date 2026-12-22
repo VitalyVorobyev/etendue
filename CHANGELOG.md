@@ -27,17 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sensor and light, kinematics and motion, rendering), each entry checked against its DOI or
   publisher page, linked from the model pages that use the idea.
 
-- **One studio for the cell and its light, step 1 (ADR 0014).** The desktop studio gains a
-  **Light** workspace: the shell starts `calib-light-server` (found in the studio's setting,
-  `$ETENDUE_CALIB_LIGHT`, `PATH` or `~/.cargo/bin`; its version checked against
-  `etendue.toml`'s new `[calib_light] version`) as a child on a free loopback port, stops it when
-  the app closes, and frames calib-light's pages on their Station tab. Two hand-offs cross the
-  boundary over HTTP and files, never a crate: **Predicted** in Simulate's results scores the open
-  cell with calib-light's yield model (`POST /api/cell/score`, on demand; the share of markers
-  found, overall and by capture, and whether the cell is inside the model's validated region),
-  and **Import a station document into this project…** runs `etendue station import` into the
-  open project. The window's content security policy is `frame-src 'self' http://127.0.0.1:*`.
-  In a browser the workspace exists only with `VITE_CALIB_LIGHT_URL`.
+- **Light design in etendue (ADR 0015).** **Predicted**, under Cell's **Camera image**, follows every
+  edit with the share of a coded ring grid's markers the detector is expected to find, by capture and
+  by camera, and says what limits it. **Suggest lighting** searches for better lights in the same cell,
+  applied as one undoable edit. `etendue light score` and `etendue light suggest` do the same on the
+  command line. The predictor is calib-light's, moved into the new crate `etendue-light`.
 
 - **`etendue-radiometry`** (ADR 0013): the light transport and readout in a leaf crate
   (`nalgebra` 0.34 and `libm` only, serde behind a feature), the ecosystem's single home for them

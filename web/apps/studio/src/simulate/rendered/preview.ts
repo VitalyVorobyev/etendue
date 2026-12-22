@@ -81,6 +81,20 @@ export const QUALITY_SAMPLES: Record<Quality, number> = { quick: 32, final: 256 
  */
 export const QUALITY_SUPERSAMPLE: Record<Quality, number> = { quick: 1, final: 2 };
 
+/** The photometric document (none: the shell's typical camera) with the values changed in the studio. */
+export function photometricOf(
+  document: PhotometricDoc | null,
+  overrides: Overrides,
+  blur: Pick<PhotometricRequest, "blur" | "optics">,
+): PhotometricRequest {
+  const photometric: PhotometricRequest = { ...(document && { document: document.path }), ...blur };
+  if (overrides.exposureS !== null) photometric.exposureS = overrides.exposureS;
+  if (overrides.gainDnPerElectron !== null) photometric.gainDnPerElectron = overrides.gainDnPerElectron;
+  if (overrides.laserExposureS !== null) photometric.laserExposureS = overrides.laserExposureS;
+  if (overrides.laserGain !== null) photometric.laserGain = overrides.laserGain;
+  return photometric;
+}
+
 /** The request of a preview render. */
 export function previewRequest({
   scene,
@@ -116,11 +130,6 @@ export function previewRequest({
   /** The blur fold's edits of the document's blur and optics (`blurRequest`). */
   blur?: Pick<PhotometricRequest, "blur" | "optics">;
 }): DatasetRequest {
-  const photometric: PhotometricRequest = { ...(document && { document: document.path }), ...blur };
-  if (overrides.exposureS !== null) photometric.exposureS = overrides.exposureS;
-  if (overrides.gainDnPerElectron !== null) photometric.gainDnPerElectron = overrides.gainDnPerElectron;
-  if (overrides.laserExposureS !== null) photometric.laserExposureS = overrides.laserExposureS;
-  if (overrides.laserGain !== null) photometric.laserGain = overrides.laserGain;
   return {
     scene: litScene(scene, overrides.lights),
     origin,
@@ -135,7 +144,7 @@ export function previewRequest({
     cpu: false,
     blender: null,
     allowBlenderVersion: false,
-    photometric,
+    photometric: photometricOf(document, overrides, blur),
     ...(detector && { detector }),
     ...(reuse && { reuse }),
   };

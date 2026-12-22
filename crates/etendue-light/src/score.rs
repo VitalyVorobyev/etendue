@@ -47,6 +47,27 @@ pub struct Share {
     pub found: f64,
 }
 
+/// One view in short.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct ViewShare {
+    /// The capture's index.
+    pub capture: usize,
+    /// The camera's index.
+    pub camera: usize,
+    /// Markers wholly in view.
+    pub whole: usize,
+    /// Of them, expected to be found.
+    pub found: f64,
+    /// The paper's and the ink's level around a marker and the veil above black, medians, DN.
+    pub white_dn: f64,
+    /// See `white_dn`.
+    pub black_dn: f64,
+    /// See `white_dn`.
+    pub veil_dn: f64,
+    /// The median blur σ, px.
+    pub blur_px: f64,
+}
+
 /// The aggregate over the views.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Score {
@@ -86,6 +107,8 @@ pub struct Score {
     pub captures: Vec<Share>,
     /// By camera, in the scene's order.
     pub cameras: Vec<Share>,
+    /// Every view that sees the target.
+    pub by_view: Vec<ViewShare>,
     /// What of the cell the prediction was not checked for (none: within the range).
     pub outside_validated: Vec<String>,
     /// What it leaves out or approximates.
@@ -214,6 +237,16 @@ pub(crate) fn aggregate_in(station: &Station, cell: &Cell, views: &[ScoredView])
             share.whole += p.whole;
             share.found += p.found;
         }
+        s.by_view.push(ViewShare {
+            capture: v.capture,
+            camera: v.camera,
+            whole: p.whole,
+            found: p.found,
+            white_dn: p.white_dn,
+            black_dn: p.black_dn,
+            veil_dn: p.veil_dn,
+            blur_px: p.blur_px,
+        });
         bound2 += p.whole as f64 * p.bound_px * p.bound_px;
         if p.whole >= LOST_MARKERS && p.found < LOST_SHARE * p.whole as f64 {
             s.views_lost += 1;
