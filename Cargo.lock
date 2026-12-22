@@ -791,6 +791,7 @@ dependencies = [
  "clap",
  "etendue-core",
  "etendue-kinematics",
+ "etendue-light",
  "etendue-scene",
  "etendue-synth",
  "nalgebra 0.34.2",
@@ -836,6 +837,24 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "urdf-rs",
+]
+
+[[package]]
+name = "etendue-light"
+version = "0.4.0"
+dependencies = [
+ "etendue-core",
+ "etendue-scene",
+ "etendue-synth",
+ "libm",
+ "nalgebra 0.34.2",
+ "rand 0.10.1",
+ "rand_chacha 0.10.0",
+ "rayon",
+ "serde",
+ "thiserror 2.0.18",
+ "vision-calibration-core",
+ "vision-calibration-dataset",
 ]
 
 [[package]]

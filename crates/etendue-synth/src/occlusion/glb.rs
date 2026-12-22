@@ -118,6 +118,15 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32> {
 /// [`Error::InvalidInput`] if the bytes are not a glTF 2.0 binary, a buffer lies outside the
 /// file, an accessor is sparse or out of range, or a position is not three floats.
 pub fn triangles(bytes: &[u8]) -> Result<Vec<[Point3<f64>; 3]>> {
+    Ok(primitives(bytes)?.concat())
+}
+
+/// [`triangles`], primitive by primitive: a mesh's parts of one material, or its bodies.
+///
+/// # Errors
+///
+/// As [`triangles`].
+pub fn primitives(bytes: &[u8]) -> Result<Vec<Vec<[Point3<f64>; 3]>>> {
     if u32_at(bytes, 0)? != MAGIC {
         return Err(bad("not a binary glTF (no `glTF` magic)"));
     }
@@ -180,7 +189,7 @@ impl Reader<'_> {
         i: usize,
         parent: &Matrix4<f64>,
         depth: usize,
-        out: &mut Vec<[Point3<f64>; 3]>,
+        out: &mut Vec<Vec<[Point3<f64>; 3]>>,
     ) -> Result<()> {
         if depth > self.doc.nodes.len() {
             return Err(bad("the node tree has a cycle"));
@@ -198,7 +207,9 @@ impl Reader<'_> {
                 .get(m)
                 .ok_or_else(|| bad(format!("no mesh {m}")))?;
             for p in &mesh.primitives {
-                self.primitive(p, &world, out)?;
+                let mut triangles = Vec::new();
+                self.primitive(p, &world, &mut triangles)?;
+                out.push(triangles);
             }
         }
         for &c in &node.children {

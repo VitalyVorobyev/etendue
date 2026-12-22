@@ -1,0 +1,23 @@
+[package]
+name = "etendue-light"
+description = "Light design for calibration cells: predicts how many ring-grid markers a cell's light lets a detector find, and searches for a better light"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+etendue-core = { workspace = true }
+etendue-scene = { workspace = true }
+etendue-synth = { workspace = true }
+libm = { workspace = true }
+nalgebra = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+vision-calibration-core = { workspace = true }
+vision-calibration-dataset = { workspace = true }
