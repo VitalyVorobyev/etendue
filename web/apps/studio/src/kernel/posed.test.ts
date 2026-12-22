@@ -138,6 +138,14 @@ describe("scene effects", () => {
     ).toBe("bake");
   });
 
+  it("an enclosure is an element like the others: a new one needs a bake, a size does not", () => {
+    const box = { id: "box", parent: "world", parent_se3_self: ROBOT_BASE, size_m: [1, 1, 1], reflectance: 0.9 };
+    const inside = { ...base, enclosures: [box] } as SceneSpec;
+    expect(sceneEffect(base, inside).kind).toBe("bake");
+    const larger = { ...base, enclosures: [{ ...box, size_m: [2, 1, 1] }] } as SceneSpec;
+    expect(sceneEffect(inside, larger).kind).toBe("params");
+  });
+
   it("the followers of a robot are its links and what hangs on them", () => {
     expect([...followers(base, ["world", "r/a", "r/b", "rig", "cam", "board"], "r")]).toEqual([
       "r/a",

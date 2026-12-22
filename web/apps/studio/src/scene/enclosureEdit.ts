@@ -1,10 +1,11 @@
 /**
- * Edits of an enclosure's and a part's surface in a scene document (pure functions on `SceneSpec`,
+ * Edits of an enclosure's size, and of an enclosure's, a part's and a robot's surface in a scene document (pure functions on `SceneSpec`,
  * like `edit.ts`'s). The schema keeps an enclosure's reflectances in `[0, 1)`.
  */
 
-import type { EnclosureSpec, PartSpec, SceneSpec } from "@etendue/wasm";
+import type { EnclosureSpec, SceneSpec } from "@etendue/wasm";
 
+import { setRobot } from "./edit";
 import type { FaceName } from "./enclosure";
 
 /** Reflectance of a matte surface is below 1 (`check_reflectance`: `[0, 1)`). */
@@ -63,14 +64,27 @@ export function setFaceReflectance(scene: SceneSpec, id: string, name: FaceName,
   return setFaceMode(scene, id, name, "matte", value);
 }
 
+/** Enclosure `id` with its interior size along `axis` (0 x, 1 y, 2 z) changed, metres. */
+export function setEnclosureSize(scene: SceneSpec, id: string, axis: 0 | 1 | 2, value: number): SceneSpec {
+  return mapEnclosure(scene, id, (e) => {
+    const size: EnclosureSpec["size_m"] = [...e.size_m];
+    size[axis] = Math.max(0.01, value);
+    return { ...e, size_m: size };
+  });
+}
+
+/** `spec` with its reflectance set; `null` clears it (the renderer's default grey). */
+function withReflectance<T extends { reflectance?: number | null }>(spec: T, value: number | null): T {
+  const { reflectance: _old, ...rest } = spec;
+  return (value === null ? rest : { ...rest, reflectance: clamp(value) }) as T;
+}
+
+/** Robot `id`'s links with their reflectance set; `null` clears it (the renderer's default grey). */
+export function setRobotReflectance(scene: SceneSpec, id: string, value: number | null): SceneSpec {
+  return setRobot(scene, id, (r) => withReflectance(r, value));
+}
+
 /** Part `id` with its reflectance set; `null` clears it (the renderer's default grey). */
 export function setPartReflectance(scene: SceneSpec, id: string, value: number | null): SceneSpec {
-  return {
-    ...scene,
-    parts: (scene.parts ?? []).map((p): PartSpec => {
-      if (p.id !== id) return p;
-      const { reflectance: _old, ...rest } = p;
-      return value === null ? rest : { ...rest, reflectance: clamp(value) };
-    }),
-  };
+  return { ...scene, parts: (scene.parts ?? []).map((p) => (p.id === id ? withReflectance(p, value) : p)) };
 }

@@ -280,6 +280,13 @@ hardware definitions:
   component library…** link): camera image size/intrinsics/distortion/optics, laser
   wavelength/fan/waist, target print layout and surface reflectance, and annular geometry
   (`bowl_rise_m`, `side_wall_height_m`, `baffle_height_m`).
+- **A light's shape**: turn it into a point, a spot, a rectangular panel or a flat ring or disc; the
+  power stays. Each has its own sizes: a point's radius, a spot's cone and soft edge, a panel's
+  width and length, a ring's radii and the widths over which its two edges fade.
+- **An enclosure** (**Add to the scene → Enclosure (white box)**, a 2 m cube to start with): its
+  interior size, the walls' reflectance, and each face as the walls, with a reflectance of its own, or
+  open. It is placed, renamed, attached and removed as any other element.
+- **A robot's or a part's surface**: its reflectance, or the default grey.
 - **A target's device and kind** (in its hardware specs): the **device** is what the target is
   housed in, a machined plate or an e-paper reader (four PocketBook models), drawn around it in
   the 3-D view; for a reader, the editor shows its display's size and whether the pattern fits

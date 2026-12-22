@@ -1,5 +1,5 @@
 import type { CameraSpec, Iso3Schema, LaserSpec, SceneSpec } from "@etendue/wasm";
-import { Badge, Button, Input, NumberInput, ReadoutStrip, SegmentedControl, Select, Table } from "@vitavision/ui";
+import { Badge, Button, Input, ReadoutStrip, SegmentedControl, Select } from "@vitavision/ui";
 import type { Playhead } from "@vitavision/workbench";
 import { Activity, Camera, FileInput, Library, Play } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -7,7 +7,8 @@ import { type ReactNode, useState } from "react";
 import type { Baked, KernelFailure } from "../kernel/etendue";
 import type { PoseSource } from "../kernel/posed";
 import { useThrottledPlayhead } from "../kernel/useThrottled";
-import { entityOf, listOf, renameEntity, updateEntity } from "../scene/edit";
+import { entityOf, listOf, renameEntity, setRobot, updateEntity } from "../scene/edit";
+import { setPartReflectance, setRobotReflectance } from "../scene/enclosureEdit";
 import type { Doc, Preview } from "../state/studio";
 import { Fold, RowLabel, Rows } from "./controls/Fold";
 import {
@@ -20,8 +21,9 @@ import {
   poseSummary,
 } from "./controls/SliderRow";
 import { AmbientRow } from "./AmbientRow";
-import { EnclosureDetails, PartDetails } from "./CellSurfaces";
+import { EnclosureDetails, EnclosureSize, SurfaceDetails } from "./CellSurfaces";
 import { LightDetails } from "./LightDetails";
+import { RobotDetails } from "./RobotDetails";
 import { RigBuilder } from "./RigBuilder";
 import { SHOT_A, SHOT_B, SectorRingControl } from "./SectorRingControl";
 import { SurfaceEditor } from "./SurfaceEditor";
@@ -263,86 +265,6 @@ function parentOptions(current: Baked, scene: SceneSpec, id: string): { value: s
   return current.baked.frames
     .filter((f) => !below.has(f) && !below.has(f.slice(0, f.indexOf("/"))))
     .map((f) => ({ value: f, label: f }));
-}
-
-function setRobot(scene: SceneSpec, id: string, change: (r: NonNullable<SceneSpec["robots"]>[number]) => typeof r) {
-  return { ...scene, robots: (scene.robots ?? []).map((r) => (r.id === id ? change(r) : r)) };
-}
-
-function RobotDetails({
-  current,
-  scene,
-  id,
-  k,
-  live,
-}: {
-  current: Baked;
-  scene: SceneSpec;
-  id: string;
-  k: number;
-  live: LiveEdit | null;
-}) {
-  const r = current.baked.robots.findIndex((x) => x.id === id);
-  const loaded = current.loaded.robots.find((x) => x.id === id)!;
-  const spec = scene.robots?.find((x) => x.id === id);
-  const q = current.baked.samples[k]?.joint_positions[r] ?? [];
-  const initial = spec?.initial_q ?? loaded.manifest.joints.map(() => 0);
-  const rows = loaded.manifest.joints.map((j, i) => ({ ...j, i, q: q[i] ?? 0 }));
-  const setInitial = (i: number, v: number) =>
-    live?.preview(`set ${id} rest pose`, (d) => ({
-      ...d,
-      scene: setRobot(d.scene, id, (x) => ({ ...x, initial_q: initial.map((old, j) => (j === i ? v : old)) })),
-    }));
-  return (
-    <Fold title={loaded.manifest.name} summary={`${loaded.manifest.joints.length} joints`}>
-      <ReadoutStrip
-        items={[
-          { label: "base", value: loaded.manifest.base_link },
-          { label: "tcp", value: loaded.manifest.tcp_link },
-        ]}
-      />
-      <Table
-        rows={rows}
-        rowKey={(row) => row.name}
-        columns={[
-          { key: "name", header: "joint", cell: (row) => row.name },
-          { key: "q", header: "q", numeric: true, cell: (row) => `${deg(row.q, 1)}` },
-          {
-            key: "rest",
-            header: "rest",
-            numeric: true,
-            cell: (row) =>
-              live ? (
-                <NumberInput
-                  aria-label={`${row.name} rest position`}
-                  className="h-6 w-20 text-xs tabular-nums"
-                  value={(initial[row.i] ?? 0) * DEG}
-                  precision={1}
-                  unit="°"
-                  min={row.lower * DEG}
-                  max={row.upper * DEG}
-                  onValueChange={(v) => setInitial(row.i, v / DEG)}
-                  onBlur={live.commit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") live.commit();
-                    if (e.key === "Escape") live.cancel();
-                  }}
-                />
-              ) : (
-                `${withUnit((initial[row.i] ?? 0) * DEG, 1, "°")}`
-              ),
-          },
-          {
-            key: "range",
-            header: "limits",
-            numeric: true,
-            cell: (row) =>
-              row.lower === -row.upper ? `±${deg(row.upper, 0)}` : `${deg(row.lower, 0)} … ${deg(row.upper, 0)}`,
-          },
-        ]}
-      />
-    </Fold>
-  );
 }
 
 /** The kind of the selected thing, for its badge. */
@@ -595,12 +517,36 @@ export function Inspector({
       hardwareBody = <LightDetails light={light} field={field} />;
     } else if (scene.enclosures?.some((e) => e.id === selected)) {
       dynamicExtras = (
-        <EnclosureDetails enclosure={scene.enclosures.find((e) => e.id === selected)!} live={live} onEdit={onEdit} />
+        <>
+          <EnclosureSize enclosure={scene.enclosures.find((e) => e.id === selected)!} live={live} />
+          <EnclosureDetails enclosure={scene.enclosures.find((e) => e.id === selected)!} live={live} onEdit={onEdit} />
+        </>
       );
     } else if (scene.parts?.some((p) => p.id === selected)) {
-      dynamicExtras = <PartDetails part={scene.parts.find((p) => p.id === selected)!} live={live} onEdit={onEdit} />;
+      dynamicExtras = (
+        <SurfaceDetails
+          id={selected}
+          reflectance={scene.parts.find((p) => p.id === selected)?.reflectance ?? null}
+          change={setPartReflectance}
+          live={live}
+          onEdit={onEdit}
+          testId="part-surface"
+        />
+      );
     } else if (robotSpec) {
-      dynamicExtras = <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />;
+      dynamicExtras = (
+        <>
+          <RobotDetails current={current} scene={scene} id={selected} k={k} live={live} />
+          <SurfaceDetails
+            id={selected}
+            reflectance={robotSpec.reflectance ?? null}
+            change={setRobotReflectance}
+            live={live}
+            onEdit={onEdit}
+            testId="robot-surface"
+          />
+        </>
+      );
     } else if (onEdit && scene.rigs?.some((r) => r.id === selected)) {
       hardwareSummary = "Rig layout";
       hardwareBody = (

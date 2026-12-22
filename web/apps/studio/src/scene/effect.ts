@@ -44,6 +44,7 @@ function placed(scene: SceneSpec): { entity: Placed; kinematic: boolean }[] {
     ...of(scene.lights, false),
     ...of(scene.targets, false),
     ...of(scene.parts, false),
+    ...of(scene.enclosures, false),
   ];
 }
 

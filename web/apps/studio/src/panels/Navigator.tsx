@@ -22,12 +22,12 @@ import {
 import { memo, useMemo } from "react";
 import type { LibraryRobot } from "virtual:etendue-robots";
 
-import type { EntityList } from "../scene/edit";
+import type { NewEntityList } from "../scene/edit";
 import type { NodeKind, SceneNode } from "../scene/model";
 import { countRender } from "../state/renders";
 
 /** What “Add” offers: an entity of a list, or a light station at the world origin. */
-export type AddKind = EntityList | "light_table" | "indirect_station";
+export type AddKind = NewEntityList | "light_table" | "indirect_station";
 
 /** What “Add” offers, in order. */
 const ADDABLE: { kind: AddKind; label: string; icon: LucideIcon }[] = [
@@ -37,6 +37,7 @@ const ADDABLE: { kind: AddKind; label: string; icon: LucideIcon }[] = [
   { kind: "lasers", label: "Laser", icon: Zap },
   { kind: "targets", label: "Target", icon: Grid3x3 },
   { kind: "lights", label: "Light", icon: Lightbulb },
+  { kind: "enclosures", label: "Enclosure (white box)", icon: BoxSelect },
   { kind: "light_table", label: "Flat light table (at origin)", icon: CircleDot },
   { kind: "indirect_station", label: "405 nm Indirect Annular station", icon: CircleDot },
 ];

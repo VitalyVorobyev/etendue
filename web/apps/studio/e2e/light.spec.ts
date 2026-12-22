@@ -185,6 +185,7 @@ test("says what keeps a cell from being scored", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: /board/ })).toBeVisible({ timeout: 30_000 });
   await cellTab(page, "Camera image");
   const predicted = page.getByTestId("predicted");
-  await expect(predicted.getByTestId("predicted-blocked")).toContainText("physical optics");
+  // The project's documents are read first; software WebGL makes that slow in this cell.
+  await expect(predicted.getByTestId("predicted-blocked")).toContainText("physical optics", { timeout: 20_000 });
   await expect(predicted.getByTestId("predicted-score")).toBeDisabled();
 });

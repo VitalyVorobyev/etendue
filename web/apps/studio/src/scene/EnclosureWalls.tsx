@@ -15,12 +15,12 @@
  */
 
 import type { CellPatches, EnclosureSpec } from "@etendue/wasm";
+import { AtFrame } from "@vitavision/three-react";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { useCellState } from "../lighting/cellLight";
 import { onPreviewScale, scaleEmission } from "../lighting/previewScale";
-import { AtFrame } from "./AtFrame";
 import { patchMeshes, wallFaces } from "./enclosure";
 import { EnclosureFrame } from "./EnclosureFrame";
 

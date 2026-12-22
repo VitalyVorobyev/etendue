@@ -1,10 +1,11 @@
 import type { LightSpec } from "@etendue/wasm";
-import { Button } from "@vitavision/ui";
+import { Button, Select } from "@vitavision/ui";
 
-import { Fold, Rows } from "./controls/Fold";
+import { Fold, RowLabel, Rows } from "./controls/Fold";
 import { type FieldLive, SliderRow } from "./controls/SliderRow";
 import { setRingRadius } from "../scene/edit";
-import { mm, withUnit } from "../units";
+import { SHAPES, type ShapeType, setAnnulusRadius, setEdges, shapeAs } from "../scene/lightShape";
+import { DEG, mm, withUnit } from "../units";
 
 const SHOT_A = [1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0];
 const SHOT_B = [0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1];
@@ -17,8 +18,15 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
       ? `annulus ${(shape.inner_radius_m * 1000).toFixed(0)}–${mm(shape.outer_radius_m, 0)}`
       : shape.type === "indirect_annular"
         ? `PTFE bowl ${(shape.inner_radius_m * 1000).toFixed(0)}–${mm(shape.outer_radius_m, 0)}`
-        : shape.type;
+        : shape.type === "area"
+          ? `panel ${shape.size_m.map((v) => (v * 1000).toFixed(0)).join(" × ")} mm`
+          : shape.type;
 
+  const setShape = (type: ShapeType) => {
+    const live = field<LightSpec["shape"]>((s) => ({ ...light, shape: s }));
+    live?.preview(shapeAs(type, shape));
+    live?.commit();
+  };
   const setPattern = (weights: number[] | undefined) => {
     if (shape.type !== "indirect_annular") return;
     const nextShape = { ...shape };
@@ -32,6 +40,17 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
   return (
     <Fold title="Light" summary={`${summary} · ${withUnit(light.power_w, 0, "W")}`}>
       <Rows>
+        <RowLabel>shape</RowLabel>
+        <Select
+          aria-label="Light shape"
+          value={shape.type}
+          options={SHAPES}
+          disabled={field<LightSpec["shape"]>((s) => ({ ...light, shape: s })) === null}
+          onValueChange={(v) => {
+            const chosen = SHAPES.find((s) => s.value === v);
+            if (chosen) setShape(chosen.value);
+          }}
+        />
         <SliderRow
           label="power"
           value={light.power_w}
@@ -42,6 +61,65 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
           step={1}
           live={field<number>((power_w) => ({ ...light, power_w }))}
         />
+        {shape.type === "point" && (
+          <SliderRow
+            label="radius"
+            title="Radius of the bulb; 0 is an ideal point"
+            value={shape.radius_m}
+            scale={1000}
+            unit="mm"
+            precision={1}
+            range={[0, 200]}
+            limits={[0, 5000]}
+            step={1}
+            live={field<number>((v) => ({ ...light, shape: { ...shape, radius_m: v } }))}
+          />
+        )}
+        {shape.type === "spot" && (
+          <>
+            <SliderRow
+              label="cone"
+              title="Full angle of the cone"
+              value={shape.cone_angle}
+              scale={DEG}
+              unit="°"
+              precision={1}
+              range={[1, 170]}
+              limits={[0.1, 179.9]}
+              step={1}
+              live={field<number>((v) => ({ ...light, shape: { ...shape, cone_angle: v } }))}
+            />
+            <SliderRow
+              label="soft edge"
+              title="Share of the cone over which its edge fades"
+              value={shape.blend}
+              precision={2}
+              range={[0, 1]}
+              limits={[0, 1]}
+              step={0.01}
+              live={field<number>((v) => ({ ...light, shape: { ...shape, blend: v } }))}
+            />
+          </>
+        )}
+        {shape.type === "area" &&
+          ([0, 1] as const).map((axis) => (
+            <SliderRow
+              key={axis}
+              label={axis === 0 ? "width" : "length"}
+              title={axis === 0 ? "Extent along the light's x axis" : "Extent along the light's y axis"}
+              value={shape.size_m[axis]}
+              scale={1000}
+              unit="mm"
+              precision={0}
+              range={[1, 2000]}
+              limits={[0.1, 20_000]}
+              step={1}
+              live={field<number>((v) => ({
+                ...light,
+                shape: { ...shape, size_m: axis === 0 ? [v, shape.size_m[1]] : [shape.size_m[0], v] },
+              }))}
+            />
+          ))}
         {(shape.type === "annulus" || shape.type === "indirect_annular") && (
           <>
             <SliderRow
@@ -56,7 +134,10 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
               step={1}
               live={field<number>((v) => ({
                 ...light,
-                shape: setRingRadius(shape, "inner", v, shape.type === "indirect_annular" ? 0.001 : 0),
+                shape:
+                  shape.type === "annulus"
+                    ? setAnnulusRadius(shape, "inner", v)
+                    : setRingRadius(shape, "inner", v, 0.001),
               }))}
             />
             <SliderRow
@@ -69,10 +150,36 @@ export function LightDetails({ light, field }: { light: LightSpec; field: FieldL
               range={[1, 2000]}
               limits={[1, 10_000]}
               step={1}
-              live={field<number>((v) => ({ ...light, shape: setRingRadius(shape, "outer", v) }))}
+              live={field<number>((v) => ({
+                ...light,
+                shape:
+                  shape.type === "annulus" ? setAnnulusRadius(shape, "outer", v) : setRingRadius(shape, "outer", v),
+              }))}
             />
           </>
         )}
+        {shape.type === "annulus" &&
+          (["inner", "outer"] as const).map((edge) => {
+            const widths = { inner: shape.edge_taper?.inner_width_m ?? 0, outer: shape.edge_taper?.outer_width_m ?? 0 };
+            return (
+              <SliderRow
+                key={edge}
+                label={`soft ${edge === "inner" ? "in" : "out"}`}
+                title={`Width over which the light fades at the ${edge} edge; 0 is a hard edge`}
+                value={widths[edge]}
+                scale={1000}
+                unit="mm"
+                precision={0}
+                range={[0, 200]}
+                limits={[0, 10_000]}
+                step={1}
+                live={field<number>((v) => {
+                  const next = { ...widths, [edge]: v };
+                  return { ...light, shape: setEdges(shape, next.inner, next.outer) };
+                })}
+              />
+            );
+          })}
         {shape.type === "indirect_annular" && (
           <>
             <SliderRow

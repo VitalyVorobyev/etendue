@@ -7,27 +7,41 @@
 
 import type {
   CameraSpec,
-  LibraryItem,
-  ScenarioSpec,
+  EnclosureSpec,
   FrameSpec,
   Iso3Schema,
   LaserSpec,
+  LibraryItem,
   LightSpec,
+  PartSpec,
   RigLayout,
   RigSpec,
+  ScenarioSpec,
   SceneSpec,
   SurfaceSpec,
   TargetSpec,
 } from "@etendue/wasm";
 
 /** The scene's lists of placed entities that the studio edits (robots have their own edits). */
-export type EntityList = "frames" | "rigs" | "cameras" | "lasers" | "lights" | "targets";
+export type EntityList = "frames" | "rigs" | "cameras" | "lasers" | "lights" | "targets" | "parts" | "enclosures";
+
+/** The lists a new entity can be made for: a part is a mesh, which comes from a file. */
+export type NewEntityList = Exclude<EntityList, "parts">;
 
 /** An entity of one of those lists. */
-export type Entity = FrameSpec | RigSpec | CameraSpec | LaserSpec | LightSpec | TargetSpec;
+export type Entity = FrameSpec | RigSpec | CameraSpec | LaserSpec | LightSpec | TargetSpec | PartSpec | EnclosureSpec;
 
 /** Every list, in the scene's order. */
-export const ENTITY_LISTS: readonly EntityList[] = ["frames", "rigs", "cameras", "lasers", "lights", "targets"];
+export const ENTITY_LISTS: readonly EntityList[] = [
+  "frames",
+  "rigs",
+  "cameras",
+  "lasers",
+  "lights",
+  "targets",
+  "parts",
+  "enclosures",
+];
 
 export const IDENTITY: Iso3Schema = { rotation: [0, 0, 0, 1], translation: [0, 0, 0] };
 
@@ -101,9 +115,19 @@ export function childrenOf(scene: SceneSpec, id: string): string[] {
     ...(scene.lights ?? []),
     ...(scene.targets ?? []),
     ...(scene.parts ?? []),
+    ...(scene.enclosures ?? []),
   ]
     .filter((e) => e.parent === id)
     .map((e) => e.id);
+}
+
+/** Robot `id` with `change` applied. */
+export function setRobot(
+  scene: SceneSpec,
+  id: string,
+  change: (r: NonNullable<SceneSpec["robots"]>[number]) => NonNullable<SceneSpec["robots"]>[number],
+): SceneSpec {
+  return { ...scene, robots: (scene.robots ?? []).map((r) => (r.id === id ? change(r) : r)) };
 }
 
 /** Remove entity `id` and everything attached to it (recursively, within the edited lists). */
@@ -158,7 +182,12 @@ export interface EntityDefaults {
 }
 
 /** A new entity of `list` with defaults, attached to `parent`, with a fresh id. */
-export function newEntity(scene: SceneSpec, list: EntityList, parent: string, defaults: EntityDefaults = {}): Entity {
+export function newEntity(
+  scene: SceneSpec,
+  list: NewEntityList,
+  parent: string,
+  defaults: EntityDefaults = {},
+): Entity {
   const base = { parent, parent_se3_self: IDENTITY };
   const camera = defaults.camera?.camera;
   const laser = defaults.laser?.laser;
@@ -217,6 +246,15 @@ export function newEntity(scene: SceneSpec, list: EntityList, parent: string, de
         },
         ...(target?.surface ? { surface: target.surface } : {}),
         ...(target?.housing ? { housing: target.housing } : {}),
+      };
+    // A white box around the world origin, its floor on the mounting plane, whatever is selected.
+    case "enclosures":
+      return {
+        id: uniqueId(scene, "enclosure"),
+        parent: "world",
+        parent_se3_self: IDENTITY,
+        size_m: [2, 2, 2],
+        reflectance: 0.9,
       };
   }
 }
