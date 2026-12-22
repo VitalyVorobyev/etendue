@@ -223,6 +223,13 @@ Gates: G10.1–G10.3 (`g10_head_kernel.md`), G11.1–G11.3 (`g11_rigs.md`), G22b
     `ggx_reflection(α, n, l, v, normal)` is that interface's reflection BRDF (`F·D·G₁G₁/(4 cos θₗ
     cos θᵥ)`, zero for a polished face): the laser compositor's top-face return on an anti-glare
     cover; its cosine-weighted integral is `F` within 3 %.
+  - `radiometry::material`: how a target's surface reflects one light into one viewer, for the studio's
+    material view (the wasm `surfaceReflection`): the print through its interface (reciprocal: one
+    direction's `1 − R(θᵢ)` in place of the diffuse mean), the mirror lobe widened by the light's size
+    in quadrature, films on either (`etendue-radiometry`'s `polarization`: a field reflected as a vector
+    in space, linear polarisation, dielectric faces), the degree of linear polarisation from four
+    analysers. Tests: films along s and p, Brewster's angle, the crossed films' leak in closed form,
+    reciprocity, energy.
   - `radiometry::annulus_taper` (P27): the annulus with soft edges, its radiance `L·t(r)` rising
     over a width from each edge as a raised cosine. `tapered_annulus_area` is `2π ∫ t r dr` in
     closed form, `tapered_annulus_radiance(P, a, b, [w_in, w_out]) = P / (π · A_eff)`;

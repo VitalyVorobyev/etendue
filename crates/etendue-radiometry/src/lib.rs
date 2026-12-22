@@ -27,6 +27,8 @@
 //!   [`fresnel_amplitudes_sp`], [`fresnel_hemispherical_reflectance`],
 //!   [`fresnel_internal_reflectance`], [`fresnel_conductor_sp`], [`fresnel_f0`]; a GGX lobe
 //!   ([`ggx_alpha`], [`ggx_ndf`], [`smith_g1`], [`ggx_reflection`], [`principled_roughness`]).
+//! - **Polarising films** on the light and the camera ([`Film`]): [`film_reflectance`],
+//!   [`ggx_film_reflection`], [`film_diffuse_transmission`], [`reflected_field`].
 //! - **A light mirrored in a target's cover** (the glare criterion): [`evaluate_glare`] with a
 //!   [`RayView`] (the camera as its pixel rays; `etendue-core` adapts calibration-rs's model),
 //!   [`Plane`], [`MirrorMap`], [`EmitterShape`].
@@ -64,6 +66,7 @@ mod fresnel;
 mod led;
 mod lobe;
 mod mirror;
+mod polarization;
 mod polygon_irradiance;
 mod radiosity;
 mod readout;
@@ -103,6 +106,9 @@ pub use mirror::polygon::{
 pub use mirror::{
     Emitter, Glare, GlareCriteria, GlareOptions, GlareTiers, Interface, Pattern, Print, RayView,
     Surround, VeilGrid, evaluate_glare, evaluate_glare_in,
+};
+pub use polarization::{
+    Film, film_diffuse_transmission, film_reflectance, ggx_film_reflection, reflected_field,
 };
 pub use polygon_irradiance::polygon_irradiance;
 pub use radiosity::{

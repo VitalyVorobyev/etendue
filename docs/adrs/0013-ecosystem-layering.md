@@ -186,7 +186,8 @@ fixed, and what calib-light needs from the leaf"):
   forms at a level element. The mirror criterion's tier 3, `etendue-synth`'s `glare` and
   `light_field` and the studio take it through `EmitterShape::irradiance`.
 - C2 done: `fresnel_conductor_sp(cos_i, n, k)`.
-- C3 later: polarised reflection of a field and a film's transmission.
+- C3 done: `Film`, `reflected_field`, `film_reflectance`, `ggx_film_reflection`,
+  `film_diffuse_transmission` (linear polarisation, dielectric faces).
 - C4 done: `cover_refraction_shift(t, n, cos_view)`.
 - C5 done: `cosine_power_exponent` (one clamp policy: the FWHM held to 1°–179.9°, as calib-light
   holds it), `cosine_power_intensity`, `point_irradiance`, `cosine_power_irradiance`.

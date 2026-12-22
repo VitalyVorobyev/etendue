@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applied as one undoable edit. `etendue light score` and `etendue light suggest` do the same on the
   command line. The predictor is calib-light's, moved into the new crate `etendue-light`.
 
+- **How a target reflects.** **See how it reflects**, on a target in Cell and in the Library, opens its
+  surface under one light and one camera: what it sends in every direction, the contrast and the
+  mirrored light against the camera's angle, and polarising films on the light and the camera, each
+  with its axis, transmittance and extinction. calib-light's material view, with the reflection between
+  films computed exactly (`etendue-radiometry`: `Film`, `film_reflectance`, `ggx_film_reflection`,
+  `film_diffuse_transmission`) in place of fixed factors. Renders do not take films yet.
+
 - **`etendue-radiometry`** (ADR 0013): the light transport and readout in a leaf crate
   (`nalgebra` 0.34 and `libm` only, serde behind a feature), the ecosystem's single home for them
   as `etendue-optics` is for the lens: a pixel's signal and noise, Fresnel and a print under a

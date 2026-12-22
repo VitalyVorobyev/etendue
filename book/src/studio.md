@@ -287,6 +287,16 @@ hardware definitions:
   interior size, the walls' reflectance, and each face as the walls, with a reflectance of its own, or
   open. It is placed, renamed, attached and removed as any other element.
 - **A robot's or a part's surface**: its reflectance, or the default grey.
+- **How a target reflects** (**See how it reflects**, under **Target cover state**; also in the
+  Library's target editor): the target's surface under one light and one camera, in 3-D, with the
+  contrast of the print and the mirrored light against the camera's angle. Click a curve to move the
+  camera. Put a **polarising film** on the light, on the camera or on both, turn its axis, and set
+  how much it passes (transmittance) and how well it blocks (extinction). The table compares no films,
+  parallel ones and crossed ones. Crossed films remove most of the glare and cost most of the print's
+  light; they remove it completely only when one film lies along or across the plane of the light and
+  the camera, or the light comes straight on. The surface's settings there are the target's own. How
+  much of the print's light loses its polarisation is an assumption to set until it is measured, and
+  metals are not described. Renders and the predicted score do not take films yet.
 - **A target's device and kind** (in its hardware specs): the **device** is what the target is
   housed in, a machined plate or an e-paper reader (four PocketBook models), drawn around it in
   the 3-D view; for a reader, the editor shows its display's size and whether the pattern fits

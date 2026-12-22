@@ -13,6 +13,7 @@ import { analyse as analyseHead } from "../optics/analysis";
 import { fromItem as headFromItem } from "../optics/design";
 import { HeadView } from "../optics/HeadView";
 import { RangeViews } from "../optics/RangeViews";
+import { MaterialButton } from "../material/MaterialButton";
 import { SurfaceEditor } from "../panels/SurfaceEditor";
 import { TargetEditor } from "../panels/TargetEditor";
 import { analyse as analyseRig } from "../rigs/analysis";
@@ -274,6 +275,7 @@ export function TargetLibraryForm({
     <div className="space-y-3">
       <TargetEditor target={spec} extent={undefined} set={set} />
       <SurfaceEditor target={spec} set={set} />
+      <MaterialButton target={spec} set={set} />
     </div>
   );
 }

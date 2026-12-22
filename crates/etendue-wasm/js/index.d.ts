@@ -345,6 +345,69 @@ export interface DerivedOptics {
  */
 export function deriveOptics(optics: OpticsSpec | string, params: CameraParams | string): DerivedOptics;
 
+/** A linear polariser on the light or on the camera. */
+export interface FilmSpec {
+  /** Its axis about the ray, radians from the direction across the plane of incidence. */
+  angle_rad: number;
+  /** Transmittance along its axis, in (0, 1]. */
+  transmittance: number;
+  /** Extinction ratio, 1 or more. */
+  extinction: number;
+}
+
+/** What a surface is lit and seen by; angles in radians from its normal, in the plane of incidence. */
+export interface ReflectionGeometry {
+  /** In [0, π/2). */
+  light_rad: number;
+  /** In (−π/2, π/2); negative on the mirror side. */
+  view_rad: number;
+  /** The light's apparent size, full width. */
+  light_size_rad: number;
+  /** Share of the diffuse light whose polarisation the print scrambles, in [0, 1]. */
+  depolarisation: number;
+  light_film?: FilmSpec | null;
+  camera_film?: FilmSpec | null;
+}
+
+/** A surface seen from one direction; BRDFs in sr⁻¹. */
+export interface SeenSurface {
+  view_rad: number;
+  /** Diffuse BRDF of the pattern's light state, and of its dark one. */
+  white: number;
+  black: number;
+  /** BRDF of the interface's mirror lobe, the same over both. */
+  mirrored: number;
+  /** Michelson contrast of light to dark, the mirror lobe over both. */
+  contrast: number;
+  /** Degree of linear polarisation of the light state's light, before the camera's film. */
+  polarised: number;
+}
+
+/** How a surface reflects at one geometry. */
+export interface SurfaceReflection {
+  seen: SeenSurface;
+  /** Over the plane of incidence, a degree apart. */
+  curve: SeenSurface[];
+  /** Over the hemisphere, row by row: polar angle by azimuth. */
+  lobes: { polar_rad: number[]; azimuth_rad: number[]; white: number[]; mirrored: number[] };
+  /** The asked geometry without films, with parallel ones and with crossed ones. */
+  films: { none: SeenSurface; parallel: SeenSurface; crossed: SeenSurface };
+  /** Share of the light the face mirrors at the light's angle, through the films. */
+  mirror_reflectance: number;
+  /** How far the cover's refraction shifts the pattern at the asked direction (m). */
+  shift_m: number;
+}
+
+/**
+ * How a target's surface reflects one light into one viewer, with polarising films on either.
+ *
+ * @throws {@link EtendueError} `kind: "input"` for a geometry out of range.
+ */
+export function surfaceReflection(
+  surface: import("./types/scene.js").SurfaceSpec,
+  geometry: ReflectionGeometry,
+): SurfaceReflection;
+
 /**
  * Parse and check a library item (`library/<folder>/<id>.json`, ADR 0009): its version first,
  * then its fields, its single part, and a camera design's params against its optics.

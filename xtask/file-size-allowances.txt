@@ -1,4 +1,4 @@
 # Source files over the line limit when the rule came in (`cargo xtask check-file-size`).
 # Each number only goes down: split the file, then lower it (`--update`). Do not add lines.
 1148 crates/etendue-core/src/laser/intersect.rs
-1240 crates/etendue-wasm/src/lib.rs
+1229 crates/etendue-wasm/src/lib.rs

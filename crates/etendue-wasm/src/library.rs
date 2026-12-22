@@ -66,3 +66,15 @@ pub fn procedure_rules_js() -> std::result::Result<String, JsValue> {
     serde_json::to_string(&etendue_scene::procedure_rules())
         .map_err(|e| js_error(&Error::Input(e.to_string())))
 }
+
+/// The PuzzlePole circumferences calib-targets supports, with their seam
+/// rows: `[{squares, start_row}]` as JSON text.
+#[wasm_bindgen(js_name = poleCircumferences)]
+#[must_use]
+pub fn pole_circumferences() -> String {
+    let periods: Vec<serde_json::Value> = etendue_synth::board::pole_periods()
+        .into_iter()
+        .map(|(squares, start_row)| serde_json::json!({"squares": squares, "start_row": start_row}))
+        .collect();
+    serde_json::Value::Array(periods).to_string()
+}

@@ -19,6 +19,7 @@ import init, {
   poleCircumferences as rawPoleCircumferences,
   rigCoverage as rawRigCoverage,
   rigSharpness as rawRigSharpness,
+  surfaceReflection as rawSurfaceReflection,
   validateLibraryItem as rawValidateLibraryItem,
   libraryItemHash as rawLibraryItemHash,
   procedureRules as rawProcedureRules,
@@ -239,6 +240,10 @@ export function poleCircumferences() {
 
 export function deriveOptics(optics, params) {
   return JSON.parse(rawDeriveOptics(text(optics), text(params)));
+}
+
+export function surfaceReflection(surface, geometry) {
+  return JSON.parse(rawSurfaceReflection(text(surface), text(geometry)));
 }
 
 export function validateLibraryItem(text) {
