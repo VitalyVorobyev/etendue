@@ -424,7 +424,7 @@ test("a new project gets the starter library, takes a cell, and reopens", async 
   await expect(page.getByRole("treeitem", { name: /cam_left/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByRole("menuitem", { name: "bench" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "eye_in_hand_ur5e" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Stereo rig on the wrist, board on the table" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Its datasets go into the project (ADR 0009), as do the calibration runs.
@@ -637,6 +637,21 @@ test("a cell built from built-in items copies them into the project, and saves a
     cameras: [{ id: "cam", parent: "rig" }],
   });
   expect(await file("/proj/built/scenario.json")).toMatchObject({ steps: [] });
+
+  // The project's summary is written into its manifest, the cell's title with it.
+  await page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Projects" }).click();
+  const projects = page.getByTestId("projects-workspace");
+  await projects.getByRole("button", { name: "Write a summary" }).click();
+  await projects.getByRole("textbox", { name: "Goal" }).fill("Find a light for the ring grid.");
+  await projects.getByRole("textbox", { name: "built" }).fill("Camera on a plate");
+  await projects.getByRole("button", { name: "Save" }).click();
+  await expect(projects.getByTestId("project-story")).toContainText("Find a light for the ring grid.");
+  await expect(projects.getByRole("button", { name: "Camera on a plate" })).toBeVisible();
+  expect(await file("/proj/etendue-project.json")).toMatchObject({
+    goal: "Find a light for the ring grid.",
+    titles: { built: "Camera on a plate" },
+    cells: ["built"],
+  });
 });
 
 test("the Projects workspace lists the data root's projects and opens a cell of one", async ({ page }) => {
@@ -646,8 +661,10 @@ test("the Projects workspace lists the data root's projects and opens a cell of 
   const rail = page.getByRole("navigation", { name: "Workspaces" });
   await rail.getByRole("button", { name: "Projects", exact: true }).click();
   const projects = page.getByTestId("projects-workspace");
-  await expect(projects.getByText("/repo/examples", { exact: true })).toBeVisible();
-  await expect(projects.getByRole("button", { name: "Open project" })).toBeVisible();
+  // The open project once, and the others with what they are for.
+  await expect(projects.getByText("etendue examples")).toHaveCount(1);
+  await expect(projects.getByText("Which ring light suits a covered board.")).toBeVisible();
+  await expect(projects.getByRole("button", { name: "Open project" })).toHaveCount(1);
 });
 
 test("a rendered ring grid is detected again with either kind of centre, and the two compared", async ({ page }) => {

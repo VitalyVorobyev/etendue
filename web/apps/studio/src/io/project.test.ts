@@ -43,9 +43,10 @@ describe("projects", () => {
         version: 1,
         name: "p",
         cells: ["a", "b", "gone"],
+        titles: { a: "The first" },
         defaults: { camera: "cameras/cam1", target: "targets/missing" },
       }),
-      "p/a/scene.json": JSON.stringify({ description: "first" }),
+      "p/a/scene.json": JSON.stringify({ description: "first", cameras: [{}, {}], lights: [{}] }),
       "p/a/scenario.json": "{}",
       "p/b/scene.json": "{}",
       "p/library/cameras/cam1.json": item("cam1", "Zeta", "camera"),
@@ -55,8 +56,22 @@ describe("projects", () => {
     });
     const project = await loadProject(source, "p");
     expect(project.cells).toEqual([
-      { id: "a", description: "first", scene: "p/a/scene.json", scenario: "p/a/scenario.json" },
-      { id: "b", description: "", scene: "p/b/scene.json", scenario: null },
+      {
+        id: "a",
+        title: "The first",
+        description: "first",
+        contents: { cameras: 2, lasers: 0, lights: 1, target: null },
+        scene: "p/a/scene.json",
+        scenario: "p/a/scenario.json",
+      },
+      {
+        id: "b",
+        title: "b",
+        description: "",
+        contents: { cameras: 0, lasers: 0, lights: 0, target: null },
+        scene: "p/b/scene.json",
+        scenario: null,
+      },
     ]);
     expect(itemsOf(project, "camera").map(([ref]) => ref)).toEqual(["cameras/cam2", "cameras/cam1"]);
     expect(defaultOf(project, "camera")?.id).toBe("cam1");
@@ -76,7 +91,7 @@ describe("projects", () => {
 
 describe("writing projects", () => {
   it("creates a project from a starter, adds a cell, saves a library item", async () => {
-    const { addCell, createProject, saveLibraryItem } = await import("./project");
+    const { addCell, createProject, saveLibraryItem, tellProject } = await import("./project");
     const starterFiles = {
       "s/etendue-project.json": JSON.stringify({ version: 1, name: "s", cells: [], defaults: { camera: "cameras/c" } }),
       "s/library/cameras/c.json": item("c", "Camera", "camera"),
@@ -115,6 +130,28 @@ describe("writing projects", () => {
     ]);
     expect((JSON.parse(written.get("etendue-project.json")!) as { cells: string[] }).cells).toEqual(["ring3"]);
     await expect(addCell(project, "ring3", {}, null)).rejects.toThrow(/already has a cell/);
+
+    // What it tells about itself is written; what is empty is left out.
+    project = await tellProject(project, {
+      name: " ",
+      goal: " Which light? ",
+      outcome: "",
+      recommended: "ring3",
+      titles: { ring3: "The ring" },
+    });
+    expect(project.cells[0]!.title).toBe("The ring");
+    expect(JSON.parse(written.get("etendue-project.json")!)).toEqual({
+      version: 1,
+      name: "bench",
+      goal: "Which light?",
+      recommended: "ring3",
+      titles: { ring3: "The ring" },
+      cells: ["ring3"],
+      defaults: { camera: "cameras/c" },
+    });
+    project = await tellProject(project, { name: "bench", titles: { ring3: "" } });
+    expect(project.cells[0]!.title).toBe("ring3");
+    expect(JSON.parse(written.get("etendue-project.json")!)).not.toHaveProperty("titles");
 
     project = await saveLibraryItem(project, { version: 1, id: "l1", name: "Laser", laser: {} } as never);
     expect(written.has("library/lasers/l1.json")).toBe(true);

@@ -298,16 +298,18 @@ pub(crate) async fn pick_any_import(
     Ok(Some(item))
 }
 
-/// A project found on this computer: its manifest's name, description and cells, and where it
+/// A project found on this computer: its manifest's name, goal and outcome, how many cells it has, and where it
 /// is (`source`: `local`, `examples` or `imported`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct DiscoveredProject {
     pub(crate) name: String,
     pub(crate) path: String,
     pub(crate) source: String,
-    pub(crate) cells: Vec<String>,
+    pub(crate) cells: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) description: Option<String>,
+    pub(crate) goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) outcome: Option<String>,
 }
 
 fn read_project_summary(dir: &Path, source: &str) -> Option<DiscoveredProject> {
@@ -325,22 +327,15 @@ fn read_project_summary(dir: &Path, source: &str) -> Option<DiscoveredProject> {
     let cells = doc
         .get("cells")
         .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(ToOwned::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    let description = doc
-        .get("description")
-        .and_then(|v| v.as_str())
-        .map(ToOwned::to_owned);
+        .map_or(0, Vec::len);
+    let told = |key: &str| doc.get(key)?.as_str().map(ToOwned::to_owned);
     Some(DiscoveredProject {
         name,
         path: dir.to_string_lossy().into_owned(),
         source: source.to_owned(),
         cells,
-        description,
+        goal: told("goal"),
+        outcome: told("outcome"),
     })
 }
 
@@ -394,7 +389,7 @@ pub(crate) fn discover_local_projects(
 mod tests {
     use super::*;
 
-    const MANIFEST: &str = r#"{"version": 1, "name": "A cell", "description": "Two cameras.",
+    const MANIFEST: &str = r#"{"version": 1, "name": "A cell", "goal": "Two cameras.",
         "cells": ["first", "second"]}"#;
 
     #[test]
@@ -411,14 +406,15 @@ mod tests {
     }
 
     #[test]
-    fn a_project_s_summary_is_its_manifest_s_name_and_cells() {
+    fn a_project_s_summary_is_what_its_manifest_tells() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read_project_summary(dir.path(), "local").is_none());
         std::fs::write(dir.path().join("etendue-project.json"), MANIFEST).unwrap();
         let summary = read_project_summary(dir.path(), "local").unwrap();
         assert_eq!(summary.name, "A cell");
-        assert_eq!(summary.cells, ["first", "second"]);
-        assert_eq!(summary.description.as_deref(), Some("Two cameras."));
+        assert_eq!(summary.cells, 2);
+        assert_eq!(summary.outcome, None);
+        assert_eq!(summary.goal.as_deref(), Some("Two cameras."));
         assert_eq!(summary.source, "local");
     }
 }

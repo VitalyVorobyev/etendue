@@ -32,6 +32,7 @@
 
 mod access;
 mod calib_light;
+mod cell_results;
 mod datasets;
 mod docs;
 mod imports;
@@ -612,6 +613,7 @@ pub fn run() {
             scenario_from_poses,
             generate_dataset,
             detect_dataset,
+            cell_results::cell_results,
             datasets::dataset_index,
             datasets::dataset_capture,
             calibrate_dataset,

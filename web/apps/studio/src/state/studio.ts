@@ -693,6 +693,7 @@ export class Studio {
     toast({ title: `Opened ${project.manifest.name}`, description: project.location, tone: "success", duration: 2500 });
   }
 
+  readonly tellProject = this.#items.tellProject;
   readonly chooseBank = this.#items.chooseBank;
   readonly saveToBank = this.#items.saveToBank;
   readonly copyIntoProject = this.#items.copyIntoProject;

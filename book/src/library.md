@@ -51,6 +51,9 @@ _project_…** adds the open scene as a new cell. Inside **Library**, the **Head
 |---|---|
 | `version` | The format version, 1. |
 | `name` | What the project is. |
+| `goal`, `outcome`, `next` | What the project is to find out or build, what came of it so far, and what is open, for whoever opens it. Optional. |
+| `recommended` | The cell to look at first, one of `cells`. Optional. |
+| `titles` | What people call a cell, by its folder: `{ "ring3": "Ring of three cameras" }`. A cell without a title goes by its folder. |
 | `cells` | The cell folders. Each holds a `scene.json` and usually a `scenario.json`. |
 | `robots` | Robot folders that come with the project, each holding a `robot.json`; `etendue project check` checks them. A scene names each robot by the path to its `robot.json`, relative to the scene (for example `../robots/my_arm/robot.json`). When that file is missing, the studio looks for the robot in its own robot library; the command line does not. |
 | `defaults` | The library items new cameras, lasers and targets are made from in the studio, as `<folder>/<id>` references. |

@@ -190,8 +190,27 @@ export interface DiscoveredProject {
   name: string;
   path: string;
   source: string;
-  cells: string[];
-  description?: string | null;
+  /** How many cells it has. */
+  cells: number;
+  goal?: string | null;
+  outcome?: string | null;
+}
+
+/** What a cell's dataset has to show (`CellResult`). */
+export interface CellResult {
+  cell: string;
+  /** One of its images of the target, an absolute path. */
+  image: string | null;
+  images: number;
+  /** Features the detector found in them. */
+  features: number | null;
+  /** The kept calibration's mean reprojection error, px. */
+  reprojectionPx: number | null;
+}
+
+/** The kept results of `cells` in the project folder `project`: those that have any (desktop app). */
+export function cellResults(project: string, cells: string[]): Promise<CellResult[]> {
+  return invoke<CellResult[]>("cell_results", { project, cells });
 }
 
 export interface ImportedItem {

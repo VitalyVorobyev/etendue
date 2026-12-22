@@ -10,6 +10,7 @@ import { toast } from "@vitavision/workbench";
 import { canOpenFolders, pickFolder, rememberedFolder } from "../io/folder";
 import {
   type Bank,
+  type ProjectStory,
   copyOf,
   loadBank,
   refOf,
@@ -18,6 +19,7 @@ import {
   renameInBank,
   renameLibraryItem,
   saveToBank,
+  tellProject,
   updateCopy,
   useInProject as copyIntoProject,
   saveLibraryItem as writeLibraryItem,
@@ -62,6 +64,20 @@ export class LibraryItems {
       }
     } catch (e) {
       console.warn(`bank: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  /** Write what the open project tells about itself into its manifest. */
+  readonly tellProject = async (story: ProjectStory): Promise<boolean> => {
+    const project = this.#host.get().project;
+    if (!project) return false;
+    try {
+      this.#host.set({ project: await tellProject(project, story) });
+      return true;
+    } catch (e) {
+      const description = e instanceof Error ? e.message : String(e);
+      toast({ title: "Could not save the summary", description, tone: "error" });
+      return false;
     }
   };
 
