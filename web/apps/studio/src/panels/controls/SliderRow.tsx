@@ -124,7 +124,8 @@ export function NumberRow({
   return (
     <>
       <RowLabel title={label}>{label}</RowLabel>
-      <div className="w-[8rem]">
+      {/* A long unit must leave room for the figure. */}
+      <div className={unit && unit.length > 6 ? "w-[10.5rem]" : "w-[8rem]"}>
         <NumberInput
           aria-label={label}
           className="h-6 text-xs tabular-nums"
