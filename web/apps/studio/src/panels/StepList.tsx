@@ -86,15 +86,19 @@ export function StepList({
   if (!scenario || scenario.steps.length === 0) {
     return <Empty>No scenario: the robots rest at their initial pose.</Empty>;
   }
-  let capture = -1;
+  // Each step's place among the capture steps; -1 for another kind of step.
+  let count = 0;
+  const places: number[] = [];
+  for (const step of scenario.steps) places.push(step.type === "capture" ? count++ : -1);
   let current = -1;
   for (const [i, c] of captures.entries()) if (c.index <= k) current = i;
   return (
     <ol className="divide-y divide-line text-xs" data-testid="step-list">
       {scenario.steps.map((step, i) => {
         const Icon = ICON[step.type];
-        const at = step.type === "capture" ? captures[++capture] : undefined;
-        const here = at !== undefined && capture === current;
+        const place = places[i] ?? -1;
+        const at = captures[place];
+        const here = at !== undefined && place === current;
         const speed = "speed_scale" in step && step.speed_scale !== 1 ? step.speed_scale : null;
         const r = report?.steps[i];
         const warnings = r?.warnings ?? [];

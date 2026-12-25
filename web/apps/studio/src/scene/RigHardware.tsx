@@ -15,6 +15,8 @@ function onViewLayer(root: THREE.Object3D): void {
 /** The hardware's shapes, made once and shared by every camera and laser (display only). */
 let cameraShapes: HardwarePart[] | null = null;
 let laserShapes: HardwarePart[] | null = null;
+const shapesOfCamera = () => (cameraShapes ??= byFinish(cameraParts()));
+const shapesOfLaser = () => (laserShapes ??= byFinish(laserParts()));
 
 /** The finishes of a device: anodised black body and lens, bright machined mount, dark glass. */
 function finishes(body: number, band: number, glow: number): Record<Finish, THREE.Material> {
@@ -89,8 +91,7 @@ export function CameraHousing({
   const tilted = camera.params.sensor.type === "scheimpflug";
   const band = active ? 0xf59e0b : tilted ? 0x7c4dbd : 0x5d6a78;
   const materials = useMemo(() => finishes(active ? 0x3a414a : 0x24282d, band, 0x22c55e), [active, band]);
-  cameraShapes ??= byFinish(cameraParts());
-  return <Hardware parts={cameraShapes} materials={materials} onSelect={onSelect} />;
+  return <Hardware parts={shapesOfCamera()} materials={materials} onSelect={onSelect} />;
 }
 
 /**
@@ -108,8 +109,7 @@ export function LaserHousing({
 }) {
   const beam = laser.wavelength_nm < 480 ? 0x8b5cf6 : laser.wavelength_nm < 580 ? 0x22c55e : 0xef4444;
   const materials = useMemo(() => finishes(active ? 0x4a5160 : 0x2a2f36, 0xd97706, beam), [active, beam]);
-  laserShapes ??= byFinish(laserParts());
-  return <Hardware parts={laserShapes} materials={materials} onSelect={onSelect} />;
+  return <Hardware parts={shapesOfLaser()} materials={materials} onSelect={onSelect} />;
 }
 
 const NO_LASERS: readonly LaserSpec[] = [];
