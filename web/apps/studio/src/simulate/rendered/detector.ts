@@ -1,7 +1,7 @@
 /**
  * The Detector panel's settings: which ones a target's detector takes, and how one is read from
  * and written to calibration-rs's `[detector]` section. The defaults shown are the shell's
- * (`thresholds`) or calibration-rs 1.5.0's documented ones; the section a detection starts from is the shell's (`default_detector`).
+ * (`thresholds`) or calibration-rs 1.6.1's documented ones; the section a detection starts from is the shell's (`default_detector`).
  * Left out are the options that change no detected position (the covariances, the blur
  * measurement), and the second pass through a calibrated lens, which needs a calibration.
  */

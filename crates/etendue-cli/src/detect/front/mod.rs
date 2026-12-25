@@ -156,12 +156,11 @@ impl CornerPass {
     pub(super) fn new(corners: Corners) -> Result<Self> {
         let pass = match corners {
             Corners::Chess => Self::One(default_chess_config()),
-            Corners::Radon => Self::One(DetectorConfig::radon()),
+            Corners::Radon => Self::One(radon()),
             Corners::SaddlePoint => Self::One(saddle_point()),
             Corners::RadonLocator => {
                 let finder = default_chess_config();
-                let mut locator =
-                    DetectorConfig::radon().with_threshold(RadonLocator::DEFAULT_THRESHOLD_VALUE);
+                let mut locator = radon().with_threshold(RadonLocator::DEFAULT_THRESHOLD_VALUE);
                 locator.uncertainty = finder.uncertainty;
                 Self::Located { finder, locator }
             }
@@ -201,6 +200,12 @@ impl CornerPass {
             }
         }
     }
+}
+
+/// chess-corners' Radon preset, placed by the fit to its response peak as calibration-rs places
+/// it: without the saddle-point refiner the preset has since chess-corners 2.2.
+fn radon() -> DetectorConfig {
+    DetectorConfig::radon().without_refiner()
 }
 
 /// ChESS with calibration-rs's saddle-point refiner at its defaults; a corner the fit rejects

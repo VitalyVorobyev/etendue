@@ -1,7 +1,7 @@
 /**
  * Gate G4.3, cross-backend agreement (docs/pivot/PLAN.md P4-4): the same board, camera and
  * frames rendered by Blender (`etendue measure g4-2`) and by the web `SensorView`, run
- * through the same detector (chess-corners 2.1: the Rust crate there, its wasm build
+ * through the same detector (chess-corners 2.2: the Rust crate there, its wasm build
  * `@vitavision/chess-corners` here), must give corners that differ by ≤ 0.05 px RMS.
  *
  * The scene comes from the Blender run's `target/g4_2/detections.json` (poses, camera,
@@ -73,11 +73,10 @@ const radiance = (value: number) =>
 
 function detector(setup: (typeof SETUPS)[number], threshold: number): ChessDetector {
   switch (setup) {
-    // Radon's threshold is relative to the frame's peak response: keep the preset's.
     case "radon":
-      return ChessDetector.withConfig(DetectorConfig.radon());
+      return ChessDetector.withConfig(radon());
     case "radon_parabolic":
-      return ChessDetector.withConfig(DetectorConfig.radon().withRadon({ peakFit: PeakFitMode.Parabolic }));
+      return ChessDetector.withConfig(radon().withRadon({ peakFit: PeakFitMode.Parabolic }));
     case "saddle_point":
       return ChessDetector.withConfig(chess(threshold).withRefiner(ImageRefiner.saddlePoint()));
     case "center_of_mass":
@@ -87,6 +86,14 @@ function detector(setup: (typeof SETUPS)[number], threshold: number): ChessDetec
 
 function chess(threshold: number): DetectorConfig {
   return DetectorConfig.chess().withThreshold(threshold);
+}
+
+/**
+ * Radon placed by its peak fit alone, as `etendue measure g4-2` runs it: without the refiner of
+ * the preset. The threshold is relative to the frame's peak response, so the preset's stays.
+ */
+function radon(): DetectorConfig {
+  return DetectorConfig.radon().withoutRefiner();
 }
 
 describe("G4.3 cross-backend agreement (web SensorView vs Blender)", () => {

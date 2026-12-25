@@ -20,7 +20,7 @@ use super::truth::{Truth, distortion_of, tilt_of};
 /// `vision-calibration-*` crates (`cargo xtask check-layering` checks they agree). A real run
 /// records it (`real.calibration_rs` in its report, `crate::real::RealSummary`): its detection
 /// cache is keyed by it.
-pub const CALIBRATION_RS: &str = "1.5.0";
+pub const CALIBRATION_RS: &str = "1.6.1";
 
 /// The detector settings of a manifest (`detector`, calibration-rs's `DetectorSpec`) with
 /// `patch` merged in, every key read by calibration-rs ([`strict`]).

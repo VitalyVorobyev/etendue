@@ -455,7 +455,7 @@ pub fn default_settings(geometry: &TargetGeometry) -> Result<DefaultSettings> {
 
 /// The calib-targets release the marker board and PuzzlePole detectors are: calibration-rs's
 /// (`xtask check-layering` keeps one calib-targets in the lock).
-const CALIB_TARGETS: &str = "0.18.0";
+const CALIB_TARGETS: &str = "0.18.2";
 
 /// The target of the dataset in `dir`: `gt.json`'s, or for a dataset written
 /// before `gt.json` recorded it, `dataset.json`'s board.

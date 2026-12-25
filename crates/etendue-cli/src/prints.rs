@@ -104,13 +104,17 @@ fn print_of(layout: &TargetLayout, pitch_mm: f64) -> Result<RingPrint> {
             let (b, c) = layout
                 .code_band_bounds_mm()
                 .ok_or_else(|| anyhow!("a coded ring grid has a code band"))?;
+            let max_id = layout
+                .max_marker_id()
+                .ok_or_else(|| anyhow!("a coded ring grid has marker ids"))?;
             let half = 0.5 * f64::from(spec.ring_width_mm);
             (
                 [inner - half, f64::from(b), f64::from(c), r3],
-                Some(codewords(spec.codebook_profile, layout.max_marker_id())?),
+                Some(codewords(spec.codebook_profile, max_id)?),
             )
         }
         MarkerCoding::Plain => ([inner, outer, outer, outer], None),
+        _ => bail!("a ring grid's marker coding this version of etendue does not know"),
     };
     let markers = layout
         .cells()

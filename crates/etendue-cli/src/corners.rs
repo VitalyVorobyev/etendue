@@ -215,15 +215,15 @@ impl Setup {
 
     fn detector(self) -> Result<Detector> {
         let chess = || DetectorConfig::chess().with_threshold(CHESS_THRESHOLD);
+        // Radon's threshold is relative to the frame's peak response: keep the preset's.
+        // Its refiner goes (the preset has one since chess-corners 2.2): the peak fit is what
+        // this study compares, and a refiner after it would place both setups' corners.
+        let radon = || DetectorConfig::radon().without_refiner();
         let config = match self {
             Self::CenterOfMass => chess(),
             Self::SaddlePoint => chess().with_refiner(ImageRefiner::saddle_point()),
-            // Radon's threshold is relative to the frame's peak response: keep
-            // the preset's.
-            Self::Radon => DetectorConfig::radon(),
-            Self::RadonParabolic => {
-                DetectorConfig::radon().with_radon(|r| r.peak_fit = PeakFitMode::Parabolic)
-            }
+            Self::Radon => radon(),
+            Self::RadonParabolic => radon().with_radon(|r| r.peak_fit = PeakFitMode::Parabolic),
         };
         Ok(Detector::new(config)?)
     }
