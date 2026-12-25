@@ -7,18 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **calibration-rs 1.6.1**, with its detectors at their newest releases: calib-targets 0.18.2,
-  projective-grid 0.15.1, ringgrid 0.20.4, radsym 0.8.1 and chess-corners 2.2.1.
-  - Ring-grid ellipse centres are about ten times closer to the truth: 0.045–0.057 px RMS becomes
-    0.005 px on rendered boards, and 0.064 becomes 0.014 px under a clear cover. Photometric
-    centres do not move.
-  - A plain ring grid on a square lattice is labelled in many more views (1459 instead of 932 of
-    1500 rendered ones); no label is wrong.
-  - A run kept with 1.5.0 must be calibrated again. The examples' reports do not move.
-
-## [0.5.0] - 2026-12-22
+## [0.5.0] - 2026-12-25
 
 ### Added
 
@@ -336,6 +325,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaces a dataset silently: it says what the output folder holds (views, captures, when
   written) and runs on **Replace**.
 
+- **calibration-rs 1.6.1**, with its detectors at their newest releases: calib-targets 0.18.2,
+  projective-grid 0.15.1, ringgrid 0.20.4, radsym 0.8.1 and chess-corners 2.2.1.
+  - Ring-grid ellipse centres are about ten times closer to the truth: 0.045–0.057 px RMS becomes
+    0.005 px on rendered boards, and 0.064 becomes 0.014 px under a clear cover. Photometric
+    centres do not move.
+  - A plain ring grid on a square lattice is labelled in many more views (1459 instead of 932 of
+    1500 rendered ones); no label is wrong.
+  - A run kept with an earlier release must be calibrated again. The examples' reports do not move.
 - **calibration-rs 1.5.0.** `etendue calibrate` tells each laser workflow where the dataset's
   laser line scatters on a covered target (`laser_scatter`: `cover_top` or `pattern`) and, for a
   line on the pattern under a clear cover, each laser's apex in its camera's frame from the ground
