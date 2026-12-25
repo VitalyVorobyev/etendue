@@ -20,12 +20,19 @@ env:
 # pull request could read and which would push main's out of the repository's 10 GB.
 
 jobs:
-  # A pull request that changes only these files runs nothing else: no job reads them.
-  # Any other path counts as code, the README and the book among them.
+  # A pull request, or a push to main, that changes only these files runs nothing else:
+  # no job reads them. Any other path counts as code, the README and the book among them.
+  #
+  # A push skips only after a push whose run succeeded. A newer push cancels the run
+  # before it, so without this a documentation push would leave the code pushed just
+  # before it unchecked, and one after a failed run would turn main green.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the result of the previous push's run
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
@@ -37,12 +44,26 @@ jobs:
       - name: Is there more than documentation
         id: filter
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           DOCS: '^(docs/|\.claude/|(CHANGELOG|CONTRIBUTING)\.md$)'
         run: |
           code=true
+          base=
           if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            base='HEAD^1'
+          elif [ "$EVENT" = push ]; then
+            # Any failure here (a new branch, a forced push, the API) runs everything.
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$BEFORE" \
+              --jq '.workflow_runs[0].conclusion') || previous=unknown
+            echo "The run of the previous push ($BEFORE): $previous"
+            if [ "$previous" = success ] && git fetch --quiet --no-tags --depth=1 origin "$BEFORE"; then
+              base=$BEFORE
+            fi
+          fi
+          if [ -n "$base" ]; then
+            files=$(git diff --name-only --no-renames "$base" HEAD)
             echo "$files"
             if [ -n "$files" ] && ! grep -qvE "$DOCS" <<<"$files"; then
               code=false

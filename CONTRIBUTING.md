@@ -72,7 +72,8 @@ cargo app-release                                  # the release bundles (xtask/
 Run these before a pull request. CI runs them on Linux. On pushes to `main` it also runs the
 first four (fmt, clippy, test, doc) on macOS and Windows; to get that for a branch, use
 `gh workflow run ci.yml --ref <branch>`. A pull request that changes only `docs/`, `.claude/`,
-`CHANGELOG.md` or `CONTRIBUTING.md` runs no check.
+`CHANGELOG.md` or `CONTRIBUTING.md` runs no check, and neither does such a push to `main` when the
+run of the push before it succeeded.
 
 ```bash
 cargo fmt --all --check
