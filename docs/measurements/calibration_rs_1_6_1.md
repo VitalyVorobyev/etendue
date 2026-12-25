@@ -134,11 +134,18 @@ blur of σ 0.7 px both find all 2700, at 0.0045 and 0.0046 px.
 | G2.1 wasm size (gzip) | 1 049 747 B | 1 049 754 B (limit 1 572 864) | PASS |
 | G13.1 native rows = the wheel's | max \|Δ\| 2.222e-13 (closed loop, 25 rows), 1.621e-13 (one camera, 14 rows), 5.621e-13 (laser, 29 rows) | the same | PASS |
 | G5.1, G5.3, G5.3b closed loops | PASS | PASS (the examples' reports above) | PASS |
+| R1 `kuka_1` | 30 / 30, mean 0.1237 px, rms 0.0976 px, verdict pass | the same; 0 of 230 781 numbers differ from `vcal` 1.6.1 | PASS |
+| R1 `DS8` | 33 / 42, mean 0.2024 px, rms 0.1880 px, verdict warn | the same; 0 of 219 725 differ | PASS |
+| T1 exact | worst gated row `DS8` hand-eye translation 3.6e-5 mm | 3.6e-5 mm, the same row | PASS |
+| T1 scatter, gated std / σ | `kuka_1` 0.94–1.10, `DS8` 0.91–1.07 (200 trials) | `kuka_1` 0.94–1.10, `DS8` 0.91–1.07 (200 trials) | PASS (bar 0.85–1.15) |
+| T2 (characterisation) | variance factors 3.18 and 52.98 | 3.18 and 52.98 | no gate |
+
+R1, T1 and T2 ran on `6105807`, the commit of 0.5.0, with `vcal` 1.6.1 from crates.io. `kuka_1` and
+`DS8` are calibration-rs's public samples, and both show chessboards.
 
 ## Not run
 
-- **R1, T1 and T2.** The new ellipse centres can move a real ring grid's detections, so R1 on
-  1.6.1 is open.
+- **A real ring grid.** The new ellipse centres can move its detections; R1's datasets have none.
 - G4.3 (its browser test is ported), the other gates that need Blender (P5-1b, G24.x, G25.x,
   G27.2), those on private images (G24.4, G24.5, G25.5), P1 and G20e.
 
