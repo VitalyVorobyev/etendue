@@ -57,7 +57,7 @@ etendue-cli (lib `etendue_cli` + bin `etendue`) ──► etendue-kinematics, et
 etendue-cli, web/apps/studio/src-tauri ──► etendue-light ──► etendue-synth, etendue-core, etendue-scene (light design, ADR 0015)
 etendue-synth ──► etendue-kinematics, etendue-core (pose generator and planner, laser stripes, twin)
 etendue-cli ──► vision-calibration-{pipeline,detect} (native calibration and every detection: `detect`, `real`; detectors on their own nalgebra)
-etendue-synth, etendue-cli ──► calib-targets =0.18.0, ringgrid =0.19.3, chess-corners =2.1.1 (only what calibration-rs does not export; its versions)
+etendue-synth, etendue-cli ──► calib-targets =0.18.2, ringgrid =0.20.4, chess-corners =2.2.1 (only what calibration-rs does not export; its detectors run on them too)
 web/apps/studio/src-tauri (Tauri shell, own workspace) ──► etendue-cli (lib)
 etendue-wasm (npm @etendue/wasm) ──► etendue-kinematics ──► etendue-scene, etendue-synth ──► etendue-core ──► etendue-scene, vision-calibration-core
 etendue-core ──► etendue-optics ──► nalgebra, libm only (a leaf; calib-light and vision-guidance consume it too)
@@ -138,13 +138,13 @@ What each part owns, and the invariants that are easy to break:
   `meshes/*.glb` are git-ignored and rebuilt byte-identically by `tools/robot-assets`.
 
 **calibration-rs dependency: crates.io only**
-- `vision-calibration-{core,dataset,pipeline,detect} = "=1.5.0"` (root `Cargo.toml`, an exact
+- `vision-calibration-{core,dataset,pipeline,detect} = "=1.6.1"` (root `Cargo.toml`, an exact
   pin). No `[patch.crates-io]`, no sibling checkout, no clone in CI;
   `cargo xtask check-layering` refuses each of them and checks the wheel pin of `tools/closed-loop`
-  (PEP 440 spelling, `1.5.0`).
+  (PEP 440 spelling, `1.6.1`).
 - Bump calibration-rs in one change: the four requirements, the detector-stack pins
-  (`calib-targets`, `ringgrid`, `chess-corners`: the versions `vision-calibration-detect`
-  resolves), the shell's lock, the wheel, `CALIBRATION_RS` in `etendue-cli`'s
+  (`calib-targets`, `ringgrid`, `chess-corners`: the newest versions `vision-calibration-detect`
+  accepts), the shell's lock, the wheel, `CALIBRATION_RS` in `etendue-cli`'s
   `calibrate/upstream.rs` (what a real run records; its detection cache is keyed by the release,
   so a run of another one must be calibrated again), `CALIB_TARGETS` in `etendue-cli`'s
   `detect/mod.rs` (what `features.json` records for the detectors etendue takes from calib-targets
@@ -174,11 +174,12 @@ match calibration-rs exactly.
 **One exception** (ADR 0001 amendments of 2026-10-19 and 2026-12-13, user decision):
 - `vision-calibration-detect` (in `etendue-cli`, for `etendue detect`, `calibrate` and `real`) is
   calibration-rs's detector stack (calib-targets, projective-grid, ringgrid, chess-corners). It
-  runs on nalgebra 0.35, as it does in calibration-rs (1.5.0: calib-targets 0.18.0 on
-  projective-grid 0.15.0, ringgrid 0.19.3, chess-corners 2.1.1).
-- etendue's direct `calib-targets`, `ringgrid` and `chess-corners` are pinned exactly to those
-  versions, for what calibration-rs's public API does not export (the print model, the marker board
-  and PuzzlePole detectors, ring-grid layouts, the G4.2 study): one version of each in both locks.
+  runs on nalgebra 0.35, as it does in calibration-rs (1.6.1: calib-targets 0.18.2 on
+  projective-grid 0.15.1, ringgrid 0.20.4, chess-corners 2.2.1).
+- etendue's direct `calib-targets`, `ringgrid` and `chess-corners` are pinned exactly, and the pins
+  hold calibration-rs's detectors to the same versions. etendue takes them for what
+  calibration-rs's public API does not export (the print model, the marker board and PuzzlePole
+  detectors, ring-grid layouts, the G4.2 study): one version of each in both locks.
   Bump them with calibration-rs.
 - Its points cross into etendue only as plain arrays (`etendue-cli::detect`).
 - `cargo xtask check-layering` allows the second nalgebra for those crates only, refuses a second

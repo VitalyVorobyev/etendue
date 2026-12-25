@@ -59,9 +59,9 @@ A leaf crate (`etendue-optics`, `etendue-radiometry`):
 calib-light pins `etendue-optics`), crates.io once published. As of 2026-12-20 no etendue crate
 is on crates.io (`cargo search etendue-optics` finds nothing). Every workspace takes `nalgebra`
 0.34, calibration-rs's; a `nalgebra` bump is a breaking release of the leaves. The detector stack
-(`ringgrid`, `calib-targets`, `chess-corners`) is pinned in every workspace to the versions the
-pinned calibration-rs release resolves (calibration-rs 1.5.0: calib-targets 0.18.0, ringgrid
-0.19.3, chess-corners 2.1.1); calib-light today asks for ringgrid 0.19.1 and chess-corners 2.1.0
+(`ringgrid`, `calib-targets`, `chess-corners`) is pinned in every workspace to one set of versions
+the pinned calibration-rs release accepts (calibration-rs 1.6.1: calib-targets 0.18.2, ringgrid
+0.20.4, chess-corners 2.2.1); calib-light today asks for ringgrid 0.19.1 and chess-corners 2.1.0
 (caret requirements), which it should raise to exact pins.
 
 ### 3. Conventions at the boundaries

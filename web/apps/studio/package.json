@@ -37,6 +37,6 @@
     "@tauri-apps/cli": "^2.11.5",
     "@types/node": "^26.6.12",
     "@types/three": "0.186.0",
-    "@vitavision/chess-corners": "2.1.0"
+    "@vitavision/chess-corners": "2.2.1"
   }
 }

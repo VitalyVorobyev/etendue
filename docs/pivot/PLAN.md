@@ -48,7 +48,6 @@ the render's noise.
 ## Paused until step 8 is done
 
 - More work on the render's noise, and the blur gates still open (G25.x, in the history).
-- calibration-rs 1.6.0: adopted when it is released.
 - Replacing etendue's copies of calibration-rs's analysis (`residual_map`, `compare_runs`,
   `discount_view_scatter`), and a calibration-rs project as the input of a twin.
 - The real station's confirmation of the lighting study waits for real captures.

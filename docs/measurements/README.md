@@ -13,7 +13,8 @@ was mis-set or retired by a user decision. **Historical** records code that is g
 
 | Area | Record | Gates | Status |
 |---|---|---|---|
-| Dependency bumps | [calibration_rs_1_5_0.md](calibration_rs_1_5_0.md) | R1, T1, G0.1, G2.1, G13.1 and the seven examples' reports on 1.5.0 | current: six examples' reports byte-identical to 1.4.0; the covered ring grid's now passes (its single-camera hand-eye models the cover); R1 bit-identical to 1.4.0, T1 passes |
+| Dependency bumps | [calibration_rs_1_6_1.md](calibration_rs_1_6_1.md) | G0.1, G2.1, G4.2, G4.4, G13.1, the seven examples' reports and ring-grid renders on 1.6.1 with calib-targets 0.18.2, ringgrid 0.20.4 and chess-corners 2.2.1 | current: reports byte-identical to 1.5.0; ring-grid ellipse centres 0.045–0.064 → 0.005–0.014 px, every other detection as on 1.5.0; R1 and T1 not run |
+| | [calibration_rs_1_5_0.md](calibration_rs_1_5_0.md) | R1, T1, G0.1, G2.1, G13.1 and the seven examples' reports on 1.5.0 | current for R1 and T1; else superseded by 1.6.1: six examples' reports byte-identical to 1.4.0; the covered ring grid's now passes (its single-camera hand-eye models the cover); R1 bit-identical to 1.4.0, T1 passes |
 | | [calibration_rs_1_4_0.md](calibration_rs_1_4_0.md) | the same on 1.4.0 | superseded by 1.5.0 |
 | | [calibration_rs_1_3_0.md](calibration_rs_1_3_0.md) | the same on 1.3.0 | superseded by 1.4.0 |
 | | [calibration_rs_1_2_0.md](calibration_rs_1_2_0.md) | the CI gates, G0.1, G2.1, G13.1 and the six examples' reports on 1.2.0 (byte-identical to 1.1.0); R1, T1, P1, G20e and the full checks; G24.4 with the distortion-aware ring-grid pass off and on | superseded by 1.3.0 for the gates it re-ran |

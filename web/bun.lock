@@ -68,7 +68,7 @@
         "@tauri-apps/cli": "^2.11.5",
         "@types/node": "^26.6.12",
         "@types/three": "0.186.0",
-        "@vitavision/chess-corners": "2.1.0",
+        "@vitavision/chess-corners": "2.2.1",
       },
     },
   },
@@ -463,7 +463,7 @@
 
     "@vitavision/charts": ["@vitavision/charts@0.8.6", "", { "dependencies": { "@vitavision/ui": "^0.14.3" }, "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-BVJw8+yFglkSfeI3e6NJfDTV2DPAEclog9SNhVuYYTkGto9TdwJ6suoXjDGYsHfn1TdXAw0DZ+G50FLkk1BDIA=="],
 
-    "@vitavision/chess-corners": ["@vitavision/chess-corners@2.1.0", "", {}, "sha512-W2FiHqkmY9Q34iHNc5T71mf6RczmbmcEtwRVBWjlvKKn5BSNxZsu7lYqy+fU9j7tEjLVGVmsJAgN2kYgrRaR1w=="],
+    "@vitavision/chess-corners": ["@vitavision/chess-corners@2.2.1", "", {}, "sha512-zNwlEEDP85ghVR+5xUjcg8+6Z+96lm/RyFPxDCnCsP6graMEapUO2p0279vg5t1UjOL8/X7HD6uVO8WeLzYAmQ=="],
 
     "@vitavision/config-ts": ["@vitavision/config-ts@0.2.0", "", { "peerDependencies": { "tsdown": "0.23.0", "typescript": "^7.0.2" }, "optionalPeers": ["tsdown"] }, "sha512-Ykf3F3TkDBx/vwO4lczMeHSogzZ5Gphy3aCwedHXfafI457nOZNotH9fDbeWV2qElUgqmuJi+cttE/N5ViO29g=="],
 
