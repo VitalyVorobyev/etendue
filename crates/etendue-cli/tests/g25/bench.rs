@@ -269,7 +269,12 @@ pub fn render(target: &Target, focus_m: f64, tilt: f64, gaussian: f64, scales: &
         }
         production.push((
             scale,
-            out.rgb.chunks_exact(3).map(|c| f64::from(c[0])).collect(),
+            out.rgb
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| f64::from(c[0]))
+                .collect(),
         ));
     }
     Images {

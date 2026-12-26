@@ -255,7 +255,9 @@ fn g25_6_ideal_optics_estimate_no_blur_shift() {
             bits: BITS,
             dn: out
                 .rgb
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| {
                     (f64::from(c[0]) / (PAPER / 0.9) * full)
                         .round()

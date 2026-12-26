@@ -140,7 +140,7 @@ impl SensorModel {
         );
         let [wr, wg, wb] = self.rgb_weights;
         let mut dn = Vec::with_capacity(n);
-        for (i, px) in rgb.chunks_exact(3).enumerate() {
+        for (i, px) in rgb.as_chunks::<3>().0.iter().enumerate() {
             let radiance = wr * f64::from(px[0]) + wg * f64::from(px[1]) + wb * f64::from(px[2]);
             let mean_e =
                 (radiance.max(0.0) * self.electrons_per_unit * prnu[i]) + self.dark_electrons;

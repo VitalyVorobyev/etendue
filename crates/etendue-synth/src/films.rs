@@ -220,7 +220,7 @@ impl FilmedView {
         assert_eq!(seen.rgb.len(), 3 * depth.len(), "the depth's size");
         let mut out = seen.clone();
         let width = seen.width as usize;
-        for (k, px) in out.rgb.chunks_exact_mut(3).enumerate() {
+        for (k, px) in out.rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let at = [k % width, k / width].map(|i| i as f64 + self.first);
             let veil = [0, 1, 2].map(|c| f64::from(mirrored.rgb[3 * k + c]));
             let radiance = [0, 1, 2].map(|c| f64::from(px[c]));

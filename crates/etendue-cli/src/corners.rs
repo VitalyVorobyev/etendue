@@ -120,7 +120,9 @@ fn board() -> Result<etendue_synth::board::BoardLayout> {
 fn gray8(image: &LinearImage, srgb: bool) -> Vec<u8> {
     let lum: Vec<f32> = image
         .rgb
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|p| 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2])
         .collect();
     let max = lum.iter().copied().fold(0.0_f32, f32::max).max(1e-6);

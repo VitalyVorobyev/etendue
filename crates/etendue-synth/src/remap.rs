@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(cam.resolution, [96, 48]);
         let lut = remap_lut(&target, [64, 48], &cam).unwrap();
         // Every LUT entry lands inside the canonical image.
-        for pair in lut.data.chunks_exact(2) {
+        for pair in lut.data.as_chunks::<2>().0 {
             assert!(pair[0] >= -0.5 && pair[0] <= 95.5, "{pair:?}");
             assert!(pair[1] >= -0.5 && pair[1] <= 47.5, "{pair:?}");
         }

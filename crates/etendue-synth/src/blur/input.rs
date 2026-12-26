@@ -49,7 +49,9 @@ pub fn remap_depth(depth: &[f32], width: u32, height: u32, lut: &RemapLut) -> Ve
         PixelCentre::Half => 0.5,
     };
     lut.data
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|uv| {
             let (u, v) = (f64::from(uv[0]) - off, f64::from(uv[1]) - off);
             if !(u.is_finite() && v.is_finite()) {

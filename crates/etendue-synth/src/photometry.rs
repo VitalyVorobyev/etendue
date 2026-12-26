@@ -501,7 +501,7 @@ impl CameraPhotometry {
 
 /// Multiply each pixel's RGB (`rgb`, three values per pixel) by its `falloff`.
 pub fn apply_falloff(rgb: &mut [f32], falloff: &[f32]) {
-    for (px, f) in rgb.chunks_exact_mut(3).zip(falloff) {
+    for (px, f) in rgb.as_chunks_mut::<3>().0.iter_mut().zip(falloff) {
         for v in px {
             *v *= f;
         }
@@ -510,7 +510,7 @@ pub fn apply_falloff(rgb: &mut [f32], falloff: &[f32]) {
 
 /// The mono response of each pixel of `rgb` under `weights`, as [`SensorModel::expose`] forms it.
 pub fn response<'a>(rgb: &'a [f32], weights: &'a [f64; 3]) -> impl Iterator<Item = f64> + 'a {
-    rgb.chunks_exact(3).map(|px| {
+    rgb.as_chunks::<3>().0.iter().map(|px| {
         weights[0] * f64::from(px[0])
             + weights[1] * f64::from(px[1])
             + weights[2] * f64::from(px[2])

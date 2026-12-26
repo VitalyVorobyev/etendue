@@ -133,7 +133,7 @@ fn centroid(img: &LinearImage, near: [f64; 2], centre: PixelCentre) -> Option<[f
             s += y;
         }
     }
-    (s > 0.0).then(|| [sx / s, sy / s])
+    (s > 0.0).then_some([sx / s, sy / s])
 }
 
 pub fn g4_1(args: &ProbeArgs) -> Result<()> {

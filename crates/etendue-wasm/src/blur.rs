@@ -498,7 +498,7 @@ mod tests {
             ("board", Isometry3::translation(0.0, 0.0, -0.3)),
         );
         let none = s.blur_field(behind, &preview(), [2, 2]).unwrap();
-        for node in none[BLUR_FIELD_HEADER..].chunks_exact(BLUR_FIELD_STRIDE) {
+        for node in none[BLUR_FIELD_HEADER..].as_chunks::<BLUR_FIELD_STRIDE>().0 {
             assert!(node[..5].iter().all(|v| v.is_nan()) && node[5] == 0.0);
         }
     }
@@ -508,7 +508,7 @@ mod tests {
         let s = session();
         let line = s.blur_focus_line(view(0.3), &preview()).unwrap();
         assert_eq!(line.len(), 2 * FOCUS_LINE_POINTS);
-        for uv in line.chunks_exact(2) {
+        for uv in line.as_chunks::<2>().0 {
             let k = s
                 .blur_kernel(view(0.3), &preview(), [uv[0], uv[1]])
                 .unwrap();

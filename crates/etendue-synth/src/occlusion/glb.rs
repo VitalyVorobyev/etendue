@@ -249,7 +249,7 @@ impl Reader<'_> {
         let corners = |a: u32, b: u32, c: u32| Ok::<_, Error>([vertex(a)?, vertex(b)?, vertex(c)?]);
         match mode {
             4 => {
-                for t in indices.chunks_exact(3) {
+                for t in indices.as_chunks::<3>().0 {
                     out.push(corners(t[0], t[1], t[2])?);
                 }
             }
