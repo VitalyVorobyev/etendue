@@ -100,7 +100,7 @@ fn exr(dir: &Path) -> PathBuf {
 fn blocks(image: &LinearImage) -> Vec<f64> {
     let (w, h) = (image.width as usize, image.height as usize);
     let mut sum = vec![(0.0, 0usize); BLOCKS * BLOCKS];
-    for (i, px) in image.rgb.chunks_exact(3).enumerate() {
+    for (i, px) in image.rgb.as_chunks::<3>().0.iter().enumerate() {
         let (x, y) = (i % w, i / w);
         let b = &mut sum[(y * BLOCKS / h) * BLOCKS + x * BLOCKS / w];
         b.0 += f64::from(px[1]);

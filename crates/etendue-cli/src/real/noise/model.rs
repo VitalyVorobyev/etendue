@@ -113,7 +113,7 @@ pub fn measure(template: &SensorTemplate, settings: &EstimatorSettings) -> Vec<L
         }
         let n = (TILE * TILE) as usize;
         let mut rgb = vec![0.0_f32; 3 * n];
-        for (p, px) in rgb.chunks_exact_mut(3).enumerate() {
+        for (p, px) in rgb.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let ramp = (p as u32 % TILE) as f64 / f64::from(TILE - 1) - 0.5;
             px[0] = (centre + ramp - template.black_level_dn) as f32;
         }

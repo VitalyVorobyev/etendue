@@ -110,7 +110,7 @@ fn read_passes(
                         )));
                     }
                     let values = ch.sample_data.values_as_f32();
-                    for (px, v) in total.rgb.chunks_exact_mut(3).zip(values) {
+                    for (px, v) in total.rgb.as_chunks_mut::<3>().0.iter_mut().zip(values) {
                         px[c] += weight[c] * v;
                     }
                 }

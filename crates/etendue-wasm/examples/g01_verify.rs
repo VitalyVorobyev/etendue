@@ -90,7 +90,9 @@ fn main() -> ExitCode {
             "native and wasm output lengths differ"
         );
         let imaged = native_uv
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .filter(|uv| uv[0].is_finite())
             .count();
         for (i, (a, b)) in native_uv.iter().zip(&wasm_uv).enumerate() {
@@ -157,7 +159,9 @@ fn main() -> ExitCode {
     println!(
         "  cam_left (optics)  imaged {}, plus deriveOptics and its projection frame",
         native_uv
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .filter(|uv| uv[0].is_finite())
             .count()
     );
@@ -243,7 +247,7 @@ fn main() -> ExitCode {
     let q = decode(&robot["q"]);
     let wasm_poses = decode(&robot["link_poses"]);
     let mut native_poses = Vec::with_capacity(wasm_poses.len());
-    for joints in q.chunks_exact(6) {
+    for joints in q.as_chunks::<6>().0 {
         native_poses.extend(session.robot_link_poses("ur5e", joints).expect("native FK"));
     }
     let fk_differ = native_poses
@@ -323,7 +327,7 @@ fn main() -> ExitCode {
     }
     let pixels = decode(&blur["pixels"]);
     let kernels = blur["kernels"].as_array().expect("blur kernels");
-    for (uv, wasm) in pixels.chunks_exact(2).zip(kernels) {
+    for (uv, wasm) in pixels.as_chunks::<2>().0.iter().zip(kernels) {
         let native = session
             .blur_kernel(view, &settings, [uv[0], uv[1]])
             .expect("native blur kernel");
@@ -334,7 +338,9 @@ fn main() -> ExitCode {
         }
     }
     let seen = native_field[etendue_wasm::BLUR_FIELD_HEADER..]
-        .chunks_exact(etendue_wasm::BLUR_FIELD_STRIDE)
+        .as_chunks::<{ etendue_wasm::BLUR_FIELD_STRIDE }>()
+        .0
+        .iter()
         .filter(|n| n[5] > 0.0)
         .count();
     println!(

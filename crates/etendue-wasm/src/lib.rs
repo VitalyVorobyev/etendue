@@ -566,7 +566,7 @@ impl Session {
         let model = &self.cameras[index];
         let camera_se3_world = world_se3_camera.inverse();
         let mut uv = Vec::with_capacity(xyz_world.len() / 3 * 2);
-        for p in xyz_world.chunks_exact(3) {
+        for p in xyz_world.as_chunks::<3>().0 {
             let p_cam = camera_se3_world * Point3::new(p[0], p[1], p[2]);
             match model.project_point_c(&p_cam.coords) {
                 Some(px) => uv.extend_from_slice(&[px.x, px.y]),
@@ -597,7 +597,7 @@ impl Session {
             )));
         }
         let mut xyz = Vec::with_capacity(uv.len() / 2 * 3);
-        for px in uv.chunks_exact(2) {
+        for px in uv.as_chunks::<2>().0 {
             let ray = model.backproject_pixel(&Point2::new(px[0], px[1]));
             xyz.extend_from_slice(&[ray.direction.x, ray.direction.y, ray.direction.z]);
         }

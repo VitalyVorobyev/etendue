@@ -104,7 +104,7 @@ fn slope(
     let (sxy, sxx) = near.iter().fold((0.0, 0.0), |(a, b), &(x, y)| {
         (a + (x - mx) * (y - my), b + (x - mx) * (x - mx))
     });
-    (sxx > 0.0).then(|| sxy / sxx)
+    (sxx > 0.0).then_some(sxy / sxx)
 }
 
 #[cfg(test)]

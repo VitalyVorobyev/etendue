@@ -256,7 +256,7 @@ impl Cameras {
     /// The report of the run so far.
     #[must_use]
     pub fn report(&self) -> PhotometricReport {
-        let fraction = |[n, s]: [usize; 2]| (n > 0).then(|| s as f64 / n as f64);
+        let fraction = |[n, s]: [usize; 2]| (n > 0).then_some(s as f64 / n as f64);
         PhotometricReport {
             wavelength_nm: self.settings.wavelength_nm,
             lens_transmission: self.settings.lens_transmission,

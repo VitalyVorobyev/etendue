@@ -345,7 +345,7 @@ mod tests {
         let (w, h) = (30, 20);
         let colour = ramp(w, h);
         let mut grey = colour.clone();
-        for c in grey.rgb.chunks_exact_mut(3) {
+        for c in grey.rgb.as_chunks_mut::<3>().0 {
             c[1] = c[0];
             c[2] = c[0];
         }
@@ -355,7 +355,13 @@ mod tests {
             op.apply(&grey, &field).unwrap(),
             op.apply(&colour, &field).unwrap(),
         );
-        for (p, q) in a.rgb.chunks_exact(3).zip(b.rgb.chunks_exact(3)) {
+        for (p, q) in a
+            .rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .zip(b.rgb.as_chunks::<3>().0)
+        {
             assert_eq!([p[0], p[1], p[2]], [q[0], q[0], q[0]]);
         }
     }

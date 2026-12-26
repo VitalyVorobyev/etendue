@@ -359,7 +359,7 @@ fn drops_a_partial_chessboard() {
     );
     let camera = facing(1500.0, [480, 480], 1.0, 0.0, 0.0);
     let mut gray = camera.image(&Print::new(&layout));
-    for row in gray.chunks_exact_mut(480) {
+    for row in gray.as_chunks_mut::<480>().0 {
         row[345..].fill(240);
     }
     let found = detector.detect(&gray, 480, 480);

@@ -27,7 +27,9 @@ impl Plane {
     pub fn of(image: &LinearImage) -> Self {
         let grey = image
             .rgb
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .all(|c| c[0] == c[1] && c[1] == c[2]);
         let channels = if grey { 1 } else { 3 };
         let data = if grey {

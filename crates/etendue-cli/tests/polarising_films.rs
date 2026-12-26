@@ -126,7 +126,7 @@ fn films_match_polarised_light_transport() {
     let [w, h] = camera.resolution.map(|n| n as usize);
     // 1 where a surface is seen, so that a block the outline crosses is neither all 0 nor all 1.
     let mut seen = branches[0].clone();
-    for (rgb, z) in seen.rgb.chunks_exact_mut(3).zip(&depth) {
+    for (rgb, z) in seen.rgb.as_chunks_mut::<3>().0.iter_mut().zip(&depth) {
         rgb.fill(f32::from(z.is_finite() && *z < 100.0));
     }
     let seen = remap_image_box(&seen, &lut, SUPERSAMPLE as u32);

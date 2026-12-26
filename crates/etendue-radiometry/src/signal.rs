@@ -92,7 +92,7 @@ pub fn curve_at(curve: &[[f64; 2]], x: f64) -> Option<f64> {
     }
     curve.windows(2).find_map(|w| {
         let ([x0, y0], [x1, y1]) = (w[0], w[1]);
-        (x <= x1).then(|| y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+        (x <= x1).then_some(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
     })
 }
 

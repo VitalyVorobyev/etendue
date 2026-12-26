@@ -253,7 +253,7 @@ fn beam_sigma(
     const H: f64 = 0.5;
     let [u, v] = pixel;
     let gradient = (d(u + H, v) - d(u - H, v)).hypot(d(u, v + H) - d(u, v - H)) / (2.0 * H);
-    (gradient > 0.0).then(|| width / 4.0 / gradient)
+    (gradient > 0.0).then_some(width / 4.0 / gradient)
 }
 
 /// The `q` quantile of `sorted` (nearest rank).

@@ -79,7 +79,7 @@ pub fn remap_image(canonical: &LinearImage, lut: &RemapLut) -> LinearImage {
         PixelCentre::Half => 0.5,
     };
     let mut out = LinearImage::black(lut.width, lut.height);
-    for (k, uv) in lut.data.chunks_exact(2).enumerate() {
+    for (k, uv) in lut.data.as_chunks::<2>().0.iter().enumerate() {
         let (u, v) = (f64::from(uv[0]), f64::from(uv[1]));
         if u.is_finite() && v.is_finite() {
             out.rgb[3 * k..3 * k + 3].copy_from_slice(&canonical.bilinear(u - off, v - off));
@@ -270,7 +270,9 @@ pub fn read_png_raw(path: &Path) -> Result<crate::sensor::RawImage> {
         png::BitDepth::Sixteen => (
             16,
             bytes
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|b| u16::from_be_bytes([b[0], b[1]]))
                 .collect(),
         ),
@@ -333,7 +335,9 @@ pub fn read_png_luma8(path: &Path) -> Result<Gray8> {
     let data: Vec<u8> = match (color, depth) {
         (png::ColorType::Grayscale, png::BitDepth::Eight) => bytes.to_vec(),
         (png::ColorType::Grayscale, png::BitDepth::Sixteen) => bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| ((u32::from(u16::from_be_bytes([b[0], b[1]])) + 128) >> 8).min(255) as u8)
             .collect(),
         (png::ColorType::Rgb | png::ColorType::Rgba, png::BitDepth::Eight) => {

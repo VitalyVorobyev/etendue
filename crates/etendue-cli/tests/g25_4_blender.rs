@@ -152,7 +152,12 @@ fn box_mono(img: &LinearImage, scale: u32) -> Vec<f64> {
 }
 
 fn mono(img: &LinearImage) -> Vec<f64> {
-    img.rgb.chunks_exact(3).map(|c| f64::from(c[0])).collect()
+    img.rgb
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| f64::from(c[0]))
+        .collect()
 }
 
 fn detect(spec: &TargetSpec, image: &[f64]) -> Vec<Feature> {
