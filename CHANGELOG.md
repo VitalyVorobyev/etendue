@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`etendue-optics`: a camera from its image distance, and its map to pixels.**
+  - `CameraOptics::from_image_distance` places the lens by the distance from its rear principal plane
+    to the sensor, and gives the focus distance as the result: for a shim, a moved flange or thermal
+    expansion. It also covers magnifications above 1.
+  - `CameraOptics::pixel_homography` is the exact map from directions at the entrance pupil to pixels.
+    `PhysicalCamera` derives its pinhole from it, with unchanged results.
+  - `CameraOptics::with_principal_point` moves the principal point and keeps the rest.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

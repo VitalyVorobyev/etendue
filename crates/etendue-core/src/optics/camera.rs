@@ -17,7 +17,8 @@
 //! fx = fy = L′ / (m_p · pitch) = m0 · (d − e) / pitch,     m0 = v0 / d.
 //! ```
 //!
-//! A tilted sensor makes the exact map from P's normalised coordinates to pixels a homography.
+//! A tilted sensor makes the exact map from P's normalised coordinates to pixels a homography
+//! ([`CameraOptics::pixel_homography`]).
 //! It is decomposed into calibration-rs's `K · H(τ′)` (OpenCV's tilted-sensor model):
 //! - the model tilt τ′ comes from the homography's last row;
 //! - `K = H_phys · H(τ′)⁻¹`.
@@ -80,32 +81,6 @@ fn decompose(h: &Matrix3<f64>) -> Result<([f64; 2], Matrix3<f64>)> {
     Ok(([tilt_x, tilt_y], k / k[(2, 2)]))
 }
 
-/// The exact map from M's normalised coordinates at E, q = (x/z, y/z, 1), to pixels: the chief
-/// ray leaves E′ with slopes q/m_p and meets the sensor (the image is inverted, and read out
-/// upright).
-fn sensor_homography(optics: &CameraOptics) -> Matrix3<f64> {
-    let pupil_magnification = optics.pupil_magnification();
-    let pixel_pitch_m = optics.pixel_pitch_m();
-    let sensor = optics.sensor_plane();
-    let [cx, cy] = optics.principal_point();
-    let scale = Matrix3::from_diagonal(&Vector3::new(
-        1.0 / pupil_magnification,
-        1.0 / pupil_magnification,
-        1.0,
-    ));
-    let z_exit = optics.cardinal_points().exit_pupil;
-    let dn = scale * sensor.normal;
-    let n_e = z_exit * sensor.normal.z;
-    let row = |c: f64, axis: &Vector3<f64>| -> Vector3<f64> {
-        c * dn - (z_exit * axis.z * dn - n_e * (scale * axis)) / pixel_pitch_m
-    };
-    Matrix3::from_rows(&[
-        row(cx, &sensor.x_axis).transpose(),
-        row(cy, &sensor.y_axis).transpose(),
-        dn.transpose(),
-    ])
-}
-
 impl PhysicalCamera {
     /// A camera with `lens` on a sensor of pitch `pixel_pitch_m`, focused at `focus_distance_m`
     /// from the image-plane datum, with the sensor tilted by `tilt = [τx, τy]` (radians) about
@@ -131,7 +106,7 @@ impl PhysicalCamera {
         let optics = CameraOptics::new(lens, pixel_pitch_m, focus_distance_m, tilt, [cx, cy])?;
         let [tilt_x, tilt_y] = optics.physical_tilt();
         let pupil_magnification = optics.pupil_magnification();
-        let h_phys = sensor_homography(&optics);
+        let h_phys = optics.pixel_homography();
 
         // Decompose into calibration-rs's K · H(τ′). K must be upper triangular: a lower-left
         // term (a compound tilt with m_p ≠ 1) has no skew-free equivalent.
@@ -244,7 +219,7 @@ mod tests {
         let skew = |mp: f64, tilt: [f64; 2]| {
             let lens = Lens::new(f, 4.0).with_pupil_magnification(mp);
             let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
-            relative_skew(&sensor_homography(&optics))
+            relative_skew(&optics.pixel_homography())
         };
         assert!(skew(1.0, [0.26, 0.1]).abs() < 1e-15);
         assert!(skew(2.3, [0.26, 0.0]).abs() < 1e-15);
@@ -271,7 +246,7 @@ mod tests {
         ] {
             let lens = Lens::new(0.025, 4.0).with_pupil_magnification(mp);
             let optics = CameraOptics::new(lens, 5e-6, 0.3, tilt, [640.0, 480.0]).unwrap();
-            let (decomposed, _) = decompose(&sensor_homography(&optics)).unwrap();
+            let (decomposed, _) = decompose(&optics.pixel_homography()).unwrap();
             let model = optics.model_tilt();
             assert!(
                 (decomposed[0] - model[0]).abs() < 1e-14,

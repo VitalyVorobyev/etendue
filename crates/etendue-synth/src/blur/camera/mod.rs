@@ -171,14 +171,10 @@ impl BlurCamera {
     ) -> Result<Self> {
         let m = f64::from(margin);
         let [u, v] = optics.principal_point();
-        let shifted = CameraOptics::new(
-            *optics.lens(),
-            optics.pixel_pitch_m(),
-            optics.focus_distance_m(),
-            optics.physical_tilt(),
-            [u + m, v + m],
-        )
-        .map_err(|e| Error::InvalidInput(e.to_string()))?;
+        let shifted = optics
+            .clone()
+            .with_principal_point([u + m, v + m])
+            .map_err(|e| Error::InvalidInput(e.to_string()))?;
         let mut params = calibrated.clone();
         params.intrinsics.cx += m;
         params.intrinsics.cy += m;

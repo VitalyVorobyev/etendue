@@ -5,8 +5,8 @@ lens, depth-of-field and blur math that etendue, calib-light and vision-guidance
 
 - **Optics** (`CameraOptics`): an ideal thick lens with entrance and exit pupils (pupil
   magnification `m_p`), focused at a distance measured from the image plane (or from the front
-  principal plane or the entrance pupil, converted exactly), behind a sensor tilted about one axis
-  or both. Its cardinal points, images and sensor readout; physical against calibrated
+  principal plane or the entrance pupil, converted exactly) or placed by its image distance, behind a sensor tilted about one axis
+  or both. Its cardinal points, images, sensor readout and exact map to pixels (a homography); physical against calibrated
   (calibration-rs) sensor tilt.
 - **The defocus footprint** of a point: its covariance (px²) and its centroid's offset from the
   chief ray, exact for an ideal lens at any tilt and `m_p`, with the entrance pupil filled

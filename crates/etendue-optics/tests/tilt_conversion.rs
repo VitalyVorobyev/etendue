@@ -11,24 +11,6 @@ use nalgebra::{Matrix3, Vector3};
 
 const DEG: f64 = std::f64::consts::PI / 180.0;
 
-/// The exact map from the projection frame's normalised coordinates `q = (x/z, y/z, 1)` to pixels:
-/// the chief ray leaves E′ along `−(q_x/m_p, q_y/m_p, 1)` and meets the sensor.
-fn homography(cam: &CameraOptics) -> Matrix3<f64> {
-    let m = cam.pupil_magnification();
-    let scale = Matrix3::from_diagonal(&Vector3::new(1.0 / m, 1.0 / m, 1.0));
-    let s = cam.sensor_plane();
-    let exit = Vector3::new(0.0, 0.0, cam.cardinal_points().exit_pupil);
-    let big_m = (exit * s.normal.transpose() - Matrix3::identity() * s.normal.dot(&exit)) * scale;
-    let ns = s.normal.transpose() * scale;
-    let [cx, cy] = cam.principal_point();
-    let p = cam.pixel_pitch_m();
-    Matrix3::from_rows(&[
-        ns * cx - s.x_axis.transpose() * big_m / p,
-        ns * cy - s.y_axis.transpose() * big_m / p,
-        ns,
-    ])
-}
-
 /// The skew of the camera whose map to pixels is `h`, relative to its focal length, from
 /// `Ω = h hᵀ = U Uᵀ` (`h = U Q`, U upper triangular): the same for `h R`, any rotation R, so no
 /// rotation of the projection frame removes it.
@@ -47,9 +29,9 @@ fn camera(mp: f64, tilt: [f64; 2]) -> CameraOptics {
 
 #[test]
 fn the_homography_is_the_cameras_projection() {
-    // The test's homography against the camera's own geometry: a direction's chief ray, traced.
+    // Against the camera's own geometry: a direction's chief ray, traced.
     let cam = camera(2.3, [0.2, -0.05]);
-    let h = homography(&cam);
+    let h = cam.pixel_homography();
     let exit = nalgebra::Point3::new(0.0, 0.0, cam.cardinal_points().exit_pupil);
     for q in [Vector3::new(0.1, -0.2, 1.0), Vector3::new(-0.3, 0.05, 1.0)] {
         let m = cam.pupil_magnification();
@@ -79,7 +61,7 @@ fn about_one_axis_the_conversion_is_exact() {
                 let own = model_tilt_from_physical(physical, cam.pupil_magnification()).unwrap();
                 assert_eq!(cam.model_tilt(), own);
                 assert!((own[axis] - model[axis]).abs() < 1e-15);
-                assert!(relative_skew(&homography(&cam)).abs() < 1e-15);
+                assert!(relative_skew(&cam.pixel_homography()).abs() < 1e-15);
             }
         }
     }
@@ -104,7 +86,7 @@ fn about_both_axes_the_error_is_bounded() {
                     per_axis = per_axis
                         .max((rule[0] - physical[0]).abs())
                         .max((rule[1] - physical[1]).abs());
-                    let s = relative_skew(&homography(&camera(mp, physical))).abs();
+                    let s = relative_skew(&camera(mp, physical).pixel_homography()).abs();
                     if s > skew {
                         skew = s;
                         worst = (mp, physical.map(|t| t / DEG));
@@ -129,7 +111,8 @@ fn about_both_axes_the_error_is_bounded() {
     for main in [-15.0, 15.0] {
         for second in [-1.0, 1.0] {
             for physical in [[main * DEG, second * DEG], [second * DEG, main * DEG]] {
-                skew_23 = skew_23.max(relative_skew(&homography(&camera(2.3, physical))).abs());
+                skew_23 =
+                    skew_23.max(relative_skew(&camera(2.3, physical).pixel_homography()).abs());
             }
         }
     }

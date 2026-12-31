@@ -44,7 +44,8 @@ pub(crate) const ANGULAR_NODES: usize = 32;
 /// `R₀ = min(1/|γ|, |X − E| / ρ_E)`; the model refuses `|γ| > 1/2` and `|X − E| < 4 ρ_E`, and
 /// then the rule is exact to rounding (below `1e-14` relative) (the radial rule's error falls as
 /// `(3 + √8)^(−2·16)`, the angular one's as `e^(−32·acosh 2)`; a test checks it against a rule
-/// four times finer). Both refusals are far outside any camera's working range.
+/// four times finer). Both refusals are far outside the working range of a camera that reduces; a
+/// fast lens at magnification 2 or more can have its plane in focus within `4 ρ_E`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "type", rename_all = "snake_case"))]

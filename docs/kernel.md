@@ -93,13 +93,17 @@ vocabulary).
   `.with_pupil_magnification(m_p)`, `.with_focusing(…)`; `Lens::datum_focus_distance_m(reference,
   distance)` converts an in-focus distance from H or E (`FocusReference`) to the datum form.
 - `CameraOptics::new(lens, pixel_pitch_m, focus_distance_m, tilt, principal_point)`, for any
-  physical tilt up to `MAX_SENSOR_TILT_RAD` (45°) per axis and any `m_p > 0`. Accessors: `lens`,
+  physical tilt up to `MAX_SENSOR_TILT_RAD` (45°) per axis and any `m_p > 0`.
+  `from_image_distance` takes `v0 > f` in place of `D` (the only way to `v0 / d ≥ 1`);
+  `with_principal_point` moves only that. Never rebuild a camera from its `focus_distance_m()`: that
+  loses a magnification of 1 or more. Accessors: `lens`,
   `pixel_pitch_m`, `focus_distance_m`, `focus_distance_from_m(reference)`, `physical_tilt`,
   `model_tilt` (calibration-rs's), `cardinal_points`, `image_distance_m` (`v0`),
   `object_distance_m` (`d`), `magnification`, `pupil_magnification`, `working_f_number`,
   `entrance_pupil_diameter_m`, `exit_pupil_diameter_m`, `sensor_plane`, `principal_point`,
   `mech_se3_projection`. Geometry: `image_of`, `object_of`, `sensor_point` (a pixel's point on the
-  physical sensor, in M: the readout inverted, no distortion), `sensor_pixel` (its inverse).
+  physical sensor, in M: the readout inverted, no distortion), `sensor_pixel` (its inverse),
+  `pixel_homography` (P's normalised coordinates to pixels, exact; `PhysicalCamera` decomposes it).
 - Tilt: `model_tilt_from_physical(τ, m_p)`, `physical_tilt_from_model(τ′, m_p)`: the inverse pair
   through the homography's last row; exact about one axis, about both with the camera's skew as
   the error (bounded in `tests/tilt_conversion.rs`).
@@ -115,7 +119,7 @@ vocabulary).
 - Tests: the unit tests (an untilted disc, sharpness on the focus plane and the centroid's sign
   flip, the plane as the sensor's conjugate, the pupil rule against the closed form and a rule four
   times finer, the focus references against the datum form, the budget's sum, a least-squares Airy
-  fit for 0.42), `tests/tilt_conversion.rs`, and gate G25.1 (`tests/g25_1_psf_model.rs`, a pupil
+  fit for 0.42), `tests/tilt_conversion.rs`, `tests/image_distance.rs`, and gate G25.1 (`tests/g25_1_psf_model.rs`, a pupil
   ray trace with each weighting; `g25_1_psf_model.md`).
 
 ## The blur preview (`etendue-synth::blur`, `@etendue/wasm`; P29 step 3a)
@@ -357,6 +361,7 @@ Gate: G24.2 (`g24_2_camera_equation.md`).
 |---|---|
 | `crates/etendue-optics/tests/g25_1_psf_model.rs` | the defocus footprint (σ, centroid; uniform, point-source and Lambertian pupils) and the plane of best focus against a pupil ray trace (G25.1) |
 | `crates/etendue-optics/tests/tilt_conversion.rs` | calibrated against physical tilt: exact about one axis, the skew bound about both |
+| `crates/etendue-optics/tests/image_distance.rs` | a camera from its image distance against the one from its focus distance; the pixel homography against a paraxial trace |
 | `crates/etendue-core/tests/camera_frames.rs` | `PhysicalCamera` vs the paraxial trace (25 cases), the thin-lens limit, refocusing (G9.4) |
 | `crates/etendue-core/tests/resolve_scene.rs` | `from_scene::resolve`: projection frames, attached entities, idempotence |
 | `crates/etendue-core/tests/head.rs` | the Scheimpflug setting and hinge rule, the optimiser on a thin window, depth-of-field polylines, `solid` (G10.2, G10.3) |
