@@ -18,8 +18,9 @@ use crate::{CameraOptics, Lens, Result};
 ///
 /// [`Lens::datum_focus_distance_m`] turns either of the others into `D`, and
 /// [`crate::CameraOptics::focus_distance_from_m`] gives a camera's focus in any of the three.
-/// The conversions are exact (closed form). They hold for magnifications below 1 (`d > 2f`):
-/// `D` has two conjugate pairs, and the datum form takes the one with the image nearer the lens.
+/// The conversions are exact (closed form). The first holds for magnifications below 1 (`d > 2f`):
+/// `D` has two conjugate pairs, and the datum form takes the one with the image nearer the lens. The
+/// second holds for any camera.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
